@@ -84,7 +84,8 @@ export function agentSettingsView(home: string, sandbox: AgentSettingsView['sand
       };
     }),
     t3: { installed: t3 !== null, path: t3, model: settings.models.t3 ?? null },
-    trialAgent: (() => { try { return chooseTrialAgent(home)?.label ?? null; } catch { return null; } })(),
+    // Without a sandbox (Linux) nobody runs trials: Skiller refuses them rather than run one unsandboxed.
+    trialAgent: !sandbox.available ? null : (() => { try { return chooseTrialAgent(home)?.label ?? null; } catch { return null; } })(),
     file: join(skillerDir(home), 'agent.json'),
     sandbox,
   };

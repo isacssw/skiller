@@ -15,6 +15,8 @@ import { appImageEnvFixes } from '../app/main/appimage-env.logic.ts';
 import { updateRow } from '../app/renderer/shell/update.logic.ts';
 import { MAC, platformOf, platformWords } from '../app/renderer/ui/platform.logic.ts';
 import { overviewSummary } from '../app/renderer/screens/overview/overview.logic.ts';
+import { agentChoices, trialSetup } from '../app/renderer/screens/onboarding/onboarding.logic.ts';
+import type { AgentSettingsView } from '../src/engine/types.ts';
 import { assetFor, pickUpdate, type AppRelease, type AppUpdateView, type GithubRelease } from '../src/app-updates.ts';
 import { createEngine } from '../src/engine/index.ts';
 import { NO_SANDBOX, sandboxAvailable } from '../src/engine/evals/sandbox.ts';
@@ -341,3 +343,18 @@ test('without a sandbox (Linux), Settings claims no coverage and says trials are
     assert.doesNotMatch(Object.values(NO_SANDBOX).join(' '), /sandbox-exec/, 'Linux is never told about a macOS tool');
   }
 });
+
+test('without a sandbox the tour never offers an ACP agent to draft or run trials; T3 Code still drafts', () => {
+  const linux: AgentSettingsView = {
+    backend: 't3', configured: true, agent: null, agents: [{ id: 'claude', name: 'Claude Code', command: 'claude', installed: true, missing: null, custom: false, apiHosts: [], model: null }],
+    t3: { installed: false, path: null, model: null }, trialAgent: null, file: '', sandbox: { available: false, covers: [], doesNotCover: [] },
+  };
+  assert.deepEqual(trialSetup(linux), { drafts: null, runs: null, offer: null }, 'Claude Code is installed, but drafting with it would be refused');
+  assert.deepEqual(trialSetup({ ...linux, backend: 'acp', agent: 'claude' }), { drafts: null, runs: null, offer: null });
+  assert.deepEqual(trialSetup({ ...linux, t3: { installed: true, path: '/x/t3', model: null } }), { drafts: 'T3 Code', runs: null, offer: null });
+  const claude = agentChoices(linux, null, platformWords('linux')).find((c) => c.key === 'acp:claude');
+  assert.deepEqual([claude?.ready, claude?.status], [false, 'no sandbox here']);
+  // With the sandbox (a Mac) the same view offers Claude Code, as before.
+  assert.deepEqual(trialSetup({ ...linux, trialAgent: 'Claude Code', sandbox: { available: true, covers: [], doesNotCover: [] } }), { drafts: null, runs: 'Claude Code', offer: { id: 'claude', name: 'Claude Code' } });
+});
+

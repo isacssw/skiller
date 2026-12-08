@@ -264,8 +264,9 @@ previous="$target.previous"; incoming="$target.incoming"
 rm -f "$previous" "$started" "$incoming"
 # Put the new file beside the old one first (a copy when the file systems differ), so the switch is two renames.
 if ! mv "$staged" "$incoming"; then echo "couldn't place the new app next to the old one"; rm -f "$incoming"; relaunch "$@"; exit 1; fi
-if ! mv "$target" "$previous"; then echo "couldn't move the old app aside"; rm -f "$incoming"; relaunch "$@"; exit 1; fi
-if ! mv "$incoming" "$target"; then echo "couldn't move the new app in; restoring the old one"; mv "$previous" "$target"; rm -f "$incoming"; relaunch "$@"; exit 1; fi
+# On a failed move the checked download goes back where it was, so Skiller can offer it to install by hand.
+if ! mv "$target" "$previous"; then echo "couldn't move the old app aside"; mv "$incoming" "$staged" 2>/dev/null || rm -f "$incoming"; relaunch "$@"; exit 1; fi
+if ! mv "$incoming" "$target"; then echo "couldn't move the new app in; restoring the old one"; mv "$previous" "$target"; mv "$incoming" "$staged" 2>/dev/null || rm -f "$incoming"; relaunch "$@"; exit 1; fi
 echo "$(date) swap: done, opening $target"
 relaunch "$@"
 echo "$(date) swap: the new version runs as process group $group"

@@ -188,7 +188,7 @@ function AgentCard({ home }: { home: (path: string) => string }) {
       <Eyebrow>Built-in agent</Eyebrow>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]" data-testid="agent-setting" title="A change applies to the next session. Each run records the agent and model it used.">
         <dt className="text-grave">Drafts evals</dt><dd className="text-bone">{view.backend === 't3' ? 'T3 Code' : view.agents.find((a) => a.id === view.agent)?.name ?? view.agent} <span className="text-grave">· read-only</span></dd>
-        <dt className="text-grave">Runs trials</dt><dd data-testid="trial-agent" className={view.trialAgent ? 'text-bone' : 'text-blood-hot'}>{view.trialAgent ? <>{view.trialAgent} <span className="text-grave">· in Skiller's sandbox</span></> : 'Nobody yet: install Claude Code and sign in once with claude'}</dd>
+        <dt className="text-grave">Runs trials</dt><dd data-testid="trial-agent" className={view.trialAgent ? 'text-bone' : 'text-blood-hot'}>{view.trialAgent ? <>{view.trialAgent} <span className="text-grave">· in Skiller's sandbox</span></> : !view.sandbox.available ? 'Nobody: Skiller has no sandbox here, so trials are off' : 'Nobody yet: install Claude Code and sign in once with claude'}</dd>
       </dl>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <Segmented<'t3' | 'acp'> label="Agent backend" value={backend} options={[{ value: 't3', label: 'T3 Code' }, { value: 'acp', label: `An agent on ${WORDS.here}` }]} onChange={(b) => { setBackend(b); setModel((b === 't3' ? view.t3.model : chosen?.model) ?? ''); setSaved(false); }} />

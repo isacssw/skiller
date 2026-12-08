@@ -468,6 +468,15 @@ function AgentFix({ agent, who, picked, onSettings }: { agent: AgentSetup; who: 
       </>
     );
   }
+  // No sandbox here (Linux): trials are off whoever is installed, so there is nothing to install for them.
+  if (agent.view && !agent.view.sandbox.available && !who.runs) {
+    return (
+      <div className="mt-4 space-y-3">
+        <p className="text-[13px] text-fog">Skiller has no sandbox for {WORDS.mac ? 'this Mac' : 'Linux'} yet, so it runs no trials here. {who.drafts ? `${who.drafts} still drafts evals.` : 'T3 Code can still draft evals.'}</p>
+        {failed}
+      </div>
+    );
+  }
   if (!who.runs || !who.drafts) {
     return (
       <div className="mt-4 space-y-3">
