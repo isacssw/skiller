@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ScanResult } from '../../src/core/types.ts';
-import type { ActionView, EvalsView, Overview, TeamView, ToolSkillKind } from '../../src/engine/types.ts';
+import type { ActionView, EvalsView, OnboardingView, Overview, TeamView, ToolSkillKind } from '../../src/engine/types.ts';
 import { bridge } from './bridge.ts';
 import { EvalsScreen } from './screens/evals/EvalsScreen.tsx';
 import { InboxScreen } from './screens/inbox/InboxScreen.tsx';
+import { Onboarding, type TourExit } from './screens/onboarding/Onboarding.tsx';
 import { OverviewScreen } from './screens/overview/OverviewScreen.tsx';
 import { SettingsScreen, type SettingsTab } from './screens/settings/SettingsScreen.tsx';
 import { SkillsScreen } from './screens/skills/SkillsScreen.tsx';
@@ -44,6 +45,14 @@ export function App() {
   const [select, setSelect] = useState<SkillSelect & { n: number }>();
   const [team, setTeam] = useState<TeamView>();
   const [connecting, setConnecting] = useState(false);
+  // The first-launch tour: read once at start, and again when Settings › General starts it over.
+  const [tour, setTour] = useState<OnboardingView>();
+  useEffect(() => {
+    const read = () => { bridge().api.onboarding().then(setTour, () => setTour({ state: 'done', step: 'welcome', show: false })); };
+    read();
+    window.addEventListener('skiller-tour', read);
+    return () => window.removeEventListener('skiller-tour', read);
+  }, []);
 
   /** The team as this Mac sees it (cached when offline), and the Overview's counts that depend on it. */
   const loadTeam = useCallback((sync = false) => {
@@ -113,7 +122,8 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setJumping((j) => !j); }
+      // The tour has no ⌘K: it would open behind it, then pop up when the tour ends.
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !document.querySelector('[data-testid="tour"]')) { e.preventDefault(); setJumping((j) => !j); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -168,6 +178,32 @@ export function App() {
       case 'settings': return <SettingsScreen key={settingsTab} scan={scan} team={team} onTeam={refreshTeam} initialTab={settingsTab} />;
     }
   };
+
+  const endTour = (state: 'done' | 'skipped', exit: TourExit = { to: 'overview' }) => {
+    setTour((t) => (t ? { ...t, state, show: false } : t));
+    void bridge().api.setOnboarding({ state }).catch(() => {});
+    if (state === 'skipped') setToast({ text: 'Tour skipped. Settings › General has it.' });
+    if (exit.to === 'draft') go({ screen: 'evals', open: { kind: 'draft', target: { kind: 'skill', id: exit.skill }, tasks: 3 } });
+    else if (exit.to === 'agent-settings') { setSettingsTab('agent'); go({ screen: 'settings' }); }
+    else go({ screen: 'overview' });
+    if (exit.to === 'add') setAdding(true);
+  };
+  // Nothing shows until it is known whether the tour opens, so the app never flashes behind it.
+  if (!tour) return <div className="h-full bg-void" />;
+  if (tour.show) {
+    return (
+      <Onboarding
+        start={tour.step}
+        scan={scan}
+        overview={overview}
+        error={error}
+        loading={loading}
+        onRescan={() => rescan(true)}
+        onSkip={() => endTour('skipped')}
+        onDone={(exit) => endTour('done', exit)}
+      />
+    );
+  }
 
   return (
     <div className="flex h-full bg-void text-bone">

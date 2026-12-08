@@ -31,6 +31,16 @@ function findSkillDirs(root: string, loc: Location): string[] {
   return found;
 }
 
+/** macOS privacy or file permissions can hide a folder that is there: it lists as a folder but can't be read. */
+function isReadable(path: string): boolean {
+  try {
+    readdirSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isDirectory(path: string): boolean {
   try {
     return statSync(path).isDirectory();
@@ -55,9 +65,10 @@ export function scan(home: string): ScanResult {
   for (const loc of LOCATIONS) {
     const root = join(home, loc.path);
     const exists = isDirectory(root);
+    const denied = exists && !isReadable(root);
     const dirs = exists ? findSkillDirs(root, loc) : [];
     const live = dirs.filter((dir) => loc.kind === 'user' || inactive(loc, dir) === null);
-    locations.push({ path: root, agent: loc.agent, kind: loc.kind, exists, skills: live.length, notLoaded: dirs.length - live.length });
+    locations.push({ path: root, agent: loc.agent, kind: loc.kind, exists, skills: live.length, notLoaded: dirs.length - live.length, ...(denied ? { denied: true as const } : {}) });
     for (const dir of live) {
       let realPath: string;
       try {

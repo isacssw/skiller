@@ -73,6 +73,7 @@ export function agentSettingsView(home: string, sandbox: AgentSettingsView['sand
   const t3 = findT3(path);
   return {
     backend: settings.backend,
+    configured: settings.configured,
     agent: settings.agent,
     agents: acpAgents(settings).map((a) => {
       const launch = launchFor(a, {}, path);

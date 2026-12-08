@@ -53,6 +53,8 @@ const KNOWN_ACP_AGENTS: readonly AcpAgent[] = [
 
 export type AgentSettings = {
   backend: 't3' | 'acp';
+  /** The file names a backend: someone chose. Without it Skiller drafts with T3 Code, a default nobody picked. */
+  configured: boolean;
   /** The ACP agent's id, when `backend` is `acp`. */
   agent: string | null;
   /** The model per agent id (`t3` for T3); the agent's own default when absent. */
@@ -86,7 +88,8 @@ export function readAgentSettings(home: string): AgentSettings {
   const custom = Array.isArray(file?.agents) ? file.agents.map(agentFrom).filter((a): a is AcpAgent => a !== null) : [];
   const agent = isString(file?.agent) ? file.agent : null;
   const models = isRecord(file?.models) ? Object.fromEntries(Object.entries(file.models).filter((e): e is [string, string] => isModel(e[1]))) : {};
-  return { backend: file?.backend === 'acp' && agent ? 'acp' : 't3', agent, models, custom };
+  const backend = file?.backend === 'acp' && agent ? 'acp' : 't3';
+  return { backend, configured: file?.backend === 't3' || backend === 'acp', agent, models, custom };
 }
 
 /** Saves the backend, agent and model, keeping the agents you added. */
@@ -168,5 +171,12 @@ function keychainLogin(home: string | undefined): { readable: string[] } | Recor
   return { readable: [own] };
 }
 
-/** Where `t3` is: T3 Code's own folder in the account's home, else the search path. */
-export const findT3 = (path = searchPath()): string | null => findCommand(join(userInfo().homedir || homedir(), '.t3/bin/t3'), path) ?? findCommand('t3', path);
+/**
+ * Where `t3` is: T3 Code's own folder in the account's home, else the search path. `SKILLER_T3` pins it to one path
+ * (drives put a stand-in there, or nothing), so a T3 Code on the Mac never decides what a drive sees.
+ */
+export const findT3 = (path = searchPath()): string | null => {
+  const pinned = process.env.SKILLER_T3;
+  if (pinned !== undefined) return pinned ? findCommand(pinned, path) : null;
+  return findCommand(join(userInfo().homedir || homedir(), '.t3/bin/t3'), path) ?? findCommand('t3', path);
+};

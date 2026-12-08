@@ -71,7 +71,8 @@ const APP = {
     main: '.',
     args: [],
     windowUrl: 'renderer/index.html',
-    video: 'frames',
+    // VERIFY_VIDEO=native tries Playwright's recordVideo; a blank or missing recording falls back to the frames.
+    video: process.env.VERIFY_VIDEO === 'native' ? 'native' : 'frames',
     cdpPort: 9333,
     start: null,
   },
@@ -94,6 +95,9 @@ const APP = {
       // The built-in agent is the scripted ACP agent (fixtures/fake-acp-agent): no real agent, no model, no network.
       // A short delay between its steps lets a drive see a run going, and cancel it.
       withFakeAgent(home, ['--delay-ms', '120']);
+      // The fixture is a home Skiller hasn't used, so the first-launch tour would open. Journeys start past it;
+      // VERIFY_TOUR=1 keeps it, for journeys/onboarding.mjs.
+      if (process.env.VERIFY_TOUR !== '1') fs.writeFileSync(path.join(home, '.skiller/onboarding.json'), JSON.stringify({ version: 1, state: 'done', step: 'welcome' }));
     },
   },
 
@@ -102,6 +106,9 @@ const APP = {
   env: (run) => ({
     SKILLER_HOME: USE_REAL_HOME ? REAL_HOME : GIVEN_HOME ?? path.join(run.dir, 'home'),
     SKILLER_OPEN_STUB: path.join(run.dir, 'opened.log'),
+    // SKILLER_T3 (tour drives): T3 Code is the stand-in at this path when a journey puts one there, else not on the
+    // Mac, so a real T3 Code never decides what the tour shows.
+    ...(process.env.VERIFY_TOUR === '1' ? { SKILLER_T3: path.join(run.dir, 't3-stand-in/t3') } : {}),
     ...(GIVEN_HOME ? { HOME: REAL_HOME } : {}),
   }),
 

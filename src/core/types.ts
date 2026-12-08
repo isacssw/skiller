@@ -56,7 +56,11 @@ export type Skill = {
 };
 
 /** `skills`: folders the agent loads. `notLoaded`: leftovers beside them (a signed-out account's sync, an old plugin version, a catalog). */
-export type LocationReport = { path: string; agent: Agent; kind: InstallKind; exists: boolean; skills: number; notLoaded: number };
+export type LocationReport = {
+  path: string; agent: Agent; kind: InstallKind; exists: boolean; skills: number; notLoaded: number;
+  /** There, but Skiller may not read it (file permissions, or macOS privacy settings). */
+  denied?: true;
+};
 
 export type ScanResult = {
   home: string;

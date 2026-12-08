@@ -9,6 +9,7 @@ import type { ScanResult } from '../core/types.ts';
 import { listWorkflows, parseWorkflow } from '../core/workflow.ts';
 import { createEvals } from './evals/index.ts';
 import { createLifecycle } from './lifecycle.ts';
+import { readOnboarding, writeOnboarding } from './onboarding.ts';
 import { createProposals } from './proposals.ts';
 import { homeTrashHost, type Host } from './ops.ts';
 import { buildOverview } from './overview.ts';
@@ -117,6 +118,8 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     skillDetail: life.skillDetail,
     settings: life.settings,
     updateSettings: life.updateSettings,
+    onboarding: async () => readOnboarding(home),
+    setOnboarding: async (input) => writeOnboarding(home, input),
     fetchRepo: life.fetchRepo,
     planAdd: life.planAdd,
     planCreate: life.planCreate,

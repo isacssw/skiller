@@ -99,15 +99,15 @@ function createWindow(): BrowserWindow {
   return win;
 }
 
-/** Waits for the Overview (the first scan) to render, or fails after a minute. */
+/** Waits for the Overview (the first scan) to render, or the first-launch tour on a home Skiller hasn't used; fails after a minute. */
 async function runSmoke(win: BrowserWindow): Promise<void> {
   const shown = await win.webContents.executeJavaScript(`new Promise((resolve) => {
     const started = Date.now();
-    const look = () => document.querySelector('[data-testid="overview-summary"]') ? resolve(true)
+    const look = () => document.querySelector('[data-testid="overview-summary"], [data-testid="tour"]') ? resolve(true)
       : Date.now() - started > 60000 ? resolve(false) : setTimeout(look, 100);
     look();
   })`) as unknown;
-  console.log(shown === true ? 'smoke: ok, the Overview rendered' : 'smoke: FAIL, the Overview did not render');
+  console.log(shown === true ? 'smoke: ok, the Overview (or the tour) rendered' : 'smoke: FAIL, neither the Overview nor the tour rendered');
   app.exit(shown === true ? 0 : 1);
 }
 
