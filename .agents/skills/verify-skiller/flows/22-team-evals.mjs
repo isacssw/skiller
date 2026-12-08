@@ -21,7 +21,7 @@ export const useCase = {
     'Team runs say "Ran on acme" with the server\'s agent.',
     'Run on acme is off for people who may not run, with the reason in words.',
     'A team workflow has no Draft eval or Run eval; its run inspector says it ran on acme.',
-    'A protocol mismatch is explained, not a crash.',
+    'When the server can\'t be reached or runs another version, the screen says so in plain words, not a crash.',
   ],
   checks: [
     'Each person only sees the actions their role allows.',

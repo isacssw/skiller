@@ -11,12 +11,12 @@ export const useCase = {
     'On the Overview, read the Agents bars and click Sync N missing links.',
     'Read the plan: one link per missing skill and agent, and why any are skipped.',
     'Click Sync and read the result per agent.',
-    'Click Done and read the bars again.',
+    'Click Done and read Loaded by your agents again.',
   ],
   expected: [
     'The plan lists each link as "Link <agent folder>/<skill> → <where the skill lives>", grouped by agent.',
     'A skill whose name clashes (handoff) is skipped, with the reason.',
-    'After Sync, every agent loads more of your skills; Loaded by your agents goes up.',
+    'After Sync, every agent loads every skill it can: Loaded by your agents goes up (here to 14 / 14), and the Agents bars fold away once nothing is missing.',
   ],
   checks: [
     'Nothing is written before Sync is clicked.',
@@ -51,10 +51,9 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await page.getByRole('button', { name: 'Rescan' }).click();
   await page.waitForFunction((n) => Number(document.querySelector('[data-testid="tile-reach-number"]')?.textContent?.trim()) > n, before, { timeout: 20000 }).catch(() => {});
   const after = Number((await page.getByTestId('tile-reach-number').innerText()).trim());
   assert.ok(after > before, `Loaded by your agents went up: ${before} → ${after}`);
-  await coverage.scrollIntoViewIfNeeded().catch(() => {});
+  await page.getByTestId('tile-reach').scrollIntoViewIfNeeded().catch(() => {});
   await shot('after');
 });

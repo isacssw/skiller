@@ -81,6 +81,7 @@ async function setCard(page, card) {
       p.appendChild(document.createTextNode(text));
       box.appendChild(p);
     }
+    el.style.background = card.opaque ? '#000' : '';
     el.style.display = 'flex';
   }, card).catch(() => {});
 }
@@ -218,7 +219,10 @@ export function flow(useCase, body) {
       await wait(raw, 4500);
       await setCard(raw, null);
     }
-    const api = { ...ctx, page, raw: () => raw, step, say, pause, shot, relaunch, privacy };
+    // atEnd(fn): clean-up that runs after the end caption (a server stopped earlier would change the last frames).
+    const cleanups = [];
+    const atEnd = (fn) => { cleanups.push(fn); };
+    const api = { ...ctx, page, raw: () => raw, step, say, pause, shot, relaunch, privacy, atEnd };
     try {
       await body(api);
     } finally {
@@ -227,6 +231,9 @@ export function flow(useCase, body) {
         await setCaption(raw, '✓', `Done: ${useCase.title}`, useCase.expected.at(-1));
         await wait(raw, 3000);
       }
+      // The recorder runs until the drive closes: cover clean-up's frames with an end card, not a changed screen.
+      if (PACE > 0 && cleanups.length) await setCard(raw, { kicker: `Skiller · user flow ${useCase.id}`, title: `End of: ${useCase.title}`, lines: [], opaque: true });
+      for (const fn of cleanups.reverse()) await fn();
     }
     assert.ok(leaks.size === 0, 'privacy: no personal info on any step', leaks.size ? [...leaks].join('; ') : `${n} steps checked`);
     assert.ok(n === total, `every written step was driven (${n} of ${total})`);

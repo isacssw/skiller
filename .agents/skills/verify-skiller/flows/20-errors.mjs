@@ -3,6 +3,9 @@ import path from 'node:path';
 import { fixture, reseedDemo } from './demo-home.mjs';
 import { flow, nav } from './lib.mjs';
 
+// One line of an error, short enough for the caption band.
+const clip = (text) => { const line = text.split('\n')[0]; return line.length > 110 ? `${line.slice(0, 110)}…` : line; };
+
 export const useCase = {
   id: '20',
   title: 'When things go wrong: unreachable repo, a failed install, an agent that is not installed',
@@ -51,7 +54,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run }) => {
   await assert.visible(err, 'Fetch fails with an error in the dialog', 60000);
   const message = (await err.innerText().catch(() => '')).trim();
   assert.ok(message.length > 0, `the error says: "${message}"`);
-  await say(`The dialog says: ${message.split('\n')[0].slice(0, 140)}`);
+  await say(`The dialog says: ${clip(message)}`);
   await shot('fetch-error');
 
   await step();
@@ -94,7 +97,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run }) => {
   await assert.visible(alert, 'Draft eval says the agent can\'t start', 30000);
   const why = (await alert.innerText().catch(() => '')).trim();
   assert.ok(/Codex|install|can't find|missing/i.test(why), `it names the problem: "${why.split('\n')[0]}"`);
-  await say(`It says: ${why.split('\n')[0].slice(0, 140)}`);
+  await say(`It says: ${clip(why)}`);
   await shot('agent-missing');
 
   await step();
