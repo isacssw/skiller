@@ -62,7 +62,7 @@ export default async ({ page, assert, shot, run, log }) => {
       }
       const hidden = stops.filter((s) => !s.visible);
       report.push({ screen, stops });
-      assert.equal(hidden.length, 0, `${screen}: every one of ${n} Tab stops shows its focus (${hidden.map((h) => h.name).slice(0, 4).join(' | ')})`);
+      assert.equal(hidden.length, 0, `${screen}: every one of ${n} Tab stops shows its focus${hidden.length ? ` (${hidden.map((h) => h.name).slice(0, 4).join(' | ')})` : ''}`);
       return stops;
     };
 

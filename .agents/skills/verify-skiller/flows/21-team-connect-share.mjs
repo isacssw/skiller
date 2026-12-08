@@ -19,7 +19,7 @@ export const useCase = {
     'Switch Skills to Team: review-guide is available. Click it, then Get a copy.',
     'Ben suggests a change; approve it in the Inbox, then open the update and Apply it.',
     'Open Settings › Team: members, roles and devices.',
-    'The server goes offline: the Team tile says so and team actions wait. Then it comes back.',
+    'The server goes offline: the Team tile says so and team actions say why they wait.',
   ],
   expected: [
     'Connecting shares nothing from the Mac (the toast says so).',

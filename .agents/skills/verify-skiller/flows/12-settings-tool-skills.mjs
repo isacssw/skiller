@@ -77,6 +77,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await page.getByRole('tab', { name: 'Folders' }).click();
   for (const kind of kinds) await shown.getByLabel(kind).uncheck();
   await nav(page, 'Skills').click();
-  assert.equal(await whose.count(), 0, 'unticked: the Whose switch goes away');
+  await assert.visible(row('architect'), 'Skills is back', 30000);
+  await assert.hidden(whose, 'unticked: the Whose switch goes away', 15000);
+  await assert.hidden(row('figma-use'), 'and the tool skills with it', 15000);
   await say('Only your skills again.');
 });

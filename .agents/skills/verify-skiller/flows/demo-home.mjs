@@ -32,8 +32,11 @@ const EXTRA_BODY = {
 };
 
 /** Rewrites the description line (and adds a body) of the fixture skill at `file`, keeping everything the map reads. */
+// Some installs are links to the stack's copy: polish each real file once.
+let polished = new Set();
 function polish(file, name) {
-  if (!fs.existsSync(file)) return;
+  if (!fs.existsSync(file) || polished.has(fs.realpathSync(file))) return;
+  polished.add(fs.realpathSync(file));
   let text = fs.readFileSync(file, 'utf8');
   if (DESCRIPTIONS[name]) text = text.replace(/^description: ".*"$/m, `description: "${DESCRIPTIONS[name]}"`);
   if (EXTRA_BODY[name]) text = `${text.trimEnd()}${EXTRA_BODY[name]}`;
@@ -43,6 +46,7 @@ function polish(file, name) {
 /** The fixture home, polished, plus skills in each agent's own folder. `home` must exist and be empty. */
 export function demoHome(home) {
   fixture.makeFixtureHome(home);
+  polished = new Set();
   fixture.withFakeAgent(home, ['--delay-ms', '120']);
   const stack = path.join(home, 'src/stack/skills');
   for (const name of Object.keys(DESCRIPTIONS)) {

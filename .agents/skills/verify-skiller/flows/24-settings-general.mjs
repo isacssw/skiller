@@ -6,7 +6,7 @@ export const useCase = {
   title: 'Check the home folder, new-skill folder, version and team settings',
   who: 'A developer checking how Skiller is set up on their Mac.',
   goal: 'See which home folder Skiller reads, set where new skills go, see the app version and update state, and the team settings before connecting.',
-  preconditions: 'The sample home; no team connected; no network (so updates can\'t be checked).',
+  preconditions: 'The sample home; no team connected; no network.',
   steps: [
     'Open Settings: the General tab.',
     'Read Home: the folder Skiller reads skills under.',
@@ -17,7 +17,7 @@ export const useCase = {
   expected: [
     'Home shows the folder being scanned.',
     'The new-skill folder is saved and used by + Add skill › New skill.',
-    'About names the version; with no network, the update line says so instead of failing silently.',
+    'About names the version and how this copy updates (run from source: pull the repository; the installed app checks GitHub).',
     'Team says it is not connected and how to connect; connecting shares nothing.',
   ],
   checks: [

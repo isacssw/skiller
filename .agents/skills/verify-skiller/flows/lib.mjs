@@ -33,7 +33,7 @@ async function installOverlay(page, idle) {
         display: flex; align-items: center; gap: 18px; padding: 0 28px; box-sizing: border-box; color: #fff; }
       #flow-caption { flex: 1; font-size: 19px; line-height: 1.3; }
       #flow-caption .n { color: #f5c518; font-weight: 700; margin-right: 12px; font-variant-numeric: tabular-nums; }
-      #flow-caption .sub { display: block; color: #bdbdbd; font-size: 15px; margin-top: 3px; }
+      #flow-caption .sub { display: block; color: #bdbdbd; font-size: 15px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 1360px; }
       #flow-caption .idle { color: #8a8a8a; font-size: 15px; }
       #flow-ring { position: absolute; display: none; border: 3px solid #f5c518; border-radius: 8px; box-shadow: 0 0 0 4px rgba(245,197,24,0.25), 0 0 18px rgba(245,197,24,0.55); transition: all 120ms ease-out; }
       #flow-key { display: none; background: #f5c518; color: #000; font-weight: 700; font-size: 17px; border-radius: 8px; padding: 6px 14px; white-space: nowrap; }
@@ -224,7 +224,7 @@ export function flow(useCase, body) {
     } finally {
       await privacy('end');
       if (PACE > 0) {
-        await setCaption(raw, '✓', `Done: ${useCase.title}`, useCase.expected[0]);
+        await setCaption(raw, '✓', `Done: ${useCase.title}`, useCase.expected.at(-1));
         await wait(raw, 3000);
       }
     }
