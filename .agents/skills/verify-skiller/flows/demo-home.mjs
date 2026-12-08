@@ -9,6 +9,11 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const fixture = await import(pathToFileURL(path.join(REPO, 'tests/fixture-home.ts')).href);
 
 const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+// A seeded home is one Skiller hasn't used, so the first-launch tour would open over every flow. Flows start past it,
+// as control-skiller's fixture does; VERIFY_TOUR=1 keeps it (journeys/onboarding.mjs drives the tour).
+const pastTour = (home) => {
+  if (process.env.VERIFY_TOUR !== '1') write(path.join(home, '.skiller/onboarding.json'), JSON.stringify({ version: 1, state: 'done', step: 'welcome' }));
+};
 const skill = (dir, name, description, body) => write(path.join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: "${description}"\n---\n\n# ${name}\n\n${body.trim()}\n`);
 
 /** Real-sounding descriptions and bodies for the fixture's skills; the lines the workflow map reads stay as they are. */
@@ -48,6 +53,7 @@ export function demoHome(home) {
   fixture.makeFixtureHome(home);
   polished = new Set();
   fixture.withFakeAgent(home, ['--delay-ms', '120']);
+  pastTour(home);
   const stack = path.join(home, 'src/stack/skills');
   for (const name of Object.keys(DESCRIPTIONS)) {
     polish(path.join(stack, name, 'SKILL.md'), name);
@@ -84,6 +90,7 @@ export function emptyHome(home) {
   for (const entry of fs.readdirSync(home)) fs.rmSync(path.join(home, entry), { recursive: true, force: true });
   // Skiller's own settings still name the scripted agent, so nothing real could ever run.
   fixture.withFakeAgent(home, ['--delay-ms', '120']);
+  pastTour(home);
 }
 
 /** Replaces the fixture seed with the demo home. Use as a flow's `seed`. */
