@@ -51,6 +51,13 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": ["electron", "esbuild"],
-    "ignoredBuiltDependencies": ["electron-winstaller"]
+    "overrides": {
+      "electron-builder-squirrel-windows": "-",
+      "@electron/asar@<4.3.4": "^4.3.4",
+      "@electron/universal@<3.0.6": "^3.0.6",
+      "glob@<14.0.6": "^14.0.6",
+      "minimatch@>=7.0.0 <11.0.8": "^11.0.8",
+      "tar@<8.0.2": "^8.0.2"
+    }
   }
 }
