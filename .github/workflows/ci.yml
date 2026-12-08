@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          mkdir -p "$RUNNER_TEMP/pnpm-bin"
+          corepack enable --install-directory "$RUNNER_TEMP/pnpm-bin" pnpm
+          echo "$RUNNER_TEMP/pnpm-bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      # Types for the three projects, then `pnpm lint`: oxlint (type-aware), scripts/lint-repo.ts, scripts/scan-private.ts and knip.
+      - run: pnpm check
+      # Secret scan of every commit with .gitleaks.toml. The binary is pinned by version and checksum (as in Serra).
+      - name: Scan for secrets
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_darwin_arm64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git . --config .gitleaks.toml --redact --no-banner
+      # Names, home folders, emails, private addresses and hostnames (scripts/scan-private.ts): every file, then the
+      # files, messages and author lines of the commits this run adds (all of history on a first push or a manual run).
+      # Private words come from the SKILLER_PRIVATE_TERMS secret, one per line; fork PRs get the shape checks only.
+      - name: Scan for personal information
+        env:
+          SKILLER_PRIVATE_TERMS: ${{ secrets.SKILLER_PRIVATE_TERMS }}
+          SINCE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          [ -n "$SKILLER_PRIVATE_TERMS" ] || echo "::warning::SKILLER_PRIVATE_TERMS is not set: checking shapes only, no private words."
+          pnpm lint:private
+          node scripts/scan-private.ts --history --since "$SINCE"
+      - run: pnpm test
+
+  # Builds the app as a release does (ad-hoc signed, arm64 .dmg), smoke-tests it, and keeps the .dmg for a week.
+  app:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          mkdir -p "$RUNNER_TEMP/pnpm-bin"
+          corepack enable --install-directory "$RUNNER_TEMP/pnpm-bin" pnpm
+          echo "$RUNNER_TEMP/pnpm-bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm app:package
+      - name: Smoke-test the packaged app
+        timeout-minutes: 5
+        run: pnpm app:smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skiller-app-${{ github.sha }}
+          path: release/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

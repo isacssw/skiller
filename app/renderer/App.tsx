@@ -1,0 +1,207 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ScanResult } from '../../src/core/types.ts';
+import type { ActionView, EvalsView, Overview, TeamView, ToolSkillKind } from '../../src/engine/types.ts';
+import { bridge } from './bridge.ts';
+import { EvalsScreen } from './screens/evals/EvalsScreen.tsx';
+import { InboxScreen } from './screens/inbox/InboxScreen.tsx';
+import { OverviewScreen } from './screens/overview/OverviewScreen.tsx';
+import { SettingsScreen, type SettingsTab } from './screens/settings/SettingsScreen.tsx';
+import { SkillsScreen } from './screens/skills/SkillsScreen.tsx';
+import { WorkflowsScreen } from './screens/workflows/WorkflowsScreen.tsx';
+import { AddSheet } from './shell/AddSheet.tsx';
+import { ConnectDialog } from './shell/ConnectDialog.tsx';
+import type { CompareOpen, EvalOpen, Screen, SkillSelect, SkillsFocus, Target } from './shell/nav.logic.ts';
+import { QuickJump } from './shell/QuickJump.tsx';
+import { inboxNow, inboxWords } from './shell/inbox.logic.ts';
+import { jumpItems } from './shell/quickjump.logic.ts';
+import { Sidebar } from './shell/Sidebar.tsx';
+import { evalsLive } from './shell/nav.logic.ts';
+import { PlanDialog, Toast, actionLine, type PlanRequest } from './ui/index.ts';
+
+export function App() {
+  const [screen, setScreen] = useState<Screen>('overview');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
+  const [focus, setFocus] = useState<SkillsFocus>();
+  const [entry, setEntry] = useState<string>();
+  const [compareOpen, setCompareOpen] = useState<CompareOpen>();
+  const [evalOpen, setEvalOpen] = useState<EvalOpen>();
+  // Every visit to Evals opens it afresh: the sidebar's Evals goes back to the list from a suite or a run.
+  const [evalsVisit, setEvalsVisit] = useState(0);
+  const [scan, setScan] = useState<ScanResult>();
+  const [overview, setOverview] = useState<Overview>();
+  const [error, setError] = useState<string>();
+  const [loading, setLoading] = useState(false);
+  const [jumping, setJumping] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [request, setRequest] = useState<PlanRequest>();
+  const [toast, setToast] = useState<{ text: string; undo?: string }>();
+  // A note with nothing to act on fades after a few seconds, so it never sits over a control; one with Undo stays.
+  useEffect(() => {
+    if (!toast || toast.undo) return;
+    const timer = setTimeout(() => setToast(undefined), 5000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  const [select, setSelect] = useState<SkillSelect & { n: number }>();
+  const [team, setTeam] = useState<TeamView>();
+  const [connecting, setConnecting] = useState(false);
+
+  /** The team as this Mac sees it (cached when offline), and the Overview's counts that depend on it. */
+  const loadTeam = useCallback((sync = false) => {
+    const api = bridge().api;
+    (sync ? api.teamSync() : api.teamView()).then(setTeam, () => {}).finally(() => { void api.overview().then(setOverview, () => {}); });
+  }, []);
+  const refreshTeam = useCallback(() => loadTeam(false), [loadTeam]);
+  // The eval draft open in Eval Studio is in front of you, not waiting in the Inbox. Opening, approving or leaving a
+  // suite reads the Inbox again, so the badge follows at once.
+  const [viewing, setViewing] = useState<string | null>(null);
+  const onViewing = useCallback((suite: { id: string; status: string | null } | null) => {
+    setViewing(suite?.id ?? null);
+    refreshTeam();
+  }, [refreshTeam]);
+  const inbox = inboxNow(team?.inbox, team?.count ?? overview?.inbox ?? 0, viewing);
+  // The main process follows the team server's events and says when anything changed.
+  useEffect(() => {
+    loadTeam(false);
+    return bridge().team.subscribe(() => loadTeam(false));
+  }, [loadTeam]);
+
+  /** Scans again; the team rows read your copies too, so they are read again with it (local edits, Suggest change). */
+  const rescan = useCallback((withTeam = false) => {
+    setLoading(true);
+    if (withTeam) refreshTeam();
+    const api = bridge().api;
+    api.scan()
+      .then(async (result) => { const next = await api.overview(); setScan(result); setOverview(next); setError(undefined); })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setLoading(false));
+  }, [refreshTeam]);
+  useEffect(() => rescan(), [rescan]);
+  // Suites and runs: whether an eval is running shows on the Overview and in the sidebar. Read every 3 s while a run
+  // is live, every 15 s otherwise, and whenever the screen changes.
+  const [evals, setEvals] = useState<EvalsView>();
+  const live = evalsLive(evals);
+  useEffect(() => {
+    let stopped = false;
+    const read = () => { void bridge().api.evals().then((v) => { if (!stopped) setEvals(v); }, () => {}); };
+    read();
+    const timer = setInterval(read, live ? 3000 : 15_000);
+    return () => { stopped = true; clearInterval(timer); };
+  }, [live, screen, overview]);
+  // A toast stays 12 seconds, long enough to Undo.
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(undefined), 12_000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  /** After any write: scan again, and say what happened, with Undo when it can be undone. */
+  const [afterSelect, setAfterSelect] = useState<string>();
+  // `undoHere`: the screen says what changed in place, with its own Undo, so no toast repeats it.
+  const announce = (a: ActionView, undoHere = false) => {
+    rescan(true);
+    if (undoHere) return;
+    setToast({ text: actionLine(a), ...(a.canUndo ? { undo: a.id } : {}) });
+  };
+  // From a dialog: once it closes, Skills selects what it changed.
+  const applied = (a: ActionView) => { announce(a); setAfterSelect(a.select ?? undefined); };
+  const undo = (id: string) => {
+    setToast({ text: 'Undoing…' });
+    bridge().api.undo(id)
+      .then((a) => { rescan(true); setToast({ text: actionLine(a) }); if (a.select) go({ screen: 'skills', select: { name: a.select } }); })
+      .catch((e: unknown) => setToast({ text: e instanceof Error ? e.message : String(e) }));
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setJumping((j) => !j); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const go = (target: Target) => {
+    setFocus(target.screen === 'skills' ? target.focus : undefined);
+    const pick = target.screen === 'skills' ? target.select : undefined;
+    if (pick) setSelect((s) => ({ ...pick, n: (s?.n ?? 0) + 1 }));
+    setEntry(target.screen === 'workflows' ? target.entry : undefined);
+    setCompareOpen(target.screen === 'workflows' ? target.compare : undefined);
+    const opening = target.screen === 'evals' ? target.open : undefined;
+    setEvalOpen(opening);
+    if (target.screen === 'evals') setEvalsVisit((n) => n + 1);
+    // Runs finish and the agent's edits land without a rescan, so the Overview reads them again each time it opens.
+    if (target.screen === 'overview') void bridge().api.overview().then(setOverview, () => {});
+    setScreen(target.screen);
+  };
+  // ⌘K lists your skills, and a tool's only when Settings › Folders shows its kind.
+  const [toolKinds, setToolKinds] = useState<ToolSkillKind[]>([]);
+  useEffect(() => {
+    const load = () => { void bridge().api.settings().then((s) => setToolKinds(s.toolSkills), () => {}); };
+    load();
+    window.addEventListener('skiller-settings', load);
+    return () => window.removeEventListener('skiller-settings', load);
+  }, []);
+  const items = useMemo(() => jumpItems(scan, toolKinds), [scan, toolKinds]);
+
+  const body = () => {
+    if (error) return <div role="alert" className="p-10 text-sm text-blood-hot">Something went wrong: {error}</div>;
+    if (!scan || !overview) return <div className="p-10 text-sm text-grave">Reading your skills…</div>;
+    switch (screen) {
+      case 'overview': return <OverviewScreen overview={overview} evals={evals} inbox={inbox.count} inboxWords={inboxWords(inbox.items, inbox.count)} onGo={go} onAdd={() => setAdding(true)} onPlan={setRequest} />;
+      case 'skills': return <SkillsScreen key={focus ? JSON.stringify(focus) : 'all'} scan={scan} focus={focus} select={select} onClearFocus={() => setFocus(undefined)} onAdd={() => setAdding(true)} onPlan={setRequest} onApplied={announce} onUndo={undo} onChanged={() => rescan(true)} onEvals={(open) => go({ screen: 'evals', open })} team={team} onTeam={refreshTeam} />;
+      case 'workflows': return (
+        <WorkflowsScreen
+          key={`${entry ?? 'default'}:${compareOpen?.after ?? ''}`}
+          scan={scan}
+          initialEntry={entry}
+          initialCompare={compareOpen}
+          onDraftEval={(id, tasks) => go({ screen: 'evals', open: { kind: 'draft', target: { kind: 'workflow', id }, ...(tasks ? { tasks } : {}) } })}
+          onOpenSuite={(id) => go({ screen: 'evals', open: { kind: 'suite', id } })}
+          onOpenRun={(id, trial) => go({ screen: 'evals', open: { kind: 'run', id, ...(trial ? { trial } : {}) } })}
+          onSkill={(name) => go({ screen: 'skills', select: { name, tab: 'content' } })}
+          onSkillHistory={(name) => go({ screen: 'skills', select: { name, tab: 'history' } })}
+          team={team}
+        />
+      );
+      case 'evals': return <EvalsScreen key={evalsVisit} untested={overview.evidence.untested} {...(evalOpen ? { open: evalOpen } : {})} team={team} onTeam={refreshTeam} onSkill={(name) => go({ screen: 'skills', select: { name, tab: 'content' } })} onViewing={onViewing}
+        onCompare={(c) => go({ screen: 'workflows', entry: c.entry, compare: { before: c.before, after: c.after } })} />;
+      case 'inbox': return <InboxScreen team={team} onTeam={refreshTeam} onPlan={setRequest} onGo={go} />;
+      case 'settings': return <SettingsScreen key={settingsTab} scan={scan} team={team} onTeam={refreshTeam} initialTab={settingsTab} />;
+    }
+  };
+
+  return (
+    <div className="flex h-full bg-void text-bone">
+      <Sidebar
+        screen={screen}
+        onScreen={(s) => { setSettingsTab('general'); go({ screen: s }); }}
+        onTeamSettings={() => { setSettingsTab('team'); go({ screen: 'settings' }); }}
+        inbox={inbox.count}
+        live={live}
+        inboxWords={inboxWords(inbox.items, inbox.count)}
+        team={team?.status ?? overview?.team}
+        onConnect={() => setConnecting(true)}
+        onTeamRetry={() => loadTeam(true)}
+        scannedAt={scan?.scannedAt}
+        home={scan?.home}
+        loading={loading}
+        onRescan={() => rescan(true)}
+        onQuickJump={() => setJumping(true)}
+      />
+      <main className="min-w-0 flex-1">{body()}</main>
+      {connecting ? <ConnectDialog onClose={() => setConnecting(false)} onPaired={() => { refreshTeam(); setToast({ text: 'Connected. Nothing on this Mac was shared.' }); }} /> : null}
+      {jumping ? <QuickJump items={items} onGo={go} onClose={() => setJumping(false)} /> : null}
+      {adding && scan ? <AddSheet home={scan.home} onApplied={applied} onClose={() => setAdding(false)} onDone={(s) => go({ screen: 'skills', select: s })} /> : null}
+      {request && scan ? (
+        <PlanDialog
+          load={request.load}
+          verb={request.verb}
+          intro={request.intro}
+          home={scan.home}
+          onApplied={applied}
+          onClose={() => { setRequest(undefined); if (afterSelect) go({ screen: 'skills', select: { name: afterSelect } }); setAfterSelect(undefined); }}
+        />
+      ) : null}
+      {toast ? <Toast onClose={() => setToast(undefined)} {...(toast.undo ? { action: { label: 'Undo', run: () => { if (toast.undo) undo(toast.undo); } } } : {})}>{toast.text}</Toast> : null}
+    </div>
+  );
+}

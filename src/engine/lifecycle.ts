@@ -1,0 +1,822 @@
+// The skills lifecycle (plan section 3b): add from a repository, create, edit, sync missing, resolve drift and
+// clash, delete, and the History with Retry failed and Undo. Every write is a plan first: a `plan…` call returns the
+// exact operations and keeps them under an id; `applyPlan(id)` runs exactly those, records the result, and updates
+// Skiller's lock as each operation succeeds.
+import { randomUUID } from 'node:crypto';
+import { accessSync, constants, existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, unlinkSync } from 'node:fs';
+import { dirname, join, resolve, sep } from 'node:path';
+import { parseFrontmatter } from '../core/frontmatter.ts';
+import { hashFolder } from '../core/hash.ts';
+import { SKIP_DIRS } from '../core/locations.ts';
+import type { Copy, Harness, ScanResult, Skill } from '../core/types.ts';
+import { isRecord, isString, readJsonOrNull } from '../lib/guards.ts';
+import { AGENTS, DEST_FOLDER, DEST_LABEL, DESTINATIONS, READS_FROM, type AgentDef, type Destination } from './agents.ts';
+import { fetchRepo, parseRepoAddress, SKILL_NAME, type Fetched } from './fetch.ts';
+import type { Provenance } from './model.ts';
+import { inverse, lstatOrNull, runOp, type Host, type Trace } from './ops.ts';
+import { isYourCopy, isYours } from './records.ts';
+import { readLock, readSettings, skillerDir, sourcesDir, writeJsonAtomic, writeLock, writeSettings, writeTextAtomic, type Lock, type LockEntry } from './store.ts';
+import {
+  TOOL_SKILL_KINDS,
+  type ActionView, type ClashCopy, type FetchResult, type FileChange, type InstallRow, type LibrarySkill, type Op, type OpResult, type Plan, type PlanKind, type PlannedOp, type Settings, type SkillDetail,
+} from './types.ts';
+
+export type LifecycleContext = {
+  home: string;
+  host: Host;
+  /** The last scan (rescanned after any write). */
+  scan: () => ScanResult;
+  /** Marks the scan stale after a write. */
+  changed: () => void;
+  /** The entry skills of workflows that call `name`. */
+  workflowsUsing: (name: string) => string[];
+};
+
+/** An action as kept in `~/.skiller/history.json`: the view, plus what Undo needs. */
+type ActionRecord = Omit<ActionView, 'failed' | 'canUndo'> & { traces: (Trace | null)[]; lockBefore: Lock; settingsBefore: Settings };
+
+const HISTORY_MAX = 200;
+
+const isActionRecord = (v: unknown): v is ActionRecord =>
+  isRecord(v) && isString(v.id) && isString(v.at) && isString(v.kind) && isString(v.title) && Array.isArray(v.skills)
+  && Array.isArray(v.ops) && Array.isArray(v.results) && Array.isArray(v.traces) && isRecord(v.lockBefore) && isRecord(v.settingsBefore);
+
+const isHistoryFile = (v: unknown): v is { version: 1; actions: unknown[] } => isRecord(v) && v.version === 1 && Array.isArray(v.actions);
+
+const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** Replaces (or adds) the frontmatter `name` of a SKILL.md. */
+function renameSkillMd(text: string, name: string): string {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  if (!m?.[1]) return `---\nname: ${name}\n---\n\n${text}`;
+  const body = /^name:.*$/m.test(m[1]) ? m[1].replace(/^name:.*$/m, `name: ${name}`) : `name: ${name}\n${m[1]}`;
+  return text.replace(m[1], body);
+}
+
+/** What stops a SKILL.md from saving: no frontmatter, a different name, no description. Null when it can save. */
+export function skillMdProblem(text: string, name: string): string | null {
+  if (!/^---\r?\n[\s\S]*?\r?\n---/.test(text)) return 'SKILL.md needs frontmatter between two --- lines.';
+  const fm = parseFrontmatter(text);
+  if (fm.name?.trim() !== name) return `The frontmatter name must stay ${name}. Renaming is Resolve clash › Rename.`;
+  if (!fm.description?.trim()) return 'The frontmatter needs a description: agents pick skills by it.';
+  return null;
+}
+
+/** Every file in a folder (relative paths), skipping .git and the like. */
+function listFiles(dir: string, limit = 500): string[] {
+  const out: string[] = [];
+  const walk = (rel: string): void => {
+    let entries;
+    try { entries = readdirSync(join(dir, rel), { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (out.length >= limit) return;
+      const child = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) walk(child); } else if (e.name !== '.DS_Store') out.push(child);
+    }
+  };
+  walk('');
+  return out.sort();
+}
+
+/** Each file's hash, for telling what an editor changed. */
+function fileHashes(dir: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const f of listFiles(dir, 5000)) {
+    try { out.set(f, readFileSync(join(dir, f)).toString('base64')); } catch { /* a file that vanished mid-read */ }
+  }
+  return out;
+}
+
+function compareFiles(before: Map<string, string>, after: Map<string, string>): FileChange[] {
+  const changes: FileChange[] = [];
+  for (const [f, h] of after) {
+    const old = before.get(f);
+    if (old === undefined) changes.push({ path: f, change: 'added' });
+    else if (old !== h) changes.push({ path: f, change: 'modified' });
+  }
+  for (const f of before.keys()) if (!after.has(f)) changes.push({ path: f, change: 'removed' });
+  return changes.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+const realOrNull = (path: string): string | null => {
+  try { return realpathSync(path); } catch { return null; }
+};
+
+const HARNESS_LABEL: Record<Harness, string> = { 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
+
+/** Why a built-in copy is read-only: who ships it and what would undo an edit. */
+function builtInReason(copy: Copy): string {
+  const agent = HARNESS_LABEL[copy.builtIn ?? 'claude-code'];
+  if (copy.installs.some((i) => i.kind === 'synced') || copy.realPath.includes('/.claude/skills/synced/')) return `Built into ${agent}: claude.ai syncs it, so edit it on claude.ai or the next sync undoes your change.`;
+  return `Built into ${agent}: it ships with the agent or one of its plugins, and the next update would undo your change.`;
+}
+
+export function createLifecycle(ctx: LifecycleContext) {
+  const { home, host } = ctx;
+  const plans = new Map<string, Plan>();
+  const fetches = new Map<string, Fetched>();
+  const editorSnapshots = new Map<string, Map<string, string>>();
+  const historyPath = join(skillerDir(home), 'history.json');
+  const draftPath = (name: string): string => join(skillerDir(home), 'drafts', name, 'SKILL.md');
+  const realHome = realOrNull(home) ?? home;
+  const tilde = (p: string): string => {
+    for (const h of [home, realHome]) if (p.startsWith(h + sep)) return `~${p.slice(h.length)}`;
+    return p;
+  };
+  const inSources = (p: string): boolean => [sourcesDir(home), join(realHome, '.skiller/sources')].some((d) => p.startsWith(d + sep));
+  const expand = (p: string): string => resolve(p.startsWith('~/') || p === '~' ? join(home, p.slice(1)) : p);
+
+  // --- Reading
+
+  const readHistory = (): ActionRecord[] => readJsonOrNull(historyPath, isHistoryFile)?.actions.filter(isActionRecord) ?? [];
+  const writeHistory = (actions: ActionRecord[]): void => writeJsonAtomic(historyPath, { version: 1, actions: actions.slice(0, HISTORY_MAX) });
+
+  const view = (rec: ActionRecord, newest: ActionRecord | undefined): ActionView => {
+    const { traces: _t, lockBefore: _l, settingsBefore: _s, ...rest } = rec;
+    return {
+      ...rest,
+      failed: rec.results.filter((r) => !r.ok && !r.skipped).length,
+      canUndo: newest?.id === rec.id && rec.kind !== 'undo' && !rec.undoneBy && rec.results.some((r) => r.ok && !r.skipped),
+    };
+  };
+
+  const agentsInUse = (scan: ScanResult): AgentDef[] => AGENTS.filter((a) => scan.locations.some((l) => l.agent === a.agent && l.exists));
+
+  /** A skill Skiller manages but no agent loads any more: its source is still on disk. */
+  const lockOnly = (scan: ScanResult, lock: Lock): LockEntry[] =>
+    Object.values(lock).filter((e) => !scan.skills.some((s) => s.name === e.name && isYours(s)) && existsSync(join(e.source, 'SKILL.md')));
+
+  const sourceLabel = (skill: Skill | undefined, entry: LockEntry | undefined): string | null => {
+    const p = entry?.provenance;
+    if (p?.kind === 'github') return p.url.replace(/^https:\/\/github\.com\//, '').replace(/^file:\/\//, '');
+    if (p?.kind === 'local') return entry?.owned ? `local · ${tilde(dirname(entry.source))}` : tilde(entry?.source ?? '');
+    return skill?.source?.url?.replace(/^https:\/\/(github\.com\/)?/, '') ?? null;
+  };
+
+  const provenanceOf = (skill: Skill, entry: LockEntry | undefined): Provenance => {
+    if (entry) return entry.provenance;
+    const s = skill.source;
+    if (s?.kind === 'plugin') return { kind: 'plugin', name: skill.copies[0]?.lineage ?? skill.name };
+    if (s?.url) return { kind: 'github', url: s.url, ...(s.commit ? { commit: s.commit } : {}), ...(s.skillPath ? { path: s.skillPath } : {}) };
+    return { kind: 'local' };
+  };
+
+  /** The copy your agents load: the source Skiller recorded, else your first copy. */
+  const canonical = (skill: Skill | undefined, entry: LockEntry | undefined): string | null => {
+    if (entry && existsSync(entry.source)) return realOrNull(entry.source) ?? entry.source;
+    return skill?.copies.find(isYourCopy)?.realPath ?? null;
+  };
+
+  const yours = (name: string): { skill: Skill | undefined; entry: LockEntry | undefined; lock: Lock; scan: ScanResult } => {
+    if (typeof name !== 'string') throw new Error('name must be a skill name');
+    const scan = ctx.scan();
+    const lock = readLock(home);
+    const skill = scan.skills.find((s) => s.name === name && isYours(s));
+    const entry = lock[name];
+    if (!skill && !(entry && existsSync(entry.source))) throw new Error(`You have no skill named ${name}.`);
+    return { skill, entry, lock, scan };
+  };
+
+  const readOnlyReason = (skill: Skill | undefined, source: string | null): string | null => {
+    if (!source) return 'No copy of it is on disk.';
+    const copy = skill?.copies.find((c) => c.realPath === source);
+    if (copy?.builtIn) return builtInReason(copy);
+    try { accessSync(join(source, 'SKILL.md'), constants.W_OK); } catch { return `${tilde(source)} is not writable.`; }
+    return null;
+  };
+
+  /** One row per destination: what each folder holds for this skill, honestly. */
+  const installRows = (scan: ScanResult, skill: Skill | undefined, entry: LockEntry | undefined, source: string | null): InstallRow[] => {
+    const inUse = new Set<string>(agentsInUse(scan).map((a) => a.agent));
+    const hashOf = new Map((skill?.copies ?? []).map((c) => [c.realPath, c.hash]));
+    const sourceHash = source ? hashOf.get(source) ?? (existsSync(source) ? hashFolder(source).hash : null) : null;
+    const yourInstalls = (skill?.copies ?? []).filter(isYourCopy).flatMap((c) => c.installs.filter((i) => i.kind === 'user').map((i) => ({ i, c })));
+    const managedPaths = new Set(entry?.installs.map((i) => i.path) ?? []);
+    const rows: InstallRow[] = [];
+    for (const dest of DESTINATIONS) {
+      if (dest !== 'shared' && !inUse.has(dest)) continue;
+      const own = yourInstalls.filter(({ i }) => i.agent === dest);
+      const found = own.find(({ i }) => i.kind === 'user') ?? own[0];
+      const path = found?.i.path ?? join(home, DEST_FOLDER[dest], skill?.name ?? entry?.name ?? '');
+      const label = DEST_LABEL[dest];
+      if (found) {
+        const { i, c } = found;
+        const state = c.realPath === source ? (i.via === 'symlink' ? 'linked' : 'source')
+          : c.hash === sourceHash ? (i.via === 'symlink' ? 'linked' : 'copied') : 'drifted';
+        const note = i.kind === 'synced' ? 'synced from claude.ai' : null;
+        rows.push({ dest, label, path, state, managed: managedPaths.has(i.path), note });
+        continue;
+      }
+      if (dest !== 'shared') {
+        const via = READS_FROM[dest].find((d) => d !== dest && yourInstalls.some(({ i }) => i.agent === d && i.kind === 'user'));
+        if (via) { rows.push({ dest, label, path, state: 'via', managed: false, note: `loads it from ${DEST_FOLDER[via].replace(/^/, '~/')}` }); continue; }
+      }
+      const broken = lstatOrNull(path)?.isSymbolicLink() ? 'a broken link is there' : null;
+      rows.push({ dest, label, path, state: 'missing', managed: managedPaths.has(path), note: broken });
+    }
+    return rows;
+  };
+
+  const clashOf = (skill: Skill | undefined, settings: Settings): SkillDetail['clash'] => {
+    if (!skill?.clash) return null;
+    const copies: ClashCopy[] = skill.copies.map((c) => {
+      const kinds = [...new Set(c.installs.map((i) => i.kind))];
+      const why = !isYourCopy(c) ? `ships with ${c.lineage}: not yours to rename`
+        : kinds.includes('synced') ? 'claude.ai syncs it: rename it there'
+        : readOnlyReason(skill, c.realPath);
+      return { path: c.realPath, lineage: c.lineage, kinds, renamable: why === null, why };
+    });
+    return { kept: settings.keptClashes.includes(skill.name), copies };
+  };
+
+  const historyFor = (name?: string): ActionView[] => {
+    const all = readHistory();
+    return all.filter((r) => name === undefined || r.skills.includes(name)).map((r) => view(r, all[0]));
+  };
+
+  // --- Planning
+
+  const plan = (kind: PlanKind, title: string, skills: string[], ops: PlannedOp[], extra: Partial<Pick<Plan, 'notes' | 'changedFiles' | 'workflows' | 'select'>> = {}): Plan => {
+    const p: Plan = { id: randomUUID(), kind, title, skills, ops, notes: extra.notes ?? [], changedFiles: extra.changedFiles ?? [], workflows: extra.workflows ?? [], select: extra.select ?? null };
+    plans.set(p.id, p);
+    return p;
+  };
+
+  const nameTaken = (scan: ScanResult, lock: Lock, name: string): boolean => scan.skills.some((s) => s.name === name) || name in lock;
+
+  /** Links `name` (at `source`) into each picked destination. An agent that already reads another picked folder needs no link of its own. */
+  const linkOps = (name: string, source: string, dests: Destination[], provenance: Provenance): PlannedOp[] => {
+    const ops: PlannedOp[] = [];
+    for (const dest of DESTINATIONS) {
+      if (!dests.includes(dest)) continue;
+      const target = DEST_LABEL[dest];
+      const via = dest === 'shared' ? undefined : READS_FROM[dest].find((d) => d !== dest && dests.includes(d));
+      if (via) { ops.push({ kind: 'skip', path: null, reason: `${target} loads it from ~/${DEST_FOLDER[via]}: no link of its own needed.`, skill: name, target }); continue; }
+      const path = join(home, DEST_FOLDER[dest], name);
+      if (lstatOrNull(path)) { ops.push({ kind: 'skip', path, reason: `Something is already at ${tilde(path)}; Skiller won't overwrite it.`, skill: name, target }); continue; }
+      ops.push({ kind: 'link', path, to: source, skill: name, target, effect: { type: 'install', dest, path, how: 'link', source, provenance } });
+    }
+    return ops;
+  };
+
+  const checkDests = (dests: unknown): Destination[] => {
+    if (!Array.isArray(dests)) throw new Error('dests must be a list');
+    const out = DESTINATIONS.filter((d) => dests.includes(d));
+    if (out.length === 0) throw new Error('Pick at least one agent to install for.');
+    return out;
+  };
+
+  const planAdd = async ({ fetchId, picks, dests }: { fetchId: string; picks: { name: string; as?: string }[]; dests: Destination[] }): Promise<Plan> => {
+    const f = fetches.get(fetchId);
+    if (!f) throw new Error('That fetch is gone. Fetch the repository again.');
+    if (!Array.isArray(picks) || picks.length === 0) throw new Error('Pick at least one skill to install.');
+    const to = checkDests(dests);
+    const scan = ctx.scan();
+    const lock = readLock(home);
+    const ops: PlannedOp[] = [];
+    const names: string[] = [];
+    for (const pick of picks) {
+      const found = f.skills.find((s) => s.name === pick.name);
+      if (!found) throw new Error(`${pick.name} is not in ${f.address.display}.`);
+      if (found.problem) throw new Error(`${found.name} can't be installed: ${found.problem}.`);
+      const name = pick.as?.trim() || found.name;
+      if (!SKILL_NAME.test(name)) throw new Error(`"${name}" is not a skill name: lowercase letters, digits and dashes.`);
+      if (nameTaken(scan, lock, name) || names.includes(name)) {
+        throw new Error(name === found.name ? `You already have a skill named ${name}. Untick it, or install it under another name.` : `${name} is taken too. Pick another name.`);
+      }
+      const source = join(sourcesDir(home), name);
+      if (lstatOrNull(source)) throw new Error(`${tilde(source)} already exists. Pick another name.`);
+      const provenance: Provenance = { kind: 'github', url: f.address.url, commit: f.commit, path: found.path };
+      ops.push({ kind: 'copy-dir', from: found.dir, path: source, skill: name, target: 'Source', blocking: true, effect: { type: 'source', source, owned: true, provenance } });
+      if (name !== found.name) ops.push({ kind: 'write-file', path: join(source, 'SKILL.md'), content: renameSkillMd(found.skillMd, name), skill: name, target: 'Source', blocking: true });
+      ops.push(...linkOps(name, source, to, provenance));
+      names.push(name);
+    }
+    const notes = [`From ${f.address.display} at ${f.commit.slice(0, 7)}. Nothing in the repository was run.`];
+    const links = f.skills.filter((s) => picks.some((p) => p.name === s.name) && s.links > 0);
+    for (const s of links) notes.push(`${s.name} has ${s.links} symbolic link${s.links === 1 ? '' : 's'}; links are never copied.`);
+    return plan('add', `Install ${names.length === 1 ? names[0] : `${names.length} skills`} from ${f.address.display}`, names, ops, { notes, select: names[0] ?? null });
+  };
+
+  const planCreate = async ({ name, description, folder, dests }: { name: string; description: string; folder?: string; dests: Destination[] }): Promise<Plan> => {
+    const n = typeof name === 'string' ? name.trim() : '';
+    if (!SKILL_NAME.test(n)) throw new Error('A skill name is lowercase letters, digits and dashes, up to 64 characters.');
+    const line = typeof description === 'string' ? description.trim() : '';
+    if (!line) throw new Error('Write one line that says when to use it: agents pick skills by it.');
+    if (line.includes('\n')) throw new Error('Keep the description to one line.');
+    const where = folder?.trim() || readSettings(home).newSkillFolder;
+    if (!where) throw new Error('Choose where new skills live.');
+    const to = checkDests(dests);
+    const scan = ctx.scan();
+    if (nameTaken(scan, readLock(home), n)) throw new Error(`You already have a skill named ${n}.`);
+    const source = join(expand(where), n);
+    if (lstatOrNull(source)) throw new Error(`${tilde(source)} already exists.`);
+    const provenance: Provenance = { kind: 'local', path: source };
+    const content = `---\nname: ${n}\ndescription: ${JSON.stringify(line)}\n---\n\n# ${n}\n\nWhen to use it, and what to do, step by step.\n`;
+    const ops: PlannedOp[] = [
+      { kind: 'write-file', path: join(source, 'SKILL.md'), content, skill: n, target: 'Source', blocking: true, effect: { type: 'source', source, owned: true, provenance } },
+      ...linkOps(n, source, to, provenance),
+    ];
+    return plan('create', `Create ${n}`, [n], ops, { select: n, changedFiles: [{ path: 'SKILL.md', change: 'added' }] });
+  };
+
+  /**
+   * Writing files of a skill in the copy your agents load: SKILL.md and others in its folder, by relative path.
+   * Saving SKILL.md by hand and approving the agent's proposed edit both come through here.
+   */
+  const planEdit = async ({ name, files, title }: { name: string; files: { path: string; content: string }[]; title?: string }): Promise<Plan> => {
+    const { skill, entry } = yours(name);
+    if (entry?.provenance.kind === 'github') throw new Error(`${name} came from ${sourceLabel(skill, entry)}. Save a draft, then Apply locally.`);
+    const source = canonical(skill, entry);
+    const ro = readOnlyReason(skill, source);
+    if (ro || !source) throw new Error(ro ?? 'No copy on disk.');
+    const ops: PlannedOp[] = [];
+    const changedFiles: FileChange[] = [];
+    for (const f of files) {
+      if (typeof f.content !== 'string') throw new Error('content must be text');
+      const rel = typeof f.path === 'string' ? f.path.replace(/\\/g, '/') : '';
+      if (!rel || rel.startsWith('/') || rel.split('/').some((p) => p === '' || p === '.' || p === '..' || SKIP_DIRS.has(p))) throw new Error(`${String(f.path)} is not a file in ${name}'s folder.`);
+      if (rel === 'SKILL.md') {
+        const problem = skillMdProblem(f.content, name);
+        if (problem) throw new Error(problem);
+      }
+      const path = join(source, rel);
+      const before = lstatOrNull(path);
+      if (before && !before.isFile()) throw new Error(`${rel} is not a file.`);
+      if (before && readFileSync(path, 'utf8') === f.content) continue;
+      ops.push({ kind: 'write-file', path, content: f.content, skill: name, target: 'Source' });
+      changedFiles.push({ path: rel, change: before ? 'modified' : 'added' });
+    }
+    if (ops.length === 0) throw new Error('Nothing changed.');
+    const loads = skill ? skill.copies.filter((c) => c.realPath === source).flatMap((c) => c.installs).length : 0;
+    const where = changedFiles.length === 1 ? tilde(join(source, changedFiles[0]?.path ?? '')) : `${changedFiles.length} files in ${tilde(source)}`;
+    return plan('save', title ?? `Save ${name}`, [name], ops, {
+      changedFiles,
+      workflows: ctx.workflowsUsing(name),
+      notes: [`Writes ${where}. ${loads > 1 ? `All ${loads} installs load this copy, so every agent sees the change at once.` : 'Agents that load it see the change at once.'}`],
+      select: name,
+    });
+  };
+
+  const planSave = async ({ name, content }: { name: string; content: string }): Promise<Plan> => planEdit({ name, files: [{ path: 'SKILL.md', content }] });
+
+  const saveDraft = async ({ name, content }: { name: string; content: string }): Promise<void> => {
+    yours(name);
+    if (typeof content !== 'string') throw new Error('content must be text');
+    const problem = skillMdProblem(content, name);
+    if (problem) throw new Error(problem);
+    writeTextAtomic(draftPath(name), content);
+  };
+
+  const planApplyDraft = async (name: string): Promise<Plan> => {
+    const { skill, entry } = yours(name);
+    if (!existsSync(draftPath(name))) throw new Error(`${name} has no draft.`);
+    const source = canonical(skill, entry);
+    const ro = readOnlyReason(skill, source);
+    if (ro || !source) throw new Error(ro ?? 'No copy on disk.');
+    const content = readFileSync(draftPath(name), 'utf8');
+    const p = entry?.provenance;
+    return plan('apply-draft', `Apply the draft of ${name} locally`, [name], [
+      { kind: 'write-file', path: join(source, 'SKILL.md'), content, skill: name, target: 'Source', effect: { type: 'draft-applied' } },
+    ], {
+      changedFiles: [{ path: 'SKILL.md', change: 'modified' }],
+      workflows: ctx.workflowsUsing(name),
+      notes: [`Lands in ${tilde(join(source, 'SKILL.md'))}, the copy your agents load.${p?.kind === 'github' ? ` ${name} came from ${sourceLabel(skill, entry)}${p.commit ? ` at ${p.commit.slice(0, 7)}` : ''}: your copy will differ from it. The repository is not changed.` : ''}`],
+      select: name,
+    });
+  };
+
+  const planSync = async ({ skills, dests }: { skills?: string[]; dests?: Destination[] }): Promise<Plan> => {
+    const scan = ctx.scan();
+    const lock = readLock(home);
+    const agents = agentsInUse(scan).filter((a) => !dests || dests.includes(a.agent));
+    const wanted = (n: string): boolean => !skills || skills.includes(n);
+    const ops: PlannedOp[] = [];
+    for (const skill of scan.skills.filter((s) => isYours(s) && wanted(s.name))) {
+      const entry = lock[skill.name];
+      const source = canonical(skill, entry);
+      if (!source) continue;
+      for (const a of agents) {
+        if (skill.copies.some((c) => isYourCopy(c) && c.installs.some(a.loads))) continue;
+        const theirs = skill.copies.find((c) => !isYourCopy(c) && c.installs.some(a.loads));
+        if (theirs) {
+          ops.push({ kind: 'skip', path: null, reason: `${a.label} has its own ${skill.name} (from ${theirs.lineage}): a name clash. Resolve it first.`, skill: skill.name, target: a.label });
+          continue;
+        }
+        ops.push(...linkOps(skill.name, source, [a.agent], provenanceOf(skill, entry)));
+      }
+    }
+    for (const entry of lockOnly(scan, lock).filter((e) => wanted(e.name))) {
+      ops.push(...linkOps(entry.name, entry.source, agents.map((a) => a.agent), entry.provenance));
+    }
+    const links = ops.filter((o) => o.kind === 'link').length;
+    return plan('sync', links === 0 ? 'Nothing to sync' : `Sync missing: ${links} link${links === 1 ? '' : 's'}`, [...new Set(ops.map((o) => o.skill))], ops, {
+      notes: links === 0 && ops.length === 0 ? ['Every agent you use can already load every skill of yours.'] : [],
+      select: skills?.length === 1 ? skills[0] ?? null : null,
+    });
+  };
+
+  const planResolveDrift = async ({ name, winner }: { name: string; winner: string }): Promise<Plan> => {
+    const { skill, entry } = yours(name);
+    const win = skill?.copies.find((c) => c.realPath === winner && isYourCopy(c));
+    if (!skill || !win) throw new Error('Pick one of your copies to keep.');
+    const provenance = provenanceOf(skill, entry);
+    const losers = skill.copies.filter((c) => isYourCopy(c) && c.lineage === win.lineage && c.hash !== win.hash);
+    if (losers.length === 0) throw new Error(`${name} has no other version to replace.`);
+    const ops: PlannedOp[] = [];
+    const notes: string[] = [];
+    for (const c of losers) {
+      for (const i of c.installs) {
+        const target = DEST_LABEL[i.agent];
+        if (i.kind === 'synced') { ops.push({ kind: 'skip', path: i.path, reason: 'claude.ai syncs this copy and would bring it back. Change it on claude.ai.', skill: name, target }); continue; }
+        if (i.kind !== 'user') continue;
+        if (i.via === 'symlink') ops.push({ kind: 'unlink', path: i.path, to: readlinkSync(i.path), skill: name, target, effect: { type: 'uninstall', path: i.path } });
+        else ops.push({ kind: 'trash', path: i.path, skill: name, target, blocking: true, effect: { type: 'uninstall', path: i.path } });
+        ops.push({ kind: 'link', path: i.path, to: win.realPath, skill: name, target, effect: { type: 'install', dest: i.agent, path: i.path, how: 'link', source: win.realPath, provenance } });
+      }
+      if (!c.installs.some((i) => i.via === 'folder' && realOrNull(i.path) === c.realPath)) notes.push(`${tilde(c.realPath)} stays where it is: it isn't in an agent folder. Nothing links to it any more.`);
+    }
+    notes.unshift(`Keeps ${tilde(win.realPath)}. The other version${losers.length === 1 ? '' : 's'} go${losers.length === 1 ? 'es' : ''} to the Trash and each place that held one links to the kept copy.`);
+    return plan('resolve-drift', `Resolve drift in ${name}`, [name], ops, { notes, select: name });
+  };
+
+  const planResolveClash = async (input: { name: string; action: 'keep' } | { name: string; action: 'rename'; copy: string; newName: string }): Promise<Plan> => {
+    const { skill, lock, scan } = yours(input.name);
+    const name = input.name;
+    if (!skill?.clash) throw new Error(`${name} has no name clash.`);
+    if (input.action === 'keep') {
+      return plan('resolve-clash', `Keep both ${name} skills`, [name], [
+        { kind: 'record', text: `Keep both. An agent that loads both sees two skills named ${name} and may pick either. Skiller stops listing it in Needs you.`, skill: name, target: 'Skiller', effect: { type: 'keep-clash' } },
+      ], { select: name });
+    }
+    const newName = input.newName.trim();
+    if (!SKILL_NAME.test(newName)) throw new Error(`"${newName}" is not a skill name: lowercase letters, digits and dashes.`);
+    if (nameTaken(scan, lock, newName)) throw new Error(`${newName} is taken too. Pick another name.`);
+    const copy = skill.copies.find((c) => c.realPath === input.copy);
+    const info = clashOf(skill, readSettings(home))?.copies.find((c) => c.path === input.copy);
+    if (!copy || !info) throw new Error('Pick one of the copies.');
+    if (!info.renamable) throw new Error(`Can't rename that copy: ${info.why ?? 'it is not yours'}.`);
+    const real = copy.realPath;
+    // A folder install is the copy itself (an install path may spell home through a link: compare real paths).
+    const folderInstall = copy.installs.find((i) => i.via === 'folder' && realOrNull(i.path) === real);
+    const inFolder = folderInstall !== undefined;
+    const newReal = inFolder ? join(dirname(real), newName) : inSources(real) ? join(sourcesDir(home), newName) : real;
+    const ops: PlannedOp[] = [];
+    const from = folderInstall?.path ?? real;
+    const to = inFolder ? join(dirname(from), newName) : newReal;
+    if (to !== from) ops.push({ kind: 'move', from, path: to, skill: name, target: folderInstall ? DEST_LABEL[folderInstall.agent] : 'Source', blocking: true });
+    const text = readFileSync(join(real, 'SKILL.md'), 'utf8');
+    ops.push({ kind: 'write-file', path: join(to, 'SKILL.md'), content: renameSkillMd(text, newName), skill: name, target: 'Source', blocking: true, effect: { type: 'rename', to: newName, source: to } });
+    const provenance = provenanceOf(skill, lock[name]);
+    for (const i of copy.installs.filter((x) => x.via === 'symlink' && x.kind === 'user')) {
+      const target = DEST_LABEL[i.agent];
+      const linkPath = join(dirname(i.path), newName);
+      ops.push({ kind: 'unlink', path: i.path, to: readlinkSync(i.path), skill: newName, target, effect: { type: 'uninstall', path: i.path } });
+      ops.push({ kind: 'link', path: linkPath, to, skill: newName, target, effect: { type: 'install', dest: i.agent, path: linkPath, how: 'link', source: to, provenance } });
+    }
+    const others = skill.copies.filter((c) => c !== copy).map((c) => c.lineage);
+    return plan('resolve-clash', `Rename your ${name} to ${newName}`, [name, newName], ops, {
+      notes: [`Your copy becomes ${newName}; ${[...new Set(others)].join(' and ')}'s ${name} keeps its name. Workflows that call ${name} by name now reach theirs, not yours.`],
+      workflows: ctx.workflowsUsing(name),
+      select: newName,
+    });
+  };
+
+  const planDelete = async ({ name, installs, source }: { name: string; installs: boolean; source: boolean }): Promise<Plan> => {
+    const { skill, entry } = yours(name);
+    if (!installs && !source) throw new Error('Choose what to remove.');
+    if (source && !installs && entry && entry.installs.length > 0) throw new Error('Remove the installs too: links to a source in the Trash would break.');
+    const ops: PlannedOp[] = [];
+    const mine = new Set(entry?.installs.map((i) => i.path) ?? []);
+    if (installs) {
+      for (const i of entry?.installs ?? []) {
+        const target = DEST_LABEL[i.dest];
+        const stat = lstatOrNull(i.path);
+        if (!stat) { ops.push({ kind: 'skip', path: i.path, reason: 'already gone', skill: name, target, effect: { type: 'uninstall', path: i.path } }); continue; }
+        if (stat.isSymbolicLink()) {
+          const to = readlinkSync(i.path);
+          if (realOrNull(i.path) === realOrNull(entry?.source ?? '')) ops.push({ kind: 'unlink', path: i.path, to, skill: name, target, effect: { type: 'uninstall', path: i.path } });
+          else ops.push({ kind: 'skip', path: i.path, reason: `It now links to ${tilde(to)}, not where Skiller left it. Left alone.`, skill: name, target });
+        } else if (i.how === 'copy') {
+          ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: { type: 'uninstall', path: i.path } });
+        } else {
+          ops.push({ kind: 'skip', path: i.path, reason: 'It is a folder now, not the link Skiller made. Left alone.', skill: name, target });
+        }
+      }
+      for (const c of skill?.copies ?? []) {
+        for (const i of c.installs.filter((x) => (x.kind === 'user' || x.kind === 'synced') && !mine.has(x.path))) {
+          ops.push({ kind: 'skip', path: i.path, reason: `Not Skiller's install: read-only here. To remove it, move ${tilde(i.path)} to the Trash yourself${i.kind === 'synced' ? ', or remove it on claude.ai' : ''}.`, skill: name, target: DEST_LABEL[i.agent] });
+        }
+      }
+    }
+    if (source) {
+      if (entry?.owned) ops.push({ kind: 'trash', path: entry.source, skill: name, target: 'Source', effect: { type: 'drop' } });
+      else ops.push({ kind: 'skip', path: canonical(skill, entry), reason: 'Skiller did not make this source: it stays, read-only.', skill: name, target: 'Source' });
+    }
+    return plan('delete', source ? `Delete ${name}` : `Remove Skiller's installs of ${name}`, [name], ops, {
+      workflows: ctx.workflowsUsing(name),
+      notes: !source && entry?.owned ? [`The source stays in ${tilde(entry.source)}: Sync puts it back.`] : [],
+    });
+  };
+
+  // --- Team skills on this Mac (slice 7): nothing installs itself; each of these is a plan you preview and apply.
+
+  /** Get a copy: the team revision (already fetched into `from`) becomes one copy in sources, linked into every agent you use. */
+  const planTeamCopy = ({ name, from, provenance, team }: { name: string; from: string; provenance: Provenance; team: string }): Plan => {
+    const scan = ctx.scan();
+    const lock = readLock(home);
+    if (nameTaken(scan, lock, name)) throw new Error(`You already have a skill named ${name}. Rename or delete yours first.`);
+    const source = join(sourcesDir(home), name);
+    if (lstatOrNull(source)) throw new Error(`${tilde(source)} already exists.`);
+    const dests: Destination[] = ['shared', ...agentsInUse(scan).map((a) => a.agent)];
+    const ops: PlannedOp[] = [
+      { kind: 'copy-dir', from, path: source, skill: name, target: 'Source', blocking: true, effect: { type: 'source', source, owned: true, provenance } },
+      ...linkOps(name, source, dests, provenance),
+    ];
+    const v = provenance.kind === 'team' ? provenance.version : undefined;
+    return plan('team-install', `Get a copy of ${name}${v ? ` v${v}` : ''} from ${team}`, [name], ops, {
+      notes: [`A copy for this Mac only: ${team} can't change it. A newer team version shows as an update you choose to apply.`],
+      select: name,
+    });
+  };
+
+  /** Apply a team version over the copy here: the old copy goes to the Trash, the new one takes its place. */
+  const planTeamApply = ({ name, from, provenance, team, edits }: { name: string; from: string; provenance: Provenance; team: string; edits: boolean }): Plan => {
+    const entry = readLock(home)[name];
+    if (!entry || entry.provenance.kind !== 'team') throw new Error(`${name} on this Mac didn't come from ${team}.`);
+    const v = provenance.kind === 'team' ? provenance.version : undefined;
+    const ops: PlannedOp[] = [
+      { kind: 'trash', path: entry.source, skill: name, target: 'Source', blocking: true },
+      { kind: 'copy-dir', from, path: entry.source, skill: name, target: 'Source', blocking: true, effect: { type: 'source', source: entry.source, owned: true, provenance } },
+    ];
+    return plan('team-update', `Apply ${team} v${v ?? '?'} of ${name}`, [name], ops, {
+      notes: [`The copy here${edits ? ', with your local edits,' : ''} goes to the Trash; every agent keeps loading ${name} from ${tilde(entry.source)}.`],
+      workflows: ctx.workflowsUsing(name),
+      select: name,
+    });
+  };
+
+  /** Keep as a private fork: the copy here stays as it is and stops following the team. */
+  const planFork = ({ name, team }: { name: string; team: string }): Plan => {
+    const entry = readLock(home)[name];
+    if (!entry || entry.provenance.kind !== 'team') throw new Error(`${name} on this Mac didn't come from ${team}.`);
+    const provenance: Provenance = { kind: 'local', path: entry.source, forkOf: team };
+    return plan('fork', `Keep ${name} as a private fork`, [name], [
+      { kind: 'record', text: `${name} stops following ${team}: no more updates from it. Your copy stays as it is.`, skill: name, target: 'Skiller', effect: { type: 'source', source: entry.source, owned: entry.owned, provenance } },
+    ], { select: name });
+  };
+
+  // --- Running
+
+  const applyEffect = (op: PlannedOp, lock: Lock, settings: Settings): void => {
+    const e = op.effect;
+    if (!e) return;
+    const now = new Date().toISOString();
+    switch (e.type) {
+      case 'source':
+        lock[op.skill] = { name: op.skill, source: e.source, owned: e.owned, provenance: e.provenance, installs: lock[op.skill]?.installs ?? [], addedAt: now };
+        return;
+      case 'install': {
+        const entry = lock[op.skill] ?? { name: op.skill, source: e.source, owned: false, provenance: e.provenance, installs: [], addedAt: now };
+        if (!entry.installs.some((i) => i.path === e.path)) entry.installs.push({ dest: e.dest, path: e.path, how: e.how });
+        lock[op.skill] = entry;
+        return;
+      }
+      case 'uninstall': {
+        const entry = lock[op.skill];
+        if (!entry) return;
+        entry.installs = entry.installs.filter((i) => i.path !== e.path);
+        if (!entry.owned && entry.installs.length === 0) delete lock[op.skill];
+        return;
+      }
+      case 'drop':
+        delete lock[op.skill];
+        return;
+      case 'rename': {
+        const entry = lock[op.skill];
+        if (!entry) return;
+        delete lock[op.skill];
+        lock[e.to] = { ...entry, name: e.to, source: e.source };
+        return;
+      }
+      case 'keep-clash':
+        if (!settings.keptClashes.includes(op.skill)) settings.keptClashes.push(op.skill);
+        return;
+      case 'draft-applied':
+        if (existsSync(draftPath(op.skill))) unlinkSync(draftPath(op.skill));
+        return;
+    }
+  };
+
+  /** Runs the operations at `indices` of `rec`, in order, recording each result and lock effect. */
+  const execute = async (rec: ActionRecord, indices: number[]): Promise<void> => {
+    const lock = readLock(home);
+    const settings = readSettings(home);
+    const blocked = new Set<string>();
+    for (const i of indices) {
+      const op = rec.ops[i];
+      if (!op) continue;
+      if (op.kind === 'skip') { rec.results[i] = { ok: true, skipped: true, error: null }; continue; }
+      if (blocked.has(op.skill)) { rec.results[i] = { ok: false, skipped: false, error: 'Not run: an earlier step for this skill failed.' }; continue; }
+      try {
+        rec.traces[i] = await runOp(op, { home, host, backup: join(skillerDir(home), 'undo', rec.id, String(i)) });
+        rec.results[i] = { ok: true, skipped: false, error: null };
+        applyEffect(op, lock, settings);
+      } catch (e) {
+        rec.results[i] = { ok: false, skipped: false, error: message(e) };
+        if (op.blocking) blocked.add(op.skill);
+      }
+    }
+    writeLock(home, lock);
+    writeSettings(home, settings);
+    ctx.changed();
+  };
+
+  const save = (rec: ActionRecord): ActionView => {
+    const all = readHistory();
+    const at = all.findIndex((r) => r.id === rec.id);
+    if (at >= 0) all[at] = rec; else all.unshift(rec);
+    writeHistory(all);
+    return view(rec, all[0]);
+  };
+
+  const applyPlan = async (planId: string): Promise<ActionView> => {
+    const p = plans.get(planId);
+    if (!p) throw new Error('That preview is gone. Preview it again.');
+    plans.delete(planId);
+    const rec: ActionRecord = {
+      id: randomUUID(), at: new Date().toISOString(), kind: p.kind, title: p.title, skills: p.skills, ops: p.ops,
+      results: p.ops.map((): OpResult => ({ ok: false, skipped: false, error: 'Not run.' })), traces: p.ops.map(() => null),
+      undoOf: null, undoneBy: null, select: p.select, lockBefore: readLock(home), settingsBefore: readSettings(home),
+    };
+    await execute(rec, p.ops.map((_, i) => i));
+    return save(rec);
+  };
+
+  /** After an undo has fully run, Skiller's records go back to what they were before the undone action. */
+  const finishUndo = (rec: ActionRecord): void => {
+    if (rec.kind !== 'undo' || rec.results.some((r) => !r.ok)) return;
+    const original = readHistory().find((r) => r.id === rec.undoOf);
+    if (!original) return;
+    writeLock(home, original.lockBefore);
+    writeSettings(home, original.settingsBefore);
+  };
+
+  const retryFailed = async (actionId: string): Promise<ActionView> => {
+    const rec = readHistory().find((r) => r.id === actionId);
+    if (!rec) throw new Error('No such action.');
+    const failed = rec.results.flatMap((r, i) => (!r.ok && !r.skipped ? [i] : []));
+    if (failed.length === 0) throw new Error('Nothing failed.');
+    await execute(rec, failed);
+    const v = save(rec);
+    finishUndo(rec);
+    return v;
+  };
+
+  const undo = async (actionId: string): Promise<ActionView> => {
+    const all = readHistory();
+    const rec = all.find((r) => r.id === actionId);
+    if (!rec) throw new Error('No such action.');
+    if (!view(rec, all[0]).canUndo) throw new Error('Only the latest action can be undone, once.');
+    const ops: PlannedOp[] = [];
+    for (let i = rec.ops.length - 1; i >= 0; i--) {
+      const op = rec.ops[i];
+      const r = rec.results[i];
+      if (!op || !r?.ok || r.skipped) continue;
+      const back: Op | null = inverse(op, rec.traces[i] ?? {});
+      if (back) ops.push({ ...back, skill: op.skill, target: op.target });
+    }
+    const u: ActionRecord = {
+      id: randomUUID(), at: new Date().toISOString(), kind: 'undo', title: `Undo: ${rec.title}`, skills: rec.skills, ops,
+      results: ops.map(() => ({ ok: false, skipped: false, error: 'Not run.' })), traces: ops.map(() => null),
+      undoOf: rec.id, undoneBy: null, select: rec.kind === 'delete' ? rec.skills[0] ?? null : null, lockBefore: readLock(home), settingsBefore: readSettings(home),
+    };
+    await execute(u, ops.map((_, i) => i));
+    rec.undoneBy = u.id;
+    save(rec);
+    const v = save(u);
+    finishUndo(u);
+    return v;
+  };
+
+  // --- The API
+
+  return {
+    library: async (): Promise<LibrarySkill[]> => {
+      const scan = ctx.scan();
+      const lock = readLock(home);
+      const settings = readSettings(home);
+      const row = (name: string, skill: Skill | undefined, entry: LockEntry | undefined): LibrarySkill => ({
+        name, sourceLabel: sourceLabel(skill, entry), managed: (entry?.installs.length ?? 0) > 0, owned: entry?.owned ?? false,
+        imported: entry?.provenance.kind === 'github', keptClash: settings.keptClashes.includes(name),
+      });
+      return [
+        ...scan.skills.filter(isYours).map((s) => row(s.name, s, lock[s.name])),
+        ...lockOnly(scan, lock).map((e) => row(e.name, undefined, e)),
+      ];
+    },
+
+    skillDetail: async (name: string): Promise<SkillDetail> => {
+      // Any skill the scan found can be shown; only your own can be changed. A plugin's skill is read-only.
+      const theirs = ctx.scan().skills.find((s) => s.id === name && !isYours(s));
+      const { skill, entry, scan } = theirs ? { skill: theirs, entry: undefined, scan: ctx.scan() } : yours(name);
+      const source = canonical(skill, entry) ?? skill?.copies[0]?.realPath ?? null;
+      // An agent's own skill can sit where Skiller may not read it (a synced folder it locks, a file it removed since the
+      // scan): its detail still opens, and says why there is no content.
+      let unreadable: string | null = null;
+      let content = '';
+      if (source) {
+        try { content = readFileSync(join(source, 'SKILL.md'), 'utf8'); } catch (e) {
+          if (!theirs) throw e;
+          const code: unknown = e instanceof Error ? Reflect.get(e, 'code') : undefined;
+          unreadable = `Skiller can't read its SKILL.md (${code === 'ENOENT' ? 'the file is gone since the scan' : code === 'EACCES' || code === 'EPERM' ? 'macOS denies access to it' : typeof code === 'string' ? code : 'unreadable'}).`;
+        }
+      }
+      const fm = parseFrontmatter(content);
+      return {
+        name: skill?.name ?? name,
+        ...(theirs?.builtIn ? { builtIn: theirs.builtIn } : {}),
+        description: skill?.description ?? fm.description ?? '',
+        provenance: skill ? provenanceOf(skill, entry) : entry?.provenance ?? { kind: 'local' },
+        sourceLabel: sourceLabel(skill, entry),
+        source,
+        managed: (entry?.installs.length ?? 0) > 0,
+        owned: entry?.owned ?? false,
+        imported: entry?.provenance.kind === 'github',
+        readOnly: unreadable ?? readOnlyReason(skill, source),
+        files: source ? listFiles(source) : [],
+        content,
+        draft: existsSync(draftPath(name)) ? readFileSync(draftPath(name), 'utf8') : null,
+        installs: theirs ? [] : installRows(scan, skill, entry, source),
+        workflows: theirs ? [] : ctx.workflowsUsing(name),
+        history: theirs ? [] : historyFor(name),
+        clash: clashOf(skill, readSettings(home)),
+      };
+    },
+
+    settings: async (): Promise<Settings> => readSettings(home),
+    updateSettings: async (patch: Partial<Pick<Settings, 'newSkillFolder' | 'toolSkills'>>): Promise<Settings> => {
+      const settings = readSettings(home);
+      if (patch.toolSkills !== undefined) {
+        if (!Array.isArray(patch.toolSkills)) throw new Error('toolSkills must be a list');
+        settings.toolSkills = TOOL_SKILL_KINDS.filter((k) => patch.toolSkills?.includes(k));
+      }
+      if (patch.newSkillFolder !== undefined) {
+        if (patch.newSkillFolder !== null && (typeof patch.newSkillFolder !== 'string' || !patch.newSkillFolder.trim())) throw new Error('newSkillFolder must be a folder');
+        settings.newSkillFolder = patch.newSkillFolder?.trim() ?? null;
+      }
+      writeSettings(home, settings);
+      return settings;
+    },
+
+    fetchRepo: async (url: string): Promise<FetchResult> => {
+      if (typeof url !== 'string') throw new Error('url must be text');
+      const address = parseRepoAddress(url);
+      // One fetch at a time is kept: older clones are Skiller's own cache, removed here.
+      for (const old of fetches.values()) rmSync(old.dir, { recursive: true, force: true });
+      fetches.clear();
+      const f = await fetchRepo(home, address);
+      fetches.set(f.id, f);
+      const scan = ctx.scan();
+      const lock = readLock(home);
+      return {
+        id: f.id, url: address.url, display: address.display, commit: f.commit,
+        skills: f.skills.map(({ dir: _dir, ...s }) => {
+          const mine = scan.skills.find((x) => x.name === s.name);
+          const entry = lock[s.name];
+          const path = canonical(mine, entry) ?? mine?.copies[0]?.realPath ?? null;
+          const clash = mine || entry ? {
+            source: sourceLabel(mine, entry) ?? (mine?.copies[0] ? `${mine.copies[0].lineage}, at ${tilde(mine.copies[0].realPath)}` : 'unknown'),
+            path: path ? tilde(path) : '',
+            skillMd: path && existsSync(join(path, 'SKILL.md')) ? readFileSync(join(path, 'SKILL.md'), 'utf8') : '',
+          } : null;
+          return { ...s, clash };
+        }),
+      };
+    },
+
+    planAdd, planCreate, planSave, planEdit, planApplyDraft, planSync, planResolveDrift, planResolveClash, planDelete, planTeamCopy, planTeamApply, planFork,
+    saveDraft,
+
+    openInEditor: async (name: string): Promise<{ opened: string }> => {
+      const { skill, entry } = yours(name);
+      const source = canonical(skill, entry);
+      if (!source) throw new Error('No copy on disk.');
+      editorSnapshots.set(name, fileHashes(source));
+      await host.openPath(source);
+      return { opened: source };
+    },
+    editorChanges: async (name: string): Promise<{ files: FileChange[]; workflows: string[] }> => {
+      const before = editorSnapshots.get(name);
+      if (!before) throw new Error(`Open ${name} in your editor first.`);
+      const { skill, entry } = yours(name);
+      const source = canonical(skill, entry);
+      const files = source ? compareFiles(before, fileHashes(source)) : [];
+      if (files.length > 0) ctx.changed();
+      return { files, workflows: files.length > 0 ? ctx.workflowsUsing(name) : [] };
+    },
+
+    applyPlan, retryFailed, undo,
+    history: async (skill?: string): Promise<ActionView[]> => historyFor(skill),
+  };
+}

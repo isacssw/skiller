@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Unused files, dependencies and exports (pnpm lint). Exports used only by tests count as used.
+  "entry": [
+    "src/cli.ts",
+    "app/main/index.ts",
+    "app/preload.ts",
+    "app/renderer/main.tsx",
+    "scripts/*.ts",
+    "tests/*.test.ts",
+    ".agents/skills/verify-skiller/**/*.mjs"
+  ],
+  "project": ["src/**/*.ts", "app/**/*.{ts,tsx}", "scripts/**/*.ts", "tests/**/*.ts"],
+  // Eval fixtures are repositories a trial copies, not Skiller's code: a hidden test imports ../src/pager.js, which
+  // resolves only in the grading copy it is laid into (src/engine/evals/graders.ts).
+  "ignore": ["fixtures/**"],
+  // Loaded by @tailwindcss/vite from styles.css; electron-builder runs from the package script.
+  "ignoreDependencies": ["tailwindcss", "electron-builder"],
+  // macOS tools the scripts call: iconutil (scripts/brand-icons.ts).
+  "ignoreBinaries": ["iconutil"]
+}

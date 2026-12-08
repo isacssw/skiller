@@ -1,0 +1,41 @@
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { cx } from './cx.ts';
+
+/**
+ * An explanation kept out of the way: a small ⓘ that shows its text on hover or keyboard focus, and reads it to a screen
+ * reader through aria-describedby. Escape hides it. For rules, definitions and plumbing a screen shouldn't narrate.
+ */
+export function InfoTip({ label, children, className, side = 'below' }: { label: string; children: ReactNode; className?: string; side?: 'below' | 'above' }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  // A click shows it by hover already; only focus that didn't come from a pointer opens it (Tab, or focus moved by code).
+  const pointer = useRef(false);
+  return (
+    <span className={cx('relative inline-flex align-middle', className)} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-describedby={id}
+        data-testid="info-tip"
+        onPointerDown={() => { pointer.current = true; }}
+        onFocus={() => { if (!pointer.current) setOpen(true); pointer.current = false; }}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}
+        className="no-drag inline-flex size-4 items-center justify-center rounded-full border border-line-strong text-[10px] leading-none font-semibold text-grave hover:border-fog hover:text-bone"
+      >
+        i
+      </button>
+      <span
+        role="tooltip"
+        id={id}
+        className={cx(
+          'absolute left-1/2 z-30 w-72 -translate-x-1/2 rounded-lg border border-line-strong bg-panel px-3 py-2 text-left text-xs leading-relaxed font-normal whitespace-normal text-fog shadow-lg',
+          side === 'below' ? 'top-6' : 'bottom-6',
+          open ? 'block' : 'hidden',
+        )}
+      >
+        {children}
+      </span>
+    </span>
+  );
+}

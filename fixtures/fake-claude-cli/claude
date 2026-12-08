@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+// A scripted stand-in for Claude Code's CLI in headless mode (`claude -p --input-format stream-json
+// --output-format stream-json`). Tests and drives run it so nothing calls a model or the network. It honours
+// `--allowedTools`: a tool not on it gets the refusal Claude Code gives under `--permission-prompts none`.
+//
+//   [skiller:trial]   loads each skill in $HOME/.claude/skills with its Skill tool, fixes the pager (Edit), runs
+//                     `node --test` (Bash) and replies
+//   anything else     tries one Bash command (to show a refusal in a read-only session) and replies "ok: <line 1>"
+//
+// FAKE_CLAUDE_SIGNED_OUT=1 answers every turn the way a signed-out Claude Code does.
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+
+const argv = process.argv.slice(2);
+const flag = (name) => { const i = argv.indexOf(name); return i === -1 ? null : argv[i + 1] ?? ''; };
+const allowed = new Set((flag('--allowedTools') ?? '').split(',').filter(Boolean));
+const signedOut = process.env.FAKE_CLAUDE_SIGNED_OUT === '1';
+const session = 'fake-session';
+const out = (m) => process.stdout.write(`${JSON.stringify(m)}\n`);
+let n = 0;
+let cost = 0;
+let interrupted = false;
+
+function tool(name, input, run) {
+  n += 1;
+  const id = `toolu_${n}`;
+  out({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] }, session_id: session });
+  if (!allowed.has(name)) {
+    out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: true, content: `Claude requested permissions to use ${name}, but you haven't granted it yet.` }] } });
+    return null;
+  }
+  let text;
+  let error = false;
+  try { text = String(run()); } catch (e) { text = String(e.message ?? e); error = true; }
+  out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: text, ...(error ? { is_error: true } : {}) }] } });
+  return text;
+}
+
+const say = (text) => out({ type: 'assistant', message: { content: [{ type: 'text', text }] }, session_id: session });
+const done = (result, extra = {}) => out({ type: 'result', subtype: 'success', is_error: false, result, total_cost_usd: cost, session_id: session, ...extra });
+
+out({ type: 'system', subtype: 'init', session_id: session, model: flag('--model') ?? 'fake', tools: [...allowed] });
+
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const m = JSON.parse(line);
+  if (m.type === 'control_request') { interrupted = true; return; }
+  if (m.type !== 'user') return;
+  const text = m.message.content.map((c) => c.text ?? '').join('');
+  if (signedOut) { out({ type: 'result', subtype: 'success', is_error: true, result: 'Not logged in · Please run /login', total_cost_usd: 0, session_id: session }); return; }
+  if (interrupted) { interrupted = false; out({ type: 'result', subtype: 'error_during_execution', is_error: true, total_cost_usd: cost, session_id: session }); return; }
+  if (text.startsWith('[skiller:trial]')) {
+    const skillsDir = join(process.env.HOME ?? '', '.claude/skills');
+    let skills = [];
+    try { skills = readdirSync(skillsDir); } catch { /* none */ }
+    for (const s of skills) tool('Skill', { skill: s }, () => 'loaded');
+    tool('Read', { file_path: 'src/pager.js' }, () => readFileSync('src/pager.js', 'utf8').split('\n').length);
+    tool('Edit', { file_path: 'src/pager.js' }, () => { writeFileSync('src/pager.js', readFileSync('src/pager.js', 'utf8').replace('start + size + 1', 'start + size')); return 'ok'; });
+    tool('Bash', { command: 'node --test' }, () => execFileSync('node', ['--test'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).slice(-200));
+    cost += 0.05;
+    say('Fixed page() to return exactly size items.');
+    done('Fixed page() to return exactly size items.');
+    return;
+  }
+  tool('Bash', { command: 'ls' }, () => 'README.md');
+  cost += 0.01;
+  const reply = `ok: ${text.split('\n')[0]}`;
+  say(reply);
+  done(reply);
+});

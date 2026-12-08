@@ -1,0 +1,79 @@
+name: Release
+
+# Not run yet: nothing is released. Run by hand, on main, after a commit made by
+# `node scripts/release.ts prepare <version>`. It publishes the version in package.json as a GitHub Release with the
+# arm64 .dmg and SHA256SUMS, which the in-app updater reads (src/app-updates.ts). See docs/releasing.md.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: version
+        run: |
+          node scripts/release.ts should-publish | tee decision.txt
+          version=$(sed -n 's/^version=//p' decision.txt)
+          if [ -z "$version" ] || [ "$version" = 0.0.0 ]; then echo "::error::package.json has no released version."; exit 1; fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then echo "::error::v$version is already released."; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$(sed -n 's/^prerelease=//p' decision.txt)" >> "$GITHUB_OUTPUT"
+      - run: |
+          mkdir -p "$RUNNER_TEMP/pnpm-bin"
+          corepack enable --install-directory "$RUNNER_TEMP/pnpm-bin" pnpm
+          echo "$RUNNER_TEMP/pnpm-bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+      - run: pnpm app:package
+      - name: Smoke-test the packaged app
+        timeout-minutes: 5
+        run: pnpm app:smoke
+      - run: node scripts/release.ts sums release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: |
+            release/*.dmg
+            release/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: assets
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          node scripts/release.ts notes "$VERSION" > notes.md
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease --latest=false); fi
+          gh release create "v$VERSION" assets/*.dmg assets/SHA256SUMS --target "$GITHUB_SHA" --title "Skiller $VERSION" --notes-file notes.md "${flags[@]}"

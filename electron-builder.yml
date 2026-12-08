@@ -1,0 +1,39 @@
+# Packages the app as an unsigned, ad-hoc signed macOS .app and an arm64 .dmg, as Serra does. Run with
+# `pnpm app:package`; the .dmg lands in release/. See docs/releasing.md for installing and updating.
+appId: dev.skiller.app
+productName: Skiller
+# The app reports package.json's version: the last release, set by `node scripts/release.ts prepare`.
+directories:
+  output: release
+  buildResources: assets/brand
+# A plain folder instead of an asar archive, as in Serra: small, nothing secret, and easy to inspect.
+asar: false
+# Only the bundle, the icon the main process loads at run time (app/main/index.ts) and the eval fixture repository
+# trials run on. Dev dependencies (React, Vite, ...) are bundled or build-only; there are no production dependencies.
+files:
+  - package.json
+  - app/out/**
+  - "!app/out/**/*.map"
+  - assets/brand/icon.png
+  - fixtures/bug-fix-eval/**
+# No native modules, so nothing to rebuild against Electron.
+npmRebuild: false
+# Nothing is published from a build. A release (.github/workflows/release.yml) uploads the .dmg and SHA256SUMS itself.
+publish: null
+
+mac:
+  target:
+    - target: dmg
+      arch: [arm64]
+  # Rendered from assets/brand/logo-chosen by `pnpm brand:icons`.
+  icon: assets/brand/icon.icns
+  category: public.app-category.developer-tools
+  # Not signed with a Developer ID: users open it past Gatekeeper once. "-" is an ad-hoc signature, which needs no
+  # certificate; without it Apple silicon reports a downloaded copy as "damaged" instead of offering Open Anyway.
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false
+dmg:
+  sign: false
+  # Skiller's own updater reads GitHub Releases and SHA256SUMS (src/app-updates.ts), not electron-updater's latest-mac.yml.
+  writeUpdateInfo: false

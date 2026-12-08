@@ -1,0 +1,134 @@
+// Electron main process: one window, the engine behind one IPC channel (router.ts), and the in-app updater.
+// SKILLER_HOME points the scan at another home folder (tests and verify drives use a fake one).
+// `--smoke` opens the window, waits for the first scan to show, then quits: 0 when it showed, 1 otherwise (CI).
+import { appendFileSync, mkdtempSync } from 'node:fs';
+import { homedir, tmpdir, userInfo } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { app, BrowserWindow, ipcMain, nativeImage, net, shell } from 'electron';
+import { localFeed, releasesUrl, type AppUpdateView } from '../../src/app-updates.ts';
+import { createEngine } from '../../src/engine/index.ts';
+import { homeTrashHost, type Host } from '../../src/engine/ops.ts';
+import { CHANNELS } from '../bridge.ts';
+import { createAppUpdater } from './app-updater.ts';
+import { registerApi } from './router.ts';
+
+const outDir = fileURLToPath(new URL('..', import.meta.url));
+/** assets/brand sits beside app/ in the checkout and in the packaged app folder (electron-builder.yml `files`). */
+const iconPath = fileURLToPath(new URL('../../../assets/brand/icon.png', import.meta.url));
+const home = process.env.SKILLER_HOME || homedir();
+const smoke = process.argv.includes('--smoke');
+if (smoke) app.setPath('userData', mkdtempSync(join(tmpdir(), 'skiller-smoke-')));
+
+/**
+ * The engine's host. On your real home: the macOS Trash and your default app for a folder. On a fake home
+ * (SKILLER_HOME, tests and drives): `<home>/.Trash`. SKILLER_OPEN_STUB names a file that records each folder the app
+ * would open instead of opening it (verify drives).
+ */
+// The account's own home from the user database: drives also set HOME to the fake one.
+const fakeHome = Boolean(process.env.SKILLER_HOME) && process.env.SKILLER_HOME !== userInfo().homedir;
+const openStub = process.env.SKILLER_OPEN_STUB;
+const host: Host = {
+  trash: fakeHome ? homeTrashHost(home).trash : (path) => shell.trashItem(path),
+  openPath: async (path) => {
+    if (openStub) { appendFileSync(openStub, `${path}\n`); return; }
+    const error = await shell.openPath(path);
+    if (error) throw new Error(error);
+  },
+};
+/** The eval fixture repositories, beside app/ in the checkout and in the packaged app folder (electron-builder.yml `files`). */
+const fixturesDir = fileURLToPath(new URL('../../../fixtures', import.meta.url));
+const engine = createEngine({ home, host, fixturesDir, log: (line) => console.log(`[skiller] ${line}`) });
+registerApi(ipcMain, engine);
+// The team server's event stream, when this Mac is paired: each change tells the window to read the team again.
+engine.followTeam(() => {
+  if (window && !window.isDestroyed()) window.webContents.send(CHANNELS.teamChanged);
+});
+
+const feed = localFeed(process.env.SKILLER_UPDATES_FEED);
+
+let window: BrowserWindow | null = null;
+const pushUpdate = (view: AppUpdateView): void => {
+  if (window && !window.isDestroyed()) window.webContents.send(CHANNELS.updateChanged, view);
+};
+
+const updater = createAppUpdater({
+  current: app.getVersion(),
+  arch: process.arch,
+  unavailable: smoke ? 'Updates are off in the smoke test.' : app.isPackaged || feed ? null : 'Running from source. Pull the repository to update.',
+  dir: join(app.getPath('userData'), 'updates'),
+  // Electron's net follows the system's proxy settings. Files it writes carry no quarantine flag.
+  fetch: (url, init) => net.fetch(url, init),
+  feedUrl: releasesUrl({ SKILLER_UPDATES_FEED: feed }),
+  // The running Skiller.app: `.../Skiller.app/Contents/MacOS/Skiller`, three folders up.
+  bundlePath: app.isPackaged ? join(app.getPath('exe'), '../../..') : null,
+  relaunchArgs: process.argv.slice(1),
+  quit: () => app.quit(),
+  openPath: async (path) => { const error = await shell.openPath(path); if (error) throw new Error(error); },
+  push: pushUpdate,
+  log: (line) => console.log(`[skiller] app update: ${line}`),
+});
+
+ipcMain.handle(CHANNELS.updateView, () => updater.view());
+ipcMain.handle(CHANNELS.updateCheck, () => updater.check());
+ipcMain.handle(CHANNELS.updateDownload, () => updater.download());
+ipcMain.handle(CHANNELS.updateCancel, () => updater.cancel());
+ipcMain.handle(CHANNELS.updateInstall, () => updater.install());
+ipcMain.handle(CHANNELS.updateOpenInstaller, () => updater.openInstaller());
+
+function createWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 960,
+    minHeight: 600,
+    title: 'Skiller',
+    icon: iconPath,
+    backgroundColor: '#000000',
+    titleBarStyle: 'hiddenInset',
+    webPreferences: { preload: join(outDir, 'preload.cjs'), contextIsolation: true, sandbox: true },
+  });
+  win.webContents.once('did-finish-load', () => updater.started());
+  // A link to the drafting agent's T3 Code thread opens in T3 Code's web app; nothing else leaves the window.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\/app\.t3\.codes\//.test(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  void win.loadFile(join(outDir, 'renderer/index.html'));
+  return win;
+}
+
+/** Waits for the Overview (the first scan) to render, or fails after a minute. */
+async function runSmoke(win: BrowserWindow): Promise<void> {
+  const shown = await win.webContents.executeJavaScript(`new Promise((resolve) => {
+    const started = Date.now();
+    const look = () => document.querySelector('[data-testid="overview-summary"]') ? resolve(true)
+      : Date.now() - started > 60000 ? resolve(false) : setTimeout(look, 100);
+    look();
+  })`) as unknown;
+  console.log(shown === true ? 'smoke: ok, the Overview rendered' : 'smoke: FAIL, the Overview did not render');
+  app.exit(shown === true ? 0 : 1);
+}
+
+app.setName('Skiller');
+void app.whenReady().then(() => {
+  // The packaged app takes its Dock icon from icon.icns; a copy run from source would show Electron's.
+  if (!app.isPackaged && process.platform === 'darwin') app.dock?.setIcon(nativeImage.createFromPath(iconPath));
+  window = createWindow();
+  if (smoke) {
+    window.webContents.once('did-finish-load', () => { void runSmoke(window!); });
+    return;
+  }
+  // Look for a new release 15 seconds after launch, then every 6 hours. Nothing downloads without a click.
+  const check = (): void => { void updater.check(); };
+  setTimeout(() => { check(); setInterval(check, 6 * 60 * 60_000); }, 15_000);
+});
+app.on('window-all-closed', () => app.quit());
+// Before quitting, stop the drafting agents and any run (its finished trials stay, marked as cut off by the quit).
+let closing = false;
+app.on('before-quit', (event) => {
+  if (closing) return;
+  closing = true;
+  event.preventDefault();
+  void Promise.race([engine.close(), new Promise((resolve) => { setTimeout(resolve, 5_000); })]).finally(() => app.quit());
+});

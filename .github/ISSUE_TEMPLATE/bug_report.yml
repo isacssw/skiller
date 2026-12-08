@@ -1,0 +1,63 @@
+name: Bug report
+description: Something in Skiller breaks, crashes, regressed, or doesn't work as the README or docs/ say.
+title: "[Bug]: "
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One problem per issue. **Remove tokens, names, home folder paths and private skill contents** from anything you paste.
+        Security problems go to SECURITY.md instead. Ideas go in a feature request.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched open and closed issues and didn't find a duplicate.
+          required: true
+        - label: I removed tokens, names, home folder paths and private details from everything below.
+          required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Overview or Skills, Workflows, Evals or Eval Studio, Built-in agent, Team or skiller server, The CLI, Install or updates, Docs, Not sure]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Skills and pick a skill installed in ~/.claude/skills
+        2. Click …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Relevant output
+      description: For example `pnpm skiller overview --json`, or the lines of a failing command (redacted).
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Skiller version or commit
+      placeholder: the version in the sidebar, or git rev-parse --short HEAD
+  - type: input
+    id: env
+    attributes:
+      label: macOS and Node versions, and the agents you use
+      placeholder: macOS 26.1, Node 24.22, Claude Code and Codex

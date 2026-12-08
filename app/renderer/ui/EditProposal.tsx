@@ -1,0 +1,305 @@
+import { useEffect, useRef, useState } from 'react';
+import type { ActionView, EditProposalView, Plan } from '../../../src/engine/types.ts';
+import { bridge } from '../bridge.ts';
+import { Button } from './Button.tsx';
+import { Dialog } from './Dialog.tsx';
+import { errorText } from './error.ts';
+import { FileDiffs } from './FileDiffs.tsx';
+import { diffCount, diffLines } from './diff.logic.ts';
+import { TextArea } from './TextArea.tsx';
+import { Eyebrow, Tile } from './Tile.tsx';
+import { approveBlock, canApprove, elapsed, isLong, latestStep, proposalBusy, proposalLine, proposalMilestones, skillPickerRows, workingSince, backToRun } from './edit-proposal.logic.ts';
+import { cx } from './cx.ts';
+import { SkillsTouch, StateMark } from './StateMark.tsx';
+import { runSkills } from './skill-roles.logic.ts';
+
+/**
+ * Ask the agent to improve a skill: say the goal (and pick the skill, from a run). The agent starts read-only on a
+ * copy; `onStarted` gets the proposal while it works.
+ */
+export function ProposeDialog({ skills, runId, goal: initialGoal, roles: given, onClose, onStarted }: {
+  skills: string[]; runId?: string | undefined; goal?: string; onClose: () => void; onStarted: (p: EditProposalView) => void;
+  /** Each skill's role in the workflow, when the caller has read it; else it is read for a workflow you built. */
+  roles?: { skill: string; role: string }[] | undefined;
+}) {
+  const [skill, setSkill] = useState(skills[0] ?? '');
+  const picked = useRef(false);
+  const [goal, setGoal] = useState(initialGoal ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [read, setRoles] = useState<{ skill: string; role: string }[]>([]);
+  const roles = given ?? read;
+  // From a run of a workflow: each skill's role in it, so the one to fix is picked by what failed. For a workflow you
+  // built, its entry is chosen until you pick.
+  // Read once per run and list: callers pass a fresh array on every render.
+  const list = skills.join('\n');
+  const api = bridge().api;
+  useEffect(() => {
+    const names = list.split('\n');
+    if (given || !runId || names.length < 2) return;
+    let stopped = false;
+    api.run(runId)
+      .then(async (r) => ({ r, w: r.target?.kind === 'workflow' ? await api.workflow(r.target.id).catch(() => null) : null }))
+      .then(({ r, w }) => {
+        if (stopped) return;
+        const all = runSkills(r.manifest.revisions, r.target, w);
+        setRoles(names.map((skill) => all.find((x) => x.skill === skill) ?? { skill, role: '' }));
+        const entry = w?.built?.entry;
+        if (entry && names.includes(entry) && !picked.current) setSkill(entry);
+      }, () => {});
+    return () => { stopped = true; };
+  }, [api, runId, list, given]);
+  const start = () => {
+    setBusy(true);
+    setError(undefined);
+    bridge().api.proposeEdit({ skill, goal: goal.trim(), ...(runId ? { runId } : {}) })
+      .then((p) => { onClose(); onStarted(p); }, (e: unknown) => { setError(errorText(e)); setBusy(false); });
+  };
+  return (
+    <Dialog label="Ask the agent" onClose={onClose}>
+      <h2 className="text-lg font-semibold">{skills.length === 1 ? `Ask the agent to improve ${skill}` : 'Ask the agent to propose a fix'}</h2>
+      <p className="mt-1 text-sm text-fog">It reads a copy of the skill{runId ? ' and the run\'s failed trials' : ''}, read-only, and proposes a new version. You see the diff before anything changes.</p>
+      {skills.length > 1 ? <SkillPicker rows={skillPickerRows(skills, roles, skill)} onPick={(s) => { picked.current = true; setSkill(s); }} /> : null}
+      <label className="mt-4 block text-xs text-fog">What should it do better?
+        <TextArea aria-label="Goal" rows={3} className="mt-1 w-full" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Say to write the failing test before the fix." />
+      </label>
+      {error ? <p role="alert" className="mt-3 text-xs font-medium text-blood-hot">{error}</p> : null}
+      <div className="mt-5 flex justify-end gap-3">
+        <Button tone="ghost" onClick={onClose}>Cancel</Button>
+        <Button tone="primary" disabled={busy || !skill || !goal.trim()} onClick={start}>{busy ? 'Starting…' : 'Ask the agent'}</Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * The skill to fix, as one list of rows: each skill with its role in the workflow, the chosen one raised with a bone
+ * edge. Radio buttons underneath, so the arrow keys move the choice.
+ */
+function SkillPicker({ rows, onPick }: { rows: { skill: string; role: string; chosen: boolean }[]; onPick: (skill: string) => void }) {
+  return (
+    <div className="mt-4 text-xs text-fog">
+      <p id="ask-skill-label">Skill</p>
+      <div role="radiogroup" aria-labelledby="ask-skill-label" className="mt-1 max-h-64 space-y-1 overflow-y-auto" data-testid="skill-picker">
+        {rows.map((r) => (
+          <label key={r.skill} data-skill={r.skill} data-chosen={r.chosen || undefined}
+            className={cx('no-drag flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-bone',
+              r.chosen ? 'border-bone bg-ink text-bone' : 'border-line hover:bg-ink')}>
+            <input type="radio" name="ask-skill" value={r.skill} checked={r.chosen} onChange={() => onPick(r.skill)} className="sr-only" aria-label={r.skill} aria-describedby={r.role ? `ask-role-${r.skill}` : undefined} />
+            <span aria-hidden className={cx('mt-0.5 grid size-3.5 shrink-0 place-items-center rounded-full border', r.chosen ? 'border-bone' : 'border-grave')}>
+              {r.chosen ? <span className="size-1.5 rounded-full bg-bone" /> : null}
+            </span>
+            <span className="min-w-0">
+              <span className={cx('block font-medium', r.chosen ? 'text-bone' : 'text-fog')}>{r.skill}</span>
+              {r.role ? <span id={`ask-role-${r.skill}`} className="line-clamp-2 text-grave" title={r.role}>{r.role}</span> : null}
+            </span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The agent's proposal in the skill's drawer: its progress (a clock and its latest step), why, the files it changes,
+ * and Review, which opens the diff in a wide view with Approve and apply. Once applied, Undo sits right here.
+ */
+export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, onRun, rerun = [], revision }: {
+  /** `onApplied` gets the action once it is applied; Undo for it sits in this panel, so no toast repeats it. */
+  initial: EditProposalView; onApplied: (a: ActionView) => void; onUndo: (actionId: string) => void; onGone: () => void;
+  /** Where the proposal is, each time that changes: the drawer widens while one is open. */
+  onStatus?: (status: EditProposalView['status']) => void;
+  /** Opens the run the proposal was asked from: "← Back to run #N" shows when it is given and the run is there. */
+  onRun?: ((runId: string) => void) | undefined;
+  /** Once applied, the evals that test the skill, each a button that runs it again: the step that answers "did it help?". */
+  rerun?: { title: string; start: () => void }[];
+  /** Changes when the skill changes (after Apply or Undo): the panel reads the proposal again. */
+  revision?: string;
+}) {
+  const [view, setView] = useState(initial);
+  const [error, setError] = useState<string>();
+  const [asking, setAsking] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [applied, setApplied] = useState<string>();
+  const [message, setMessage] = useState('');
+  const [tick, setTick] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [whole, setWhole] = useState(false);
+  const [changed, setChanged] = useState(false);
+  const api = bridge().api;
+  const id = initial.id;
+  const status = view.status;
+  useEffect(() => { onStatus?.(status); }, [onStatus, status]);
+  // Asked from a run: its number, for the link back to it.
+  const runId = initial.runId;
+  const [runNumber, setRunNumber] = useState<number>();
+  const back = onRun !== undefined;
+  useEffect(() => {
+    if (!runId || !back) return;
+    let stopped = false;
+    api.run(runId).then((r) => { if (!stopped) setRunNumber(r.manifest.number); }, () => {});
+    return () => { stopped = true; };
+  }, [api, runId, back]);
+  // The diff is read against the skill on disk, so it empties once applied: what the agent changed is kept from before.
+  const [kept, setKept] = useState(initial.files);
+  useEffect(() => { if (view.files.length > 0) setKept(view.files); }, [view.files]);
+
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = () => {
+      api.proposal(id).then((v) => {
+        if (stopped) return;
+        setView(v);
+        if (proposalBusy(v)) timer = setTimeout(read, 700);
+      }, (e: unknown) => { if (!stopped) setError(errorText(e)); });
+    };
+    read();
+    return () => { stopped = true; if (timer) clearTimeout(timer); };
+  }, [api, id, tick, revision]);
+
+  const working = proposalBusy(view);
+  useEffect(() => {
+    if (!working) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [working]);
+
+  const act = (p: Promise<EditProposalView>, after?: (v: EditProposalView) => void) => {
+    setError(undefined);
+    p.then((v) => { setView(v); after?.(v); setTick((t) => t + 1); }, (e: unknown) => setError(errorText(e)));
+  };
+  const reject = () => act(api.discardProposal(id), onGone);
+  const a = view.agent;
+  const step = working ? latestStep(a) : null;
+  const milestones = working ? proposalMilestones(view) : null;
+  const tone = view.status === 'failed' || view.stale ? 'border-l-4 border-blood pl-2 text-bone' : 'text-fog';
+  const undoId = view.status === 'applied' ? applied : undefined;
+  // Once applied, the proposal folds away behind one toggle: what stays is that it was applied, and Undo.
+  const folded = view.status === 'applied' && !changed;
+  const long = view.why ? isLong(view.why) : false;
+  return (
+    <Tile className="space-y-3 px-4 py-3 text-xs" role="region" aria-label="Agent's proposal" data-testid="edit-proposal" data-status={view.status}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          {runId && runNumber !== undefined && onRun ? (
+            <button type="button" className="no-drag mb-1 font-medium text-fog hover:text-bone" onClick={() => onRun(runId)} data-testid="proposal-run">{backToRun(runNumber)}</button>
+          ) : null}
+          <Eyebrow className="mb-0.5 flex items-center gap-2">
+            <span>The agent's edit{view.runId && runNumber === undefined ? ' · from a run' : ''}</span>
+            {view.status === 'applied' ? <StateMark state="applied" /> : working ? <StateMark state="running">Agent working</StateMark> : view.status === 'ready' ? <StateMark state="proposed">Proposed · not applied</StateMark> : null}
+          </Eyebrow>
+          {folded ? null : <p className="text-bone">{view.goal}</p>}
+        </div>
+        {view.status !== 'applied' ? <Button size="sm" tone="ghost" onClick={reject}>Discard</Button> : <Button size="sm" tone="ghost" onClick={onGone}>Close</Button>}
+      </div>
+      {undoId ? null : <div className={tone} data-testid="proposal-line" role={view.status === 'failed' ? 'alert' : 'status'}>
+        {milestones ? (
+          <ol className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5" aria-label="Progress" data-testid="proposal-milestones">
+            <li className="font-medium text-bone tabular-nums" data-testid="proposal-clock">{elapsed(workingSince(view), now)}</li>
+            {milestones.map((m, i) => (
+              <li key={m.label} data-state={m.state} className={m.state === 'now' ? 'font-medium text-bone' : m.state === 'done' ? 'text-fog' : 'text-grave'}>
+                {i > 0 ? <span aria-hidden className="mr-2 text-grave">→</span> : null}{m.state === 'done' ? '✓ ' : ''}{m.label}{m.state === 'now' ? '…' : ''}
+              </li>
+            ))}
+          </ol>
+        ) : null}
+        {proposalLine(view)}
+        {a.link ? <> <a href={a.link} target="_blank" rel="noreferrer" className="font-medium text-bone underline underline-offset-2" data-testid="thread-link">Its T3 Code thread ↗</a></> : null}
+        {step ? <div className="mt-1 truncate text-grave" title={step} data-testid="proposal-step">{step}</div> : null}
+      </div>}
+      {view.why && view.status !== 'failed' && !folded ? (
+        <div>
+          <p className={cx('selectable whitespace-pre-wrap text-bone', long && !whole && 'line-clamp-4')} data-testid="proposal-why">{view.why}</p>
+          {long ? <button type="button" className="no-drag mt-1 font-medium text-fog hover:text-bone" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? 'Show less' : 'Show all'}</button> : null}
+        </div>
+      ) : null}
+      {view.status === 'applied' && changed && kept.length > 0 ? <FileDiffs diffs={kept} label="What the agent changed" fold /> : null}
+      {view.files.length > 0 && view.status !== 'failed' && view.status !== 'applied' ? (
+        <ul className="space-y-0.5 text-fog" aria-label="Files it changes">
+          {view.files.map((f) => {
+            const n = f.binary ? null : diffCount(diffLines(f.before ?? '', f.after ?? ''));
+            return <li key={f.path}><span className="text-bone">{f.path}</span> · {f.change}{n ? <span className="text-grave"> · +{n.added} −{n.removed}</span> : null}</li>;
+          })}
+        </ul>
+      ) : null}
+      {/* The mark above says it is in your skills; this row says what's next, with Undo beside it. */}
+      {view.status === 'applied' ? (
+        <div className="flex items-center gap-2" data-testid="proposal-applied">
+          {rerun.length ? <span className="text-fog" data-testid="proposal-next">See if it helped:</span> : <span className="mr-auto text-fog" data-testid="proposal-next">Next: draft an eval for it to see if it helped.</span>}
+          {rerun.map((r, i) => <Button key={r.title} size="sm" tone="primary" className={i === rerun.length - 1 ? 'mr-auto' : undefined} onClick={r.start} data-testid="proposal-rerun">{rerun.length > 1 ? `Run ${r.title} again` : 'Run the eval again'}</Button>)}
+          {undoId ? <Button size="sm" onClick={() => { setApplied(undefined); onUndo(undoId); }}>Undo</Button> : null}
+        </div>
+      ) : null}
+      {view.status === 'applied' ? (
+        <button type="button" className="no-drag font-medium text-fog hover:text-bone" aria-expanded={changed} onClick={() => setChanged(!changed)} data-testid="show-changed">
+          {changed ? 'Hide what the agent changed' : 'Show what the agent changed'}
+        </button>
+      ) : null}
+      {error ? <p role="alert" className="font-medium text-blood-hot">{error}</p> : null}
+      {asking ? (
+        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (message.trim()) act(api.askProposal({ id, message: message.trim() }), () => { setAsking(false); setMessage(''); }); }}>
+          <TextArea aria-label="Ask again" rows={2} className="w-full" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Keep it shorter; don't touch the steps." />
+          <div className="flex justify-end gap-2">
+            <Button size="sm" tone="ghost" onClick={() => setAsking(false)}>Cancel</Button>
+            <Button size="sm" type="submit" disabled={!message.trim()}>Send</Button>
+          </div>
+        </form>
+      ) : view.status !== 'applied' && view.status !== 'discarded' ? (
+        <div className="flex justify-end gap-2">
+          <Button size="sm" disabled={working} onClick={() => setAsking(true)}>Ask again</Button>
+          <Button size="sm" tone="primary" disabled={!canApprove(view)} onClick={() => setReviewing(true)}>Review the edit</Button>
+        </div>
+      ) : null}
+      {reviewing ? (
+        <ProposalReview view={view} onClose={() => setReviewing(false)} onReject={() => { setReviewing(false); reject(); }}
+          onApplied={(action) => { setApplied(action.canUndo ? action.id : undefined); onApplied(action); setTick((t) => t + 1); }} />
+      ) : null}
+    </Tile>
+  );
+}
+
+/**
+ * The proposed edit in most of the window: why, then only the changed lines with a little context (the rest folded),
+ * wrapped. A bar that stays in view holds Reject and Approve and apply: that click is the only thing that writes.
+ */
+function ProposalReview({ view, onClose, onReject, onApplied }: {
+  view: EditProposalView; onClose: () => void; onReject: () => void; onApplied: (a: ActionView) => void;
+}) {
+  const [plan, setPlan] = useState<Plan>();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const api = bridge().api;
+  useEffect(() => { api.planProposal(view.id).then(setPlan, (e: unknown) => setError(errorText(e))); }, [api, view.id]);
+  const block = approveBlock({ plan, error, busy });
+  const apply = () => {
+    if (!plan) return;
+    setBusy(true);
+    setError(undefined);
+    api.applyPlan(plan.id).then((a) => { onApplied(a); onClose(); }, (e: unknown) => { setError(errorText(e)); setBusy(false); });
+  };
+  return (
+    <Dialog label="Review the agent's edit" onClose={onClose} full>
+      {/* The dialog's own padding leaves 7rem of the window: the body scrolls, the bar under it stays. */}
+      <div className="flex max-h-[calc(100vh-7rem)] flex-col" data-testid="proposal-review">
+        <div className="flex shrink-0 items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold">The agent's edit to {view.skill}</h2>
+            <p className="selectable mt-1 max-w-[90ch] text-xs text-grave" data-testid="review-goal">“{view.goal}”</p>
+          </div>
+          <Button size="sm" tone="ghost" onClick={onClose}>Close</Button>
+        </div>
+        <div className="-mx-6 mt-3 min-h-0 flex-1 overflow-auto px-6 pb-4" data-testid="review-body">
+          {view.why ? <p className="selectable max-w-[90ch] whitespace-pre-wrap text-sm text-fog" data-testid="review-why">{view.why}</p> : null}
+          <div className="mt-5"><FileDiffs diffs={view.files} label="Proposed changes" fold /></div>
+        </div>
+        <div className="-mx-6 -mb-6 flex shrink-0 items-center gap-3 border-t border-line px-6 py-3">
+          {error ? <p role="alert" className="mr-auto text-xs font-medium text-blood-hot">{error}</p>
+            : block ? <p className="mr-auto text-xs text-grave" data-testid="approve-note">{block}</p> : <SkillsTouch writes className="mr-auto" />}
+          <Button tone="ghost" disabled={busy} onClick={onReject}>Reject</Button>
+          <Button tone="primary" disabled={!plan || busy || block !== null} onClick={apply} data-testid="approve-apply">{busy ? 'Applying…' : 'Approve and apply'}</Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}

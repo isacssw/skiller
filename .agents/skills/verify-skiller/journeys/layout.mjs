@@ -1,0 +1,179 @@
+// Nothing cut off: every main screen on the score-history fixture plus a loopback team server, with a check on each
+// view for any control, label, map node or chart cut by a box that clips (overflow hidden, or scrolling sideways) or
+// by the window's right edge. Ellipses that carry the full text in a title are on purpose and allowed. Run it once per
+// window size: VERIFY_VIEWPORT=1440x900, 1200x760 and 960x600 (see SKILL.md). The scripted agent only.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+const { makeScoreHistory } = await import(pathToFileURL(path.join(REPO, 'tests/fixture-home.ts')).href);
+const { connectApp, freshDir, peerAt, teamServer } = await import(pathToFileURL(path.join(REPO, '.agents/skills/verify-skiller/team/harness.mjs')).href);
+
+/** Runs in the page: what is cut off, and what is truncated with an ellipsis (on purpose). */
+function clipCheck() {
+  const cut = [];
+  const truncated = [];
+  const name = (el) => {
+    const t = (el.getAttribute('aria-label') || el.getAttribute('data-node') || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 50);
+    return `${el.tagName.toLowerCase()}${el.getAttribute('data-testid') ? `[${el.getAttribute('data-testid')}]` : ''} "${t}"`;
+  };
+  const clips = (s) => /(hidden|auto|scroll|clip)/.test(`${s.overflowX} ${s.overflowY}`);
+  const sel = 'button, a, input, select, textarea, [role=button], [role=radio], [role=tab], [role=switch], summary, h1, h2, h3, p, td, th, li, dt, dd, label, svg [data-node], svg text, [data-point], [data-testid], span';
+  const seen = new Set();
+  for (const el of document.querySelectorAll(sel)) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) continue;
+    const s = getComputedStyle(el);
+    if (s.visibility === 'hidden' || s.display === 'none' || (el.checkVisibility && !el.checkVisibility({ opacityProperty: false, visibilityProperty: true, contentVisibilityAuto: true }))) continue;
+    if (r.right > innerWidth + 0.5 && r.left < innerWidth) { cut.push(`${name(el)} past the window's right edge (${Math.round(r.left)}–${Math.round(r.right)} of ${innerWidth})`); continue; }
+    if (r.bottom > innerHeight + 0.5 && r.top < innerHeight - 0.5) {
+      let scrolls = false;
+      for (let a = el.parentElement; a; a = a.parentElement) { const as = getComputedStyle(a); if (/(auto|scroll)/.test(as.overflowY) && a.scrollHeight > a.clientHeight) { scrolls = true; break; } }
+      if (!scrolls) { cut.push(`${name(el)} cut by the window's bottom edge with nothing to scroll (${Math.round(r.top)}–${Math.round(r.bottom)} of ${innerHeight})`); continue; }
+    }
+    // An open popover running over a drawer beside its screen.
+    if (el.closest('details[open] > div')) {
+      for (const aside of document.querySelectorAll('aside')) {
+        const p = aside.getBoundingClientRect();
+        if (p.width > 0 && r.right > p.left + 1 && r.left < p.right && r.bottom > p.top && r.top < p.bottom && !aside.contains(el)) { cut.push(`${name(el)} (popover) runs over the drawer ${aside.getAttribute('aria-label')}`); break; }
+      }
+    }
+    for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+      const as = getComputedStyle(a);
+      if (!clips(as)) continue;
+      const p = a.getBoundingClientRect();
+      const cutX = (r.left < p.left - 0.5 && r.right > p.left + 0.5) || (r.right > p.right + 0.5 && r.left < p.right - 0.5);
+      const cutY = (r.top < p.top - 0.5 && r.bottom > p.top + 0.5) || (r.bottom > p.bottom + 0.5 && r.top < p.bottom - 0.5);
+      // A row half scrolled out of a vertical list is scrolling, not clipping.
+      const scrollsY = /(auto|scroll)/.test(as.overflowY) && a.scrollHeight > a.clientHeight;
+      // A canvas wider than its pane that scrolls sideways (the map at a small size) is scrolling too.
+      const scrollsX = /(auto|scroll)/.test(as.overflowX) && a.scrollWidth > a.clientWidth;
+      // Scrolled out of view in a box that scrolls that way is not cut; nothing further out decides.
+      if ((cutX && scrollsX) || (cutY && scrollsY && !cutX)) break;
+      if ((cutX && !scrollsX) || (cutY && !scrollsY)) {
+        const key = `${name(el)}|${name(a)}`;
+        if (!seen.has(key)) { seen.add(key); cut.push(`${name(el)} cut ${cutX ? 'left/right' : 'top/bottom'} by ${a.tagName.toLowerCase()}.${String(a.className.baseVal ?? a.className).split(' ').slice(0, 3).join('.')} (el ${Math.round(r.left)},${Math.round(r.top)}–${Math.round(r.right)},${Math.round(r.bottom)}; box ${Math.round(p.left)},${Math.round(p.top)}–${Math.round(p.right)},${Math.round(p.bottom)})`); }
+        break;
+      }
+    }
+    // Spills out of its card: past the left or right edge of the nearest bordered box around it.
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+      const as = getComputedStyle(a);
+      if (parseFloat(as.borderLeftWidth) > 0 && parseFloat(as.borderRightWidth) > 0) {
+        const p = a.getBoundingClientRect();
+        if (r.left < p.left - 1 || r.right > p.right + 1) cut.push(`${name(el)} spills out of its card ${a.tagName.toLowerCase()} (el ${Math.round(r.left)}–${Math.round(r.right)}; card ${Math.round(p.left)}–${Math.round(p.right)})`);
+        break;
+      }
+    }
+    if (el.children.length === 0 && el.scrollWidth > el.clientWidth + 1 && clips(s)) {
+      (s.textOverflow === 'ellipsis' ? truncated : cut).push(`${name(el)} text wider than its box (${el.scrollWidth} > ${el.clientWidth})${s.textOverflow === 'ellipsis' ? ' …' : ''}`);
+    }
+  }
+  return { cut, truncated };
+}
+
+export default async ({ page, assert, shot, run, log }) => {
+  const home = path.join(run.dir, 'home');
+  makeScoreHistory(home);
+  const report = [];
+  const nav = (name) => page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: new RegExp(`^${name}`) });
+  const step = async (_n, fn) => fn();
+  const settle = () => page.waitForTimeout(500);
+  let size = '';
+  const snap = async (n) => {
+    await settle();
+    const file = `${size}-${n}`;
+    await shot(file);
+    const { cut, truncated } = await page.evaluate(clipCheck);
+    report.push({ shot: file, cut, truncated });
+    log(`${file}: ${cut.length} cut, ${truncated.length} truncated`);
+  };
+  const [w, h] = (process.env.VERIFY_VIEWPORT ?? '1440x900').split('x').map(Number);
+  size = `${w}x${h}`;
+  assert.equal((await page.evaluate(() => [innerWidth, innerHeight])).join('x'), size, `the window really is ${size}`);
+
+
+  const server = teamServer(run, freshDir(run, 'team-server'));
+  const peer = peerAt(freshDir(run, 'team-ben'));
+  const benHome = path.join(run.dir, 'team-ben');
+  server.cli('init', '--team', 'acme', '--owner', 'Ana');
+  server.cli('members', 'add', 'Ben', '--role', 'admin');
+  await server.start();
+  try {
+    await page.getByRole('button', { name: 'Rescan' }).click();
+    await assert.visible(page.getByTestId('overview-summary'), 'the Overview shows');
+    // The bug-fix bubble, as in the polish screenshots: the map with the entry selected.
+    await nav('Workflows').click();
+    await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'bug-fix workflow');
+    await page.locator('[data-node="doc:bald-mode/playbooks/bug-fix.md"]').click();
+    await snap('bubble-selected');
+    await page.keyboard.press('Escape');
+    await page.locator('[data-node="doc:bald-mode/playbooks/bug-fix.md"]').waitFor({ state: 'visible' });
+    // Keyboard focus ring on the entry (the widest ring).
+    await page.locator('[data-node="doc:bald-mode/playbooks/bug-fix.md"]').focus();
+    await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowLeft');
+    await snap('bubble-focus-ring');
+    await page.getByRole('button', { name: 'Fit' }).click();
+    await snap('bubble-fit');
+    await page.getByRole('button', { name: 'Fit' }).click();
+
+    fs.mkdirSync(path.join(benHome, '.agents/skills/review-guide'), { recursive: true });
+    fs.writeFileSync(path.join(benHome, '.agents/skills/review-guide/SKILL.md'), '---\nname: review-guide\ndescription: "How we review pull requests."\n---\n\n# review-guide\n\nRead the diff twice.\n');
+    const benCode = server.cli('pair', '--member', 'ben', '--no-wait');
+    peer('pair', server.address, benCode.code);
+    peer('share', 'review-guide');
+    await step('connect', async () => { await nav('Overview').click(); await connectApp({ page, assert, server, member: 'ana' }); await page.getByRole('status', { name: 'Toast' }).waitFor({ state: 'hidden', timeout: 10000 }); });
+
+    {
+      await step('overview', async () => { await nav('Overview').click(); await snap('01-overview'); });
+      await step('skills', async () => {
+        await nav('Skills').click(); await snap('02-skills');
+        await page.locator('summary', { hasText: 'More' }).click(); await snap('02b-skills-more'); await page.locator('summary', { hasText: 'More' }).click();
+        await page.getByRole('table', { name: 'Skills' }).locator('tbody tr').filter({ hasText: 'handoff' }).first().click();
+        await snap('03-skills-drawer');
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('tab', { name: 'Folders' }).click();
+        for (const kind of [/^Plugins/, /^Built into the tools/, /^Synced from claude\.ai/]) await page.getByRole('region', { name: 'Skills shown' }).getByLabel(kind).check();
+        await snap('02c-settings-skills-shown');
+        await nav('Skills').click();
+        await page.getByRole('radiogroup', { name: 'Whose' }).getByRole('radio', { name: /^From tools/ }).click(); await snap('03b-skills-built-in');
+        await page.getByRole('table', { name: 'Skills' }).locator('tbody tr').filter({ hasText: 'skill-creator' }).first().click();
+        await snap('03c-skills-built-in-drawer');
+        await page.keyboard.press('Escape');
+        await page.getByRole('radiogroup', { name: 'Whose' }).getByRole('radio', { name: /^Yours/ }).click();
+      });
+      await step('add', async () => { await page.getByRole('button', { name: /Add skill/ }).first().click(); await snap('04-add-sheet'); await page.keyboard.press('Escape'); });
+      await step('workflows', async () => {
+        await nav('Workflows').click();
+        await page.getByRole('heading', { name: 'bug-fix', level: 1 }).waitFor();
+        await snap('05-workflows');
+        await page.locator('summary', { hasText: 'Legend' }).click(); await snap('05c-workflows-legend'); await page.locator('summary', { hasText: 'Legend' }).click();
+        await page.locator('[data-node="doc:bald-mode/playbooks/bug-fix.md"]').click();
+        await snap('05b-workflows-selected');
+        if (await page.locator('summary', { hasText: 'Legend' }).isVisible()) { await page.locator('summary', { hasText: 'Legend' }).click(); await snap('05d-workflows-selected-legend'); await page.keyboard.press('Escape'); }
+        await page.keyboard.press('Escape');
+      });
+      await step('evals', async () => { await nav('Evals').click(); await snap('06-evals'); });
+      await step('studio', async () => {
+        await page.getByRole('region', { name: 'Suites' }).locator('[data-suite]').filter({ hasText: 'bug-fix' }).first().getByRole('button').first().click();
+        await page.getByRole('region', { name: 'Eval Studio' }).waitFor({ timeout: 10000 });
+        await page.waitForTimeout(1500); await snap('07-eval-studio');
+      });
+      await step('inbox', async () => { await nav('Inbox').click(); await settle(); await page.getByTestId('inbox-item').first().click(); await snap('08-inbox'); });
+      await step('settings', async () => {
+        await page.getByRole('button', { name: 'Settings', exact: true }).click(); await snap('09-settings');
+        const tab = page.getByRole('tab', { name: 'Team' });
+        if (await tab.count()) { await tab.click(); await snap('10-settings-team'); }
+      });
+    }
+  } finally {
+    await server.stop();
+    fs.writeFileSync(path.join(run.dir, 'clip-report.json'), JSON.stringify(report, null, 2));
+  }
+  const bubble = report.filter((r) => r.shot.includes('bubble') || r.shot.includes('05'));
+  const nodeCuts = bubble.flatMap((r) => r.cut.filter((c) => c.includes('data-node') || c.startsWith('g ') || c.includes('svg')));
+  assert.equal(nodeCuts.length, 0, `no map node is cut on Workflows (${nodeCuts.slice(0, 3).join(' | ')})`);
+  const all = report.flatMap((r) => r.cut.map((c) => `${r.shot}: ${c}`));
+  assert.equal(all.length, 0, `nothing is cut on any screen at any size (${all.length}: ${all.slice(0, 4).join(' | ')})`);
+};

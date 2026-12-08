@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+/*
+ * Colours. See docs/design/style.md. Calm and neutral: a near-black canvas, hairline borders as alpha on white so they
+ * sit right on any surface, quiet grey text in three steps, and blood (from the knife in the icon) as the one accent.
+ * `faint`-level text (grave) still reads at 4.5:1 on every surface.
+ */
+@theme {
+  --color-void: #09090b;        /* the canvas: every page and the sidebar */
+  --color-panel: #0f0f11;       /* a card, a drawer, a dialog */
+  --color-ink: #17171b;         /* a hovered or selected row, a raised control */
+  --color-ink-hot: #202026;
+  --color-line: #ffffff14;      /* hairline borders */
+  --color-line-strong: #ffffff24; /* a control's edge */
+  --color-handle: #1c1c21;      /* a secondary button's fill */
+  --color-handle-hot: #26262d;
+  --color-grave: #8e8e98;       /* quiet text: labels, metadata */
+  --color-fog: #a1a1aa;         /* secondary text */
+  --color-bone: #ececef;        /* main text */
+  --color-up: #3ecf8e;          /* status: connected, passing */
+  --color-blood: #e01e37;       /* the blood on the blade: the accent */
+  --color-blood-hot: #f2596c;
+  --color-blood-deep: #3a0910;  /* blood tint on black (removed diff lines) */
+  --color-blood-soft: #e01e3726; /* a blood badge's tint */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+:root { color-scheme: dark; }
+html, body, #root { height: 100%; background: var(--color-void); color: var(--color-bone); }
+body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-family: var(--font-sans); }
+.selectable { user-select: text; }
+* { scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
+.drag { -webkit-app-region: drag; }
+.no-drag { -webkit-app-region: no-drag; }
+::selection { background: #ffffff33; }
+/* Focus is always visible for keyboard users: a soft bone ring. Fields brighten their edge instead (field.ts), and
+   map nodes draw their own ring in SVG. In the base layer, so those utilities win. */
+@layer base { :focus-visible { outline: 2px solid var(--color-bone); outline-offset: 2px; border-radius: 6px; } }
+
+/* An SVG control (a score point) draws its own ring on keyboard focus. */
+.focus-ring { stroke: transparent; }
+[role="button"]:focus-visible > .focus-ring { stroke: var(--color-bone); }
+
+/* Overlays fade in; nothing moves for people who asked for less motion. */
+@keyframes skiller-pop { from { opacity: 0; transform: scale(0.98); } }
+@keyframes skiller-fade { from { opacity: 0; } }
+@keyframes skiller-rise { from { opacity: 0; transform: translateY(6px); } }
+[role="dialog"][aria-modal="true"] { animation: skiller-pop 140ms ease-out; }
+[data-scrim] { animation: skiller-fade 140ms ease-out; }
+[role="status"][aria-label="Toast"] { animation: skiller-rise 160ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

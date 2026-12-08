@@ -1,0 +1,10 @@
+# Secret scanning config: `gitleaks git .` (CI runs it on every commit) or `gitleaks dir .`.
+# Personal information (names, home folders, addresses) is a separate check: scripts/scan-private.ts.
+# The team-server test plants an obviously fake token in a skill to prove the server never shares .env files;
+# nothing else is allowlisted.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake token planted by tests/team-server.test.ts"
+regexes = ['''^abcdefghijklmnop1234$''']

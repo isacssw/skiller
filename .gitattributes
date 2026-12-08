@@ -1,0 +1,10 @@
+# LF everywhere, as in T3 Code: a Windows checkout with autocrlf would otherwise rewrite every line.
+* text=auto eol=lf
+
+# Binary assets: never diffed or converted.
+*.png binary
+*.icns binary
+*.gif binary
+
+# Generated: collapsed in GitHub diffs and left out of language stats.
+pnpm-lock.yaml linguist-generated

@@ -1,0 +1,21 @@
+# Dependencies and build output
+node_modules/
+app/out/
+release/
+*.tsbuildinfo
+
+# Proof, screenshots and drives stay out of the repository: they show local paths and real skills.
+# Upload screenshots to the PR instead (CONTRIBUTING.md).
+verify-runs/
+*.local.*
+
+# Your own words for `pnpm lint:private` (scripts/scan-private.ts); never committed.
+.private-terms
+
+# Local environment and editor files
+.env
+.env.*
+.DS_Store
+.idea/
+.vscode/
+*.log

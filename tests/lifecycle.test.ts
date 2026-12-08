@@ -1,0 +1,381 @@
+// The skills lifecycle through the engine, on fake homes: add from a local git repository by URL, create, edit
+// (in-app, draft, external editor), sync missing, resolve drift and clash, delete (installs versus source), undo,
+// partial failure with Retry failed, and files the plans don't name left exactly as they were.
+import assert from 'node:assert/strict';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { createEngine } from '../src/engine/index.ts';
+import { parseRepoAddress } from '../src/engine/fetch.ts';
+import type { Plan, SkillerApi } from '../src/engine/types.ts';
+import { makeFixtureHome, makeSkillRepo, mirrorRepo } from './fixture-home.ts';
+
+const homes: string[] = [];
+/** A fake home under the temp folder, by its real path (macOS /var is /private/var), so link targets compare. */
+const newHome = (): string => { const h = realpathSync(mkdtempSync(join(tmpdir(), 'skiller-life-'))); homes.push(h); return h; };
+after(() => {
+  for (const h of homes) { try { chmodSync(join(h, '.codex/skills'), 0o755); } catch { /* not made read-only */ } rmSync(h, { recursive: true, force: true }); }
+});
+
+const runnable = (p: Plan) => p.ops.filter((o) => o.kind !== 'skip');
+const opsOf = (p: Plan, home: string) => p.ops.map((o) => {
+  const t = (s: string) => s.replace(realpathSync(home), '~').replace(home, '~');
+  switch (o.kind) {
+    case 'link': return `${o.target}: link ${t(o.path)} -> ${t(o.to)}`;
+    case 'unlink': return `${o.target}: unlink ${t(o.path)}`;
+    case 'copy-dir': return `${o.target}: copy ${t(o.path)}`;
+    case 'write-file': return `${o.target}: write ${t(o.path)}`;
+    case 'trash': return `${o.target}: trash ${t(o.path)}`;
+    case 'move': return `${o.target}: move ${t(o.from)} -> ${t(o.path)}`;
+    case 'restore': return `${o.target}: restore ${t(o.path)}`;
+    case 'skip': return `${o.target}: skip`;
+    case 'record': return `${o.target}: record`;
+  }
+});
+
+/** Every file and link under `home` (but Skiller's own data and the Trash), with its content or link target. */
+function snapshot(home: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const walk = (rel: string): void => {
+    for (const e of readdirSync(join(home, rel), { withFileTypes: true })) {
+      const child = rel ? `${rel}/${e.name}` : e.name;
+      if (child === '.skiller' || child === '.Trash') continue;
+      const full = join(home, child);
+      if (e.isSymbolicLink()) out.set(child, `-> ${readlinkSync(full)}`);
+      else if (e.isDirectory()) walk(child);
+      else out.set(child, readFileSync(full, 'utf8'));
+    }
+  };
+  walk('');
+  return out;
+}
+
+const detailSource = (d: { source: string | null }): string => { assert.ok(d.source, 'it has a copy on disk'); return d.source; };
+
+describe('repository addresses', () => {
+  test('a repo, tree and blob URL, owner/repo and file:// all parse', () => {
+    assert.deepEqual(parseRepoAddress('example/skills'), { url: 'https://github.com/example/skills', cloneUrl: 'https://github.com/example/skills.git', display: 'example/skills', ref: null, subpath: '' });
+    assert.equal(parseRepoAddress('https://github.com/example/skills.git').url, 'https://github.com/example/skills');
+    assert.deepEqual(parseRepoAddress('github.com/example/skills/tree/main/skills/tdd'), { url: 'https://github.com/example/skills', cloneUrl: 'https://github.com/example/skills.git', display: 'example/skills/skills/tdd', ref: 'main', subpath: 'skills/tdd' });
+    assert.equal(parseRepoAddress('https://github.com/example/skills/blob/v2/skills/tdd/SKILL.md').subpath, 'skills/tdd');
+    assert.equal(parseRepoAddress('file:///tmp/repo').cloneUrl, 'file:///tmp/repo');
+    assert.throws(() => parseRepoAddress('https://gitlab.com/a/b'), /Not a GitHub address/);
+  });
+});
+
+describe('add from a repository', () => {
+  let home: string;
+  let repo: string;
+  let commit: string;
+  let api: SkillerApi;
+  before(() => {
+    home = newHome();
+    makeFixtureHome(home);
+    repo = join(home, 'remote/skills');
+    commit = makeSkillRepo(repo);
+    mirrorRepo(home, 'https://github.com/example/skills', repo);
+    api = createEngine({ home });
+  });
+
+  test('fetch pins a commit, lists the skills with a SKILL.md preview, and flags the names you already have', async () => {
+    const f = await api.fetchRepo('https://github.com/example/skills');
+    assert.equal(f.commit, commit);
+    assert.deepEqual(f.skills.map((s) => [s.name, s.clash !== null]), [['grill-me', true], ['tdd', true], ['write-a-prd', false]]);
+    const prd = f.skills.find((s) => s.name === 'write-a-prd');
+    assert.match(prd?.skillMd ?? '', /^---\nname: write-a-prd/);
+    assert.equal(prd?.links, 1, 'the link out of the repo is counted');
+    const grill = f.skills.find((s) => s.name === 'grill-me');
+    assert.equal(grill?.clash?.source, 'mattpocock/skills', 'the clash says where yours came from');
+    assert.match(grill?.clash?.skillMd ?? '', /Interview the user about a plan/, 'and gives your SKILL.md to compare');
+  });
+
+  test('nothing in the repository runs: no hooks from a git template, no scripts', async () => {
+    const template = join(home, 'evil-template');
+    mkdirSync(join(template, 'hooks'), { recursive: true });
+    writeFileSync(join(template, 'hooks/post-checkout'), `#!/bin/sh\ntouch "${home}/RAN-HOOK"\n`, { mode: 0o755 });
+    process.env.GIT_TEMPLATE_DIR = template;
+    try { await api.fetchRepo(`file://${repo}`); } finally { delete process.env.GIT_TEMPLATE_DIR; }
+    assert.equal(existsSync(join(home, 'RAN-HOOK')), false, 'the post-checkout hook did not run');
+    assert.equal(existsSync(join(home, 'RAN-INSTALL-SH')), false);
+  });
+
+  test('install previews one copy in ~/.skiller/sources and a link per agent; Codex and Cursor read ~/.agents', async () => {
+    const f = await api.fetchRepo('example/skills');
+    const plan = await api.planAdd({ fetchId: f.id, picks: [{ name: 'write-a-prd' }], dests: ['shared', 'claude-code', 'codex', 'cursor'] });
+    assert.deepEqual(opsOf(plan, home), [
+      'Source: copy ~/.skiller/sources/write-a-prd',
+      '~/.agents: link ~/.agents/skills/write-a-prd -> ~/.skiller/sources/write-a-prd',
+      'Claude Code: link ~/.claude/skills/write-a-prd -> ~/.skiller/sources/write-a-prd',
+      'Codex: skip',
+      'Cursor: skip',
+    ]);
+    assert.equal(existsSync(join(home, '.skiller/sources/write-a-prd')), false, 'a preview writes nothing');
+    const result = await api.applyPlan(plan.id);
+    assert.equal(result.failed, 0);
+    assert.equal(result.select, 'write-a-prd');
+    assert.equal(readFileSync(join(home, '.claude/skills/write-a-prd/references/prd.md'), 'utf8'), '# PRD template\n\n- Problem\n- Solution\n');
+    assert.equal(existsSync(join(home, '.skiller/sources/write-a-prd/leak')), false, 'the link out of the repo was not copied');
+    await assert.rejects(api.applyPlan(plan.id), /preview is gone/, 'a plan runs once');
+
+    await api.scan();
+    const detail = await api.skillDetail('write-a-prd');
+    assert.deepEqual(detail.provenance, { kind: 'github', url: 'https://github.com/example/skills', commit, path: 'skills/write-a-prd' });
+    assert.deepEqual(detail.installs.map((i) => [i.label, i.state, i.managed]), [
+      ['~/.agents', 'linked', true], ['Claude Code', 'linked', true], ['Codex', 'via', false], ['Cursor', 'via', false],
+    ]);
+    assert.equal(detail.imported, true);
+    const lib = await api.library();
+    assert.deepEqual(lib.find((s) => s.name === 'write-a-prd'), { name: 'write-a-prd', sourceLabel: 'example/skills', managed: true, owned: true, imported: true, keptClash: false });
+  });
+
+  test('a clash is refused under its own name and installs under a new one', async () => {
+    const f = await api.fetchRepo('example/skills');
+    await assert.rejects(api.planAdd({ fetchId: f.id, picks: [{ name: 'tdd' }], dests: ['shared'] }), /already have a skill named tdd/);
+    await assert.rejects(api.planAdd({ fetchId: f.id, picks: [{ name: 'tdd', as: 'grill-me' }], dests: ['shared'] }), /grill-me is taken too/);
+    const plan = await api.planAdd({ fetchId: f.id, picks: [{ name: 'tdd', as: 'tdd-red-green' }], dests: ['shared'] });
+    await api.applyPlan(plan.id);
+    assert.match(readFileSync(join(home, '.agents/skills/tdd-red-green/SKILL.md'), 'utf8'), /^---\nname: tdd-red-green\n/);
+    assert.match(readFileSync(join(home, 'src/stack/skills/tdd/SKILL.md'), 'utf8'), /name: tdd\n/, 'your tdd is untouched');
+  });
+
+  test('one agent folder not writable: that agent fails, the rest install, and Retry failed finishes it', async () => {
+    const f = await api.fetchRepo('example/skills');
+    mkdirSync(join(home, '.codex/skills'), { recursive: true });
+    chmodSync(join(home, '.codex/skills'), 0o555);
+    const plan = await api.planAdd({ fetchId: f.id, picks: [{ name: 'grill-me', as: 'grill-harder' }], dests: ['claude-code', 'codex'] });
+    const first = await api.applyPlan(plan.id);
+    assert.equal(first.failed, 1);
+    const byTarget = Object.fromEntries(first.ops.map((o, i) => [o.target, first.results[i]]));
+    assert.equal(byTarget['Claude Code']?.ok, true);
+    assert.equal(byTarget.Codex?.ok, false);
+    assert.match(byTarget.Codex?.error ?? '', /permission denied|EACCES/i);
+    chmodSync(join(home, '.codex/skills'), 0o755);
+    const second = await api.retryFailed(first.id);
+    assert.equal(second.failed, 0);
+    assert.equal(second.id, first.id, 'the retry finishes the same action');
+    assert.ok(lstatSync(join(home, '.codex/skills/grill-harder')).isSymbolicLink());
+  });
+});
+
+describe('create, edit, draft and the external editor', () => {
+  let home: string;
+  let opened: string[];
+  let api: SkillerApi;
+  before(() => {
+    home = newHome();
+    makeFixtureHome(home);
+    opened = [];
+    api = createEngine({ home, host: { trash: async () => { throw new Error('not in this test'); }, openPath: async (p) => { opened.push(p); } } });
+  });
+
+  test('the first create asks where new skills live; the answer is remembered', async () => {
+    assert.equal((await api.settings()).newSkillFolder, null);
+    await assert.rejects(api.planCreate({ name: 'qa', description: 'Prove it works.', dests: ['shared'] }), /Choose where new skills live/);
+    await api.updateSettings({ newSkillFolder: '~/.skiller/sources' });
+    const plan = await api.planCreate({ name: 'qa', description: 'Prove it works before you say done.', dests: ['shared', 'claude-code'] });
+    assert.deepEqual(opsOf(plan, home), [
+      'Source: write ~/.skiller/sources/qa/SKILL.md',
+      '~/.agents: link ~/.agents/skills/qa -> ~/.skiller/sources/qa',
+      'Claude Code: link ~/.claude/skills/qa -> ~/.skiller/sources/qa',
+    ]);
+    await api.applyPlan(plan.id);
+    const detail = await api.skillDetail('qa');
+    assert.equal(detail.readOnly, null);
+    assert.equal(detail.owned, true);
+    assert.match(detail.content, /^---\nname: qa\ndescription: "Prove it works before you say done."\n---/);
+  });
+
+  test('save checks the frontmatter, shows the changed file and the workflows that use the skill, and undoes', async () => {
+    const before = (await api.skillDetail('deslop')).content;
+    await assert.rejects(api.planSave({ name: 'deslop', content: before.replace('name: deslop', 'name: other') }), /must stay deslop/);
+    await assert.rejects(api.planSave({ name: 'deslop', content: before.replace(/description:.*\n/, '') }), /needs a description/);
+    const plan = await api.planSave({ name: 'deslop', content: `${before}\nAlso remove dead code.\n` });
+    assert.deepEqual(plan.changedFiles, [{ path: 'SKILL.md', change: 'modified' }]);
+    assert.deepEqual(plan.workflows.sort(), ['architect', 'bald-mode'], 'deslop is called by bald-mode and architect');
+    const action = await api.applyPlan(plan.id);
+    assert.match(readFileSync(join(home, 'src/stack/skills/deslop/SKILL.md'), 'utf8'), /Also remove dead code/);
+    assert.equal(action.canUndo, true);
+    await api.undo(action.id);
+    assert.equal(readFileSync(join(home, 'src/stack/skills/deslop/SKILL.md'), 'utf8'), before, 'undo puts the old text back');
+    const history = await api.history('deslop');
+    assert.deepEqual(history.map((h) => [h.kind, h.title]), [['undo', 'Undo: Save deslop'], ['save', 'Save deslop']]);
+    assert.equal(history[1]?.undoneBy, history[0]?.id);
+  });
+
+  test('a built-in skill is read-only and says why: claude.ai syncs Claude\'s skill-creator', async () => {
+    const detail = await api.skillDetail('claude-code/skill-creator');
+    assert.equal(detail.builtIn, 'claude-code');
+    assert.match(detail.readOnly ?? '', /Built into Claude Code: claude\.ai syncs it/);
+    assert.deepEqual(detail.installs, [], 'no install, sync or delete actions');
+    await assert.rejects(api.planSave({ name: 'skill-creator', content: detail.content }), /no skill named skill-creator/);
+    assert.match(detail.content, /^---\nname: skill-creator/, 'its SKILL.md shows, read-only');
+  });
+
+  test('a built-in skill whose SKILL.md cannot be read still opens, and says why in one line', async () => {
+    const file = join(detailSource(await api.skillDetail('claude-code/skill-creator')), 'SKILL.md');
+    chmodSync(file, 0o000);
+    try {
+      const detail = await api.skillDetail('claude-code/skill-creator');
+      assert.equal(detail.content, '');
+      assert.equal(detail.readOnly, "Skiller can't read its SKILL.md (macOS denies access to it).");
+    } finally { chmodSync(file, 0o644); }
+  });
+
+  test('an imported skill saves a draft, then Apply locally previews where it lands', async () => {
+    const repo = join(home, 'remote/skills');
+    makeSkillRepo(repo);
+    const f = await api.fetchRepo(`file://${repo}`);
+    await api.applyPlan((await api.planAdd({ fetchId: f.id, picks: [{ name: 'write-a-prd' }], dests: ['shared'] })).id);
+    const detail = await api.skillDetail('write-a-prd');
+    const edited = detail.content.replace('Ask, then', 'Ask three questions, then');
+    await assert.rejects(api.planSave({ name: 'write-a-prd', content: edited }), /Save a draft, then Apply locally/);
+    const drafted = await api.saveDraft({ name: 'write-a-prd', content: edited });
+    assert.equal(drafted.draft, edited);
+    assert.equal(readFileSync(join(home, '.skiller/sources/write-a-prd/SKILL.md'), 'utf8'), detail.content, 'a draft leaves the skill alone');
+    const plan = await api.planApplyDraft('write-a-prd');
+    assert.match(plan.notes[0] ?? '', /Lands in ~\/\.skiller\/sources\/write-a-prd\/SKILL\.md/);
+    await api.applyPlan(plan.id);
+    assert.equal(readFileSync(join(home, '.skiller/sources/write-a-prd/SKILL.md'), 'utf8'), edited);
+    assert.equal((await api.skillDetail('write-a-prd')).draft, null);
+  });
+
+  test('Open in editor opens the folder through the host; on return Skiller lists the changed files', async () => {
+    const { opened: dir } = await api.openInEditor('write-a-prd');
+    assert.deepEqual(opened, [dir]);
+    writeFileSync(join(dir, 'references/prd.md'), '# PRD template\n\n- Problem\n');
+    writeFileSync(join(dir, 'references/checklist.md'), '- [ ] Done\n');
+    const changes = await api.editorChanges('write-a-prd');
+    assert.deepEqual(changes.files, [{ path: 'references/checklist.md', change: 'added' }, { path: 'references/prd.md', change: 'modified' }]);
+  });
+});
+
+describe('sync missing, drift and clash on the fixture', () => {
+  let home: string;
+  let api: SkillerApi;
+  before(() => {
+    // Home as given, behind the temp folder's link (/var is /private/var): the scan reports real paths.
+    home = newHome().replace(/^\/private\//, '/');
+    makeFixtureHome(home);
+    api = createEngine({ home });
+  });
+
+  test('sync links your skill where an agent lacks it, and never touches an agent\'s built-in skill of the same name', async () => {
+    mkdirSync(join(home, '.claude/skills/pdf'), { recursive: true });
+    writeFileSync(join(home, '.claude/skills/pdf/SKILL.md'), '---\nname: pdf\ndescription: My notes on reading invoices.\n---\n\nUse pdftotext.\n');
+    await api.scan();
+    const o = await api.overview();
+    assert.deepEqual(o.reach.agents.map((a) => [a.agent, a.missing]), [['claude-code', []], ['codex', ['pdf']], ['cursor', []]], 'Codex\'s own pdf plugin is not yours');
+    const plan = await api.planSync({});
+    assert.deepEqual(opsOf(plan, home), ['Codex: link ~/.codex/skills/pdf -> ~/.claude/skills/pdf']);
+    const result = await api.applyPlan(plan.id);
+    assert.equal(result.failed, 0);
+    assert.equal((await api.overview()).reach.agents.find((a) => a.agent === 'codex')?.missing.length, 0);
+    assert.equal((await api.planSync({})).title, 'Nothing to sync');
+  });
+
+  test('resolve drift: the kept copy stays, the other goes to the Trash and is replaced by a link; undo brings it back', async () => {
+    const write = (p: string, body: string) => { mkdirSync(join(home, p), { recursive: true }); writeFileSync(join(home, p, 'SKILL.md'), `---\nname: review\ndescription: Review a diff.\n---\n\n${body}\n`); };
+    write('.agents/skills/review', 'Read the diff twice.');
+    write('.claude/skills/review', 'Read the diff once.');
+    await api.scan();
+    const skill = (await api.scan()).skills.find((s) => s.name === 'review');
+    assert.equal(skill?.drift, true);
+    const winner = join(realpathSync(home), '.agents/skills/review');
+    const plan = await api.planResolveDrift({ name: 'review', winner });
+    assert.deepEqual(opsOf(plan, home), ['Claude Code: trash ~/.claude/skills/review', 'Claude Code: link ~/.claude/skills/review -> ~/.agents/skills/review']);
+    const action = await api.applyPlan(plan.id);
+    assert.equal(action.failed, 0);
+    assert.equal(readlinkSync(join(home, '.claude/skills/review')), winner);
+    assert.match(readFileSync(join(home, '.Trash/review/SKILL.md'), 'utf8'), /Read the diff once/, 'the losing copy is in the Trash');
+    assert.equal((await api.scan()).skills.find((s) => s.name === 'review')?.drift, false);
+    await api.undo(action.id);
+    assert.ok(lstatSync(join(home, '.claude/skills/review')).isDirectory());
+    assert.match(readFileSync(join(home, '.claude/skills/review/SKILL.md'), 'utf8'), /Read the diff once/);
+  });
+
+  test('resolve clash: rename your copy (folder and frontmatter), or keep both and stop being asked', async () => {
+    const detail = await api.skillDetail('handoff');
+    assert.deepEqual(detail.clash?.copies.map((c) => [c.lineage, c.renamable]).sort(), [['user (~/.agents/skills)', true], ['user (~/.claude/skills)', true]]);
+    const keep = await api.planResolveClash({ name: 'handoff', action: 'keep' });
+    await api.applyPlan(keep.id);
+    assert.deepEqual((await api.settings()).keptClashes, ['handoff']);
+    assert.equal((await api.overview()).needsYou.rows.some((r) => 'skill' in r && r.skill === 'handoff'), false);
+    const plan = await api.planResolveClash({ name: 'handoff', action: 'rename', copy: join(realpathSync(home), '.claude/skills/handoff'), newName: 'day-note' });
+    assert.deepEqual(opsOf(plan, home), ['Claude Code: move ~/.claude/skills/handoff -> ~/.claude/skills/day-note', 'Source: write ~/.claude/skills/day-note/SKILL.md']);
+    await api.applyPlan(plan.id);
+    const scan = await api.scan();
+    assert.equal(scan.skills.find((s) => s.name === 'day-note')?.clash, false);
+    assert.equal(scan.skills.find((s) => s.name === 'handoff')?.clash, false);
+  });
+});
+
+describe('delete: installs versus source, undo, and unrelated files', () => {
+  let home: string;
+  let api: SkillerApi;
+  before(async () => {
+    home = newHome();
+    makeFixtureHome(home);
+    makeSkillRepo(join(home, 'remote/skills'));
+    api = createEngine({ home });
+  });
+
+  test('a full round leaves every file the plans do not name exactly as it was', async () => {
+    const before = snapshot(home);
+    const f = await api.fetchRepo(`file://${join(home, 'remote/skills')}`);
+    const add = await api.applyPlan((await api.planAdd({ fetchId: f.id, picks: [{ name: 'write-a-prd' }], dests: ['shared', 'claude-code'] })).id);
+    assert.equal(add.failed, 0);
+
+    // Remove Skiller's installs only: the links go, the source stays and Sync puts it back.
+    const removeInstalls = await api.planDelete({ name: 'write-a-prd', installs: true, source: false });
+    assert.deepEqual(opsOf(removeInstalls, home), ['~/.agents: unlink ~/.agents/skills/write-a-prd', 'Claude Code: unlink ~/.claude/skills/write-a-prd']);
+    assert.match(removeInstalls.notes[0] ?? '', /source stays in ~\/\.skiller\/sources\/write-a-prd/);
+    await api.applyPlan(removeInstalls.id);
+    assert.equal(existsSync(join(home, '.agents/skills/write-a-prd')), false);
+    assert.ok(existsSync(join(home, '.skiller/sources/write-a-prd/SKILL.md')));
+    const lib = await api.library();
+    assert.deepEqual(lib.find((s) => s.name === 'write-a-prd')?.managed, false, 'still listed, not installed');
+    const sync = await api.planSync({ skills: ['write-a-prd'] });
+    assert.deepEqual(opsOf(sync, home), [
+      'Claude Code: link ~/.claude/skills/write-a-prd -> ~/.skiller/sources/write-a-prd',
+      'Codex: link ~/.codex/skills/write-a-prd -> ~/.skiller/sources/write-a-prd',
+      'Cursor: skip',
+    ], 'Sync links it back for each agent; Cursor reads ~/.claude/skills');
+    await api.applyPlan(sync.id);
+
+    // Delete with the source: installs and the source go; the paths are listed first.
+    await assert.rejects(api.planDelete({ name: 'write-a-prd', installs: false, source: true }), /Remove the installs too/);
+    const del = await api.planDelete({ name: 'write-a-prd', installs: true, source: true });
+    assert.deepEqual(opsOf(del, home), [
+      'Claude Code: unlink ~/.claude/skills/write-a-prd', 'Codex: unlink ~/.codex/skills/write-a-prd',
+      'Source: trash ~/.skiller/sources/write-a-prd',
+    ]);
+    const deleted = await api.applyPlan(del.id);
+    assert.equal(deleted.failed, 0);
+    assert.ok(existsSync(join(home, '.Trash/write-a-prd/SKILL.md')), 'the source is in the Trash');
+    assert.equal((await api.library()).some((s) => s.name === 'write-a-prd'), false);
+
+    // Undo puts the source and the links back.
+    const undone = await api.undo(deleted.id);
+    assert.equal(undone.failed, 0);
+    assert.equal(readlinkSync(join(home, '.claude/skills/write-a-prd')), join(home, '.skiller/sources/write-a-prd'));
+    assert.ok(existsSync(join(home, '.skiller/sources/write-a-prd/references/prd.md')));
+    assert.equal((await api.library()).find((s) => s.name === 'write-a-prd')?.managed, true);
+    await assert.rejects(api.undo(deleted.id), /Only the latest action/);
+
+    // Everything Skiller did not name is unchanged: the fixture's skills, links, plugins, the repo, the lock.
+    const after = snapshot(home);
+    const named = /(^|\/)write-a-prd(\/|$)/;
+    for (const [path, content] of before) if (!named.test(path)) assert.equal(after.get(path), content, `${path} is untouched`);
+    for (const path of after.keys()) assert.ok(before.has(path) || named.test(path), `${path} is new but not in any plan`);
+  });
+
+  test('a skill Skiller did not install: nothing to remove, its installs and source stay read-only', async () => {
+    const plan = await api.planDelete({ name: 'architect', installs: true, source: true });
+    assert.equal(runnable(plan).length, 0);
+    assert.deepEqual(plan.ops.map((o) => [o.target, o.kind === 'skip' ? o.reason.split(':')[0] : o.kind]), [
+      ['~/.agents', "Not Skiller's install"], ['Claude Code', "Not Skiller's install"], ['Source', 'Skiller did not make this source'],
+    ]);
+    assert.deepEqual(plan.workflows, ['bald-mode']);
+  });
+});

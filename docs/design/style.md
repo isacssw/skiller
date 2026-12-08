@@ -1,0 +1,59 @@
+# Skiller UI style
+
+Calm, dark and high end, after Serra and T3 Code: a near-black canvas, panels a step above it, hairline borders, normal type weights and little copy. The app icon (`assets/brand/logo-chosen/skiller-bold-grave-nodrop.svg`, the knife with blood on the blade) gives the one accent: blood.
+
+## Rules
+
+- **Quiet surfaces.** The canvas is `void`; cards, drawers and dialogs are `panel`; a hovered or selected row is `ink`. Depth comes from the surface step and a hairline, not from thick outlines. Dialogs and menus may carry a soft shadow.
+- **Hairlines.** Borders are 1 px in `line` (alpha on white, so they sit right on any surface); a control's edge is `line-strong`.
+- **Type.** System font. Titles `font-semibold`, labels and names `font-medium`, body normal. Labels are small sentence case in `grave`; no spaced capitals. Badges are small lowercase pills.
+- **Blood only where something needs you.** A failure, drift, a missing file, a destructive action, the Inbox count, and the logo. Never for decoration, selection or a healthy state. Red text uses `blood-hot` for contrast.
+- **Primary is bone.** The one action that matters on a screen is a bone button with dark text. Everyday buttons are `handle`; quiet ones `ghost`.
+- **Status colour.** `up` (green) marks a healthy connection. Selection is neutral: a raised fill and a thin bone edge.
+- **Few words.** One short line under a title. Rules, legends and plumbing sit in a tooltip or a disclosure until asked for. Don't narrate what isn't wrong.
+
+## Words
+
+One name per concept, everywhere it shows. `pnpm lint:repo` fails a renderer string that uses a retired name.
+
+| Say | Not | Means |
+| --- | --- | --- |
+| Before / after | before and after, Compare before and after | two runs of a suite compared against its thresholds |
+| Better / Worse / Mixed / Same (▲ ▼ ◆ =) | Helped, Hurt, No change | a comparison's verdict (`ui/verdict.logic.ts`) |
+| Trials passed | Passed every check, Trials passed (all checks) | trials that passed every check, QA proof too: what the pass policy counts |
+| Work done | Completion | every check but QA proof |
+| Pass / Fail (✓ ✗) | PASS against the suite's pass policy… | a run against its suite's pass policy |
+
+Status is a glyph or a colour dot plus a word or two, never a sentence. A definition goes behind an ⓘ (`InfoTip`), not in a line under the thing it defines.
+
+## Colours
+
+Defined once in `app/renderer/styles.css` (`@theme`). `pnpm lint:repo` fails a `.tsx` file that uses a hex colour outside the palette constants of the workflow map, the score plots and the Overview sparkline (SVG attributes can't read Tailwind classes).
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `void` | `#09090b` | the canvas and sidebar |
+| `panel` | `#0f0f11` | cards, drawers, dialogs |
+| `ink` / `ink-hot` | `#17171b` / `#202026` | hovered and selected rows, the selected tab |
+| `line` / `line-strong` | `#ffffff14` / `#ffffff24` | hairlines / control edges |
+| `handle` | `#1c1c21` | secondary button fill |
+| `grave` | `#8e8e98` | quiet text: labels, metadata (4.5:1 on every surface, `tests/contrast.test.ts`) |
+| `fog` | `#a1a1aa` | secondary text |
+| `bone` | `#ececef` | main text, the primary button |
+| `up` | `#3ecf8e` | a healthy team connection, added diff lines (tint) |
+| `blood` / `blood-hot` | `#e01e37` / `#f2596c` | the accent / red text on dark (4.5:1 on every surface) |
+| `blood-soft` | `#e01e3726` | a blood badge's tint |
+
+## Components
+
+Shared parts live in `app/renderer/ui/` (`Button`, `Badge`, `Input`, `Select`, `Check`, `Tile`, `Eyebrow`, `PageHeader`, `Segmented`, `Dialog`, `Icon`, `BrandMark`). Screens import from `ui/index.ts`, never from another screen (`pnpm lint:repo` checks).
+
+- `Button`: `primary` (bone) for the one action, `handle` for everyday ones, `ghost` for quiet ones, `danger` for destructive confirmations.
+- `Badge`: `blood` (tinted) for DRIFT, FAIL, MISSING; `handle` for CLASH, STALE LOCK; `outline` for BUILT-IN and NOT INSTALLED (a skill with no source is a filter, not a badge).
+- `Icon`: small line icons drawn in-app (no icon package), always beside a text label or inside a named control.
+- `Dialog`: focus moves in on open, Tab stays inside, focus returns on close.
+- Workflow map: the entry node is bone, called skills are raised tiles, docs are outlines, missing nodes are dashed blood. Calls differ by dash pattern; the legend is behind Legend.
+
+## Motion
+
+Dialogs and toasts fade in (140–160 ms). Nothing else moves. `prefers-reduced-motion` turns all of it off.

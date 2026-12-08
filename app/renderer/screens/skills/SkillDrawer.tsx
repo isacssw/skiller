@@ -1,0 +1,591 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Agent, Copy, ScanResult, Skill } from '../../../../src/core/types.ts';
+import type { ActionView, EditProposalView, EvalsView, FileChange, InstallRow, SkillDetail, SkillEvidence, TeamView } from '../../../../src/engine/types.ts';
+import { bridge } from '../../bridge.ts';
+import { Button, Check, Dialog, DrawerClose, InfoTip, ProposalPanel, ProposeDialog, SkillsTouch, StateMark, useDrawerFocus, Eyebrow, Input, Select, Tabs, Tile, cx, drawerClass, diffLines, tilde, day, when, type DiffLine, type PlanRequest } from '../../ui/index.ts';
+import type { EvalOpen } from '../../shell/nav.logic.ts';
+import { ShareDialog } from './ShareDialog.tsx';
+import { blurb, body, failedTargets, isForeign, drawerWide, skillChecks, stateWord, suiteEvidenceLine } from './skills.logic.ts';
+import { shareOff } from './team.logic.ts';
+
+const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
+type Tab = 'content' | 'installs' | 'evals' | 'history';
+const TABS: { id: Tab; label: string }[] = [{ id: 'content', label: 'Content' }, { id: 'installs', label: 'Installs' }, { id: 'evals', label: 'Evals' }, { id: 'history', label: 'History' }];
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+type Props = {
+  name: string; skill: Skill | undefined; scan: ScanResult; initialTab?: 'content' | 'installs' | 'history'; initialEdit?: boolean;
+  onClose: () => void; onPlan: (request: PlanRequest) => void; onChanged: () => void; onEvals: (open: EvalOpen) => void;
+  /** After the agent's edit is applied (the toast, a rescan), and its Undo. */
+  onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void;
+  evidence?: SkillEvidence | undefined;
+  team?: TeamView | undefined; onTeam?: () => void;
+};
+
+/** The detail drawer: the source, then Content · Installs · Evals · History. */
+export function SkillDrawer({ name, skill, scan, initialTab, initialEdit, onClose, onPlan, onChanged, onEvals, onApplied, onUndo, evidence, team, onTeam }: Props) {
+  const drawer = useDrawerFocus();
+  const [sharing, setSharing] = useState(false);
+  const [shared, setShared] = useState<string>();
+  const paired = team !== undefined && team.status.state !== 'unpaired';
+  const onTeamSkill = team?.skills.some((s) => s.name === name) ?? false;
+  const off = shareOff(name, team);
+  const builtIn = skill?.builtIn;
+  const [tab, setTab] = useState<Tab>(initialTab ?? (builtIn ? 'content' : 'installs'));
+  const [detail, setDetail] = useState<SkillDetail>();
+  const [error, setError] = useState<string>();
+  // The agent's proposal is the work in front of you: the drawer widens for it and keeps that width until it closes.
+  const [proposalOpen, setProposalOpen] = useState(false);
+  const onProposal = useCallback((status: EditProposalView['status']) => setProposalOpen((wide) => drawerWide(wide, status)), []);
+  const reload = useCallback(() => {
+    bridge().api.skillDetail(name).then((d) => {
+      setDetail(d);
+      setError(undefined);
+      // A built-in skill whose SKILL.md can't be read has nothing to show under Content: it opens on Installs.
+      if (d.builtIn && d.content === '') setTab((t) => (t === 'content' && !initialTab ? 'installs' : t));
+    }, (e: unknown) => setError(errorText(e)));
+  }, [name, initialTab]);
+  useEffect(reload, [reload, scan]);
+  const home = scan.home;
+  const unreadable = detail?.builtIn && detail.content === '' ? detail.readOnly : null;
+
+  return (
+    <aside ref={drawer} tabIndex={-1} className={cx(drawerClass(proposalOpen ? 'w-[min(720px,60%)]' : 'w-[440px]'), 'outline-none bg-panel')} aria-label="Skill detail" data-wide={proposalOpen || undefined}>
+      <div className="drag h-10 shrink-0" />
+      <div className="space-y-4 px-6 pb-8">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            {/* Where it lives, only when that tells you something: plain "Private" with no team is every skill. */}
+            {builtIn || onTeamSkill || detail?.imported || detail?.managed || paired ? (
+              <div className="text-xs text-grave" data-testid="drawer-scope">{builtIn ? <StateMark state="tool">{`came with ${AGENT_LABEL[builtIn]} · read-only`}</StateMark> : onTeamSkill ? 'Team' : detail?.imported ? 'Private · from GitHub' : detail?.managed ? 'Private · installed by Skiller' : 'Private'}</div>
+            ) : null}
+            <h2 className="text-lg font-semibold">{skill?.name ?? name}</h2>
+            {/* Its first sentence; the whole description is on hover, and in SKILL.md under Content. */}
+            <p className="selectable mt-1 text-sm text-fog" title={skill?.description ?? detail?.description} data-testid="drawer-description">{blurb(skill?.description ?? detail?.description ?? '', 160)}</p>
+          </div>
+          <DrawerClose onClose={onClose} />
+        </div>
+        {builtIn ? (
+          <Tile className="space-y-1 text-xs" role="region" aria-label="Built-in skill">
+            <p className="text-fog">{AGENT_LABEL[builtIn]} ships this skill{skill?.copies.some((c) => c.installs.some((i) => i.kind === 'synced')) ? ' (synced from claude.ai)' : ''}. Not yours: Skiller never edits, syncs or deletes it.</p>
+          </Tile>
+        ) : <SourceTile skill={skill} detail={detail} home={home} />}
+        {paired && !onTeamSkill && !builtIn ? (
+          <div className="flex items-center gap-3" data-testid="share-row">
+            <Button size="sm" tone="handle" disabled={off !== null} title={off ?? undefined} onClick={() => setSharing(true)}>Share with {team.status.state === 'unpaired' ? 'the team' : team.status.team}</Button>
+            {off ? <span className="text-xs text-fog" data-testid="share-off">{off}</span> : null}
+          </div>
+        ) : null}
+        {shared ? <p role="status" className="text-sm font-medium text-bone">{shared}</p> : null}
+        <Tabs label="Skill tabs" value={tab} tabs={builtIn ? TABS.filter((t) => t.id === 'content' || t.id === 'installs') : TABS} onChange={setTab} />
+        {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
+        <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
+          {tab === 'content' && !detail && !error ? <p className="text-xs text-grave" data-testid="content-loading">Reading SKILL.md…</p> : null}
+          {tab === 'content' && unreadable ? <p className="text-xs text-fog" data-testid="content-unreadable">{unreadable}</p> : null}
+          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} home={home} initialEdit={initialEdit ?? false} evidence={evidence} onEvals={onEvals} onPlan={onPlan} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onChanged={() => { reload(); onChanged(); }} /> : null}
+          {tab === 'installs' ? <InstallsTab detail={detail} skill={skill} home={home} onPlan={onPlan} onChanged={() => { reload(); onChanged(); }} /> : null}
+          {tab === 'evals' ? <EvalsTab name={name} evidence={evidence} onEvals={onEvals} /> : null}
+          {tab === 'history' && detail ? <HistoryTab detail={detail} /> : null}
+        </div>
+      </div>
+      {sharing ? <ShareDialog name={name} role={team?.me?.role} onClose={() => setSharing(false)} onShared={(text) => { setSharing(false); setShared(text); onTeam?.(); }} /> : null}
+    </aside>
+  );
+}
+
+/** The suites that cover this skill (its own, and workflows that install it), or Draft eval for it. */
+function EvalsTab({ name, evidence, onEvals }: { name: string; evidence: SkillEvidence | undefined; onEvals: (open: EvalOpen) => void }) {
+  const [view, setView] = useState<EvalsView>();
+  const [error, setError] = useState<string>();
+  useEffect(() => { bridge().api.evals().then(setView, (e: unknown) => setError(errorText(e))); }, [name]);
+  const suites = view?.suites.filter((s) => s.skills.includes(name)) ?? [];
+  const own = suites.some((s) => s.targetKind === 'skill' && s.title === name);
+  return (
+    <div className="space-y-3">
+      {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
+      <EvidenceTile name={name} evidence={evidence} onEvals={onEvals} onError={setError} />
+      {view && suites.length === 0 ? <p className="text-sm text-fog" data-testid="evals-empty">No eval suite covers {name} yet, so it is untested: not bad health.</p> : null}
+      {suites.length ? (
+        <ul className="space-y-1.5" aria-label="Suites covering this skill">
+          {suites.map((s) => (
+            <li key={s.id} className="flex items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 text-sm">
+              <span><span className="font-medium text-bone">{s.title}</span> <span className="text-fog">· {s.targetKind} · v{s.version} {s.status}{s.lastRun ? ` · run #${s.lastRun.number}: ${s.lastRun.counts.passed} of ${s.lastRun.counts.completed} passed` : ' · never run'}</span></span>
+              <Button size="sm" tone="ghost" onClick={() => onEvals({ kind: 'suite', id: s.id })}>Open</Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {view && !own ? <Button tone="primary" onClick={() => onEvals({ kind: 'draft', target: { kind: 'skill', id: name } })}>Draft eval for {name}</Button> : null}
+    </div>
+  );
+}
+
+/** What the evals say about this skill: one line per approved suite, Re-run when stale, "Multiple suites" when several apply. */
+function EvidenceTile({ name, evidence, onEvals, onError }: { name: string; evidence: SkillEvidence | undefined; onEvals: (open: EvalOpen) => void; onError: (e: string) => void }) {
+  const [starting, setStarting] = useState<string>();
+  if (!evidence || evidence.suites.length === 0) return <p className="text-sm text-fog" data-testid="evidence-none">Untested: no approved suite covers {name} yet.</p>;
+  const rerun = (suiteId: string, version: number) => {
+    setStarting(suiteId);
+    bridge().api.startRun({ suiteId, version, scope: 'all' }).then((r) => onEvals({ kind: 'run', id: r.manifest.id }), (e: unknown) => onError(errorText(e))).finally(() => setStarting(undefined));
+  };
+  return (
+    <Tile className="space-y-2 text-xs" role="region" aria-label="Eval results">
+      <Eyebrow className="mb-0">Eval · {evidence.suites.length > 1 ? `Multiple suites (${evidence.suites.length})` : evidence.state}</Eyebrow>
+      <ul className="space-y-2">
+        {evidence.suites.map((s) => (
+          <li key={s.suiteId} data-evidence={s.suiteId}>
+            <div className={cx('font-semibold', s.state === 'fail' ? 'text-blood-hot' : 'text-bone')}>{suiteEvidenceLine(s)}</div>
+            {s.state === 'stale' ? (
+              <div className="mt-1 flex items-center gap-2">
+                <span className="text-fog">Stale: tested on {s.tested?.slice(0, 7) ?? '?'}, now {s.current?.slice(0, 7) ?? 'gone'}.</span>
+                <Button size="sm" tone="primary" disabled={starting === s.suiteId} onClick={() => rerun(s.suiteId, s.version)}>Re-run {s.title}</Button>
+              </div>
+            ) : null}
+            {s.point ? <Button size="sm" tone="ghost" className="mt-1" onClick={() => onEvals({ kind: 'run', id: s.point?.run ?? '' })}>Open run #{s.point.number}</Button> : null}
+          </li>
+        ))}
+      </ul>
+    </Tile>
+  );
+}
+
+/**
+ * Where the skill comes from, as one quiet line ("Source · <url>"), its path, commit and copy on hover. No source
+ * known: no line at all (Skills' "without a source" filter lists those). A stale installer lock still says so.
+ */
+function SourceTile({ skill, detail, home }: { skill: Skill | undefined; detail: SkillDetail | undefined; home: string }) {
+  const p = detail?.provenance;
+  const fromHub = p?.kind === 'github' ? p : undefined;
+  const known = detail?.managed || detail?.owned
+    ? {
+      label: (fromHub ? fromHub.url : detail.sourceLabel) ?? '',
+      more: [fromHub?.path, fromHub?.commit ? `at ${fromHub.commit.slice(0, 10)}` : null, detail.source ? `one copy in ${tilde(detail.source, home)}` : null],
+    }
+    : skill?.source
+      ? { label: skill.source.url, more: [skill.source.skillPath, skill.source.commit ? `at ${skill.source.commit.slice(0, 10)}` : null, `recorded by ${skill.source.recordedBy}`] }
+      : null;
+  if (!known && !skill?.staleLock) return null;
+  return (
+    <div className="space-y-2 text-xs" data-testid="drawer-source">
+      {known ? (
+        <p className="selectable truncate text-grave" title={known.more.filter(Boolean).join(' · ') || undefined}>
+          Source · <span className="font-medium text-fog">{known.label}</span>
+        </p>
+      ) : null}
+      {skill?.staleLock ? <div className="border-l-4 border-handle pl-2 text-bone">The installer lock says {skill.staleLock.lockedSource}, but {skill.staleLock.reason}.</div> : null}
+    </div>
+  );
+}
+
+// --- Installs
+
+/** The copies show at once, from the scan; the agents, clash and delete need the detail. */
+function InstallsTab({ detail, skill, home, onPlan, onChanged }: { detail: SkillDetail | undefined; skill: Skill | undefined; home: string; onPlan: (r: PlanRequest) => void; onChanged: () => void }) {
+  const [dialog, setDialog] = useState<'drift' | 'clash' | 'delete' | null>(null);
+  const failed = failedTargets(detail?.history ?? []);
+  const latest = detail?.history[0];
+  const api = bridge().api;
+  // An agent that ships its own skill of this name (the clash) already loads one: installing yours makes two.
+  const ownCopy = (row: InstallRow) => row.state === 'missing' ? skill?.copies.find((c) => c.installs.some((i) => i.agent === row.dest && i.kind !== 'catalog')) : undefined;
+  const shipsOwn = (row: InstallRow) => !!ownCopy(row);
+  const install = (row: InstallRow) => onPlan({ verb: 'Install', load: () => api.planSync({ skills: [detail?.name ?? skill?.name ?? ''], dests: [row.dest] }) });
+  return (
+    <div className="space-y-5">
+      {detail?.clash ? (
+        <Tile className="space-y-2 border-line-strong text-xs" role="region" aria-label="Name clash">
+          <Eyebrow className="mb-0">Name clash{detail.clash.kept ? ' · kept' : ''}</Eyebrow>
+          <p className="text-fog">Copies from {[...new Set(detail.clash.copies.map((c) => c.lineage))].join(' and ')} look like different skills. An agent that loads both sees two skills with one name.</p>
+          {detail.clash.kept ? <p className="text-fog">You chose to keep both.</p> : <Button tone="primary" onClick={() => setDialog('clash')}>Resolve clash…</Button>}
+        </Tile>
+      ) : null}
+      {!detail ? null : detail.installs.length === 0 ? <p className="text-xs text-grave" data-testid="not-yours">Comes with a plugin or an agent. Read-only.</p> : (
+      <Tile className="px-4 py-3" role="region" aria-label="Agents">
+        <Eyebrow className="flex items-center gap-1.5">Agents
+          {detail.installs.some(isForeign) ? <InfoTip label="About read-only installs"><span data-testid="foreign-note">Skiller didn't install these. Change them on disk.</span></InfoTip> : null}
+        </Eyebrow>
+        <ul className="divide-y divide-line">
+          {detail.installs.map((row) => (
+            <li key={row.dest} className="py-2 text-sm" data-testid="install-row" data-dest={row.dest} data-state={failed[row.label] ? 'failed' : row.state}>
+              <div className="flex items-center gap-2">
+                <span className="w-28 shrink-0 font-medium text-bone">{row.label}</span>
+                <span className={cx('font-medium', row.state === 'drifted' || failed[row.label] ? 'text-blood-hot' : row.state === 'missing' ? 'text-grave' : 'text-fog')} data-testid="install-state">
+                  {failed[row.label] ? 'failed' : shipsOwn(row) ? 'loads its own' : stateWord(row)}
+                </span>
+                {isForeign(row) ? <span className="text-xs text-grave" data-testid="install-readonly">read-only</span> : null}
+                <span className="ml-auto">
+                  {row.state === 'missing' && row.dest !== 'shared' && !shipsOwn(row) ? <Button size="sm" onClick={() => install(row)}>Install</Button> : null}
+                  {row.state === 'drifted' ? <Button size="sm" tone="primary" onClick={() => setDialog('drift')}>Resolve</Button> : null}
+                </span>
+              </div>
+              <div className={cx('selectable mt-0.5 text-[11px] break-all text-grave', row.state !== 'via' && 'font-mono')}>
+                {row.state === 'via' ? row.note?.replace(/^loads it from /, 'from ') : tilde(ownCopy(row)?.realPath ?? row.path, home)}
+              </div>
+              {row.state !== 'via' && row.note ? <div className="mt-0.5 text-[11px] text-grave">{row.note}</div> : null}
+              {failed[row.label] ? <div className="mt-0.5 text-[11px] font-medium text-blood-hot">{failed[row.label]}</div> : null}
+            </li>
+          ))}
+        </ul>
+        {latest && latest.failed > 0 && !latest.undoneBy ? (
+          <Button size="sm" className="mt-2" onClick={() => { void api.retryFailed(latest.id).finally(onChanged); }}>Retry failed</Button>
+        ) : null}
+      </Tile>
+      )}
+      {skill ? (
+        <div>
+          {skill.copies.length > 1 ? <Eyebrow>{skill.copies.length} copies</Eyebrow> : null}
+          <ul className="space-y-2">{skill.copies.map((c) => <CopyCard key={c.realPath} copy={c} home={home} single={skill.copies.length === 1} />)}</ul>
+        </div>
+      ) : null}
+      {skill?.drift ? (
+        <div className="space-y-2">
+          <DriftDiff skill={skill} home={home} />
+          {skill.copies.some((c) => c.installs.some((i) => i.kind === 'user')) ? <Button tone="primary" onClick={() => setDialog('drift')}>Resolve drift…</Button> : null}
+        </div>
+      ) : null}
+      {detail && detail.installs.length > 0 ? <Button tone="ghost" onClick={() => setDialog('delete')}>Delete…</Button> : null}
+      {dialog === 'drift' && skill ? <DriftDialog skill={skill} home={home} onClose={() => setDialog(null)} onPlan={onPlan} /> : null}
+      {dialog === 'clash' && detail?.clash ? <ClashDialog detail={detail} home={home} onClose={() => setDialog(null)} onPlan={onPlan} /> : null}
+      {dialog === 'delete' && detail ? <DeleteDialog detail={detail} home={home} onClose={() => setDialog(null)} onPlan={onPlan} /> : null}
+    </div>
+  );
+}
+
+/** One copy repeats the Agents rows above it, so it folds to when it changed; two or more each show their path. */
+function CopyCard({ copy, home, single }: { copy: Copy; home: string; single: boolean }) {
+  const path = <div className="selectable font-mono text-[11px] break-all text-bone">{tilde(copy.realPath, home)}</div>;
+  const changed = `Changed ${day(copy.modifiedAt)}${copy.repo?.dirty ? ' · uncommitted changes' : ''}`;
+  return (
+    <li className={cx('text-xs', !single && 'rounded-xl border border-line p-3')} data-testid="copy">
+      {single ? null : path}
+      {single ? null : <div className="mt-1 text-grave">{copy.installs.map((i) => AGENT_LABEL[i.agent]).join(', ')} · {changed.toLowerCase()}</div>}
+      <details className={cx('text-grave', !single && 'mt-1')}>
+        <summary className="no-drag cursor-pointer text-[11px] hover:text-fog">{single ? changed : 'Details'}</summary>
+        {single ? <div className="mt-1">{path}</div> : null}
+        <div className="mt-1 text-[11px]">from {copy.lineage} · hash {copy.hash.slice(0, 12)}</div>
+        <ul className="mt-1 space-y-0.5">
+          {copy.installs.map((i) => (
+            <li key={i.path} className="selectable text-[11px] break-all">
+              <span className="text-fog">{AGENT_LABEL[i.agent]}</span> · {i.kind} · {i.via} · {tilde(i.path, home)}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </li>
+  );
+}
+
+/** The versions of a drifted skill: the first lineage that has more than one hash, one copy per hash. */
+function versionsOf(skill: Skill): Copy[] {
+  const byLineage = new Map<string, Copy[]>();
+  for (const c of skill.copies) if (!byLineage.get(c.lineage)?.some((d) => d.hash === c.hash)) byLineage.set(c.lineage, [...(byLineage.get(c.lineage) ?? []), c]);
+  return [...byLineage.values()].find((list) => list.length > 1) ?? [];
+}
+
+function DriftDiff({ skill, home }: { skill: Skill; home: string }) {
+  const distinct = useMemo(() => versionsOf(skill), [skill]);
+  const [a, setA] = useState(distinct[0]?.realPath ?? '');
+  const [b, setB] = useState(distinct[1]?.realPath ?? '');
+  const [lines, setLines] = useState<DiffLine[]>();
+  useEffect(() => {
+    if (!a || !b) return;
+    void Promise.all([bridge().api.readSkillFile(`${a}/SKILL.md`), bridge().api.readSkillFile(`${b}/SKILL.md`)]).then(([x, y]) => setLines(diffLines(x, y)));
+  }, [a, b]);
+  const pick = (value: string, set: (v: string) => void, label: string) => (
+    <Select aria-label={label} value={value} onChange={(e) => set(e.target.value)} className="w-full truncate text-xs">
+      {distinct.map((c) => <option key={c.realPath} value={c.realPath}>{tilde(c.realPath, home)}</option>)}
+    </Select>
+  );
+  const changed = lines?.filter((l) => l.kind !== 'same').length ?? 0;
+  return (
+    <div aria-label="Drift diff">
+      <Eyebrow className="text-blood-hot">Drift: {distinct.length} versions of {distinct[0]?.lineage}</Eyebrow>
+      <div className="space-y-1.5">{pick(a, setA, 'Old copy')}{pick(b, setB, 'New copy')}</div>
+      <div className="mt-2 text-xs text-grave">SKILL.md, {changed} changed lines</div>
+      <pre className="selectable mt-2 max-h-[420px] overflow-auto rounded-xl border border-line bg-void p-2 font-mono text-[11px] leading-5">
+        {lines?.map((l, i) => (
+          <div key={i} className={l.kind === 'add' ? 'bg-up/10 text-bone' : l.kind === 'del' ? 'bg-blood/10 text-blood-hot' : 'text-grave'}>
+            {l.kind === 'add' ? '+ ' : l.kind === 'del' ? '- ' : '  '}{l.text}
+          </div>
+        ))}
+      </pre>
+    </div>
+  );
+}
+
+function DriftDialog({ skill, home, onClose, onPlan }: { skill: Skill; home: string; onClose: () => void; onPlan: (r: PlanRequest) => void }) {
+  const mine = versionsOf(skill).filter((c) => c.installs.some((i) => i.kind === 'user' || i.kind === 'synced'));
+  const [winner, setWinner] = useState(mine[0]?.realPath ?? '');
+  return (
+    <Dialog label="Resolve drift" onClose={onClose}>
+      <h2 className="text-lg font-semibold">Resolve drift in {skill.name}</h2>
+      <p className="mt-1 text-sm text-fog">Pick the version that wins. The others go to the Trash, and each place that held one links to the winner instead. You see every step before anything changes.</p>
+      <div className="mt-4 space-y-2" role="radiogroup" aria-label="Version to keep">
+        {mine.map((c) => (
+          <label key={c.realPath} className="flex cursor-pointer items-start gap-2 rounded-xl border border-line p-3 text-xs hover:border-bone">
+            <input type="radio" className="mt-0.5 accent-bone" checked={winner === c.realPath} onChange={() => setWinner(c.realPath)} aria-label={`Keep ${tilde(c.realPath, home)}`} />
+            <span>
+              <span className="block font-semibold break-all text-bone">{tilde(c.realPath, home)}</span>
+              <span className="text-grave">changed {when(c.modifiedAt)} · {c.installs.map((i) => AGENT_LABEL[i.agent]).join(', ')}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <div className="mt-5 flex justify-end gap-3">
+        <Button tone="ghost" onClick={onClose}>Cancel</Button>
+        <Button tone="primary" disabled={!winner} onClick={() => { onClose(); onPlan({ verb: 'Resolve', load: () => bridge().api.planResolveDrift({ name: skill.name, winner }) }); }}>Preview</Button>
+      </div>
+    </Dialog>
+  );
+}
+
+function ClashDialog({ detail, home, onClose, onPlan }: { detail: SkillDetail; home: string; onClose: () => void; onPlan: (r: PlanRequest) => void }) {
+  const copies = detail.clash?.copies ?? [];
+  const renamable = copies.filter((c) => c.renamable);
+  const [choice, setChoice] = useState<'rename' | 'keep'>(renamable.length > 0 ? 'rename' : 'keep');
+  const [copy, setCopy] = useState(renamable[0]?.path ?? '');
+  const [newName, setNewName] = useState('');
+  const api = bridge().api;
+  const preview = () => {
+    onClose();
+    onPlan(choice === 'keep'
+      ? { verb: 'Keep both', load: () => api.planResolveClash({ name: detail.name, action: 'keep' }) }
+      : { verb: 'Rename', load: () => api.planResolveClash({ name: detail.name, action: 'rename', copy, newName: newName.trim() }) });
+  };
+  return (
+    <Dialog label="Resolve clash" onClose={onClose}>
+      <h2 className="text-lg font-semibold">Resolve the {detail.name} clash</h2>
+      <p className="mt-1 text-sm text-fog">Different skills share the name {detail.name}. An agent that loads more than one sees two skills with one name and may pick either.</p>
+      <ul className="mt-3 space-y-1 text-xs">
+        {copies.map((c) => (
+          <li key={c.path} className="selectable text-fog"><span className="font-medium text-bone">{c.lineage}</span> · {tilde(c.path, home)}{c.why ? <span className="text-grave"> · {c.why}</span> : null}</li>
+        ))}
+      </ul>
+      <div className="mt-4 space-y-3 text-sm" role="radiogroup" aria-label="How to resolve">
+        <label className={cx('flex items-start gap-2', renamable.length === 0 && 'opacity-50')}>
+          <input type="radio" className="mt-1 accent-bone" disabled={renamable.length === 0} checked={choice === 'rename'} onChange={() => setChoice('rename')} aria-label="Rename your copy" />
+          <span>
+            <span className="font-medium text-bone">Rename your copy.</span> <span className="text-fog">Its folder and its frontmatter name change; the other keeps the name. Workflows that call {detail.name} by name then reach the other one.</span>
+            {renamable.length > 1 ? (
+              <Select aria-label="Copy to rename" value={copy} onChange={(e) => setCopy(e.target.value)} className="mt-2 block w-full text-xs">
+                {renamable.map((c) => <option key={c.path} value={c.path}>{tilde(c.path, home)}</option>)}
+              </Select>
+            ) : null}
+            {choice === 'rename' ? <Input aria-label="New name" placeholder={`${detail.name}-mine`} value={newName} onChange={(e) => setNewName(e.target.value)} className="mt-2 block w-64" /> : null}
+            {renamable.length === 0 ? <span className="block text-xs text-grave">None of the copies is yours to rename.</span> : null}
+          </span>
+        </label>
+        <label className="flex items-start gap-2">
+          <input type="radio" className="mt-1 accent-bone" checked={choice === 'keep'} onChange={() => setChoice('keep')} aria-label="Keep both" />
+          <span><span className="font-medium text-bone">Keep both.</span> <span className="text-fog">Nothing on disk changes. Skiller remembers your choice and stops listing it in Needs you; the "same name ×2" mark stays so you can see it.</span></span>
+        </label>
+      </div>
+      <div className="mt-5 flex justify-end gap-3">
+        <Button tone="ghost" onClick={onClose}>Cancel</Button>
+        <Button tone="primary" disabled={choice === 'rename' && (!copy || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(newName.trim()))} onClick={preview}>Preview</Button>
+      </div>
+    </Dialog>
+  );
+}
+
+function DeleteDialog({ detail, home, onClose, onPlan }: { detail: SkillDetail; home: string; onClose: () => void; onPlan: (r: PlanRequest) => void }) {
+  const mine = detail.installs.filter((r) => r.managed);
+  const [installs, setInstalls] = useState(mine.length > 0);
+  const [source, setSource] = useState(false);
+  return (
+    <Dialog label="Delete" onClose={onClose}>
+      <h2 className="text-lg font-semibold">Delete {detail.name}</h2>
+      <div className="mt-4 space-y-3 text-sm">
+        <div>
+          <Check checked={installs} onChange={(on) => { setInstalls(on); if (!on) setSource(false); }}>
+            <span className="font-medium text-bone">Remove Skiller's installs</span> <span className="text-fog">({mine.length === 0 ? 'none' : mine.map((r) => r.label).join(', ')})</span>
+          </Check>
+          <p className="ml-6 text-xs text-grave">Only the links Skiller made, after checking they still point where Skiller left them. Installs Skiller didn't make stay, read-only.</p>
+        </div>
+        <div className={cx(!detail.owned && 'opacity-60')}>
+          <Check checked={source} onChange={(on) => { if (detail.owned) { setSource(on); if (on) setInstalls(true); } }}>
+            <span className="font-medium text-bone">Move the source to the Trash</span>
+          </Check>
+          <p className="ml-6 text-xs text-grave" data-testid="delete-source-note">
+            {detail.owned ? `${tilde(detail.source ?? '', home)}, which Skiller made. You can put it back from the Trash or with Undo.` : `Skiller didn't make ${detail.source ? tilde(detail.source, home) : 'this source'}: it stays, read-only.`}
+          </p>
+        </div>
+      </div>
+      <p className="mt-3 text-xs text-fog">The next step lists every path and the workflows that use {detail.name}.</p>
+      <div className="mt-5 flex justify-end gap-3">
+        <Button tone="ghost" onClick={onClose}>Cancel</Button>
+        <Button tone="primary" disabled={!installs && !source} onClick={() => { onClose(); onPlan({ verb: source ? 'Delete' : 'Remove installs', load: () => bridge().api.planDelete({ name: detail.name, installs, source }) }); }}>Preview</Button>
+      </div>
+    </Dialog>
+  );
+}
+
+// --- Content
+
+function ContentTab({ detail, home, initialEdit, evidence, onEvals, onPlan, onApplied, onUndo, onProposal, onChanged }: {
+  detail: SkillDetail; home: string; initialEdit: boolean; evidence: SkillEvidence | undefined; onEvals: (open: EvalOpen) => void; onPlan: (r: PlanRequest) => void;
+  onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void; onChanged: () => void;
+  /** Where the proposal shown here is, each time that changes: the drawer widens for it. */
+  onProposal: (status: EditProposalView['status']) => void;
+}) {
+  const [editing, setEditing] = useState(initialEdit && !detail.readOnly);
+  const [text, setText] = useState(detail.draft ?? detail.content);
+  const [preview, setPreview] = useState(false);
+  const [opened, setOpened] = useState<string>();
+  const [changes, setChanges] = useState<{ files: FileChange[]; workflows: string[] }>();
+  const [error, setError] = useState<string>();
+  const [saved, setSaved] = useState<string>();
+  const [proposing, setProposing] = useState(false);
+  const [proposal, setProposal] = useState<EditProposalView | null>(null);
+  const api = bridge().api;
+  const checks = skillChecks(text, detail.name);
+  const canPropose = !detail.readOnly && !detail.imported && !detail.builtIn;
+  // An open proposal for this skill (drafting, ready, failed) shows again when the drawer opens.
+  useEffect(() => {
+    if (!canPropose) return;
+    let stopped = false;
+    api.skillProposals(detail.name).then((list) => { if (!stopped) setProposal(list[0] ?? null); }, () => {});
+    return () => { stopped = true; };
+  }, [api, detail.name, canPropose]);
+  const openRun = useCallback((id: string) => onEvals({ kind: 'run', id }), [onEvals]);
+  // Where the proposal shown here is: once applied, its row holds the re-run, so the stale line below doesn't repeat it.
+  const [proposalStatus, setProposalStatus] = useState<EditProposalView['status']>();
+  const onProposalStatus = useCallback((s: EditProposalView['status']) => { setProposalStatus(s); onProposal(s); }, [onProposal]);
+  const rerunSuite = (s: { suiteId: string; version: number }) => {
+    api.startRun({ suiteId: s.suiteId, version: s.version, scope: 'all' }).then((r) => onEvals({ kind: 'run', id: r.manifest.id }), (e: unknown) => setError(errorText(e)));
+  };
+  const rerun = (evidence?.suites ?? []).map((s) => ({ title: s.title, start: () => rerunSuite(s) }));
+  const appliedHere = proposal !== null && !editing && proposalStatus === 'applied';
+  const valid = checks.every((c) => c.ok);
+  const dirty = text !== (detail.draft ?? detail.content);
+
+  const lookForChanges = useCallback(() => {
+    api.editorChanges(detail.name).then((c) => { setChanges(c); if (c.files.length > 0) onChanged(); }, (e: unknown) => setError(errorText(e)));
+  }, [api, detail.name, onChanged]);
+  // Back from the editor: the window gets focus again.
+  useEffect(() => {
+    if (!opened) return;
+    window.addEventListener('focus', lookForChanges);
+    return () => window.removeEventListener('focus', lookForChanges);
+  }, [opened, lookForChanges]);
+
+  const openEditor = () => {
+    setError(undefined);
+    api.openInEditor(detail.name).then((r) => { setOpened(r.opened); setChanges(undefined); }, (e: unknown) => setError(errorText(e)));
+  };
+  const save = () => {
+    setError(undefined);
+    if (detail.imported) {
+      api.saveDraft({ name: detail.name, content: text }).then(() => { setSaved('Draft saved. The skill is unchanged until you Apply locally.'); setEditing(false); onChanged(); }, (e: unknown) => setError(errorText(e)));
+      return;
+    }
+    onPlan({ verb: 'Save', load: () => api.planSave({ name: detail.name, content: text }) });
+    setEditing(false);
+  };
+
+  return (
+    <div className="space-y-4">
+      {detail.readOnly ? <p className="border-l-4 border-handle pl-2 text-xs text-bone" data-testid="read-only">Read-only: {detail.readOnly}</p> : null}
+      {detail.imported ? <p className="text-xs text-fog">Imported from {detail.sourceLabel}: edits are saved as a draft first, then applied to your copy with Apply locally.</p> : null}
+      <div className="flex flex-wrap gap-2">
+        {!editing && !detail.readOnly ? <Button size="sm" onClick={() => { setText(detail.draft ?? detail.content); setEditing(true); }}>Edit SKILL.md</Button> : null}
+        {detail.source && !detail.readOnly ? <Button size="sm" tone="ghost" onClick={openEditor}>Open in editor</Button> : null}
+        {detail.draft !== null ? <Button size="sm" tone="primary" onClick={() => onPlan({ verb: 'Apply locally', load: () => api.planApplyDraft(detail.name) })}>Apply locally</Button> : null}
+        {canPropose && !editing ? <Button size="sm" onClick={() => setProposing(true)} title="The agent proposes a diff; nothing changes until you approve it.">Ask the agent to improve…</Button> : null}
+      </div>
+      {proposing ? <ProposeDialog skills={[detail.name]} onClose={() => setProposing(false)} onStarted={setProposal} /> : null}
+      {proposal && !editing ? <ProposalPanel key={proposal.id} initial={proposal} revision={detail.content} onStatus={onProposalStatus} onRun={openRun} rerun={rerun} onApplied={(a) => onApplied(a, true)} onUndo={onUndo} onGone={() => setProposal(null)} /> : null}
+      {saved && detail.draft !== null ? <p className="text-xs font-medium text-bone" data-testid="draft-saved">{saved}</p> : null}
+      {!appliedHere && evidence?.suites.some((s) => s.state === 'stale') ? (
+        <div className="flex items-center gap-2 border-l-4 border-blood pl-2 text-xs text-bone" data-testid="evidence-stale">
+          <span>Eval stale: {evidence.suites.filter((s) => s.state === 'stale').map((s) => s.title).join(', ')} tested an older revision.</span>
+          {evidence.suites.filter((s) => s.state === 'stale').map((s) => (
+            <Button key={s.suiteId} size="sm" tone="primary" onClick={() => rerunSuite(s)}>Re-run {s.title}</Button>
+          ))}
+        </div>
+      ) : null}
+      {detail.draft !== null && !editing ? <p className="text-xs text-fog" data-testid="draft-pending">A draft is waiting: Apply locally to put it in your copy.</p> : null}
+      {error ? <p role="alert" className="text-xs font-medium text-blood-hot">{error}</p> : null}
+      {opened ? (
+        <Tile className="space-y-2 text-xs" role="region" aria-label="Open in editor">
+          <p className="text-fog">Opened {tilde(opened, home)} in your editor. When you're back, Skiller shows what changed.</p>
+          <Button size="sm" onClick={lookForChanges}>Show changes</Button>
+          {changes ? (
+            changes.files.length === 0 ? <p className="text-grave" data-testid="editor-changes">No files changed yet.</p> : (
+              <div data-testid="editor-changes">
+                <p className="font-medium text-bone">{changes.files.length === 1 ? '1 file changed' : `${changes.files.length} files changed`}:</p>
+                <ul>{changes.files.map((f) => <li key={f.path} className="text-fog">{f.path} <span className="text-grave">({f.change})</span></li>)}</ul>
+                <p className="mt-1 text-fog">Workflows that use it: {changes.workflows.length > 0 ? changes.workflows.join(', ') : 'none'}</p>
+              </div>
+            )
+          ) : null}
+        </Tile>
+      ) : null}
+      {editing ? (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <Eyebrow className="mb-0">SKILL.md</Eyebrow>
+            <button type="button" onClick={() => setPreview(!preview)} className="no-drag ml-auto text-xs font-medium text-fog hover:text-bone" aria-pressed={preview}>{preview ? 'Edit' : 'Preview'}</button>
+          </div>
+          {preview ? <SkillPreview text={text} /> : (
+            <textarea aria-label="SKILL.md editor" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false}
+              className="selectable h-80 w-full rounded-xl border border-line bg-void p-3 font-mono text-[11px] leading-5 text-bone focus:border-fog focus:outline-none" />
+          )}
+          {evidence?.suites.some((s) => s.state === 'pass' || s.state === 'fail') ? (
+            <p className="text-xs text-fog" data-testid="save-makes-stale">Tested by {evidence.suites.filter((s) => s.state === 'pass' || s.state === 'fail').map((s) => s.title).join(', ')}: saving makes that eval stale until it runs again.</p>
+          ) : null}
+          <ul aria-label="Frontmatter checks" className="space-y-0.5 text-xs">
+            {checks.map((c) => <li key={c.label} className={c.ok ? 'text-fog' : 'font-medium text-blood-hot'} data-testid="fm-check" data-ok={c.ok}>{c.ok ? '✓' : '✕'} {c.label}</li>)}
+          </ul>
+          <div className="flex items-center justify-end gap-2">
+            {detail.imported ? null : <SkillsTouch writes className="mr-auto" />}
+            <Button size="sm" tone="ghost" onClick={() => { setEditing(false); setText(detail.draft ?? detail.content); }}>Cancel</Button>
+            <Button size="sm" tone="primary" disabled={!valid || !dirty} onClick={save}>{detail.imported ? 'Save draft' : 'Save…'}</Button>
+          </div>
+        </div>
+      ) : (
+        <div>
+          <Eyebrow>SKILL.md{detail.draft !== null ? ' (applied copy; the draft differs)' : ''}</Eyebrow>
+          <pre className="selectable max-h-96 overflow-auto rounded-xl border border-line p-3 font-mono text-[11px] leading-5 whitespace-pre-wrap text-fog" aria-label="SKILL.md">{detail.content}</pre>
+        </div>
+      )}
+      <div>
+        <Eyebrow>{detail.files.length === 1 ? '1 file' : `${detail.files.length} files`}</Eyebrow>
+        <ul className="selectable text-xs text-fog" aria-label="Files">{detail.files.map((f) => <li key={f}>{f}</li>)}</ul>
+      </div>
+      <p className="text-xs text-fog">Workflows that use it: {detail.workflows.length > 0 ? detail.workflows.join(', ') : 'none'}</p>
+    </div>
+  );
+}
+
+function SkillPreview({ text }: { text: string }) {
+  return (
+    <div className="max-h-80 space-y-2 overflow-auto rounded-xl border border-line p-3 text-xs" aria-label="SKILL.md preview">
+      <p className="text-grave">What an agent sees first:</p>
+      <pre className="font-mono whitespace-pre-wrap text-bone">{body(text)}</pre>
+    </div>
+  );
+}
+
+// --- History
+
+function HistoryTab({ detail }: { detail: SkillDetail }) {
+  if (detail.history.length === 0) return <p className="text-sm text-fog" data-testid="history-empty">Skiller hasn't changed {detail.name} yet.</p>;
+  return (
+    <ul className="space-y-2" aria-label="History">
+      {detail.history.map((h) => {
+        const done = h.results.filter((r) => r.ok && !r.skipped).length;
+        return (
+          <li key={h.id} className="rounded-xl border border-line p-3 text-xs" data-testid="history-entry">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-bone">{h.title}</span>
+              <span className="text-grave">{when(h.at)}</span>
+            </div>
+            <div className="mt-0.5 text-fog">
+              {done} step{done === 1 ? '' : 's'} done{h.failed > 0 ? <span className="font-medium text-blood-hot"> · {h.failed} failed</span> : null}{h.undoneBy ? ' · undone' : ''}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

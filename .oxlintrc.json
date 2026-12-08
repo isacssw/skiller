@@ -1,0 +1,79 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Lint gate (pnpm lint), copied from Serra.
+  "plugins": ["typescript", "import", "react", "promise", "unicorn", "oxc"],
+  "categories": { "correctness": "error" },
+  "ignorePatterns": ["**/out/**", "release/**", ".agents/**", ".claude/**"],
+  "rules": {
+    // node:test's test() and describe() return promises the runner awaits itself.
+    "typescript/no-floating-promises": ["error", { "allowForKnownSafeCalls": [{ "from": "package", "package": "node:test", "name": ["test", "describe", "it", "suite", "before", "after", "beforeEach", "afterEach"] }] }],
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-base-to-string": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/no-unsafe-type-assertion": "error",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "import/no-cycle": "error",
+    // Node runs the TypeScript as is, so a relative import names its file, extension included.
+    "import/extensions": ["error", "always", { "ignorePackages": true }],
+    "no-unused-vars": "error",
+    // A suppression goes through oxlint-disable with a reason (pnpm lint:repo checks), never @ts-ignore.
+    "typescript/ban-ts-comment": "error",
+    // `node:fs`, never bare `fs`, so the import rules below see every Node module.
+    "unicorn/prefer-node-protocol": "error",
+    // Off, with the reason. Interfaces here declare methods that are implemented as closures, so no `this` is lost.
+    "typescript/unbound-method": "off",
+    // React Compiler rules; the app doesn't use the compiler, and the latest-value ref is a deliberate pattern here.
+    "react/set-state-in-effect": "off",
+    "react/refs": "off",
+    "react/immutability": "off",
+    // Flags any setState in a .then(); not a defect here.
+    "promise/no-callback-in-promise": "off",
+    // Wrong here: `for (const x of [...set])` copies on purpose, because the loop body removes from the set.
+    "unicorn/no-useless-spread": "off",
+    // Style, not defects.
+    "unicorn/prefer-string-starts-ends-with": "off",
+    "unicorn/no-new-array": "off"
+  },
+  "overrides": [
+    {
+      // Layer rule: src/ is plain Node. The app calls src, never the reverse.
+      "files": ["src/**"],
+      "rules": {
+        "react/rules-of-hooks": "off",
+        "no-restricted-imports": ["error", { "patterns": [
+          { "regex": "(^|/)app/", "message": "src/ never imports from app/." },
+          { "regex": "^(electron|react|react-dom)($|/)", "message": "src/ runs in plain Node: no Electron or React." }
+        ] }]
+      }
+    },
+    {
+      // Layer rule: the renderer has no Node. It takes types from src, and data through the bridge (window.skiller).
+      "files": ["app/renderer/**"],
+      "rules": { "no-restricted-imports": ["error", { "patterns": [
+          { "regex": "^node:|^(fs|path|os|child_process|crypto|url|util)$", "allowTypeImports": true, "message": "The renderer has no Node. Ask the main process through the bridge." },
+          { "regex": "^electron($|/)", "allowTypeImports": true, "message": "The renderer has no Electron. Use the bridge." },
+          { "regex": "(^|/)main/", "allowTypeImports": true, "message": "The renderer reaches app/main only through import type and the bridge." },
+          { "group": ["**/src/**"], "allowTypeImports": true, "message": "The renderer imports only types from src." }
+        ] }] }
+    },
+    {
+      "files": ["app/renderer/vite.config.ts"],
+      "rules": { "no-restricted-imports": "off" }
+    },
+    {
+      "files": ["app/main/**", "app/preload.ts"],
+      "rules": {
+        "react/rules-of-hooks": "off",
+        "no-restricted-imports": ["error", { "patterns": [{ "regex": "(^|/)renderer/", "allowTypeImports": true, "message": "app/main never imports renderer code." }] }]
+      }
+    },
+    {
+      "files": ["tests/**"],
+      "rules": { "typescript/no-unsafe-type-assertion": "off" }
+    }
+  ]
+}

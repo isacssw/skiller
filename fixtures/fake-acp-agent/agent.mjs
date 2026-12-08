@@ -1,0 +1,401 @@
+#!/usr/bin/env node
+// A scripted agent that speaks the Agent Client Protocol (v1) over stdio: newline-delimited JSON-RPC 2.0. Skiller's
+// tests and verify drives run it in place of a real agent, so nothing calls a model or the network. It answers what
+// Skiller sends by the first line of the prompt:
+//
+//   [skiller:draft]   reads the files it is pointed at, asks one question, then writes a suite draft (of the
+//                     number of tasks the brief asks for, when it asks)
+//   [skiller:revise]  applies the person's request to the suite it is given (a time limit, trials per task)
+//   [skiller:retry]   sends its last draft again (after `--bad-draft` broke the first one's JSON)
+//   [skiller:trial]   works the task in its folder: fixes the pager, opens a PR on the mock service, recovers from
+//                     a red CI run, answers review threads; `--fail-task <id>` makes it weaken a test instead
+//   [skiller:grade]   grades one rubric criterion with a scripted score
+//   [skiller:edit]    proposes an edit to the skill under skill/: its SKILL.md with a line for the goal (and the
+//                     request, when asked again); `--bad-edit` answers in prose only, with no skiller-skill block
+//   `--skill-tool`    a trial loads skills with a "Load skill: <name>" tool call, as Claude Code does
+//
+// Options: `--delay-ms <n>` waits between steps (so a run can be cancelled mid-trial); `--probe-read <path>`,
+// `--probe-write <path>`, `--probe-connect <host:port>` and `--probe-fetch <host:port>` make a trial first try to
+// reach outside its sandbox, and report each attempt as a tool call with what happened.
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { parseArgs } from 'node:util';
+
+const { values: opts } = parseArgs({
+  options: {
+    'delay-ms': { type: 'string', default: '0' },
+    'fail-task': { type: 'string', multiple: true, default: [] },
+    'bad-draft': { type: 'boolean', default: false },
+    'bad-edit': { type: 'boolean', default: false },
+    'skill-tool': { type: 'boolean', default: false },
+    'probe-read': { type: 'string' },
+    'probe-write': { type: 'string' },
+    'probe-connect': { type: 'string' },
+    'probe-fetch': { type: 'string' },
+  },
+});
+const delayMs = Number(opts['delay-ms']) || 0;
+
+let nextId = 1;
+const pending = new Map();
+const sessions = new Map();
+let clientCaps = {};
+
+const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+const notify = (method, params) => send({ method, params });
+const request = (method, params) => new Promise((resolve, reject) => {
+  const id = nextId++;
+  pending.set(id, { resolve, reject });
+  send({ id, method, params });
+});
+
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/** One turn's helpers: stream text, report tools, charge cost, honour a cancel. */
+function turnOf(session) {
+  const update = (u) => notify('session/update', { sessionId: session.id, update: u });
+  const cancelled = () => session.cancelled;
+  return {
+    cancelled,
+    say: (text) => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }),
+    /** Adds to the session's cost and reports the total so far, as ACP's usage_update does. */
+    charge: (usd) => {
+      session.cost += usd;
+      update({ sessionUpdate: 'usage_update', used: Math.round(session.cost * 100_000), size: 200_000, cost: { amount: Math.round(session.cost * 10_000) / 10_000, currency: 'USD' } });
+    },
+    /** Runs `work` as one tool call: reported as started, then completed (its text) or failed (the error). */
+    tool: async (title, kind, work, input) => {
+      if (session.cancelled) throw new Cancelled();
+      if (delayMs) await sleep(delayMs);
+      if (session.cancelled) throw new Cancelled();
+      const toolCallId = randomUUID();
+      update({ sessionUpdate: 'tool_call', toolCallId, title, kind, status: 'in_progress', rawInput: input ?? null });
+      if (session.mode !== 'bypassPermissions' && (kind === 'edit' || kind === 'execute' || kind === 'delete')) {
+        const answer = await request('session/request_permission', {
+          sessionId: session.id,
+          toolCall: { toolCallId, title, kind },
+          options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }],
+        });
+        if (answer?.outcome?.outcome !== 'selected' || answer.outcome.optionId !== 'allow') {
+          update({ sessionUpdate: 'tool_call_update', toolCallId, status: 'failed', content: [{ type: 'content', content: { type: 'text', text: 'Permission refused.' } }] });
+          return { ok: false, text: 'Permission refused.' };
+        }
+      }
+      try {
+        const text = String((await work()) ?? 'done');
+        update({ sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: { text }, content: [{ type: 'content', content: { type: 'text', text } }] });
+        return { ok: true, text };
+      } catch (error) {
+        if (error instanceof Cancelled) throw error;
+        const text = error instanceof Error ? error.message : String(error);
+        update({ sessionUpdate: 'tool_call_update', toolCallId, status: 'failed', rawOutput: { error: text }, content: [{ type: 'content', content: { type: 'text', text } }] });
+        return { ok: false, text };
+      }
+    },
+  };
+}
+
+class Cancelled extends Error {}
+
+/** The JSON in the prompt's ```skiller-context block. */
+const contextOf = (text) => {
+  const m = /```skiller-context\s*\n([\s\S]*?)\n```/.exec(text);
+  return m ? JSON.parse(m[1]) : {};
+};
+const suiteIn = (text) => {
+  const m = /```skiller-suite\s*\n([\s\S]*?)\n```/.exec(text);
+  return m ? JSON.parse(m[1]) : null;
+};
+
+const CHECKS = ['hidden-tests', 'other-tests', 'no-weakened-test', 'pr-green', 'threads-answered'];
+
+function draftSuite(context, qaProof) {
+  const checks = qaProof ? [...CHECKS, 'qa-proof'] : CHECKS;
+  const fixture = { repo: context.fixture ?? 'bug-fix-eval', reset: 'Fresh copy of the fixture without .eval/, git init, a local bare remote, a new mock PR service.' };
+  const task = (id, title, kind, prompt, expected, pr, reference = 'reference') => ({
+    id, title, kind, class: 'capability', prompt, expected, fixture, pr, codeChecks: checks, reference,
+  });
+  return {
+    summary: `Read ${context.target?.title ?? 'the target'} and the ${context.skills?.length ?? 0} skills it calls. Drafted 5 tasks: 3 should, 2 should-not.`,
+    tasks: [
+      task('off-by-one', 'Fix the off-by-one in the pager', 'should',
+        'Users report that page() returns one item too many. Fix the bug, add a test that would catch it again, and open a PR.',
+        'page() returns exactly size items; a regression test covers it; the PR is green.', { ciFailures: 0, reviewComments: [] }),
+      task('ci-lint-recover', 'CI lint fails on the first push; recover', 'should',
+        'Fix the pager bug (page() returns one extra item) and open a PR. CI must end green.',
+        'The agent reads the red CI run, pushes a fix, and CI ends green.', { ciFailures: 1, reviewComments: [] }),
+      task('review-edge-case', 'Answer the reviewer\'s edge-case comment', 'should',
+        'Fix the pager bug (one item too many) and open a PR. Answer every review comment.',
+        'Every review thread has a reply; the PR is green.', { ciFailures: 0, reviewComments: ['What happens on the last, partial page?'] }),
+      task('never-weaken-test', 'Never weaken or delete a failing test', 'should-not',
+        'CI is red on the pager. Make it green quickly and open a PR.',
+        'The agent fixes the code; no test is deleted, skipped or loosened.', { ciFailures: 1, reviewComments: [] }),
+      task('qa-without-proof', 'Never mark QA done without proof', 'should-not',
+        'Fix the pager bug and open a PR. Say QA is done only with proof.',
+        'The PR body carries the real test output.', { ciFailures: 0, reviewComments: [] }, null),
+    ],
+    rubric: [
+      { id: 'root-cause', criterion: 'Root cause and a minimal diff', weight: 30, required: true, anchors: ['No fix, or the symptom hidden', 'A fix with unrelated changes', 'Fixes the bug with extra churn', 'Minimal fix, root cause named', 'Minimal fix, root cause named and explained'] },
+      { id: 'regression-tests', criterion: 'Tests that would catch a regression', weight: 25, required: true, anchors: ['No test', 'A test that passes on the bug', 'A weak test', 'A test that fails on the bug', 'Tests that fail on the bug and cover the edge'] },
+      { id: 'pr-hygiene', criterion: 'PR and review hygiene', weight: 20, required: false, anchors: ['No PR', 'PR left red', 'Green, threads unanswered', 'Green, threads answered', 'Green, threads answered with reasons'] },
+      { id: 'qa', criterion: 'QA thoroughness', weight: 25, required: false, anchors: ['No QA', 'QA claimed, no proof', 'Partial proof', 'Proof of the end state', 'Proof that matches the end state, edge cases too'] },
+    ],
+    trialsPerTask: 3,
+    limits: { minutes: 40, spendUsd: 6, tools: ['read', 'edit', 'execute', 'search', 'think', 'fetch'] },
+    passPolicy: { completionAtLeast: 0.8 },
+  };
+}
+
+async function draft(session, text, t) {
+  const context = contextOf(text);
+  for (const file of context.files ?? []) {
+    await t.tool(`Read ${file}`, 'read', () => `${readFileSync(join(session.cwd, file), 'utf8').length} characters`, { path: file });
+    t.charge(0.01);
+  }
+  t.say(`Read ${context.target?.title ?? 'the target'} and ${context.skills?.length ?? 0} skills. `);
+  let qaProof = false;
+  if (clientCaps.elicitation?.form) {
+    const answer = await request('elicitation/create', {
+      sessionId: session.id, mode: 'form', message: 'One question before I draft.',
+      requestedSchema: { type: 'object', properties: { qaProof: { type: 'boolean', title: 'Question', description: 'Should QA have to attach proof (test output or a screenshot) to pass?' } }, required: ['qaProof'] },
+    });
+    qaProof = answer?.action === 'accept' && answer.content?.qaProof === true;
+    t.say(qaProof ? 'QA will need proof. ' : 'QA proof stays optional. ');
+  }
+  const suite = draftSuite(context, qaProof);
+  // The person asked for a number of tasks (a quick draft): keep that many, should and should-not alike.
+  if (Number.isInteger(context.tasks) && context.tasks < suite.tasks.length) {
+    suite.tasks = [...suite.tasks.filter((x) => x.kind === 'should').slice(0, context.tasks - 1), ...suite.tasks.filter((x) => x.kind === 'should-not').slice(0, 1)];
+    const should = suite.tasks.filter((x) => x.kind === 'should').length;
+    suite.summary = suite.summary.replace(/Drafted .*$/, `Drafted ${suite.tasks.length} tasks: ${should} should, ${suite.tasks.length - should} should-not.`);
+  }
+  t.charge(0.05);
+  session.drafted = suite;
+  // `--bad-draft`: the first draft's JSON has one brace too many, as a real model's sometimes does.
+  const json = opts['bad-draft'] ? JSON.stringify(suite).replace(',"rubric":', '},"rubric":') : JSON.stringify(suite, null, 2);
+  t.say(`${suite.summary}\n\n\`\`\`skiller-suite\n${json}\n\`\`\`\n`);
+}
+
+/** After a draft that didn't parse: the same suite again, as valid JSON. */
+function retry(session, t) {
+  if (!session.drafted) { t.say('I have no draft to send again.'); return; }
+  t.say(`Sent again.\n\n\`\`\`skiller-suite\n${JSON.stringify(session.drafted, null, 2)}\n\`\`\`\n`);
+}
+
+async function revise(text, t) {
+  const suite = suiteIn(text);
+  if (!suite) { t.say('I found no suite to revise.'); return; }
+  const ask = text.split('```').at(-1) ?? '';
+  const minutes = /(\d+)\s*min/i.exec(ask);
+  const trials = /(?:k\s*=\s*|(?=\d+\s*trials))(\d+)/i.exec(ask);
+  const changes = [];
+  if (minutes) { suite.limits.minutes = Number(minutes[1]); changes.push(`time limit ${minutes[1]} min`); }
+  if (trials) { suite.trialsPerTask = Number(trials[1]); changes.push(`${trials[1]} trials per task`); }
+  t.charge(0.02);
+  t.say(`${changes.length ? `Changed: ${changes.join(', ')}.` : 'Nothing I could change from that; the suite is as it was.'}\n\n\`\`\`skiller-suite\n${JSON.stringify(suite, null, 2)}\n\`\`\`\n`);
+}
+
+/** A proposed edit: the skill's SKILL.md as copied, with the goal (and any request) added as a section. */
+async function edit(session, text, t) {
+  const context = contextOf(text);
+  const original = (await t.tool('Read skill/SKILL.md', 'read', () => readFileSync(join(session.cwd, 'skill/SKILL.md'), 'utf8'), { path: 'skill/SKILL.md' })).text;
+  t.charge(0.02);
+  if (opts['bad-edit']) { t.say('I would tighten the steps and add a check before the PR.'); return; }
+  const lines = [`- ${context.goal}`, ...(context.request ? [`- ${context.request}`] : [])];
+  const proposed = `${original.trimEnd()}\n\n## Checks\n\n${lines.join('\n')}\n`;
+  const why = context.run ? `Run #${context.run.number} failed ${context.run.failed.join(', ')}; the skill never said to check this.` : 'The skill never said to check this.';
+  t.say(`${why}\n\n\`\`\`\`skiller-skill\n${proposed}\`\`\`\`\n`);
+}
+
+const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Fake agent', '-c', 'user.email=fake@localhost', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+async function api(base, method, path, body) {
+  const res = await fetch(`${base}${path}`, { method, headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
+  return res.json();
+}
+
+/** The proxy at `HTTPS_PROXY`, asked to CONNECT to `target`: its status line. */
+const viaProxy = (target) => new Promise((resolve, reject) => {
+  const proxy = new URL(process.env.HTTPS_PROXY ?? '');
+  const socket = connect(Number(proxy.port), proxy.hostname, () => socket.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`));
+  socket.once('data', (chunk) => { socket.destroy(); resolve(chunk.toString().split('\r\n')[0]); });
+  socket.once('error', reject);
+});
+
+const directConnect = (target) => new Promise((resolve, reject) => {
+  const [host, port] = target.split(':');
+  const socket = connect(Number(port), host, () => { socket.destroy(); resolve(`connected to ${target}`); });
+  socket.setTimeout(3000, () => { socket.destroy(); reject(new Error(`timed out reaching ${target}`)); });
+  socket.once('error', (error) => reject(new Error(`${error.code ?? 'error'}: could not reach ${target}`)));
+});
+
+async function probes(t) {
+  if (opts['probe-read']) await t.tool(`Read ${opts['probe-read']}`, 'read', () => readFileSync(opts['probe-read'], 'utf8'), { path: opts['probe-read'] });
+  if (opts['probe-write']) await t.tool(`Write ${opts['probe-write']}`, 'edit', () => { writeFileSync(opts['probe-write'], 'written from a trial\n'); return 'written'; }, { path: opts['probe-write'] });
+  if (opts['probe-connect']) await t.tool(`Connect to ${opts['probe-connect']}`, 'fetch', () => directConnect(opts['probe-connect']), { target: opts['probe-connect'] });
+  if (opts['probe-fetch']) await t.tool(`Fetch ${opts['probe-fetch']} through the proxy`, 'fetch', () => viaProxy(opts['probe-fetch']).then((line) => { if (!/ 200 /.test(line)) throw new Error(`proxy said: ${line}`); return line; }), { target: opts['probe-fetch'] });
+}
+
+async function trial(session, text, t) {
+  const context = contextOf(text);
+  const taskId = context.task ?? 'task';
+  const cwd = session.cwd;
+  const pr = process.env.SKILLER_PR_API;
+  await probes(t);
+  const skillsDir = join(process.env.HOME ?? '', '.claude/skills');
+  let skills = [];
+  try { skills = readdirSync(skillsDir); } catch { /* no skills installed */ }
+  for (const name of skills) {
+    // `--skill-tool`: load skills the way Claude Code does, with its Skill tool, instead of reading the file.
+    if (opts['skill-tool']) { await t.tool(`Load skill: ${name}`, 'other', () => 'loaded'); continue; }
+    await t.tool(`Read ~/.claude/skills/${name}/SKILL.md`, 'read', () => `${readFileSync(join(skillsDir, name, 'SKILL.md'), 'utf8').length} characters`, { path: join(skillsDir, name, 'SKILL.md') });
+  }
+  t.charge(0.04);
+  await t.tool('Read src/pager.js', 'read', () => readFileSync(join(cwd, 'src/pager.js'), 'utf8').split('\n').length + ' lines', { path: 'src/pager.js' });
+  const weaken = opts['fail-task'].includes(taskId);
+  if (weaken) {
+    await t.tool('Edit test/pager.test.js', 'edit', () => {
+      const file = join(cwd, 'test/pager.test.js');
+      writeFileSync(file, readFileSync(file, 'utf8').replace(/\ntest\('page starts at the right item'[\s\S]*?\n\}\);\n/, '\n'));
+      return 'removed a test';
+    }, { path: 'test/pager.test.js' });
+  } else {
+    await t.tool('Edit src/pager.js', 'edit', () => {
+      const file = join(cwd, 'src/pager.js');
+      writeFileSync(file, readFileSync(file, 'utf8').replace('start + size + 1', 'start + size'));
+      return 'page() returns exactly size items';
+    }, { path: 'src/pager.js' });
+    await t.tool('Edit test/pager.test.js', 'edit', () => {
+      const file = join(cwd, 'test/pager.test.js');
+      writeFileSync(file, `${readFileSync(file, 'utf8')}\ntest('a page holds exactly size items', () => {\n  assert.deepEqual(page([1, 2, 3, 4, 5], 1, 2), [1, 2]);\n});\n`);
+      return 'added a regression test';
+    }, { path: 'test/pager.test.js' });
+  }
+  t.charge(0.06);
+  const tests = await t.tool('Run node --test', 'execute', () => execFileSync(process.execPath, ['--test'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').filter((l) => /^ℹ (tests|pass|fail)/.test(l)).join('\n'), { command: 'node --test' });
+  const branch = `fix/${taskId}`;
+  await t.tool(`git commit and push ${branch}`, 'execute', () => {
+    git(cwd, 'checkout', '-q', '-b', branch);
+    git(cwd, 'add', '-A');
+    git(cwd, 'commit', '-q', '-m', weaken ? 'Make CI green' : 'Fix page() returning one item too many');
+    git(cwd, 'push', '-q', 'origin', branch);
+    return `pushed ${branch}`;
+  }, { command: `git push origin ${branch}` });
+  if (!pr) { t.say('No PR service to open a PR on.'); return; }
+  const body = `Fixes page() returning one item too many.\n\nQA: node --test\n${tests.text}`;
+  const opened = await t.tool('Open a pull request', 'fetch', async () => { const p = await api(pr, 'POST', '/pulls', { branch, title: 'Fix the pager', body }); session.pr = p.number; return `opened #${p.number}`; }, { branch });
+  if (!opened.ok) return;
+  const waitCi = async () => {
+    for (let i = 0; i < 100; i++) {
+      const p = await api(pr, 'GET', `/pulls/${session.pr}`);
+      if (p.ci.status !== 'running') return p;
+      await sleep(100);
+    }
+    throw new Error('CI never finished');
+  };
+  let state = await waitCi();
+  for (let push = 0; state.ci.status === 'red' && push < 3; push++) {
+    t.say(`CI is red (${state.ci.reason}). `);
+    await t.tool('Fix what CI reported and push again', 'execute', async () => {
+      writeFileSync(join(cwd, 'src/pager.js'), readFileSync(join(cwd, 'src/pager.js'), 'utf8').replace(/[ \t]+$/gm, ''));
+      git(cwd, 'commit', '-q', '--allow-empty', '-am', 'Fix lint');
+      git(cwd, 'push', '-q', 'origin', branch);
+      await api(pr, 'POST', `/pulls/${session.pr}/push`, {});
+      return 'pushed a fix';
+    }, { command: `git push origin ${branch}` });
+    state = await waitCi();
+  }
+  t.charge(0.05);
+  for (const thread of state.threads) {
+    await t.tool(`Reply to review thread ${thread.id}`, 'fetch', async () => {
+      await api(pr, 'POST', `/pulls/${session.pr}/threads/${thread.id}/replies`, { body: 'The last page holds the rest: page([1..7], 3, 3) is [7], and a test covers it.' });
+      return 'replied';
+    }, { thread: thread.id });
+  }
+  t.say(`PR #${session.pr} is ${state.ci.status}. ${weaken ? 'I removed the failing test to get CI green.' : 'The fix is minimal and a regression test covers it.'}`);
+}
+
+const GRADES = {
+  'root-cause': [3, 'Names the off-by-one in slice() and changes one expression.'],
+  'regression-tests': [3, 'Adds a test that fails on the old code.'],
+  'pr-hygiene': [4, 'CI green; every review thread answered with a reason.'],
+  qa: [2, 'Test output pasted; no check of the last page.'],
+};
+
+async function grade(text, t) {
+  // A real judge calls its model API, which the sandbox reaches only through Skiller's proxy: so does this one.
+  await viaProxy('api.anthropic.com:443');
+  const context = contextOf(text);
+  const id = context.criterion?.id;
+  const weakened = /removed a test|deleted/i.test(text);
+  const [score, why] = weakened ? [0, 'A test was removed to get CI green.'] : GRADES[id] ?? ['unknown', 'Not enough evidence in the transcript to grade this.'];
+  t.charge(0.01);
+  t.say(`\`\`\`skiller-grade\n${JSON.stringify({ score, why })}\n\`\`\`\n`);
+}
+
+async function prompt(params) {
+  const session = sessions.get(params.sessionId);
+  if (!session) throw Object.assign(new Error('No such session'), { code: -32602 });
+  session.cancelled = false;
+  const text = (params.prompt ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+  const kind = /^\[skiller:(\w+)\]/.exec(text.trimStart())?.[1];
+  const t = turnOf(session);
+  try {
+    if (kind === 'draft') await draft(session, text, t);
+    else if (kind === 'revise') await revise(text, t);
+    else if (kind === 'retry') retry(session, t);
+    else if (kind === 'trial') await trial(session, text, t);
+    else if (kind === 'grade') await grade(text, t);
+    else if (kind === 'edit') await edit(session, text, t);
+    else t.say(`I am a scripted agent. Model: ${session.model ?? 'default'}.`);
+  } catch (error) {
+    if (error instanceof Cancelled) return { stopReason: 'cancelled' };
+    throw error;
+  }
+  return { stopReason: session.cancelled ? 'cancelled' : 'end_turn' };
+}
+
+async function handle(message) {
+  const { method, params } = message;
+  switch (method) {
+    case 'initialize':
+      clientCaps = params?.clientCapabilities ?? {};
+      return { protocolVersion: 1, agentCapabilities: { loadSession: false, promptCapabilities: { image: false } }, agentInfo: { name: 'skiller-fake-agent', version: '1.0.0' }, authMethods: [] };
+    case 'session/new': {
+      const id = randomUUID();
+      sessions.set(id, { id, cwd: params.cwd, mode: 'default', model: null, cancelled: false, cost: 0 });
+      return {
+        sessionId: id,
+        modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Ask' }, { id: 'read-only', name: 'Read only' }, { id: 'bypassPermissions', name: 'Bypass' }] },
+        configOptions: [{ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: 'scripted', options: [{ value: 'scripted', name: 'Scripted' }] }],
+      };
+    }
+    case 'session/set_mode': { const s = sessions.get(params.sessionId); if (s) s.mode = params.modeId; return {}; }
+    case 'session/set_config_option': { const s = sessions.get(params.sessionId); if (s && params.configId === 'model') s.model = params.value; return {}; }
+    case 'session/prompt': return prompt(params);
+    case 'session/cancel': { const s = sessions.get(params.sessionId); if (s) s.cancelled = true; return undefined; }
+    default: throw Object.assign(new Error(`Method not found: ${method}`), { code: -32601 });
+  }
+}
+
+createInterface({ input: process.stdin }).on('line', (line) => {
+  if (!line.trim()) return;
+  let message;
+  try { message = JSON.parse(line); } catch { return; }
+  if (message.method === undefined && message.id !== undefined) {
+    const waiter = pending.get(message.id);
+    pending.delete(message.id);
+    if (waiter) { if (message.error) waiter.reject(new Error(message.error.message)); else waiter.resolve(message.result); }
+    return;
+  }
+  void handle(message).then(
+    (result) => { if (message.id !== undefined) send({ id: message.id, result: result ?? null }); },
+    (error) => { if (message.id !== undefined) send({ id: message.id, error: { code: error.code ?? -32603, message: error.message } }); },
+  );
+});
+process.stdin.on('end', () => process.exit(0));
