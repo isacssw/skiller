@@ -3,8 +3,9 @@ import type { InstallKind, ScanResult } from '../../../../src/core/types.ts';
 import { bridge } from '../../bridge.ts';
 import type { AgentSettingsView, TeamView, ToolSkillKind } from '../../../../src/engine/types.ts';
 import { TeamSettings } from './TeamSettings.tsx';
+import { SERVER_DOCS_URL } from './team-settings.logic.ts';
 import { UpdateRow } from '../../shell/UpdateRow.tsx';
-import { Badge, Button, Check, Eyebrow, Input, KIND_WORDS, TOOL_KINDS, toolKindsOf, PageHeader, Segmented, Select, StateMark, Tabs, Tile, cx } from '../../ui/index.ts';
+import { Badge, Button, Check, Eyebrow, Input, KIND_WORDS, Markdown, TOOL_KINDS, toolKindsOf, PageHeader, Segmented, Select, StateMark, Tabs, Tile, cx } from '../../ui/index.ts';
 
 export type SettingsTab = 'general' | 'agent' | 'folders' | 'team';
 const TABS: { id: SettingsTab; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'agent', label: 'Agent' }, { id: 'folders', label: 'Folders' }, { id: 'team', label: 'Team' }];
@@ -36,7 +37,10 @@ export function SettingsScreen({ scan, team, onTeam, initialTab = 'general' }: {
           {tab === 'folders' ? <Folders scan={scan} home={home} /> : null}
           {tab === 'team' ? (team && team.status.state !== 'unpaired' ? <TeamSettings team={team} onTeam={onTeam} /> : (
             <Tile className="px-5 py-4 text-[13px] text-grave" role="region" aria-label="Team">
-              Not connected. Connect from Team in the sidebar; a server is set up with skiller server (docs/server.md). Connecting shares nothing.
+              <p data-testid="team-not-connected">
+                Not connected. Connect from Team in the sidebar; connecting shares nothing. No server yet?{' '}
+                <a href={SERVER_DOCS_URL} target="_blank" rel="noreferrer" className="font-medium text-bone underline underline-offset-2" data-testid="server-docs-link">Set one up with skiller server ↗</a>
+              </p>
             </Tile>
           )) : null}
         </div>
@@ -174,10 +178,11 @@ function AgentCard({ home }: { home: (path: string) => string }) {
             </Select>
             <ul className="space-y-1 text-xs" aria-label="Agents on this Mac">
               {view.agents.map((a) => (
-                <li key={a.id} className="flex items-center gap-2">
+                <li key={a.id} className="flex items-center gap-2" data-agent={a.id}>
                   <Badge tone={a.installed ? 'handle' : 'outline'}>{a.installed ? 'on this Mac' : 'not installed'}</Badge>
-                  <span className="font-medium text-bone">{a.name}</span>
-                  <span className="min-w-0 truncate text-grave" title={a.missing ?? a.command}>{a.installed ? home(a.command) : null}</span>
+                  <span className="shrink-0 font-medium text-bone">{a.name}</span>
+                  {a.installed ? <span className="min-w-0 truncate text-grave" title={a.command}>{home(a.command)}</span>
+                    : a.missing ? <div className="min-w-0 text-grave" data-testid="agent-missing"><Markdown text={a.missing} /></div> : null}
                 </li>
               ))}
             </ul>

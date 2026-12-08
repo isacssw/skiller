@@ -21,7 +21,12 @@ export function freshDir(run, name) {
   return dir;
 }
 
-export const envFor = (home) => ({ HOME: home, PATH: process.env.PATH, TMPDIR: process.env.TMPDIR ?? '/tmp', LANG: process.env.LANG ?? 'en_US.UTF-8', USER: process.env.USER ?? 'verify' });
+// NODE_OPTIONS and VERIFY_PERSONA pass through so a recorded drive's server and second Mac use the same neutral account
+// (flows/persona-shim.mjs) as the app.
+export const envFor = (home) => ({
+  HOME: home, PATH: process.env.PATH, TMPDIR: process.env.TMPDIR ?? '/tmp', LANG: process.env.LANG ?? 'en_US.UTF-8', USER: process.env.USER ?? 'verify',
+  ...(process.env.VERIFY_PERSONA ? { VERIFY_PERSONA: process.env.VERIFY_PERSONA, NODE_OPTIONS: process.env.NODE_OPTIONS ?? '' } : {}),
+});
 
 /**
  * The team server at `home`: `cli(...args)` runs `skiller server <args> --home <home> --json`; `start()` runs it (or,

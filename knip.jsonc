@@ -16,6 +16,7 @@
   "ignore": ["fixtures/**"],
   // Loaded by @tailwindcss/vite from styles.css; electron-builder runs from the package script.
   "ignoreDependencies": ["tailwindcss", "electron-builder"],
-  // macOS tools the scripts call: iconutil (scripts/brand-icons.ts).
-  "ignoreBinaries": ["iconutil"]
+  // Tools the scripts call that no package provides: iconutil (scripts/brand-icons.ts); the user-flow recordings'
+  // ffmpeg, ffprobe and swiftc (verify-skiller/flows), and aerospace when it is installed (control-skiller.mjs).
+  "ignoreBinaries": ["iconutil", "ffmpeg", "ffprobe", "swiftc", "aerospace"]
 }

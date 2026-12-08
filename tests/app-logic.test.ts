@@ -1,10 +1,11 @@
 // The renderer's pure logic: the update row, the drift diff, the workflow map layout, ⌘K and the Overview's links.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import test from 'node:test';
 import type { AppRelease, AppUpdatePhase, AppUpdateView } from '../src/app-updates.ts';
 import type { Workflow, WorkflowNode } from '../src/core/types.ts';
 import type { ActionView, Overview, PlannedOp, SkillEvidence } from '../src/engine/types.ts';
-import { coverageTarget, evidenceLine, loopGuide, needTarget, needsLine, needsYou, overviewSummary, reachTarget, workflowOrder } from '../app/renderer/screens/overview/overview.logic.ts';
+import { coverageTarget, evidenceLine, loopGuide, needTarget, needsLine, needsYou, overviewSummary, reachTarget, stepButton, workflowOrder } from '../app/renderer/screens/overview/overview.logic.ts';
 import { diffCount, diffLines, diffParts } from '../app/renderer/ui/diff.logic.ts';
 import { approveBlock, canApprove, elapsed, failedTasks, fixGoal, isLong, latestStep, proposalBusy, proposalLine, proposalMilestones, skillRoles, workingSince, skillPickerRows, backToRun } from '../app/renderer/ui/edit-proposal.logic.ts';
 import { inboxNow, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
@@ -12,7 +13,7 @@ import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.log
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
 import { agentsCell, blurb, evalSummary, evidenceCell, loadedBy, quietColumns, failedTargets, drawerWide, skillChecks, suiteEvidenceLine } from '../app/renderer/screens/skills/skills.logic.ts';
 import { ALL_CHECKS, allChecksRow, baselineOff, changedLabel, changeFirst, detailsLabel, checkGlyph, checkWord, deltaBetter, deltaText, deltaTone, fixSkills, fromForm, metricText, nextStep, NOT_FULLY_SCORED, rowWhy, rubricNote, rubricRow, shownDelta, thresholdsNote, thresholdText, toForm, verdictLines, verdictText } from '../app/renderer/screens/workflows/compare.logic.ts';
-import { changedSince, completionText, emptyNext, gradedText, headline, layoutPlot, policyLine, primaryAction, rubricEyebrow, rubricText, tickLabel, verdictWord, whereRan } from '../app/renderer/screens/workflows/scores.logic.ts';
+import { changedSince, completionText, emptyNext, emptyScore, gradedText, headline, layoutPlot, policyLine, primaryAction, rubricEyebrow, rubricText, tickLabel, verdictWord, whereRan } from '../app/renderer/screens/workflows/scores.logic.ts';
 import { addPicks, defaultTicks, isSkillName } from '../app/renderer/shell/add.logic.ts';
 import { arrowHead, edgePath, layout, NODE_H, NODE_W, RING, sectionsOf, sequenceOf, shortLabel } from '../app/renderer/screens/workflows/layout.logic.ts';
 import {
@@ -24,7 +25,8 @@ import type { ScorePoint, SuiteContent } from '../src/engine/model.ts';
 import { connectProblem, teamTile } from '../app/renderer/shell/team.logic.ts';
 import { inboxCounts, inboxSummary, inFilter, itemText } from '../app/renderer/screens/inbox/inbox.logic.ts';
 import { shareOff, teamActions, teamBadge, teamRowsFor } from '../app/renderer/screens/skills/team.logic.ts';
-import { memberControls, stoppable, teamStatusLine } from '../app/renderer/screens/settings/team-settings.logic.ts';
+import { memberControls, SERVER_DOCS_URL, stoppable, teamStatusLine } from '../app/renderer/screens/settings/team-settings.logic.ts';
+import { opensInBrowser } from '../src/links.ts';
 import { agentLine, proposable, teamRunOff } from '../app/renderer/screens/evals/team-evals.logic.ts';
 import type { EvalSuite, Proposal, Run, TeamSkill, Trial } from '../src/engine/model.ts';
 import { compareSides, DEFAULT_THRESHOLDS, runMetrics } from '../src/engine/evals/compare.ts';
@@ -554,6 +556,14 @@ test('what you sent the team: the owner\'s publishes, anyone else\'s waits for r
   assert.equal(versionBy({ ...v, author: 'ben', authorName: 'Ben' }), 'edit by Ben · approved by Ana');
 });
 
+test('Settings › Team links to the server docs on GitHub, which the window opens in the browser', () => {
+  assert.ok(existsSync(new URL(`../${SERVER_DOCS_URL.split('/blob/main/')[1] ?? ''}`, import.meta.url)), 'the page it links to is in the repository');
+  assert.equal(opensInBrowser(SERVER_DOCS_URL), true);
+  assert.equal(opensInBrowser('https://app.t3.codes/thread/abc'), true, 'a T3 Code thread still opens');
+  assert.equal(opensInBrowser('https://github.com/someone-else/skiller/blob/main/x.md'), false, 'another repository stays in the window');
+  assert.equal(opensInBrowser('http://github.com/isacssw/skiller/'), false, 'only https');
+});
+
 test('team workflows: which suites feed the score strip, and where a run ran', () => {
   assert.deepEqual(teamScoreTargets({ id: 'review-guide', kind: 'skill', title: 'review-guide', skill: 'review-guide' }), [{ kind: 'workflow', id: 'review-guide' }, { kind: 'skill', id: 'review-guide' }]);
   assert.deepEqual(teamScoreTargets({ id: 'bald-mode/playbooks/bug-fix.md', kind: 'playbook', title: 'bug-fix', skill: 'bald-mode' }), [{ kind: 'workflow', id: 'bald-mode/playbooks/bug-fix.md' }]);
@@ -577,6 +587,8 @@ test('the Overview\'s next step follows the loop: workflow, eval, baseline, chan
   const base = { skills: 73, suites: [], runs: [], workflows: [] };
   const at = (g: ReturnType<typeof loopGuide>) => [g.steps.find((s) => s.state === 'now')?.id, g.action?.label];
   assert.deepEqual(at(loopGuide({ ...base, skills: 0 })), ['skills', 'Add skill']);
+  assert.equal(stepButton(loopGuide({ ...base, skills: 0 })), null, 'with no skills, the header\'s + Add skill is the one Add skill button');
+  assert.deepEqual(stepButton(loopGuide(base)), { label: 'Open Workflows', target: { screen: 'workflows' } }, 'any other step has its button in the card');
   assert.deepEqual(at(loopGuide(base)), ['workflow', 'Open Workflows']);
   const draft = { ...base, suites: [{ id: 'bug-fix', title: 'bug-fix', status: 'draft' as const }], workflows: [{ id: 'bald-mode/playbooks/bug-fix.md', suite: 'bug-fix', stale: false }] };
   assert.deepEqual(at(loopGuide(draft)), ['eval', 'Review the bug-fix draft']);
@@ -721,6 +733,10 @@ test('with no run yet, the score strip says the next step and names its button',
   const suite = (approved: number | null) => ({ id: 's', version: 1, status: approved ? 'approved' as const : 'draft' as const, approved, passPolicy: { completionAtLeast: 0.75 }, trials: 1 });
   assert.deepEqual([emptyNext(undefined), emptyNext({ suite: null, running: null }, 'Acme has no team suite.'), emptyNext({ suite: suite(null), running: null }), emptyNext({ suite: suite(1), running: null }), emptyNext({ suite: suite(1), running: 'r' })],
     ['Draft eval to score this workflow.', 'Acme has no team suite.', 'Review draft to approve suite v1, then run it.', 'Run eval to score it.', 'A run is going: View run to follow it.']);
+  assert.deepEqual(emptyScore(undefined, 'Acme has no team suite.'), { title: 'No eval runs yet', next: 'Acme has no team suite.' });
+  const offline = 'acme is offline (synced 2m ago): team actions wait until it\'s back.';
+  assert.deepEqual(emptyScore(undefined, 'Acme has no team suite.', { whose: 'acme\'s', why: offline }), { title: 'Can\'t read acme\'s runs now', next: offline },
+    'the team server offline: the strip says the runs can\'t be read, and why, never "No eval runs yet"');
 });
 
 test('before / after: a change is red only when it is worse; a little slower inside the bar is grey', () => {

@@ -14,7 +14,7 @@ import { pairingWords } from '../../server/words.ts';
 export type Endpoint = { host: string; port: number };
 export type Pin = { cert: string; fingerprint: string };
 
-/** An address as typed: `teamserver`, `teamserver:47830`, `100.101.102.103`, `[fd7a::1]:47830`, or `https://teamserver.example.ts.net:47830`. */
+/** An address as typed: `team-server`, `team-server:47830`, `100.101.102.103`, `[fd7a::1]:47830`, or `https://team-server.example.ts.net:47830`. */
 export function parseAddress(text: string): Endpoint | null {
   let value = text.trim();
   if (!value) return null;

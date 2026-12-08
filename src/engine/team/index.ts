@@ -358,7 +358,7 @@ export function createTeam(ctx: TeamContext) {
     teamProbe: async ({ address, code }: { address: string; code: string }): Promise<TeamProbe> => {
       if (!isString(address) || !isString(code)) throw new Error('Type the address and the code the server showed.');
       const endpoint = parseAddress(address);
-      if (!endpoint) throw new Error('That isn\'t an address. Try teamserver, teamserver:47830 or 100.101.102.103.');
+      if (!endpoint) throw new Error('That isn\'t an address. Try team-server, team-server:47830 or 100.101.102.103.');
       if (code.replace(/[\s-]/g, '').length < 6) throw new Error('The code is the 6 characters skiller server pair showed.');
       const probe = await probeServer(endpoint, code, protocol);
       const probeId = randomBytes(12).toString('hex');

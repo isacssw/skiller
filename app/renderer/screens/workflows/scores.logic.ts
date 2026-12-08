@@ -142,6 +142,15 @@ export function emptyNext(view: Pick<ScoreView, 'suite' | 'running'> | undefined
   return view.suite.approved !== null ? 'Run eval to score it.' : `Review draft to approve suite v${view.suite.version}, then run it.`;
 }
 
+/**
+ * The strip with nothing to plot: a title and the line under it. Runs that couldn't be read (the team server offline,
+ * or speaking another version) say so, with the reason: "No eval runs yet" would claim there are none.
+ */
+export function emptyScore(view: Pick<ScoreView, 'suite' | 'running'> | undefined, noSuite?: string, unread?: { whose: string; why: string }): { title: string; next: string } {
+  if (unread) return { title: `Can't read ${unread.whose} runs now`, next: unread.why };
+  return { title: 'No eval runs yet', next: emptyNext(view, noSuite) };
+}
+
 /** Skills whose revision in a run differs from the one on disk now: what the map marks while viewing that run. */
 export function changedSince(revisions: Record<string, string>, current: Record<string, string | null>): string[] {
   return Object.keys(revisions).filter((name) => current[name] !== revisions[name]).sort();

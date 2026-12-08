@@ -42,7 +42,7 @@ export function ConnectDialog({ onClose, onPaired }: { onClose: () => void; onPa
       {!probe ? (
         <div className="mt-4 space-y-3">
           <label className="block text-xs font-medium text-fog">Address
-            <Input aria-label="Server address" placeholder="teamserver, 100.101.102.103:47830 or 127.0.0.1:47830" value={address} onChange={(e) => setAddress(e.target.value)} className="mt-1 w-full" />
+            <Input aria-label="Server address" placeholder="team-server, 100.101.102.103:47830 or 127.0.0.1:47830" value={address} onChange={(e) => setAddress(e.target.value)} className="mt-1 w-full" />
           </label>
           <label className="block text-xs font-medium text-fog">Code
             <Input aria-label="Pairing code" placeholder="K7Q-4MX" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className="mt-1 w-40 font-mono" />

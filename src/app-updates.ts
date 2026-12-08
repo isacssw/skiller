@@ -9,18 +9,16 @@ import { createReadStream, createWriteStream, existsSync, rmSync } from 'node:fs
 import { pipeline } from 'node:stream/promises';
 import { Readable, Transform } from 'node:stream';
 import { isBoolean, isNumber, isRecord, isString, isStringOrNull } from './lib/guards.ts';
+import { REPOSITORY } from './links.ts';
 
 /**
- * The repository the packaged app updates from. Until `.github/workflows/release.yml` cuts the first release, a check
- * finds no newer version.
- */
-const UPDATE_REPOSITORY = 'isacssw/skiller';
-/**
- * The releases list. `/releases/latest` is not enough: alphas are published as prereleases, and it skips those.
- * `SKILLER_UPDATES_FEED` points at another list (a fake feed on this Mac, for tests and local checks).
+ * The releases list of the repository the packaged app updates from; until `.github/workflows/release.yml` cuts the
+ * first release, a check finds no newer version. `/releases/latest` is not enough: alphas are published as
+ * prereleases, and it skips those. `SKILLER_UPDATES_FEED` points at another list (a fake feed on this Mac, for tests
+ * and local checks).
  */
 export const releasesUrl = (env: NodeJS.ProcessEnv = process.env): string =>
-  env.SKILLER_UPDATES_FEED || `https://api.github.com/repos/${UPDATE_REPOSITORY}/releases?per_page=30`;
+  env.SKILLER_UPDATES_FEED || `https://api.github.com/repos/${REPOSITORY}/releases?per_page=30`;
 
 /**
  * The feed from `SKILLER_UPDATES_FEED`, or undefined. Only a plain-http feed on this Mac is accepted, so an environment

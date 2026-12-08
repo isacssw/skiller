@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { createEngine } from '../src/engine/index.ts';
-import { parseRepoAddress } from '../src/engine/fetch.ts';
+import { cloneProblem, parseRepoAddress } from '../src/engine/fetch.ts';
 import type { Plan, SkillerApi } from '../src/engine/types.ts';
 import { makeFixtureHome, makeSkillRepo, mirrorRepo } from './fixture-home.ts';
 
@@ -62,6 +62,21 @@ describe('repository addresses', () => {
     assert.equal(parseRepoAddress('file:///tmp/repo').cloneUrl, 'file:///tmp/repo');
     assert.throws(() => parseRepoAddress('https://gitlab.com/a/b'), /Not a GitHub address/);
   });
+
+  test('a failed fetch says what went wrong in a sentence, not git\'s output', () => {
+    const at = parseRepoAddress('example/missing');
+    const git = (stderr: string) => `git -c core.hooksPath=/dev/null exited 128: ${stderr}`;
+    assert.equal(cloneProblem(at, git('fatal: unable to access \'https://github.com/example/missing.git/\': Failed to connect to github.com port 443 after 6 ms: Couldn\'t connect to server')),
+      'Couldn\'t reach github.com. Check your connection and try again.');
+    assert.equal(cloneProblem(at, git('fatal: unable to access \'https://github.com/example/missing.git/\': Could not resolve host: github.com')), 'Couldn\'t reach github.com. Check your connection and try again.');
+    assert.equal(cloneProblem(at, git('fatal: could not read Username for \'https://github.com\': terminal prompts disabled')), 'example/missing isn\'t there, or it\'s private. Check the address.');
+    assert.equal(cloneProblem(at, git('remote: Repository not found.\nfatal: repository \'https://github.com/example/missing.git/\' not found')), 'example/missing isn\'t there, or it\'s private. Check the address.');
+    assert.equal(cloneProblem(at, 'git -c core.hooksPath=/dev/null timed out after 120000ms'), 'Fetching example/missing took too long. Check your connection and try again.');
+    assert.equal(cloneProblem(parseRepoAddress('github.com/example/skills/tree/v9'), git('error: pathspec \'v9\' did not match any file(s) known to git')), 'example/skills has no branch, tag or commit v9.');
+    assert.equal(cloneProblem(at, 'git -c core.hooksPath=/dev/null could not start: spawn git ENOENT'), 'Fetching needs git, which isn\'t set up on this Mac. Run xcode-select --install, then try again.');
+    assert.equal(cloneProblem(at, git('xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools), missing xcrun')), 'Fetching needs git, which isn\'t set up on this Mac. Run xcode-select --install, then try again.');
+    assert.equal(cloneProblem(at, git('warning: something\nfatal: early EOF')), 'Could not fetch example/missing: early EOF', 'anything else keeps git\'s last line, without the command');
+  });
 });
 
 describe('add from a repository', () => {
@@ -88,6 +103,11 @@ describe('add from a repository', () => {
     const grill = f.skills.find((s) => s.name === 'grill-me');
     assert.equal(grill?.clash?.source, 'mattpocock/skills', 'the clash says where yours came from');
     assert.match(grill?.clash?.skillMd ?? '', /Interview the user about a plan/, 'and gives your SKILL.md to compare');
+  });
+
+  test('fetching a repository that isn\'t there, or a branch it doesn\'t have, says so plainly', async () => {
+    await assert.rejects(api.fetchRepo(`file://${home}/remote/missing`), (e: Error) => /remote\/missing isn't a git repository\.$/.test(e.message) && !e.message.includes('exited'));
+    await assert.rejects(api.fetchRepo('github.com/example/skills/tree/no-such-branch'), { message: 'example/skills has no branch, tag or commit no-such-branch.' });
   });
 
   test('nothing in the repository runs: no hooks from a git template, no scripts', async () => {

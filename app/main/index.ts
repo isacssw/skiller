@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, ipcMain, nativeImage, net, shell } from 'electron';
 import { localFeed, releasesUrl, type AppUpdateView } from '../../src/app-updates.ts';
 import { createEngine } from '../../src/engine/index.ts';
+import { opensInBrowser } from '../../src/links.ts';
 import { homeTrashHost, type Host } from '../../src/engine/ops.ts';
 import { CHANNELS } from '../bridge.ts';
 import { createAppUpdater } from './app-updater.ts';
@@ -89,9 +90,9 @@ function createWindow(): BrowserWindow {
     webPreferences: { preload: join(outDir, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });
   win.webContents.once('did-finish-load', () => updater.started());
-  // A link to the drafting agent's T3 Code thread opens in T3 Code's web app; nothing else leaves the window.
+  // A T3 Code thread or a page of Skiller's docs opens in the browser; nothing else leaves the window.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\/app\.t3\.codes\//.test(url)) void shell.openExternal(url);
+    if (opensInBrowser(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
   void win.loadFile(join(outDir, 'renderer/index.html'));

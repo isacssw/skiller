@@ -152,6 +152,10 @@ export default async ({ page, assert, shot, run, log }) => {
     await server.start({ protocol: 2 });
     log(`restarted on ${server.address} speaking team protocol 2`);
     await assert.visible(page.getByTestId('team-detail').filter({ hasText: /^offline · synced/ }), 'the Team tile: offline, read from the cache', 30000);
+    // Workflows › Team was showing: its runs can't be read now, and the strip says so instead of "No eval runs yet".
+    await assert.visible(page.getByTestId('score-empty').filter({ hasText: /^Can't read acme's runs now$/ }), 'Workflows › Team: the score strip says acme\'s runs can\'t be read, not that there are none', 30000);
+    await assert.visible(page.getByTestId('score-empty-next').filter({ hasText: /team protocol 2|offline/ }), 'and why');
+    await shot('team-workflow-offline');
     await tile.click();
     await nav('Evals').click();
     await assert.visible(teamEvals.getByTestId('team-run-off').getByText(/acme runs a newer Skiller server \(team protocol 2, at least 2; this app speaks 1\)\. Update this app\./), 'the app names the mismatch and the fix: update this app', 30000);
