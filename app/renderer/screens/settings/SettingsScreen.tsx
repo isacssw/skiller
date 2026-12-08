@@ -10,6 +10,28 @@ import { Badge, Button, Check, Eyebrow, Input, KIND_WORDS, Markdown, TOOL_KINDS,
 export type SettingsTab = 'general' | 'agent' | 'folders' | 'team';
 const TABS: { id: SettingsTab; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'agent', label: 'Agent' }, { id: 'folders', label: 'Folders' }, { id: 'team', label: 'Team' }];
 
+/** Takes the tour again from the welcome; a state that can't be saved is said, not swallowed. */
+function TourTile() {
+  const [error, setError] = useState<string>();
+  const start = () => {
+    setError(undefined);
+    bridge().api.setOnboarding({ state: 'active', step: 'welcome' })
+      .then(() => window.dispatchEvent(new Event('skiller-tour')), (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  };
+  return (
+    <Tile className="space-y-2 px-5 py-4" role="region" aria-label="Tour">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <Eyebrow className="mb-1">Tour</Eyebrow>
+          <p className="text-[13px] text-grave">Your agents, your skills, a first eval.</p>
+        </div>
+        <Button onClick={start}>Take the tour</Button>
+      </div>
+      {error ? <p role="alert" className="text-xs font-medium text-blood-hot">Couldn’t start the tour: {error}</p> : null}
+    </Tile>
+  );
+}
+
 /** Settings, one topic at a time: General (home, new skills, updates), the built-in agent, the agent folders, the team. */
 export function SettingsScreen({ scan, team, onTeam, initialTab = 'general' }: { scan: ScanResult; team: TeamView | undefined; onTeam: () => void; initialTab?: SettingsTab }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -27,6 +49,7 @@ export function SettingsScreen({ scan, team, onTeam, initialTab = 'general' }: {
                 <p className="selectable font-mono text-xs text-bone" data-testid="settings-summary" title="Skiller reads skills under this folder.">{scan.home}</p>
               </Tile>
               <NewSkillFolder />
+              <TourTile />
               <Tile className="px-5 py-4" role="region" aria-label="About">
                 <Eyebrow>About</Eyebrow>
                 <UpdateRow />

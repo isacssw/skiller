@@ -24,7 +24,7 @@ export RUN_ID=<id>
 
 - Starts: nothing long-lived. Each drive launches Electron from `package.json` `main` (`app/out/main/index.mjs`) through Playwright `_electron`, a fresh app per drive, and closes it after.
 - Packaged app: `--app release/mac-arm64/Skiller.app` (after `pnpm app:package`) launches that app's own executable instead, with its bundle and its packaged `fixtures/`. `doctor --app …` checks the package is newer than the source; each drive asserts `the drive runs the packaged app` (`app.isPackaged`, the executable inside the `.app`) and `report.json` names the app and its version. The team server in the team journeys still runs headless from the checkout (`node src/cli.ts server run`).
-- Ready when: the window at `renderer/index.html` shows the Overview, the first screen (`data-testid="overview-summary"`).
+- Ready when: the window at `renderer/index.html` shows the Overview, the first screen (`data-testid="overview-summary"`); with `VERIFY_TOUR=1`, the first-launch tour (`data-testid="tour"`, its step in `data-step`).
 - Needs: `pnpm install`, `pnpm app:build`, ffmpeg on `PATH`.
 - Two instances side by side: yes. Each drive has its own home and Electron profile in its run folder.
 - World per drive: a scratch `HOME` at `/tmp/skiller-<run-id>/home`, seeded by `tests/fixture-home.ts` (links into a git repo, a stale installer lock, drifted plugin copies, `.trash` and `.staging` folders, and a small `bald-mode` router). Electron's profile goes to `user-data/` in the run folder. The app scans `SKILLER_HOME`, which points at the scratch home.
@@ -115,6 +115,7 @@ Stops only what this run started (pids in the run folder), never by process name
 ## Helpers
 
 - `control-skiller.mjs`: the control CLI above, from `create-verification-skill`'s starter. `--help` lists commands.
+- `journeys/onboarding.mjs` (with `VERIFY_TOUR=1`): the first-launch tour, step by step (your agent, connected through Settings › Agent's own choice), resume after a restart, done and skipped, Settings › General's Take the tour, and its edge states (no agents, no skills, a folder it can't read, no agent to draft). Without `VERIFY_TOUR=1` the seed marks the tour done, so every other journey starts on the Overview. With it, `SKILLER_T3` pins T3 Code to a stand-in path in the run folder, so a T3 Code on the Mac never decides what the tour shows; journeys put an executable there or remove it.
 - `journeys/overview.mjs`: Overview tiles, Needs you, agent coverage and the shell (⌘K, Team tile, Evals, Inbox, Settings) on the fixture, a 400-skill library and an empty home.
 - `journeys/skill-map.mjs`: fixture skill map: one copy behind two folders, stale lock, no source, the `handoff` clash, Drift only, and the Built-in view (each agent's own, read-only, never drift or clash).
 - `journeys/skills.mjs`: the skills lifecycle: sync missing (a skill only Claude Code loads), add from a local git repo by its GitHub URL, a clash under a new name, a partial failure and Retry failed, create, edit (in the app, a draft, an external editor), resolve drift (with its diff) and clash, delete versus remove installs, Undo, History, and unrelated files untouched. See [references/features/skills.md](references/features/skills.md).

@@ -40,6 +40,10 @@ export type SkillerApi = {
   skillDetail(name: string): Promise<SkillDetail>;
   settings(): Promise<Settings>;
   updateSettings(patch: Partial<Pick<Settings, 'newSkillFolder' | 'toolSkills'>>): Promise<Settings>;
+  /** The first-launch tour: whether it shows, and the step it resumes at. */
+  onboarding(): Promise<OnboardingView>;
+  /** Moves the tour on, finishes or skips it, or (`active` at `welcome`) starts it again. */
+  setOnboarding(input: { state: 'active' | 'done' | 'skipped'; step?: OnboardingStep }): Promise<OnboardingView>;
   /** Fetches a repository (repo, tree or blob URL, `owner/repo`, or `file://`) at a pinned commit and lists its skills. Runs nothing from the repo. */
   fetchRepo(url: string): Promise<FetchResult>;
   /** Installing skills from a fetch: one copy in `~/.skiller/sources/<name>`, linked into each destination. */
@@ -208,7 +212,7 @@ export type ApiMethod = keyof SkillerApi;
 /** Every method, once: a missing or extra name fails the type check. Calls from outside are checked against it. */
 const METHODS: Record<ApiMethod, true> = {
   scan: true, workflows: true, workflow: true, createWorkflow: true, updateWorkflow: true, deleteWorkflow: true, restoreWorkflow: true, readSkillFile: true, overview: true, skills: true,
-  library: true, skillDetail: true, settings: true, updateSettings: true, fetchRepo: true, planAdd: true, planCreate: true,
+  library: true, skillDetail: true, settings: true, updateSettings: true, onboarding: true, setOnboarding: true, fetchRepo: true, planAdd: true, planCreate: true,
   planSave: true, saveDraft: true, planApplyDraft: true, openInEditor: true, editorChanges: true, planSync: true,
   planResolveDrift: true, planResolveClash: true, planDelete: true, applyPlan: true, retryFailed: true, undo: true, history: true,
   proposeEdit: true, proposal: true, skillProposals: true, askProposal: true, discardProposal: true, planProposal: true,
@@ -310,6 +314,12 @@ export type ToolSkillKind = 'plugin' | 'system' | 'synced' | 'catalog';
 export const TOOL_SKILL_KINDS: readonly ToolSkillKind[] = ['plugin', 'system', 'synced', 'catalog'];
 /** `toolSkills`: the kinds of tool skills you chose to see. Empty by default: Skiller shows only your own skills. */
 export type Settings = { newSkillFolder: string | null; keptClashes: string[]; toolSkills: ToolSkillKind[] };
+
+/** The first-launch tour, in order. */
+export const ONBOARDING_STEPS = ['welcome', 'agents', 'skills', 'hands-off', 'trials', 'first-eval'] as const;
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+/** new: never started (no file, a home Skiller hasn't used). show: the tour opens at `step` on launch. */
+export type OnboardingView = { state: 'new' | 'active' | 'done' | 'skipped'; step: OnboardingStep; show: boolean };
 
 /** One of your skills as Skiller manages it. */
 export type LibrarySkill = {
@@ -472,6 +482,8 @@ type AgentChoiceView = {
 
 export type AgentSettingsView = {
   backend: 't3' | 'acp';
+  /** Someone chose the backend (`agent.json` names it); false: T3 Code by default, never picked. */
+  configured: boolean;
   agent: string | null;
   agents: AgentChoiceView[];
   t3: { installed: boolean; path: string | null; model: string | null };

@@ -49,9 +49,22 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 [role="dialog"][aria-modal="true"] { animation: skiller-pop 140ms ease-out; }
 [data-scrim] { animation: skiller-fade 140ms ease-out; }
 [role="status"][aria-label="Toast"] { animation: skiller-rise 160ms ease-out; }
+/* The first-launch tour (screens/onboarding): each step rises in, its rows one after another; the welcome's mark pops,
+   its name flickers on like a failing bulb, and a cut of blood draws under it once. A dark vignette frames every step. */
+@keyframes skiller-flicker { 0% { opacity: 0; } 8% { opacity: .85; } 12% { opacity: .1; } 20% { opacity: .9; } 24% { opacity: .35; } 34%, 100% { opacity: 1; } }
+@keyframes skiller-cut { from { transform: scaleX(0); } }
+@keyframes skiller-breathe { 50% { opacity: .3; } }
+.tour-rise { animation: skiller-rise 320ms cubic-bezier(.2,.7,.2,1) both; }
+.tour-pop { animation: skiller-pop 520ms cubic-bezier(.2,.7,.2,1) both; }
+.tour-flicker { animation: skiller-flicker 1100ms linear 250ms both; }
+.tour-cut { transform-origin: left; animation: skiller-cut 700ms cubic-bezier(.6,0,.2,1) 1100ms both; }
+.tour-breathe { animation: skiller-breathe 1400ms ease-in-out infinite; }
+.tour-glow { background: radial-gradient(closest-side, color-mix(in srgb, var(--color-blood) 9%, transparent), transparent); animation: skiller-fade 1600ms ease-out both; }
+.tour-vignette { background: radial-gradient(ellipse at 50% 30%, transparent 40%, #00000099 100%); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important; /* a staggered reveal shows at once, not one row after another */
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;

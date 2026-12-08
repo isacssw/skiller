@@ -56,4 +56,4 @@ Shared parts live in `app/renderer/ui/` (`Button`, `Badge`, `Input`, `Select`, `
 
 ## Motion
 
-Dialogs and toasts fade in (140–160 ms). Nothing else moves. `prefers-reduced-motion` turns all of it off.
+Dialogs and toasts fade in (140–160 ms). Nothing else moves, except the first-launch tour (`screens/onboarding/`): each step rises in (320 ms) with its rows one after another, the skills count up, and the welcome's name flickers on and a short blood cut draws under it once. `prefers-reduced-motion` turns all of it off.
