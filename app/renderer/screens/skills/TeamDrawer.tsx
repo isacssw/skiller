@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { SuggestPreview, TeamSkillRow, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Badge, Button, Dialog, DrawerClose, Eyebrow, cx, drawerClass, useDrawerFocus, FileDiffs, Select, TeamUpdate, TextArea, Tile, errorText, reviewLine, sentText, versionBy, day, type PlanRequest } from '../../ui/index.ts';
+import { Badge, Button, Dialog, DrawerClose, Eyebrow, cx, drawerClass, useDrawerFocus, FileDiffs, Select, TeamUpdate, TextArea, Tile, errorText, reviewLine, sentText, versionBy, day, type PlanRequest, WORDS } from '../../ui/index.ts';
 import { teamActions, teamBadge, type TeamAction } from './team.logic.ts';
 
 /** A team skill: who shared it, its versions, what is on this Mac, and the actions you have (or why not). */
@@ -12,7 +12,7 @@ export function TeamDrawer({ row, team, onClose, onPlan, onTeam }: {
   const [open, setOpen] = useState<TeamAction>();
   const [error, setError] = useState<string>();
   const [done, setDone] = useState<string>();
-  const b = teamBadge(row);
+  const b = teamBadge(row, WORDS);
   const teamName = team.status.state === 'unpaired' ? 'the team' : team.status.team;
   const run = (action: TeamAction) => {
     setError(undefined);

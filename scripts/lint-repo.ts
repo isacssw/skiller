@@ -18,7 +18,7 @@ const checks: [string, () => void][] = [
     assert.ok(version && isVersion(version), 'package.json version is semver');
     assert.match(read('CHANGELOG.md'), /^## Unreleased$/m);
   }],
-  ['packaging: an arm64 .dmg with the chosen icon, and the updater expects the same bundle ID', () => {
+  ['packaging: an arm64 .dmg and x64 + arm64 AppImages with the chosen icon, named as the updater expects', () => {
     const builder = read('electron-builder.yml');
     const appId = /^appId:\s*(\S+)$/m.exec(builder)?.[1];
     assert.ok(appId, 'electron-builder.yml has an appId');
@@ -27,16 +27,27 @@ const checks: [string, () => void][] = [
     assert.match(builder, /^\s+icon: assets\/brand\/icon\.icns$/m, 'the mac icon is assets/brand/icon.icns');
     assert.match(builder, /^\s+- assets\/brand\/icon\.png$/m, 'the packaged app ships icon.png for the Dock');
     assert.doesNotMatch(builder, /^\s*extraMetadata:[\s\S]*?^\s+version:/m, 'no version override: the app reports package.json');
+    // Linux: the AppImage, named <productName>-<version>-<arch>, which src/app-updates.ts `assetFor` matches by suffix.
+    assert.match(builder, /^linux:\n  target:\n    - AppImage$/m, 'the linux target is an AppImage');
+    assert.match(builder, /^  artifactName: \$\{productName\}-\$\{version\}-\$\{arch\}\.\$\{ext\}$/m, 'AppImages are named Skiller-<version>-<arch>.AppImage');
+    assert.match(builder, /^  icon: assets\/brand\/icons$/m, 'the linux icon is the PNG set in assets/brand/icons');
+    assert.match(builder, /^  appimage: "1\.0\.3"$/m, 'the static AppImage runtime, which needs no libfuse2');
+    assert.match(read('src/app-updates.ts'), /x64: 'x86_64', arm64: 'arm64'/, 'the updater maps both Linux architectures');
   }],
-  ['brand: icon.png and icon.icns exist and are newer than the logo they are rendered from (pnpm brand:icons)', () => {
+  ['brand: icon.png, icon.icns and the Linux icons exist and are newer than the logo they are rendered from (pnpm brand:icons)', () => {
     const svg = statSync(join(root, 'assets/brand/logo-chosen/skiller-bold-grave-nodrop.svg')).mtimeMs;
-    for (const file of ['assets/brand/icon.png', 'assets/brand/icon.icns']) {
+    const linux = [16, 24, 32, 48, 64, 128, 256, 512].map((size) => `assets/brand/icons/${size}x${size}.png`);
+    for (const file of ['assets/brand/icon.png', 'assets/brand/icon.icns', ...linux]) {
       assert.ok(existsSync(join(root, file)), `${file} exists`);
       // Git checkouts set every mtime to the checkout time, so only a clearly older file fails.
       assert.ok(statSync(join(root, file)).mtimeMs >= svg - 1000, `${file} is older than the SVG: run pnpm brand:icons`);
     }
     const png = readFileSync(join(root, 'assets/brand/icon.png'));
     assert.equal(png.readUInt32BE(16), 1024, 'icon.png is 1024 wide');
+    for (const file of linux) {
+      const size = Number(/(\d+)x/.exec(file)?.[1]);
+      assert.equal(readFileSync(join(root, file)).readUInt32BE(16), size, `${file} is ${size} wide`);
+    }
   }],
   ['style: renderer colours come from the theme in styles.css (docs/design/style.md), not hex literals', () => {
     for (const file of filesUnder('app/renderer', (f) => f.endsWith('.tsx'))) {

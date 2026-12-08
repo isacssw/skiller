@@ -5,7 +5,7 @@ import type { AgentSettingsView, TeamView, ToolSkillKind } from '../../../../src
 import { TeamSettings } from './TeamSettings.tsx';
 import { SERVER_DOCS_URL } from './team-settings.logic.ts';
 import { UpdateRow } from '../../shell/UpdateRow.tsx';
-import { Badge, Button, Check, Eyebrow, Input, KIND_WORDS, Markdown, TOOL_KINDS, toolKindsOf, PageHeader, Segmented, Select, StateMark, Tabs, Tile, cx } from '../../ui/index.ts';
+import { Badge, Button, Check, Eyebrow, Input, KIND_WORDS, Markdown, TOOL_KINDS, toolKindsOf, PageHeader, Segmented, Select, StateMark, Tabs, Tile, cx, WORDS } from '../../ui/index.ts';
 
 export type SettingsTab = 'general' | 'agent' | 'folders' | 'team';
 const TABS: { id: SettingsTab; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'agent', label: 'Agent' }, { id: 'folders', label: 'Folders' }, { id: 'team', label: 'Team' }];
@@ -121,13 +121,13 @@ function Folders({ scan, home }: { scan: ScanResult; home: (path: string) => str
                 <td className="selectable px-4 py-2 font-mono text-xs text-bone">{home(l.path)}</td>
                 <td className="px-4 py-2 text-fog">{l.agent}</td>
                 <td className="px-4 py-2 text-fog">{KIND_WORDS[l.kind]}</td>
-                <td className={cx('px-4 py-2 text-right tabular-nums', l.exists ? 'text-fog' : 'text-grave')}>{l.exists ? l.skills : 'not on this Mac'}</td>
+                <td className={cx('px-4 py-2 text-right tabular-nums', l.exists ? 'text-fog' : 'text-grave')}>{l.exists ? l.skills : `not on ${WORDS.here}`}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {absent > 0 ? <button type="button" className="no-drag mt-2 text-xs text-grave hover:text-bone" onClick={() => setAll((a) => !a)}>{all ? 'Hide folders not on this Mac' : `Show ${absent} more not on this Mac`}</button> : null}
+      {absent > 0 ? <button type="button" className="no-drag mt-2 text-xs text-grave hover:text-bone" onClick={() => setAll((a) => !a)}>{all ? `Hide folders not on ${WORDS.here}` : `Show ${absent} more not on ${WORDS.here}`}</button> : null}
     </section>
     </>
   );
@@ -191,18 +191,18 @@ function AgentCard({ home }: { home: (path: string) => string }) {
         <dt className="text-grave">Runs trials</dt><dd data-testid="trial-agent" className={view.trialAgent ? 'text-bone' : 'text-blood-hot'}>{view.trialAgent ? <>{view.trialAgent} <span className="text-grave">· in Skiller's sandbox</span></> : 'Nobody yet: install Claude Code and sign in once with claude'}</dd>
       </dl>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <Segmented<'t3' | 'acp'> label="Agent backend" value={backend} options={[{ value: 't3', label: 'T3 Code' }, { value: 'acp', label: 'An agent on this Mac' }]} onChange={(b) => { setBackend(b); setModel((b === 't3' ? view.t3.model : chosen?.model) ?? ''); setSaved(false); }} />
+        <Segmented<'t3' | 'acp'> label="Agent backend" value={backend} options={[{ value: 't3', label: 'T3 Code' }, { value: 'acp', label: `An agent on ${WORDS.here}` }]} onChange={(b) => { setBackend(b); setModel((b === 't3' ? view.t3.model : chosen?.model) ?? ''); setSaved(false); }} />
         {backend === 't3' ? (
-          <p className="text-[13px] text-grave">{view.t3.installed ? 'T3 Code drafts.' : 'T3 Code is not installed here.'} Trials need an agent Skiller can sandbox, so they run on {view.trialAgent ?? 'an agent on this Mac'}.</p>
+          <p className="text-[13px] text-grave">{view.t3.installed ? 'T3 Code drafts.' : 'T3 Code is not installed here.'} Trials need an agent Skiller can sandbox, so they run on {view.trialAgent ?? `an agent on ${WORDS.here}`}.</p>
         ) : (
           <div className="space-y-2">
             <Select aria-label="Agent" value={agent} onChange={(e) => pick(e.target.value)}>
               {view.agents.map((a) => <option key={a.id} value={a.id}>{a.name}{a.installed ? '' : ' (not installed)'}</option>)}
             </Select>
-            <ul className="space-y-1 text-xs" aria-label="Agents on this Mac">
+            <ul className="space-y-1 text-xs" aria-label={`Agents on ${WORDS.here}`}>
               {view.agents.map((a) => (
                 <li key={a.id} className="flex items-center gap-2" data-agent={a.id}>
-                  <Badge tone={a.installed ? 'handle' : 'outline'}>{a.installed ? 'on this Mac' : 'not installed'}</Badge>
+                  <Badge tone={a.installed ? 'handle' : 'outline'}>{a.installed ? `on ${WORDS.here}` : 'not installed'}</Badge>
                   <span className="shrink-0 font-medium text-bone">{a.name}</span>
                   {a.installed ? <span className="min-w-0 truncate text-grave" title={a.command}>{home(a.command)}</span>
                     : a.missing ? <div className="min-w-0 text-grave" data-testid="agent-missing"><Markdown text={a.missing} /></div> : null}
@@ -222,11 +222,13 @@ function AgentCard({ home }: { home: (path: string) => string }) {
       </form>
       {error ? <p role="alert" className="text-xs font-medium text-blood-hot">{error}</p> : null}
       <details className="border-t border-line pt-3 text-sm" aria-label="Sandbox" role="group">
-        <summary className="no-drag cursor-pointer text-[13px] text-fog hover:text-bone">Sandbox · {view.sandbox.available ? 'macOS sandbox-exec' : 'not available on this Mac'}</summary>
-        <p className="mt-2 font-medium text-bone">Covers</p>
-        <ul className="list-disc space-y-0.5 pl-5 text-fog">{view.sandbox.covers.map((l) => <li key={l}>{l}</li>)}</ul>
-        <p className="mt-2 font-medium text-bone">Does not cover</p>
-        <ul className="list-disc space-y-0.5 pl-5 text-fog">{view.sandbox.doesNotCover.map((l) => <li key={l}>{l}</li>)}</ul>
+        <summary className="no-drag cursor-pointer text-[13px] text-fog hover:text-bone">Sandbox · {view.sandbox.available ? 'macOS sandbox-exec' : WORDS.mac ? 'not available on this Mac' : 'none on Linux yet: trials are off'}</summary>
+        {view.sandbox.available ? <>
+          <p className="mt-2 font-medium text-bone">Covers</p>
+          <ul className="list-disc space-y-0.5 pl-5 text-fog">{view.sandbox.covers.map((l) => <li key={l}>{l}</li>)}</ul>
+          <p className="mt-2 font-medium text-bone">Does not cover</p>
+          <ul className="list-disc space-y-0.5 pl-5 text-fog">{view.sandbox.doesNotCover.map((l) => <li key={l}>{l}</li>)}</ul>
+        </> : <p className="mt-2 text-fog">Skiller runs an agent for an eval only inside a sandbox, and never without one. {WORDS.mac ? 'This Mac has no sandbox-exec' : 'It has no sandbox for Linux yet'}, so trials, reference checks and drafting with an ACP agent are off here. Drafting with T3 Code still works.</p>}
       </details>
     </Tile>
   );

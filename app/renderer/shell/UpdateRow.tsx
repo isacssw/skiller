@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AppUpdateView } from '../../../src/app-updates.ts';
 import { bridge } from '../bridge.ts';
-import { Button, cx } from '../ui/index.ts';
+import { Button, cx, WORDS } from '../ui/index.ts';
 import { updateRow, type UpdateAction } from './update.logic.ts';
 
 /**
@@ -19,7 +19,7 @@ export function UpdateRow({ compact = false }: { compact?: boolean }) {
     return unsubscribe;
   }, []);
   if (!view) return null;
-  const row = updateRow(view);
+  const row = updateRow(view, WORDS);
   const act = (kind: UpdateAction) => { void bridge().appUpdate[kind]().then(setView); };
   if (compact) {
     const busy = view.state === 'downloading' || view.state === 'verifying' || view.state === 'installing';

@@ -17,7 +17,7 @@ import { inboxNow, inboxWords } from './shell/inbox.logic.ts';
 import { jumpItems } from './shell/quickjump.logic.ts';
 import { Sidebar } from './shell/Sidebar.tsx';
 import { evalsLive } from './shell/nav.logic.ts';
-import { PlanDialog, Toast, actionLine, type PlanRequest } from './ui/index.ts';
+import { PlanDialog, Toast, actionLine, type PlanRequest, WORDS } from './ui/index.ts';
 
 export function App() {
   const [screen, setScreen] = useState<Screen>('overview');
@@ -224,7 +224,7 @@ export function App() {
         onQuickJump={() => setJumping(true)}
       />
       <main className="min-w-0 flex-1">{body()}</main>
-      {connecting ? <ConnectDialog onClose={() => setConnecting(false)} onPaired={() => { refreshTeam(); setToast({ text: 'Connected. Nothing on this Mac was shared.' }); }} /> : null}
+      {connecting ? <ConnectDialog onClose={() => setConnecting(false)} onPaired={() => { refreshTeam(); setToast({ text: `Connected. Nothing on ${WORDS.here} was shared.` }); }} /> : null}
       {jumping ? <QuickJump items={items} onGo={go} onClose={() => setJumping(false)} /> : null}
       {adding && scan ? <AddSheet home={scan.home} onApplied={applied} onClose={() => setAdding(false)} onDone={(s) => go({ screen: 'skills', select: s })} /> : null}
       {request && scan ? (

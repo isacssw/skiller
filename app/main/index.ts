@@ -1,6 +1,7 @@
 // Electron main process: one window, the engine behind one IPC channel (router.ts), and the in-app updater.
 // SKILLER_HOME points the scan at another home folder (tests and verify drives use a fake one).
 // `--smoke` opens the window, waits for the first scan to show, then quits: 0 when it showed, 1 otherwise (CI).
+// macOS and Linux (an AppImage): the platform differences are the window frame, the updater's file and its swap.
 import { appendFileSync, mkdtempSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
@@ -12,12 +13,24 @@ import { opensInBrowser } from '../../src/links.ts';
 import { homeTrashHost, type Host } from '../../src/engine/ops.ts';
 import { CHANNELS } from '../bridge.ts';
 import { createAppUpdater } from './app-updater.ts';
+import { appImageEnvFixes } from './appimage-env.logic.ts';
 import { registerApi } from './router.ts';
 
 const outDir = fileURLToPath(new URL('..', import.meta.url));
 /** assets/brand sits beside app/ in the checkout and in the packaged app folder (electron-builder.yml `files`). */
 const iconPath = fileURLToPath(new URL('../../../assets/brand/icon.png', import.meta.url));
 const home = process.env.SKILLER_HOME || homedir();
+const mac = process.platform === 'darwin';
+/** The AppImage file Skiller was started from (its runtime sets `APPIMAGE`): what an update replaces on Linux. */
+const appImageFile = process.platform === 'linux' ? process.env.APPIMAGE || null : null;
+// Started as a Linux AppImage, drop the image's own folders that `AppRun` put in the search paths before anything is
+// spawned (appimage-env.logic.ts). Nothing to do anywhere else.
+if (process.platform === 'linux') {
+  for (const [name, value] of Object.entries(appImageEnvFixes(process.env))) {
+    if (value === null) delete process.env[name];
+    else process.env[name] = value;
+  }
+}
 const smoke = process.argv.includes('--smoke');
 if (smoke) app.setPath('userData', mkdtempSync(join(tmpdir(), 'skiller-smoke-')));
 
@@ -56,16 +69,19 @@ const pushUpdate = (view: AppUpdateView): void => {
 const updater = createAppUpdater({
   current: app.getVersion(),
   arch: process.arch,
+  platform: process.platform,
   unavailable: smoke ? 'Updates are off in the smoke test.' : app.isPackaged || feed ? null : 'Running from source. Pull the repository to update.',
   dir: join(app.getPath('userData'), 'updates'),
   // Electron's net follows the system's proxy settings. Files it writes carry no quarantine flag.
   fetch: (url, init) => net.fetch(url, init),
   feedUrl: releasesUrl({ SKILLER_UPDATES_FEED: feed }),
-  // The running Skiller.app: `.../Skiller.app/Contents/MacOS/Skiller`, three folders up.
-  bundlePath: app.isPackaged ? join(app.getPath('exe'), '../../..') : null,
+  // The running Skiller.app: `.../Skiller.app/Contents/MacOS/Skiller`, three folders up. On Linux, the AppImage file
+  // (null when not started from one: the update is then shown in the file manager to move by hand).
+  bundlePath: !app.isPackaged ? null : process.platform === 'linux' ? appImageFile : join(app.getPath('exe'), '../../..'),
   relaunchArgs: process.argv.slice(1),
   quit: () => app.quit(),
   openPath: async (path) => { const error = await shell.openPath(path); if (error) throw new Error(error); },
+  reveal: (path) => shell.showItemInFolder(path),
   push: pushUpdate,
   log: (line) => console.log(`[skiller] app update: ${line}`),
 });
@@ -86,7 +102,9 @@ function createWindow(): BrowserWindow {
     title: 'Skiller',
     icon: iconPath,
     backgroundColor: '#000000',
-    titleBarStyle: 'hiddenInset',
+    // macOS: the traffic lights sit over the sidebar. Linux keeps the desktop's own frame and title bar (a hidden one
+    // would leave no window controls), and its menu bar shows only on Alt.
+    ...(mac ? { titleBarStyle: 'hiddenInset' as const } : { autoHideMenuBar: true }),
     webPreferences: { preload: join(outDir, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });
   win.webContents.once('did-finish-load', () => updater.started());
@@ -108,13 +126,19 @@ async function runSmoke(win: BrowserWindow): Promise<void> {
     look();
   })`) as unknown;
   console.log(shown === true ? 'smoke: ok, the Overview (or the tour) rendered' : 'smoke: FAIL, neither the Overview nor the tour rendered');
+  // On Linux, how the AppImage ran: from its FUSE mount (APPDIR under /tmp/.mount_*) or extracted, and whether its
+  // AppRun turned Chromium's sandbox off (it adds --no-sandbox where unprivileged user namespaces are blocked).
+  if (process.platform === 'linux') {
+    const sandbox = process.argv.includes('--no-sandbox') ? 'off (--no-sandbox)' : 'on';
+    console.log(`smoke linux: APPIMAGE ${process.env.APPIMAGE ?? '(none)'}, APPDIR ${process.env.APPDIR ?? '(none)'}, sandbox ${sandbox}`);
+  }
   app.exit(shown === true ? 0 : 1);
 }
 
 app.setName('Skiller');
 void app.whenReady().then(() => {
   // The packaged app takes its Dock icon from icon.icns; a copy run from source would show Electron's.
-  if (!app.isPackaged && process.platform === 'darwin') app.dock?.setIcon(nativeImage.createFromPath(iconPath));
+  if (!app.isPackaged && mac) app.dock?.setIcon(nativeImage.createFromPath(iconPath));
   window = createWindow();
   if (smoke) {
     window.webContents.once('did-finish-load', () => { void runSmoke(window!); });

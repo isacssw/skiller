@@ -8,6 +8,7 @@ import { parseFrontmatter } from '../core/frontmatter.ts';
 import { SKIP_DIRS } from '../core/locations.ts';
 import { run } from '../lib/run.ts';
 import { readMirrors, skillerDir } from './store.ts';
+import { IS_MAC } from '../lib/platform.ts';
 
 /** What a pasted address means: where to clone from, which ref, and which folder inside the repo. */
 export type RepoAddress = { url: string; cloneUrl: string; display: string; ref: string | null; subpath: string };
@@ -83,7 +84,8 @@ export function cloneProblem(address: Pick<RepoAddress, 'url' | 'display' | 'ref
   const repo = address.display;
   const host = /^https?:\/\/([^/]+)/.exec(address.url)?.[1] ?? 'the server';
   if (/could not start|xcrun: error|invalid active developer path/.test(output)) {
-    return 'Fetching needs git, which isn\'t set up on this Mac. Run xcode-select --install, then try again.';
+    return IS_MAC ? 'Fetching needs git, which isn\'t set up on this Mac. Run xcode-select --install, then try again.'
+      : 'Fetching needs git, which isn\'t installed on this computer. Install it with your package manager, then try again.';
   }
   if (/timed out after/.test(output)) return `Fetching ${repo} took too long. Check your connection and try again.`;
   if (/Could not resolve host|Failed to connect|Couldn't connect|Connection (refused|timed out)|Network is unreachable|Operation timed out/i.test(output)) {

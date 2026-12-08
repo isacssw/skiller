@@ -1,6 +1,7 @@
 // The Overview's words and links. Pure: the tiles' lines and where each row and bar leads.
 import type { AgentCoverage, NeedRow, Overview, RunCompare } from '../../../../src/engine/types.ts';
 import type { Target } from '../../shell/nav.logic.ts';
+import { MAC, type PlatformWords } from '../../ui/platform.logic.ts';
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
@@ -23,8 +24,8 @@ export function needsYou(o: Overview, inbox = o.inbox, words = `${inbox} waiting
  * The line under the title: how many skills. What needs you is the Needs you answer's own count, so it isn't
  * said twice.
  */
-export function overviewSummary(o: Overview): string {
-  if (o.skills.total === 0) return 'No skills found on this Mac yet.';
+export function overviewSummary(o: Overview, w: PlatformWords = MAC): string {
+  if (o.skills.total === 0) return `No skills found on ${w.here} yet.`;
   // Where they live only when it isn't all here: "12 skills · 9 private · 3 team".
   const s = o.skills;
   const parts = [[s.private, 'private'], [s.shared, 'shared'], [s.team, 'team']].filter(([n]) => Number(n) > 0).map(([n, w]) => `${n} ${w}`);
@@ -58,9 +59,9 @@ export function evidenceNote(o: Overview): string {
   return `${plural(e.suites, 'suite')}${e.models.length ? ` · ${e.models.join(', ')}` : ''}`;
 }
 
-export function reachLine(o: Overview): string {
+export function reachLine(o: Overview, w: PlatformWords = MAC): string {
   const gaps = o.reach.total - o.reach.loadable;
-  if (o.reach.agents.every((a) => a.state !== 'in-use')) return 'No agent skill folders found on this Mac.';
+  if (o.reach.agents.every((a) => a.state !== 'in-use')) return `No agent skill folders found on ${w.here}.`;
   const names = o.reach.agents.filter((a) => a.state === 'in-use').map((a) => a.label);
   const all = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? 'Every agent';
   return gaps === 0 ? `${all} load${names.length === 1 ? 's' : ''} every skill` : `${plural(gaps, 'skill')} not loaded by every agent`;

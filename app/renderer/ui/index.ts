@@ -27,6 +27,7 @@ export { failedTasks, fixGoal, latestStep } from './edit-proposal.logic.ts';
 export { PlanDialog, PlanOps, type PlanRequest } from './PlanView.tsx';
 export { Segmented } from './Segmented.tsx';
 export { DraftEvalMenu } from './DraftEvalMenu.tsx';
+export { WORDS } from './platform.ts';
 export { DRAFT_SIZES, DRAFT_SIZE_HINT, draftTasks, type DraftSize } from './draft-size.logic.ts';
 export { TeamUpdate } from './TeamUpdate.tsx';
 export { Toast } from './Toast.tsx';

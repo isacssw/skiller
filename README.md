@@ -2,7 +2,7 @@
 
 <h1 align="center">Skiller</h1>
 
-<p align="center">See every agent skill on your Mac, how your workflows wire them together, and evals that prove they work.</p>
+<p align="center">See every agent skill on your computer, how your workflows wire them together, and evals that prove they work.</p>
 
 <p align="center">
   <a href="https://github.com/isacssw/skiller/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/isacssw/skiller/actions/workflows/ci.yml/badge.svg?branch=main"></a>
@@ -11,8 +11,9 @@
 
 <p align="center"><img src="assets/readme/workflow-map.png" alt="Skiller's Workflows screen: the bug-fix workflow's map from its entry through its stages to the skills and docs it calls, with one missing skill marked" width="800"><br><sub>Sample skills from the test fixture</sub></p>
 
-> **Unreleased.** Skiller is a macOS app for Apple silicon with no published build yet: build it from source below.
-> It is ad-hoc signed, not notarized.
+> **Unreleased.** Skiller is a desktop app for macOS (Apple silicon) and Linux (x64 and arm64) with no published build
+> yet: build it from source below. The Mac app is ad-hoc signed, not notarized. On Linux, evals don't run trials yet
+> ([docs/linux.md](docs/linux.md)).
 
 - [What it does](#what-it-does) · [Requirements](#requirements) · [Install](#install) · [Build from source](#build-from-source)
 - [Command line](#command-line) · [Team server](#team-server) · [Development](#development) · [Docs](#docs) · [License](#license)
@@ -28,7 +29,7 @@ others look for them (`~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`,
 - **Workflows:** the map of a skill that runs others, such as a router whose playbooks call more skills, with the score
   over time from its eval runs.
 - **Evals:** the built-in agent (T3 Code, or any ACP agent such as Claude Code or Codex) drafts a suite, you approve
-  it, and trials run in a macOS sandbox on a fixture repository. Results, transcripts, Agree / Disagree on grades, and
+  it, and trials run in a macOS sandbox on a fixture repository (not on Linux yet: [docs/linux.md](docs/linux.md)). Results, transcripts, Agree / Disagree on grades, and
   before / after between runs.
 - **Team:** `skiller server` hosts a team on a machine you run. Pair a Mac, share skills, suggest changes and review
   them in the Inbox, and run team evals on the server.
@@ -42,16 +43,38 @@ runs for evals use their own sign-in and providers.
 
 | What | Why |
 |---|---|
-| A Mac with Apple silicon | The app is built for `arm64` (Intel: see [CONTRIBUTING.md](CONTRIBUTING.md#build-the-app)). Trials use macOS's `sandbox-exec`. |
+| A Mac with Apple silicon, or Linux on x64 or arm64 | The Mac app is built for `arm64` (Intel: see [CONTRIBUTING.md](CONTRIBUTING.md#build-the-app)); Linux gets an AppImage per architecture. Trials use macOS's `sandbox-exec`, so they run only on a Mac. |
 | Node.js 24+ and pnpm | To build it. `corepack enable pnpm` if `pnpm -v` fails. |
 | A coding agent, signed in (optional) | For drafting and running evals: T3 Code, Claude Code, Codex, Gemini CLI, OpenCode or another ACP agent. Mapping skills needs none. |
 
 ## Install
 
-There is no published release yet. Build the `.dmg` from source, then open it and drag Skiller to Applications. The
-first open needs **System Settings › Privacy & Security › Open Anyway**, because the app isn't signed with a
-Developer ID. Once releases are published, the app checks GitHub Releases and updates itself after a click
-([docs/releasing.md](docs/releasing.md)).
+There is no published release yet. Each release on [GitHub Releases](https://github.com/isacssw/skiller/releases) will
+have these downloads, and one `SHA256SUMS` to check them against:
+
+| Download | For |
+|---|---|
+| `Skiller-<version>-arm64.dmg` | macOS, Apple silicon |
+| `Skiller-<version>-x86_64.AppImage` | Linux, x64 |
+| `Skiller-<version>-arm64.AppImage` | Linux, arm64 |
+
+**macOS:** open the `.dmg` and drag Skiller to Applications. The first open needs **System Settings › Privacy &
+Security › Open Anyway**, because the app isn't signed with a Developer ID.
+
+**Linux:** keep the AppImage in a folder you own, so an update can replace it, then check it and run it:
+
+```bash
+mkdir -p ~/Applications && cd ~/Applications
+# put Skiller-<version>-x86_64.AppImage (or -arm64; `uname -m` says which) and SHA256SUMS here
+sha256sum -c --ignore-missing SHA256SUMS
+chmod +x Skiller-*.AppImage && ./Skiller-<version>-x86_64.AppImage
+```
+
+It needs FUSE 3 (`fusermount3`, the `fuse3` package, which Ubuntu desktops have), not `libfuse2`. What differs from the
+Mac: [docs/linux.md](docs/linux.md).
+
+Until then, build it from source below. The app checks GitHub Releases and updates itself after a click, on macOS and
+from an AppImage ([docs/releasing.md](docs/releasing.md)).
 
 ## Build from source
 
@@ -60,8 +83,9 @@ git clone https://github.com/isacssw/skiller.git
 cd skiller
 corepack enable pnpm
 pnpm install --frozen-lockfile
-pnpm app:package      # release/Skiller-<version>-arm64.dmg
+pnpm app:package      # macOS: release/Skiller-<version>-arm64.dmg
 pnpm app:smoke        # opens the packaged app, waits for the skill map, quits: 0 = ok
+pnpm app:package:linux  # Linux: release/Skiller-<version>-x86_64.AppImage (or -arm64), for this machine
 ```
 
 ## Command line
@@ -98,6 +122,7 @@ rules it follows: [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 
 - [docs/server.md](docs/server.md): the team server
 - [docs/releasing.md](docs/releasing.md): building, versions, in-app updates and releases
+- [docs/linux.md](docs/linux.md): Skiller on Linux, and what differs from the Mac
 - [docs/design/style.md](docs/design/style.md) and [docs/design/v0.md](docs/design/v0.md): the look and the data model
 - [docs/product/goals.md](docs/product/goals.md) and [docs/product/plan.md](docs/product/plan.md): what it is for and the plan it follows
 - [CHANGELOG.md](CHANGELOG.md)

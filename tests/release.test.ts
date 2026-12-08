@@ -39,13 +39,19 @@ test('publish: only a commit that raises package.json version publishes', () => 
   assert.equal(shouldPublish('0.1.0', '0.1.0-rc.1'), false, 'never backwards');
 });
 
-test('sums: SHA256SUMS lists every .dmg in the folder, in the format the updater reads', () => {
+test('sums: SHA256SUMS lists every .dmg and AppImage in the folder, in the format the updater reads', () => {
   const dir = mkdtempSync(join(tmpdir(), 'skiller-sums-'));
   try {
     writeFileSync(join(dir, 'Skiller-0.1.0-arm64.dmg'), 'disk image');
     writeFileSync(join(dir, 'Skiller-0.1.0-arm64.dmg.blockmap'), 'not listed');
+    writeFileSync(join(dir, 'Skiller-0.1.0-x86_64.AppImage'), 'x64 image');
+    writeFileSync(join(dir, 'Skiller-0.1.0-arm64.AppImage'), 'arm64 image');
     execFileSync(process.execPath, [join(import.meta.dirname, '../scripts/release.ts'), 'sums', dir], { stdio: 'pipe' });
-    const hash = createHash('sha256').update('disk image').digest('hex');
-    assert.equal(readFileSync(join(dir, 'SHA256SUMS'), 'utf8'), `${hash}  Skiller-0.1.0-arm64.dmg\n`);
+    const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+    assert.equal(readFileSync(join(dir, 'SHA256SUMS'), 'utf8'), [
+      `${hash('arm64 image')}  Skiller-0.1.0-arm64.AppImage`,
+      `${hash('disk image')}  Skiller-0.1.0-arm64.dmg`,
+      `${hash('x64 image')}  Skiller-0.1.0-x86_64.AppImage`,
+    ].join('\n') + '\n');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

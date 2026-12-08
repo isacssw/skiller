@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AuditEvent, TeamDevice, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Badge, Button, Check, Select, Tile, cx, day, errorText, when } from '../../ui/index.ts';
+import { Badge, Button, Check, Select, Tile, cx, day, errorText, when, WORDS } from '../../ui/index.ts';
 import { memberControls, stoppable, teamStatusLine } from './team-settings.logic.ts';
 
 const ago = (iso: string | null): string => {
@@ -38,7 +38,7 @@ export function TeamSettings({ team, onTeam }: { team: TeamView; onTeam: () => v
         {error ? <p role="alert" className="mt-1 text-sm text-blood-hot">{error}</p> : null}
         <div className="mt-2 flex gap-2">
           <Button size="sm" disabled={busy} onClick={() => act(() => bridge().api.teamSync())}>Sync now</Button>
-          <Button size="sm" tone="ghost" disabled={busy} onClick={() => act(() => bridge().api.teamDisconnect())}>Disconnect this Mac</Button>
+          <Button size="sm" tone="ghost" disabled={busy} onClick={() => act(() => bridge().api.teamDisconnect())}>Disconnect {WORDS.here}</Button>
         </div>
       </Tile>
       <Section title="Members">
@@ -91,7 +91,7 @@ export function TeamSettings({ team, onTeam }: { team: TeamView; onTeam: () => v
           <ul className="divide-y divide-line" aria-label="Devices">
             {devices.map((d) => (
               <li key={d.id} className="flex h-11 items-center gap-3 px-4 text-[13px]" data-testid="device-row">
-                <span className="font-medium text-bone">{d.name}{d.thisMac ? ' (this Mac)' : ''}</span>
+                <span className="font-medium text-bone">{d.name}{d.thisMac ? ` (${WORDS.here})` : ''}</span>
                 <span className="text-fog">{d.memberName} · paired {day(d.addedAt)}</span>
                 <Button size="sm" tone="ghost" className="ml-auto" disabled={busy} onClick={() => act(async () => { setDevices(await bridge().api.revokeDevice(d.id)); })}>Revoke</Button>
               </li>

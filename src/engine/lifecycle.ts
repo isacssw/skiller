@@ -20,6 +20,7 @@ import {
   TOOL_SKILL_KINDS,
   type ActionView, type ClashCopy, type FetchResult, type FileChange, type InstallRow, type LibrarySkill, type Op, type OpResult, type Plan, type PlanKind, type PlannedOp, type Settings, type SkillDetail,
 } from './types.ts';
+import { HERE, IS_MAC } from '../lib/platform.ts';
 
 export type LifecycleContext = {
   home: string;
@@ -535,7 +536,7 @@ export function createLifecycle(ctx: LifecycleContext) {
     ];
     const v = provenance.kind === 'team' ? provenance.version : undefined;
     return plan('team-install', `Get a copy of ${name}${v ? ` v${v}` : ''} from ${team}`, [name], ops, {
-      notes: [`A copy for this Mac only: ${team} can't change it. A newer team version shows as an update you choose to apply.`],
+      notes: [`A copy for ${HERE} only: ${team} can't change it. A newer team version shows as an update you choose to apply.`],
       select: name,
     });
   };
@@ -543,7 +544,7 @@ export function createLifecycle(ctx: LifecycleContext) {
   /** Apply a team version over the copy here: the old copy goes to the Trash, the new one takes its place. */
   const planTeamApply = ({ name, from, provenance, team, edits }: { name: string; from: string; provenance: Provenance; team: string; edits: boolean }): Plan => {
     const entry = readLock(home)[name];
-    if (!entry || entry.provenance.kind !== 'team') throw new Error(`${name} on this Mac didn't come from ${team}.`);
+    if (!entry || entry.provenance.kind !== 'team') throw new Error(`${name} on ${HERE} didn't come from ${team}.`);
     const v = provenance.kind === 'team' ? provenance.version : undefined;
     const ops: PlannedOp[] = [
       { kind: 'trash', path: entry.source, skill: name, target: 'Source', blocking: true },
@@ -559,7 +560,7 @@ export function createLifecycle(ctx: LifecycleContext) {
   /** Keep as a private fork: the copy here stays as it is and stops following the team. */
   const planFork = ({ name, team }: { name: string; team: string }): Plan => {
     const entry = readLock(home)[name];
-    if (!entry || entry.provenance.kind !== 'team') throw new Error(`${name} on this Mac didn't come from ${team}.`);
+    if (!entry || entry.provenance.kind !== 'team') throw new Error(`${name} on ${HERE} didn't come from ${team}.`);
     const provenance: Provenance = { kind: 'local', path: entry.source, forkOf: team };
     return plan('fork', `Keep ${name} as a private fork`, [name], [
       { kind: 'record', text: `${name} stops following ${team}: no more updates from it. Your copy stays as it is.`, skill: name, target: 'Skiller', effect: { type: 'source', source: entry.source, owned: entry.owned, provenance } },
@@ -729,7 +730,7 @@ export function createLifecycle(ctx: LifecycleContext) {
         try { content = readFileSync(join(source, 'SKILL.md'), 'utf8'); } catch (e) {
           if (!theirs) throw e;
           const code: unknown = e instanceof Error ? Reflect.get(e, 'code') : undefined;
-          unreadable = `Skiller can't read its SKILL.md (${code === 'ENOENT' ? 'the file is gone since the scan' : code === 'EACCES' || code === 'EPERM' ? 'macOS denies access to it' : typeof code === 'string' ? code : 'unreadable'}).`;
+          unreadable = `Skiller can't read its SKILL.md (${code === 'ENOENT' ? 'the file is gone since the scan' : code === 'EACCES' || code === 'EPERM' ? (IS_MAC ? 'macOS denies access to it' : 'its permissions deny access') : typeof code === 'string' ? code : 'unreadable'}).`;
         }
       }
       const fm = parseFrontmatter(content);

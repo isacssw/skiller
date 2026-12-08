@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { TeamStatus } from '../../../src/engine/types.ts';
-import { BrandMark, cx, Icon, LiveDot, type IconName } from '../ui/index.ts';
+import { BrandMark, cx, Icon, LiveDot, type IconName, WORDS } from '../ui/index.ts';
 import { SCREENS, type Screen } from './nav.logic.ts';
 import { teamTile } from './team.logic.ts';
 import { UpdateRow } from './UpdateRow.tsx';
@@ -22,15 +22,16 @@ export function Sidebar({ screen, onScreen, onTeamSettings, inbox, live = 0, inb
   );
   return (
     <aside className="flex w-56 shrink-0 flex-col border-r border-line bg-void" aria-label="Sidebar">
-      <div className="drag h-11" />
+      {/* Room for the macOS traffic lights; Linux has the desktop's own title bar above the window. */}
+      <div className={cx('drag', WORDS.mac ? 'h-11' : 'h-4')} />
       <div className="drag flex items-center gap-2.5 px-4 pb-6">
         <BrandMark size={28} />
         <span className="text-[15px] font-semibold tracking-tight text-bone">Skiller</span>
       </div>
-      <button type="button" onClick={onQuickJump} aria-label="Quick jump" title="Quick jump (⌘K)" className="no-drag mx-3 mb-4 flex h-8 items-center gap-2 rounded-lg border border-line px-2.5 text-[13px] text-grave hover:border-line-strong hover:text-fog">
+      <button type="button" onClick={onQuickJump} aria-label="Quick jump" title={`Quick jump (${WORDS.mod}K)`} className="no-drag mx-3 mb-4 flex h-8 items-center gap-2 rounded-lg border border-line px-2.5 text-[13px] text-grave hover:border-line-strong hover:text-fog">
         <Icon name="search" />
         <span>Jump to…</span>
-        <kbd className="ml-auto font-sans text-[11px] text-grave">⌘K</kbd>
+        <kbd className="ml-auto font-sans text-[11px] text-grave">{WORDS.mod}K</kbd>
       </button>
       <nav className="flex flex-col gap-0.5 px-3" aria-label="Places">
         {PLACES.map((p) => {

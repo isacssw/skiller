@@ -10,6 +10,7 @@ import { createEngine } from '../src/engine/index.ts';
 import { cloneProblem, parseRepoAddress } from '../src/engine/fetch.ts';
 import type { Plan, SkillerApi } from '../src/engine/types.ts';
 import { makeFixtureHome, makeSkillRepo, mirrorRepo } from './fixture-home.ts';
+import { IS_MAC } from '../src/lib/platform.ts';
 
 const homes: string[] = [];
 /** A fake home under the temp folder, by its real path (macOS /var is /private/var), so link targets compare. */
@@ -73,8 +74,10 @@ describe('repository addresses', () => {
     assert.equal(cloneProblem(at, git('remote: Repository not found.\nfatal: repository \'https://github.com/example/missing.git/\' not found')), 'example/missing isn\'t there, or it\'s private. Check the address.');
     assert.equal(cloneProblem(at, 'git -c core.hooksPath=/dev/null timed out after 120000ms'), 'Fetching example/missing took too long. Check your connection and try again.');
     assert.equal(cloneProblem(parseRepoAddress('github.com/example/skills/tree/v9'), git('error: pathspec \'v9\' did not match any file(s) known to git')), 'example/skills has no branch, tag or commit v9.');
-    assert.equal(cloneProblem(at, 'git -c core.hooksPath=/dev/null could not start: spawn git ENOENT'), 'Fetching needs git, which isn\'t set up on this Mac. Run xcode-select --install, then try again.');
-    assert.equal(cloneProblem(at, git('xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools), missing xcrun')), 'Fetching needs git, which isn\'t set up on this Mac. Run xcode-select --install, then try again.');
+    const noGit = IS_MAC ? 'Fetching needs git, which isn\'t set up on this Mac. Run xcode-select --install, then try again.'
+      : 'Fetching needs git, which isn\'t installed on this computer. Install it with your package manager, then try again.';
+    assert.equal(cloneProblem(at, 'git -c core.hooksPath=/dev/null could not start: spawn git ENOENT'), noGit);
+    assert.equal(cloneProblem(at, git('xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools), missing xcrun')), noGit);
     assert.equal(cloneProblem(at, git('warning: something\nfatal: early EOF')), 'Could not fetch example/missing: early EOF', 'anything else keeps git\'s last line, without the command');
   });
 });
@@ -238,7 +241,7 @@ describe('create, edit, draft and the external editor', () => {
     try {
       const detail = await api.skillDetail('claude-code/skill-creator');
       assert.equal(detail.content, '');
-      assert.equal(detail.readOnly, "Skiller can't read its SKILL.md (macOS denies access to it).");
+      assert.equal(detail.readOnly, `Skiller can't read its SKILL.md (${IS_MAC ? 'macOS denies access to it' : 'its permissions deny access'}).`);
     } finally { chmodSync(file, 0o644); }
   });
 

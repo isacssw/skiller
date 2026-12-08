@@ -10,6 +10,7 @@ import { certFingerprint, pemFromDer } from '../../server/cert.ts';
 import { isHello, PROTOCOL_HEADER, protocolMismatch, TEAM_PROTOCOL, type ServerHello } from '../../server/protocol.ts';
 import { DEFAULT_PORT } from '../../server/state.ts';
 import { pairingWords } from '../../server/words.ts';
+import { HERE, Here } from '../../lib/platform.ts';
 
 export type Endpoint = { host: string; port: number };
 export type Pin = { cert: string; fingerprint: string };
@@ -58,7 +59,7 @@ const reachError = (endpoint: Endpoint, error: unknown): Unreachable => {
   if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return new Unreachable(`Can't find ${endpoint.host}. ${fix}`);
   if (code === 'ECONNREFUSED') return new Unreachable(`Nothing answers at ${where}. ${fix}`);
   if (code === 'ETIMEDOUT' || code === 'TIMEOUT') return new Unreachable(`${where} didn't answer. ${fix}`);
-  if (code === 'PIN' || /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ALTNAME/.test(code)) return new Unreachable(`${where} isn't the server this Mac paired with. Pair again if it was set up anew.`);
+  if (code === 'PIN' || /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ALTNAME/.test(code)) return new Unreachable(`${where} isn't the server ${HERE} paired with. Pair again if it was set up anew.`);
   return new Unreachable(`Can't reach ${where}. ${fix}`);
 };
 
@@ -167,7 +168,7 @@ export function teamClient({ endpoint, pin, token, team, protocol = TEAM_PROTOCO
       const reply = await pinnedRequest(endpoint, pin, { method: 'POST', path: '/rpc', body: { method, args }, token, protocol, ...(timeoutMs ? { timeoutMs } : {}) });
       const body = isRecord(reply.body) ? reply.body : {};
       const error = isString(body.error) ? body.error : null;
-      if (reply.status === 401) throw new NotPaired(`This Mac isn't paired with ${team} any more: its device was revoked or you left the team. Pair again.`);
+      if (reply.status === 401) throw new NotPaired(`${Here} isn't paired with ${team} any more: its device was revoked or you left the team. Pair again.`);
       if (reply.status === 426) throw new VersionMismatch(error ?? 'The app and the server need the same Skiller version.');
       if (reply.status === 403) throw new Refused(error ?? `${team} refused.`);
       if (reply.status === 409 && isRecord(body.stale)) {

@@ -9,7 +9,7 @@ import { hashFolder } from '../src/core/hash.ts';
 import { scan } from '../src/core/scan.ts';
 import { parseWorkflow } from '../src/core/workflow.ts';
 import { GRADERS_VERSION } from '../src/engine/evals/graders.ts';
-import { SANDBOX_VERSION } from '../src/engine/evals/sandbox.ts';
+import { SANDBOX_VERSION, sandboxAvailable } from '../src/engine/evals/sandbox.ts';
 import { suiteDigest, writeSuite } from '../src/engine/evals/suite.ts';
 import { HARNESS_VERSION } from '../src/engine/evals/trial.ts';
 import type { EvalSuite as Suite, EvalTask as Task, Trial } from '../src/engine/model.ts';
@@ -386,3 +386,13 @@ export function makeScoreHistory(home: string, now = new Date()): ScoreHistory {
   });
   return { runs, workflowSkills, olderRevision };
 }
+
+/**
+ * For a test that runs an agent for an eval (a trial, a reference check, drafting or proposing with an ACP agent):
+ * Skiller runs those only inside macOS sandbox-exec and refuses them elsewhere, so on Linux the test is skipped and says
+ * why, never run unsandboxed. tests/linux.test.ts checks what Linux shows instead.
+ */
+export const NEEDS_SANDBOX = {
+  skip: sandboxAvailable() ? false : 'needs macOS sandbox-exec: Skiller runs trials, references and ACP agents only inside it, and has no Linux sandbox yet',
+};
+

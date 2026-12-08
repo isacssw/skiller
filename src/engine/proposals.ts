@@ -14,7 +14,7 @@ import { isRecord, isString, readJsonOrNull } from '../lib/guards.ts';
 import type { AgentBackend, SessionState, TranscriptEntry } from './agent/backend.ts';
 import { backendFor, chooseAgent, type AgentChoice } from './agent/select.ts';
 import type { RunFailures } from './evals/index.ts';
-import { egressProxy, programDirs, sandboxAvailable, sandboxEnv, spawnSandboxed } from './evals/sandbox.ts';
+import { egressProxy, NO_SANDBOX, programDirs, sandboxAvailable, sandboxEnv, spawnSandboxed } from './evals/sandbox.ts';
 import { trialFolder } from './evals/trial.ts';
 import { skillMdProblem } from './lifecycle.ts';
 import { skillerDir, writeJsonAtomic } from './store.ts';
@@ -198,7 +198,7 @@ export function createProposals(ctx: ProposalsContext) {
 
   const open = async (r: ProposalRecord, source: string): Promise<void> => {
     const choice = chooseAgent(home);
-    if (choice.backend === 'acp' && !sandboxAvailable()) throw new Error('Skiller runs an ACP agent only inside macOS sandbox-exec, which this machine doesn\'t have.');
+    if (choice.backend === 'acp' && !sandboxAvailable()) throw new Error(NO_SANDBOX.acp);
     const workdir = workdirFor(r.id, source);
     const proxy = await egressProxy(choice.backend === 'acp' ? choice.agent.apiHosts : [], (e) => { if (!e.allowed) log(`Editing agent: refused a connection to ${e.target}.`); });
     const port = Number(new URL(proxy.url).port);

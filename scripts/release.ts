@@ -2,7 +2,7 @@
 //
 //   node scripts/release.ts prepare <version>   set package.json's version and date the changelog's Unreleased section
 //   node scripts/release.ts notes <version>     print the release notes: that version's changelog section
-//   node scripts/release.ts sums [dir]          write SHA256SUMS for the .dmg files in dir (default release/)
+//   node scripts/release.ts sums [dir]          write SHA256SUMS for the .dmg and .AppImage files in dir (default release/)
 //   node scripts/release.ts should-publish      print `publish=…`, `version=…`, `tag=…`, `prerelease=…` for $GITHUB_OUTPUT
 //
 // package.json's `version` is the last version released. The changelog keeps unreleased changes under `## Unreleased`.
@@ -84,9 +84,9 @@ const main = (args: string[]): void => {
     console.log(changelogSection(readFileSync('CHANGELOG.md', 'utf8'), arg));
   } else if (command === 'sums') {
     const dir = arg ?? 'release';
-    const dmgs = readdirSync(dir).filter((name) => name.endsWith('.dmg')).sort();
-    if (!dmgs.length) throw new Error(`No .dmg in ${dir}. Run pnpm app:package first.`);
-    const lines = dmgs.map((name) => `${createHash('sha256').update(readFileSync(join(dir, name))).digest('hex')}  ${name}`);
+    const builds = readdirSync(dir).filter((name) => name.endsWith('.dmg') || name.endsWith('.AppImage')).sort();
+    if (!builds.length) throw new Error(`No .dmg or .AppImage in ${dir}. Run pnpm app:package (or app:package:linux) first.`);
+    const lines = builds.map((name) => `${createHash('sha256').update(readFileSync(join(dir, name))).digest('hex')}  ${name}`);
     writeFileSync(join(dir, 'SHA256SUMS'), `${lines.join('\n')}\n`);
     console.log(lines.join('\n'));
   } else if (command === 'should-publish') {

@@ -9,6 +9,7 @@ import { createClaudeCliBackend } from './claude-cli.ts';
 import { acpAgents, findT3, launchFor, readAgentSettings, searchPath, type AcpAgent, type AcpLaunch } from './agents.ts';
 import type { AgentBackend } from './backend.ts';
 import { createT3Backend } from './t3.ts';
+import { HERE } from '../../lib/platform.ts';
 
 export type AgentChoice =
   | { backend: 't3'; model: string | null; key: 't3'; label: string }
@@ -41,7 +42,7 @@ export function chooseTrialAgent(home: string): Extract<AgentChoice, { backend: 
 }
 
 /** What to do when no agent can run a trial here. */
-export const NO_TRIAL_AGENT = 'Trials run on Claude Code, Codex, Gemini CLI or OpenCode on this Mac, and none is installed. Install Claude Code and sign in once with `claude`, then try again.';
+export const NO_TRIAL_AGENT = `Trials run on Claude Code, Codex, Gemini CLI or OpenCode on ${HERE}, and none is installed. Install Claude Code and sign in once with \`claude\`, then try again.`;
 
 /**
  * A backend for `choice`. An ACP agent starts with `env` (the session's own, never Skiller's) through `spawn`, which

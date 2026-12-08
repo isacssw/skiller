@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import type { BuiltWorkflow, Call, ScanResult, Workflow, WorkflowEdge, WorkflowEntry, WorkflowNode } from '../../../../src/core/types.ts';
 import { bridge } from '../../bridge.ts';
 import type { RunCompare, ScoreView, TeamView } from '../../../../src/engine/types.ts';
-import { Badge, Button, DraftEvalMenu, LoopStepper, loopSteps, DrawerClose, behindDrawer, cx, drawerClass, errorText, Eyebrow, Input, PageHeader, Segmented, Select, Toast, useDrawerFocus, usePopover, Popover } from '../../ui/index.ts';
+import { Badge, Button, DraftEvalMenu, LoopStepper, loopSteps, DrawerClose, behindDrawer, cx, drawerClass, errorText, Eyebrow, Input, PageHeader, Segmented, Select, Toast, useDrawerFocus, usePopover, Popover, WORDS } from '../../ui/index.ts';
 // Not in ui/index.ts yet (another change owns that file): imported from its own module.
 import { arrowHead, edgePath, layout, NODE_H, sectionsOf, sequenceOf, shortLabel, type Placed } from './layout.logic.ts';
 import { nextStep } from './compare.logic.ts';
@@ -265,7 +265,7 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
   };
 
   const scopeSwitch = teamName ? (
-    <Segmented<WorkflowScope> label="Scope" value={scope} options={[{ value: 'private', label: 'This Mac' }, { value: 'team', label: 'Team' }]} onChange={(s) => { setScope(s); setEntry(''); setEntries(undefined); }} />
+    <Segmented<WorkflowScope> label="Scope" value={scope} options={[{ value: 'private', label: WORDS.Here }, { value: 'team', label: 'Team' }]} onChange={(s) => { setScope(s); setEntry(''); setEntries(undefined); }} />
   ) : null;
   if (entries && entries.length === 0) {
     return (
@@ -370,7 +370,7 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
           ) : null}
           {/* The map's own tools, as one quiet group: fewer edges in the row above the map. */}
           <div role="group" aria-label="Map tools" className="inline-flex h-8 items-center gap-0.5 rounded-lg border border-line p-0.5">
-            {finding ? null : <button ref={findButton} type="button" className={tool(false)} onClick={() => setFinding(true)} title="Find (⌘F)">Find</button>}
+            {finding ? null : <button ref={findButton} type="button" className={tool(false)} onClick={() => setFinding(true)} title={`Find (${WORDS.mod}F)`}>Find</button>}
             <button type="button" className={tool(focusing)} aria-pressed={focusing} onClick={() => setFocusing((f) => !f)}>Focus</button>
             {view === 'map' ? <button type="button" className={tool(fit)} aria-pressed={fit} onClick={() => setFit((f) => !f)}>Fit</button> : null}
             {view === 'map' ? <Legend /> : null}
@@ -774,7 +774,7 @@ function DetailPanel({ workflow, selection, onSkill, onSelect, onClose }: {
       <div>
         <Eyebrow className="mb-0">{workflow.kind === 'built' ? (node.stage === undefined ? 'Entry skill' : `Step ${node.stage + 1} · skill`) : node.stage !== undefined ? (node.stage === 0 ? 'Entry playbook' : `Stage ${node.stage + 1} playbook`) : node.group === node.kind ? node.kind : `${node.kind} · ${node.group}`}</Eyebrow>
         <h2 className="mt-1 font-mono text-base font-medium">{node.label}</h2>
-        {node.missing ? <p className="mt-2 flex items-center gap-2 text-xs text-blood-hot"><Badge tone="blood">MISSING</Badge> {workflow.kind === 'built' ? 'Not one of your skills on this Mac.' : 'Referenced, but not on disk.'}</p> : null}
+        {node.missing ? <p className="mt-2 flex items-center gap-2 text-xs text-blood-hot"><Badge tone="blood">MISSING</Badge> {workflow.kind === 'built' ? `Not one of your skills on ${WORDS.here}.` : 'Referenced, but not on disk.'}</p> : null}
         <p className="selectable mt-1 text-xs break-all text-grave" title={node.path}>{shortFile(node.path)}</p>
         {onSkill && node.kind === 'skill' && !node.missing ? <Button size="sm" tone="handle" className="mt-3" onClick={() => onSkill(node.label)}>Open skill</Button> : null}
       </div>

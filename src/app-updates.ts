@@ -1,5 +1,5 @@
 /**
- * App updates from GitHub Releases: which release is newer, which file to download for this Mac, and whether the
+ * App updates from GitHub Releases: which release is newer, which file to download for this computer, and whether the
  * download matches the release's `SHA256SUMS`. No Electron here, so `node --test` covers it; the app's updater
  * (`app/main/app-updater.ts`) passes Electron's `net.fetch` in as `fetch`.
  * Ported from Serra (src/app-updates.ts there), with the owner's prerelease choice left out.
@@ -14,14 +14,14 @@ import { REPOSITORY } from './links.ts';
 /**
  * The releases list of the repository the packaged app updates from; until `.github/workflows/release.yml` cuts the
  * first release, a check finds no newer version. `/releases/latest` is not enough: alphas are published as
- * prereleases, and it skips those. `SKILLER_UPDATES_FEED` points at another list (a fake feed on this Mac, for tests
+ * prereleases, and it skips those. `SKILLER_UPDATES_FEED` points at another list (a fake feed on this computer, for tests
  * and local checks).
  */
 export const releasesUrl = (env: NodeJS.ProcessEnv = process.env): string =>
   env.SKILLER_UPDATES_FEED || `https://api.github.com/repos/${REPOSITORY}/releases?per_page=30`;
 
 /**
- * The feed from `SKILLER_UPDATES_FEED`, or undefined. Only a plain-http feed on this Mac is accepted, so an environment
+ * The feed from `SKILLER_UPDATES_FEED`, or undefined. Only a plain-http feed on this computer is accepted, so an environment
  * variable can't point the app at another server.
  */
 export const localFeed = (value: string | undefined): string | undefined => {
@@ -108,11 +108,15 @@ export interface AppRelease {
   publishedAt: string | null;
   /** The release page on GitHub. */
   url: string;
+  /** The file to download: the `.dmg` on macOS, the `.AppImage` on Linux. Still named `dmg`, as `pending.json` stores it. */
   dmg: { name: string; url: string; size: number };
   sums: { url: string };
 }
 
-/** How a downloaded update gets installed: Skiller swaps itself, or the owner drags it from the opened disk image. */
+/**
+ * How a downloaded update gets installed: Skiller swaps itself, or the owner installs it by hand (on macOS dragging it
+ * from the opened disk image, on Linux moving the downloaded AppImage over the old one).
+ */
 export type InstallPlan = { kind: 'replace' } | { kind: 'installer'; reason: string; folder: string };
 
 export type AppUpdatePhase =
@@ -122,7 +126,7 @@ export type AppUpdatePhase =
   | { state: 'checking' }
   | { state: 'up-to-date'; checkedAt: string }
   | { state: 'available'; release: AppRelease; checkedAt: string }
-  /** A newer release has no build for this Mac. */
+  /** A newer release has no build for this computer. */
   | { state: 'no-build'; version: string; url: string; reason: 'arch' | 'checksum'; checkedAt: string }
   | { state: 'downloading'; release: AppRelease; received: number; total: number | null }
   | { state: 'verifying'; release: AppRelease }
@@ -149,7 +153,7 @@ export type UpdateCheck =
   | { kind: 'available'; release: AppRelease }
   | { kind: 'up-to-date' }
   /**
-   * A newer release can't be installed: no build for this Mac (only arm64 is published today), or no `SHA256SUMS` to
+   * A newer release can't be installed: no build for this computer's system and architecture, or no `SHA256SUMS` to
    * check it against.
    */
   | { kind: 'no-build'; version: string; url: string; reason: 'arch' | 'checksum' };
@@ -164,17 +168,33 @@ export const dmgFor = (assets: GithubRelease['assets'], arch: string): GithubRel
   return dmgs.find((asset) => suffix(asset.name) === arch) ?? dmgs.find((asset) => suffix(asset.name) === 'universal') ?? null;
 };
 
+/** electron-builder's AppImage names (`linux.artifactName`): `Skiller-<version>-x86_64.AppImage` for x64, `-arm64` for arm64. */
+const APPIMAGE_ARCH: Partial<Record<string, string>> = { x64: 'x86_64', arm64: 'arm64' };
+
 /**
- * The newest release above `current` this Mac can install: not a draft, a prerelease only when they're included, with a
- * `.dmg` for `arch` and a `SHA256SUMS` to check it against. When the newest one has no build for this Mac, says so.
+ * The file this computer installs from a release: on macOS the `.dmg` for `arch` (`dmgFor`), on Linux the AppImage for
+ * `arch` (as `process.arch` names it). Never a file built for another system: a Linux arm64 app never gets the Mac's
+ * arm64 `.dmg`. Null when the release has none, and on any other system.
  */
-export const pickUpdate = (releases: GithubRelease[], { current, arch, prereleases }: { current: string; arch: string; prereleases: boolean }): UpdateCheck => {
+export const assetFor = (assets: GithubRelease['assets'], platform: string, arch: string): GithubRelease['assets'][number] | null => {
+  if (platform === 'darwin') return dmgFor(assets, arch);
+  const name = APPIMAGE_ARCH[arch];
+  if (platform !== 'linux' || !name) return null;
+  return assets.find((asset) => asset.name.endsWith(`-${name}.AppImage`)) ?? null;
+};
+
+/**
+ * The newest release above `current` this computer can install: not a draft, a prerelease only when they're included,
+ * with a file for `platform` and `arch` (`assetFor`; macOS when `platform` is left out) and a `SHA256SUMS` to check it
+ * against. When the newest one has no build for this computer, says so.
+ */
+export const pickUpdate = (releases: GithubRelease[], { current, arch, prereleases, platform = 'darwin' }: { current: string; arch: string; prereleases: boolean; platform?: string }): UpdateCheck => {
   const newer = releases
     .filter((release) => !release.draft && (prereleases || !release.prerelease) && parseVersion(release.tag_name))
     .filter((release) => compareVersions(release.tag_name, current) > 0)
     .sort((a, b) => compareVersions(b.tag_name, a.tag_name));
   for (const release of newer) {
-    const dmg = dmgFor(release.assets, arch);
+    const dmg = assetFor(release.assets, platform, arch);
     const sums = release.assets.find((asset) => asset.name === 'SHA256SUMS');
     if (!dmg || !sums) continue;
     return {
@@ -192,7 +212,7 @@ export const pickUpdate = (releases: GithubRelease[], { current, arch, prereleas
   }
   const first = newer[0];
   if (!first) return { kind: 'up-to-date' };
-  return { kind: 'no-build', version: first.tag_name.replace(/^v/, ''), url: first.html_url, reason: dmgFor(first.assets, arch) ? 'checksum' : 'arch' };
+  return { kind: 'no-build', version: first.tag_name.replace(/^v/, ''), url: first.html_url, reason: assetFor(first.assets, platform, arch) ? 'checksum' : 'arch' };
 };
 
 /** `cache`: a download is never kept in (or served from) Chromium's HTTP cache, which kept the whole dmg after an update. */
