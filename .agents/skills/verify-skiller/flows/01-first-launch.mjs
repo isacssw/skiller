@@ -45,6 +45,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run }) => {
   await step();
   const first = page.getByTestId('first-launch');
   await assert.visible(first.getByText(/agent skill folders under .*None of them exist yet/), 'it says which folders it checked and that none exist');
+  assert.ok(!/later version/.test(await first.innerText()), 'it promises no feature that is already there (Team › Connect works)');
+  assert.equal(await page.getByRole('button', { name: 'Add skill' }).count(), 1, 'one Add skill button: the header\'s, primary while it is the next step');
   await say('Skiller only reads these folders: nothing on the Mac changes by opening it.');
   await shot('what-skiller-looked-at');
 

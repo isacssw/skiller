@@ -18,7 +18,7 @@ export const useCase = {
     'Home shows the folder being scanned.',
     'The new-skill folder is saved and used by + Add skill › New skill.',
     'About names the version and how this copy updates (run from source: pull the repository; the installed app checks GitHub).',
-    'Team says it is not connected and how to connect; connecting shares nothing.',
+    'Team says it is not connected and how to connect; connecting shares nothing; a link opens the server set-up page on GitHub.',
   ],
   checks: [
     'Nothing in Settings changes your skills.',
@@ -53,5 +53,9 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await page.getByRole('tab', { name: 'Team' }).click();
   await assert.visible(page.getByRole('region', { name: 'Team' }).getByText(/Not connected\. Connect from Team in the sidebar/), 'Team: not connected, and how to connect');
+  const docs = page.getByTestId('server-docs-link');
+  await assert.visible(docs, 'a link to set up a server with skiller server');
+  const href = await docs.getAttribute('href');
+  assert.ok(href === 'https://github.com/isacssw/skiller/blob/main/docs/server.md', `it opens the server docs on GitHub, not a path in a checkout (${href})`);
   await shot('team-not-connected');
 });

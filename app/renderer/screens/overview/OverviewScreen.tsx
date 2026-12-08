@@ -3,7 +3,7 @@ import type { AgentCoverage, EvalsView, NeedRow, Overview, OverviewWorkflow, Run
 import type { Target } from '../../shell/nav.logic.ts';
 import { bridge } from '../../bridge.ts';
 import { Badge, Button, Eyebrow, Icon, LOOP_SHORT, LoopStepper, PageHeader, Tile, cx, verdictOf, LiveDot, type LoopStepView, type PlanRequest } from '../../ui/index.ts';
-import { allCovered, coverageTarget, guideProgress, improving, loopGuide, needsLine, reachTarget, runningNow, type LoopGuide, evidenceLine, evidenceNote, missingLinks, needAction, needTarget, needsYou, overviewSummary, reachLine, workflowAge, workflowOrder } from './overview.logic.ts';
+import { allCovered, coverageTarget, guideProgress, improving, loopGuide, needsLine, reachTarget, runningNow, stepButton, type LoopGuide, evidenceLine, evidenceNote, missingLinks, needAction, needTarget, needsYou, overviewSummary, reachLine, workflowAge, workflowOrder } from './overview.logic.ts';
 
 /**
  * The first screen answers three questions above the fold: are my skills improving, is an eval running, what needs
@@ -83,7 +83,7 @@ export function OverviewScreen({ overview, evals, inbox, inboxWords, onGo, onAdd
             {...(first ? { onOpen: () => onGo(needTarget(first)) } : {})}
           />
         </div>
-        {guide ? <NextStep guide={guide} named={better.state === 'compared' ? better.title : null} onGo={onGo} onAdd={onAdd} /> : null}
+        {guide ? <NextStep guide={guide} named={better.state === 'compared' ? better.title : null} onGo={onGo} /> : null}
         {o.skills.total === 0 ? <FirstLaunch overview={o} /> : null}
         <NeedsYou rows={needs} untested={untested} more={o.needsYou.more} onGo={onGo} />
         {/* Only workflows that have run: before any, the stepper above already leads to Workflows. */}
@@ -124,11 +124,12 @@ function Answer({ label, testid, big, line, sub, onOpen }: { label: string; test
 }
 
 /** The loop from a scan to proof: where you are as a named stepper, and the one action for the step you're on. */
-function NextStep({ guide, named, onGo, onAdd }: { guide: LoopGuide; named: string | null; onGo: (target: Target) => void; onAdd: () => void }) {
+function NextStep({ guide, named, onGo }: { guide: LoopGuide; named: string | null; onGo: (target: Target) => void }) {
   const now = guide.steps.find((s) => s.state === 'now');
   const { done, of } = guideProgress(guide);
   const steps: LoopStepView[] = guide.steps.map((s) => ({ id: s.id, short: LOOP_SHORT[s.id], state: s.state, detail: `${s.title}: ${s.detail}` }));
   const link = now?.link;
+  const button = stepButton(guide);
   return (
     <Tile className="space-y-3 px-5 py-4" role="region" aria-label="Next step" data-testid="next-step">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -136,9 +137,7 @@ function NextStep({ guide, named, onGo, onAdd }: { guide: LoopGuide; named: stri
           <span className="text-grave">Where you are{guide.focus && guide.focus.title !== named ? ` · ${guide.focus.title}` : ''}</span>
           <span className="sr-only" data-testid="next-step-progress">{done} of {of} steps done{now ? `; next: ${now.title}` : ''}</span>
         </div>
-        {guide.action ? (
-          <Button tone="primary" onClick={() => { const t = guide.action?.target; if (t === 'add') onAdd(); else if (t) onGo(t); }} data-testid="next-step-action">{guide.action.label}</Button>
-        ) : null}
+        {button ? <Button tone="primary" onClick={() => onGo(button.target)} data-testid="next-step-action">{button.label}</Button> : null}
       </div>
       <LoopStepper steps={steps} className="flex-wrap" />
       {link || guide.drafts.length ? (
@@ -190,7 +189,7 @@ function FirstLaunch({ overview }: { overview: Overview }) {
       <Eyebrow>What Skiller looked at</Eyebrow>
       <p className="selectable text-sm text-fog" data-testid="first-launch">
         {overview.folders.checked} agent skill folders under {overview.home}. {overview.folders.found === 0 ? 'None of them exist yet.' : `${overview.folders.found} exist, with no skills you installed.`}{' '}
-        Add a skill from GitHub or create one with + Add skill. Connecting a team arrives in a later version.
+        Add a skill from GitHub or create one with + Add skill.
       </p>
     </Tile>
   );

@@ -53,7 +53,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run }) => {
   const err = add.getByRole('alert').first();
   await assert.visible(err, 'Fetch fails with an error in the dialog', 60000);
   const message = (await err.innerText().catch(() => '')).trim();
-  assert.ok(message.length > 0, `the error says: "${message}"`);
+  assert.ok(/^Couldn't reach github\.com\. Check your connection and try again\.$/.test(message), `the error is a plain sentence, not git's output: "${message}"`);
   await say(`The dialog says: ${clip(message)}`);
   await shot('fetch-error');
 

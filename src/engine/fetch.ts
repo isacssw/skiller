@@ -72,8 +72,33 @@ export async function fetchRepo(home: string, address: RepoAddress): Promise<Fet
 }
 
 function cloneError(address: RepoAddress, error: unknown): Error {
-  const detail = error instanceof Error ? error.message.split('\n').slice(-1)[0] : String(error);
-  return new Error(`Could not fetch ${address.display}${address.ref ? ` at ${address.ref}` : ''}: ${detail}`);
+  return new Error(cloneProblem(address, error instanceof Error ? error.message : String(error)));
+}
+
+/**
+ * A failed clone in a sentence a user can act on, from git's output: git missing, the network, a repository that
+ * isn't there (or is private), a ref it doesn't have, a timeout. Anything else keeps git's last line, without the command that ran.
+ */
+export function cloneProblem(address: Pick<RepoAddress, 'url' | 'display' | 'ref'>, output: string): string {
+  const repo = address.display;
+  const host = /^https?:\/\/([^/]+)/.exec(address.url)?.[1] ?? 'the server';
+  if (/could not start|xcrun: error|invalid active developer path/.test(output)) {
+    return 'Fetching needs git, which isn\'t set up on this Mac. Run xcode-select --install, then try again.';
+  }
+  if (/timed out after/.test(output)) return `Fetching ${repo} took too long. Check your connection and try again.`;
+  if (/Could not resolve host|Failed to connect|Couldn't connect|Connection (refused|timed out)|Network is unreachable|Operation timed out/i.test(output)) {
+    return `Couldn't reach ${host}. Check your connection and try again.`;
+  }
+  if (address.url.startsWith('file://') && /does not appear to be a git repository/.test(output)) return `${repo} isn't a git repository.`;
+  if (/Repository not found|repository '.*' not found|could not read Username|Authentication failed|does not appear to be a git repository/i.test(output)) {
+    return `${repo} isn't there, or it's private. Check the address.`;
+  }
+  if (address.ref && /Remote branch .* not found|pathspec|did not match|does not take a path argument|reference is not a tree|unknown revision/i.test(output)) {
+    return `${repo} has no branch, tag or commit ${address.ref}.`;
+  }
+  const last = output.trim().split('\n').at(-1) ?? '';
+  const detail = last.replace(/^\S+(?: \S+){0,2} exited \d+: /, '').replace(/^(fatal|error): /, '');
+  return `Could not fetch ${repo}${address.ref ? ` at ${address.ref}` : ''}${detail ? `: ${detail}` : '.'}`;
 }
 
 /** Every folder under `root` with a SKILL.md (a regular file), up to six levels down. */

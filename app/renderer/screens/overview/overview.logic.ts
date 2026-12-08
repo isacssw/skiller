@@ -245,6 +245,15 @@ export function loopGuide(input: LoopInput): LoopGuide {
 }
 
 /**
+ * The Next step card's button. Adding a skill is the header's + Add skill, made primary while it is the next step,
+ * so the card adds no second Add skill button.
+ */
+export const stepButton = (g: Pick<LoopGuide, 'action'>): { label: string; target: Target } | null => {
+  const a = g.action;
+  return a && a.target !== 'add' ? { label: a.label, target: a.target } : null;
+};
+
+/**
  * The Workflows list in the order you'd look for one: the workflow the guide follows first, then those with runs, the
  * latest run first, then the rest as the engine lists them. So a workflow you just built and ran is never below
  * ones that never ran.

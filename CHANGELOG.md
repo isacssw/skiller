@@ -6,6 +6,11 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 
 - Skiller is open source under the [MIT License](LICENSE).
 - Team › Connect's address box and its error give a neutral example (`team-server`, `100.101.102.103:47830`).
+- An empty Overview no longer says connecting a team arrives later (Team › Connect works), and shows one Add skill button, not two.
+- Settings › Team links to how to set up `skiller server` on GitHub, which opens in the browser, instead of naming a file in the source.
+- Add from GitHub says what went wrong in a sentence ("Couldn't reach github.com", "… isn't there, or it's private", "… has no branch, tag or commit …") instead of git's output.
+- Workflows › Team says when the team's runs can't be read (the server offline, or another version) and why, instead of "No eval runs yet".
+- Settings › Agent writes why an agent isn't installed in its row, not only in a tooltip.
 - `skiller --help` and `skiller server --help` exit 0; with no command they still print the usage and exit 1.
 - **Trials run on Claude Code with no adapter install.** If Claude Code's ACP adapter is missing, Skiller runs trials on the signed-in `claude` CLI in the same sandbox, and it finds Node and agents under nvm. With T3 Code as the agent, trials say how to make them work in one line. Settings › Agent shows which agent drafts evals and which runs trials.
 - **Your skills only, by default.** The Overview, Skills, ⌘K, clashes and counts show the skills you wrote for Claude Code, Codex, Cursor and Antigravity. Settings › Folders › Skills shown turns on plugin, built-in, catalog and synced skills by kind. When they are shown, they are read-only and marked "came with …". Antigravity's skill folder (`~/.gemini/config/skills`) is read and can be synced to.

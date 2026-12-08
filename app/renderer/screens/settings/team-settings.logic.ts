@@ -2,6 +2,9 @@
 import type { TeamMemberView } from '../../../../src/engine/model.ts';
 import type { TeamView } from '../../../../src/engine/types.ts';
 
+/** How to set up `skiller server`, on GitHub: someone using the installed app has no checkout to read it in. */
+export const SERVER_DOCS_URL = 'https://github.com/isacssw/skiller/blob/main/docs/server.md';
+
 /** "acme · up · you are Ana, owner · synced 3m ago" */
 export function teamStatusLine(team: TeamView, ago: (iso: string | null) => string): string {
   const s = team.status;

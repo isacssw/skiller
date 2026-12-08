@@ -3,7 +3,7 @@ import type { ScorePoint } from '../../../../src/engine/model.ts';
 import type { ScoreView } from '../../../../src/engine/types.ts';
 import { Badge, Button, Eyebrow, InfoTip, Segmented, cx } from '../../ui/index.ts';
 import { ALL_CHECKS, NOT_FULLY_SCORED } from './compare.logic.ts';
-import { completionText, emptyNext, gradedText, policyLine, headline, layoutPlot, pct, rubricEyebrow, rubricText, shortDate, tickLabel, verdictWord, type Plot } from './scores.logic.ts';
+import { completionText, emptyScore, gradedText, policyLine, headline, layoutPlot, pct, rubricEyebrow, rubricText, shortDate, tickLabel, verdictWord, type Plot } from './scores.logic.ts';
 
 // The plots draw in the icon's colours (docs/design/style.md); SVG can't read Tailwind classes.
 const C = { void: '#09090b', line: '#2e2e35', grave: '#8e8e98', fog: '#a1a1aa', bone: '#ececef', blood: '#e01e37' };
@@ -17,18 +17,21 @@ const LEFT = 32;
  * Two aligned plots on one date axis (Trials passed, Rubric), compact with Expand, and a table of the
  * same runs. The bar on the first is the suite's pass policy, the one a run's PASS / FAIL is judged by.
  */
-export function ScoreStrip({ view, selected, onSelect, noSuite }: {
+export function ScoreStrip({ view, selected, onSelect, noSuite, unread }: {
   view: ScoreView | undefined;
   selected: string | undefined; onSelect: (run: string) => void; noSuite?: string;
+  /** The runs couldn't be read: whose they are ("acme's") and why. */
+  unread?: { whose: string; why: string } | undefined;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [mode, setMode] = useState<Mode>('chart');
 
-  if (!view || view.points.length === 0) {
+  if (unread || !view || view.points.length === 0) {
+    const empty = emptyScore(view, noSuite, unread);
     return (
       <section aria-label="Score over time" className="mx-8 mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl border border-line px-4 py-3">
-        <p className="text-[13px] text-bone" data-testid="score-empty">No eval runs yet</p>
-        <p className="text-xs text-grave" data-testid="score-empty-next">{emptyNext(view, noSuite)}</p>
+        <p className="text-[13px] text-bone" data-testid="score-empty">{empty.title}</p>
+        <p className="text-xs text-grave" data-testid="score-empty-next">{empty.next}</p>
       </section>
     );
   }

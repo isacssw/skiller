@@ -10,14 +10,14 @@ export const useCase = {
   steps: [
     'Open Settings › Agent.',
     'Read the Built-in agent card: who drafts evals and runs trials, the backend, and the agents on this Mac.',
-    'Pick Codex in the Agent list: it is marked not installed; its tooltip says what is missing.',
+    'Pick Codex in the Agent list: it is marked not installed, with what is missing beside it.',
     'Pick Scripted agent again and set the model field.',
     'Click Save.',
     'Open the Sandbox section and read what it covers.',
   ],
   expected: [
     'The card names the agent in use and lists each agent with installed or what is missing.',
-    'An agent that is not installed is marked "not installed"; its tooltip says which command it needs.',
+    'An agent that is not installed is marked "not installed", and its row says which command it needs, with no hover.',
     'Save keeps the choice.',
     'The Sandbox section says trials run in macOS sandbox-exec, with no network beyond the trial\'s own ports.',
   ],
@@ -45,9 +45,11 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await card.getByLabel('Agent', { exact: true }).selectOption('codex');
   const codex = card.getByRole('list', { name: 'Agents on this Mac' }).getByRole('listitem').filter({ hasText: 'Codex' });
   await assert.visible(codex.getByText('not installed'), 'Codex: not installed on this Mac');
-  const why = await codex.locator('[title]').last().getAttribute('title') ?? '';
-  assert.ok(/Install|needs|can't find/i.test(why), 'and its tooltip says what is missing', why);
-  await say(`Hovering Codex says: ${why}`);
+  const reason = codex.getByTestId('agent-missing');
+  await assert.visible(reason, 'and its row says what is missing, with no hover');
+  const why = (await reason.innerText().catch(() => '')).trim();
+  assert.ok(/Install|needs|can't find/i.test(why), `the reason is in words: "${why}"`);
+  await say(`Codex's row says: ${why}`);
   await shot('missing');
 
   await step();

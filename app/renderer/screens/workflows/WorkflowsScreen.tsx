@@ -87,6 +87,10 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
   const body = useRef<HTMLDivElement>(null);
   const findButton = useRef<HTMLButtonElement>(null);
   const [scores, setScores] = useState<ScoreView>();
+  /** Why the scores couldn't be read (the team server offline, say), so the strip doesn't claim there are no runs. */
+  const [scoresError, setScoresError] = useState<string>();
+  /** The scope and workflow the last score read was for. */
+  const errorFor = useRef<string>(undefined);
   /** The workflow `scores` were read for: until it is the one showing, the header's actions wait. */
   const [scoresFor, setScoresFor] = useState<string>();
   const [viewing, setViewing] = useState<string>();
@@ -116,11 +120,17 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
       (onTeam ? teamRead() : bridge().api.scores({ kind: 'workflow', id: entry })).then((v) => {
         if (stopped) return;
         setScores(v);
+        setScoresError(undefined);
         setScoresFor(entry);
         if (v?.running) timer = setTimeout(read, 1500);
-      }, () => { if (!stopped) { setScores(undefined); setScoresFor(entry); } });
+      }, (e: unknown) => { if (!stopped) { setScores(undefined); setScoresError(errorText(e)); setScoresFor(entry); } });
     };
     setViewing(undefined);
+    // Another workflow or scope: the last one's read error is not this one's. A re-read of the same one keeps it
+    // until the read answers, so an offline team never flashes "No eval runs yet".
+    const key = `${onTeam ? 'team' : 'mac'}:${entry}`;
+    if (errorFor.current !== key) setScoresError(undefined);
+    errorFor.current = key;
     read();
     return () => { stopped = true; if (timer) clearTimeout(timer); };
   }, [entry, scan, onTeam, entries, teamNow]);
@@ -378,7 +388,8 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
         {onTeam ? <p className="mx-8 mb-2 text-xs text-grave" data-testid="team-scope-note">{teamName}'s shared skills and its server's runs. Read-only.</p> : null}
         {/* The verdict first: is this workflow getting better? Then the scores over time, then the map. */}
         {comparePanel}
-        <ScoreStrip view={scores} selected={viewing} onSelect={setViewing} {...(onTeam ? { noSuite: `${teamName} has no team suite for this workflow yet.` } : {})} />
+        <ScoreStrip view={scores} selected={viewing} onSelect={setViewing} {...(onTeam ? { noSuite: `${teamName} has no team suite for this workflow yet.` } : {})}
+          unread={scoresError ? { whose: onTeam ? `${teamName}'s` : 'this workflow\'s', why: scoresError } : undefined} />
         {viewed && changed ? (
           <div className="mx-8 mb-2 flex flex-wrap items-center gap-3 rounded-xl border border-line-strong bg-panel px-3 py-1.5 text-xs" role="status" data-testid="viewing-run">
             <span className="font-medium text-bone">Viewing run #{viewed.number}</span>
