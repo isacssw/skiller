@@ -223,11 +223,41 @@ function electronIsolationArgs(run) {
 }
 
 // A fresh scratch home before every launch, so before and after start from the same world.
-async function freshHome(run) {
+async function freshHome(run, seed = null) {
   if (!APP.isolation.scratchHome) return;
   const { home, userData } = homeDirs(run);
   for (const dir of [home, userData]) { fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true }); }
   await APP.isolation.seedHome(run, home);
+  // A journey's own `export const seed = ({ home, run }) => …` runs after the fixture, before the app starts.
+  if (seed && !USE_REAL_HOME && !GIVEN_HOME) await seed({ home, run, repo: REPO });
+}
+
+// VERIFY_PERSONA=<json> ({ username, hostname, homedir }): what the app's main process sees as the account, so no real
+// user name, machine name or home folder reaches a frame. Patched into node:os after each launch, before the first
+// screen is driven. Recordings meant to be shared use it (flows/run-flows.mjs).
+const PERSONA = (() => { try { return process.env.VERIFY_PERSONA ? JSON.parse(process.env.VERIFY_PERSONA) : null; } catch { return null; } })();
+const PERSONA_PATCH = (_electron, persona) => {
+  const os = process.getBuiltinModule('node:os');
+  const real = os.userInfo.bind(os);
+  os.userInfo = (opts) => ({ ...real(opts), username: persona.username, homedir: persona.homedir });
+  os.hostname = () => persona.hostname;
+  process.getBuiltinModule('node:module').syncBuiltinESMExports();
+  return os.userInfo().username === persona.username && os.hostname() === persona.hostname;
+};
+
+// VERIFY_AEROSPACE_WORKSPACE=<name>: with the AeroSpace window manager, move this drive's window (by its pid, never
+// anyone else's) to that workspace so it never tiles over the windows in use. Frames are page screenshots, so the
+// recording keeps its viewport size wherever the window sits. Best effort; nothing changes in AeroSpace's config.
+function moveToWorkspace(pid) {
+  const ws = process.env.VERIFY_AEROSPACE_WORKSPACE;
+  if (!ws) return;
+  try {
+    const rows = execFileSync('aerospace', ['list-windows', '--all', '--format', '%{window-id}|%{app-pid}'], { encoding: 'utf8', timeout: 5000 });
+    for (const line of rows.split('\n')) {
+      const [id, p] = line.split('|');
+      if (Number(p) === pid) execFileSync('aerospace', ['move-node-to-workspace', '--window-id', id, ws], { timeout: 5000 });
+    }
+  } catch {}
 }
 
 // Inside the offline sandbox: does the network answer? Self-contained, so it can run in
@@ -551,7 +581,7 @@ function loggedApi(api, file, role) {
 // ---------------------------------------------------------------------------
 // A session is { page, close, video }. video() runs after close and returns the
 // evidence file, or null when nothing was recorded. `creds` (web) opens it logged in.
-async function openSession(run, { videoDir, creds } = {}) {
+async function openSession(run, { videoDir, creds, seed } = {}) {
   const pw = await import('playwright');
   if (APP.kind === 'web') {
     const browser = await pw.chromium.launch({ headless: process.env.HEADED ? false : true });
@@ -569,7 +599,7 @@ async function openSession(run, { videoDir, creds } = {}) {
     };
   }
   if (APP.electron.mode === '_electron') {
-    await freshHome(run);
+    await freshHome(run, seed);
     const native = !!videoDir && APP.electron.video === 'native';
     const pk = packaged();
     const launchApp = async () => {
@@ -590,7 +620,9 @@ async function openSession(run, { videoDir, creds } = {}) {
         run.save();
       };
       try {
+        if (PERSONA && !(await app.evaluate(PERSONA_PATCH, PERSONA))) throw new Error('VERIFY_PERSONA: the app kept its own account');
         const page = await electronWindow(app);
+        moveToWorkspace(pid);
         await page.waitForLoadState('domcontentloaded');
         await page.setViewportSize(APP.viewport).catch(() => {});
         return { app, page, quit };
@@ -770,7 +802,7 @@ async function drive(journeyPath, label) {
   let session = null;
   if (kind === 'http') session = { page: null, close: async () => {}, video: async () => null };
   else {
-    try { session = await openSession(run, { videoDir: outDir, creds }); }
+    try { session = await openSession(run, { videoDir: outDir, creds, seed: mod?.seed }); }
     catch (e) { error = e; record('INCONCLUSIVE', 'app did not start', String(e.message ?? e).split('\n')[0]); }
   }
   let page = session?.page;

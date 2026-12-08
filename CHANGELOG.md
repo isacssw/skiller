@@ -5,7 +5,7 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 ## Unreleased
 
 - Skiller is open source under the [MIT License](LICENSE).
-- The Connect dialog's example server address is a generic `teamserver` name.
+- Team › Connect's address box and its error give a neutral example (`team-server`, `100.101.102.103:47830`).
 - `skiller --help` and `skiller server --help` exit 0; with no command they still print the usage and exit 1.
 - **Trials run on Claude Code with no adapter install.** If Claude Code's ACP adapter is missing, Skiller runs trials on the signed-in `claude` CLI in the same sandbox, and it finds Node and agents under nvm. With T3 Code as the agent, trials say how to make them work in one line. Settings › Agent shows which agent drafts evals and which runs trials.
 - **Your skills only, by default.** The Overview, Skills, ⌘K, clashes and counts show the skills you wrote for Claude Code, Codex, Cursor and Antigravity. Settings › Folders › Skills shown turns on plugin, built-in, catalog and synced skills by kind. When they are shown, they are read-only and marked "came with …". Antigravity's skill folder (`~/.gemini/config/skills`) is read and can be synced to.
