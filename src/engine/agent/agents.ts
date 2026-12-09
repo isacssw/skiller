@@ -146,7 +146,7 @@ export function findCommand(command: string, path: string): string | null {
 export function launchFor(agent: AcpAgent, env: Record<string, string>, path = searchPath()): AcpLaunch | { missing: string } {
   const command = [agent.command, ...(agent.aliases ?? [])].map((c) => findCommand(c, path)).find(Boolean);
   const needs = agent.needs ? findCommand(agent.needs, path) : null;
-  if (agent.needs && !needs) return { missing: `${agent.name} needs the \`${agent.needs}\` command, installed and signed in.` };
+  if (agent.needs && !needs) return { missing: `${agent.name} needs the ${agent.needs} command, installed and signed in.` };
   if (!command && agent.cli === 'claude' && needs) {
     // No ACP adapter: run the signed-in CLI itself, with its background traffic off (the sandbox's proxy would refuse it).
     const quiet = { DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };

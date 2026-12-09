@@ -18,7 +18,7 @@ export const SERVER_USAGE = `usage:
   skiller server pair --member <id> [--no-wait]              a one-time code and three words for one of their Macs
   skiller server devices [revoke <device id>]
   skiller server agent --kind subscription|api-key [--label <name>] [--acp <agent id>] [--model <model>]
-  skiller server evals allow|disallow <member id>            with an API-key agent: who else may run team evals
+  skiller server evals allow|disallow <member id>            with an API-key agent: who else may run team deep checks
   skiller server status
   every command takes --home <dir> (default: your home folder) and --json`;
 
@@ -139,20 +139,20 @@ export async function serverCommand(argv: string[], defaultHome: string): Promis
     if (values.acp) writeAgentSettings(workspaceOf(home), { backend: 'acp', agent: values.acp, model: values.model ?? null });
     const t = readTeam(home);
     say(json, t?.settings, () => {
-      console.log(`The eval agent runs on ${values.kind === 'api-key' ? 'an API key: the owner and admins run team evals, and may allow others' : 'a subscription login: only the owner runs team evals'}.`);
+      console.log(`The agent runs on ${values.kind === 'api-key' ? 'an API key: the owner and admins run team deep checks, and may allow others' : 'a subscription login: only the owner runs team deep checks'}.`);
       console.log(`Its agent settings: ${workspaceOf(home)}/.skiller/agent.json`);
     });
     return 0;
   }
 
   if (sub === 'evals' && (a === 'allow' || a === 'disallow') && b) {
-    if (team.settings.agentKind !== 'api-key') { console.error('Only with an API-key agent: on a subscription, only the owner runs team evals.'); return 1; }
+    if (team.settings.agentKind !== 'api-key') { console.error('Only with an API-key agent: on a subscription, only the owner runs team deep checks.'); return 1; }
     if (!team.members.some((m) => m.id === b)) { console.error(`No member ${b}.`); return 1; }
     const settings = updateTeam(home, (t) => {
       t.settings.evalRunners = a === 'allow' ? [...t.settings.evalRunners.filter((x) => x !== b), b] : t.settings.evalRunners.filter((x) => x !== b);
       return t.settings;
     });
-    say(json, settings, () => console.log(`${b} ${a === 'allow' ? 'may' : 'may no longer'} run team evals.`));
+    say(json, settings, () => console.log(`${b} ${a === 'allow' ? 'may' : 'may no longer'} run team deep checks.`));
     return 0;
   }
 

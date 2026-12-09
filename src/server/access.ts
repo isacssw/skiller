@@ -57,16 +57,16 @@ export function runEvalsRefusal(m: Member, team: string, s: TeamEvalSettings): s
   if (m.role === 'owner') return null;
   if (s.agentKind !== 'api-key') {
     const unset = s.agentKind === null ? ' (its kind isn\'t set, so Skiller treats it as one)' : '';
-    return `${team}'s eval agent runs on ${kindWords({ ...s, agentKind: 'subscription' })}${unset}: only the owner runs team evals, so nobody else uses the owner's subscription.`;
+    return `${team}'s agent runs on ${kindWords({ ...s, agentKind: 'subscription' })}${unset}: only the owner runs team deep checks, so nobody else uses the owner's subscription.`;
   }
   if (m.role === 'admin' || s.evalRunners.includes(m.id)) return null;
-  return `${team}'s eval agent runs on ${kindWords(s)}: the owner and admins run team evals, and may allow you. Ask one of them.`;
+  return `${team}'s agent runs on ${kindWords(s)}: the owner and admins run team deep checks, and may allow you. Ask one of them.`;
 }
 
-/** Allowing or disallowing someone to run team evals: the owner or an admin, and only with an API-key agent. */
+/** Allowing or disallowing someone to run team deep checks: the owner or an admin, and only with an API-key agent. */
 export function allowEvalsRefusal(m: Member, team: string, s: TeamEvalSettings): string | null {
-  if (!writer(m)) return `Only the owner and admins of ${team} decide who runs team evals.`;
-  if (s.agentKind !== 'api-key') return `${team}'s eval agent runs on ${kindWords({ ...s, agentKind: 'subscription' })}: only the owner runs team evals, so nobody else can be allowed. An API-key agent can be shared.`;
+  if (!writer(m)) return `Only the owner and admins of ${team} decide who runs team deep checks.`;
+  if (s.agentKind !== 'api-key') return `${team}'s agent runs on ${kindWords({ ...s, agentKind: 'subscription' })}: only the owner runs team deep checks, so nobody else can be allowed. An API-key agent can be shared.`;
   return null;
 }
 

@@ -23,7 +23,7 @@ function TourTile() {
       <div className="flex items-center justify-between gap-4">
         <div>
           <Eyebrow className="mb-1">Tour</Eyebrow>
-          <p className="text-[13px] text-grave">Your agents, your skills, a first eval.</p>
+          <p className="text-[13px] text-grave">Your agents, your skills, a first check.</p>
         </div>
         <Button onClick={start}>Take the tour</Button>
       </div>
@@ -188,7 +188,7 @@ function AgentCard({ home }: { home: (path: string) => string }) {
     <Tile className="space-y-3 px-5 py-4" role="region" aria-label="Built-in agent">
       <Eyebrow>Built-in agent</Eyebrow>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]" data-testid="agent-setting" title="A change applies to the next session. Each run records the agent and model it used.">
-        <dt className="text-grave">Drafts evals</dt><dd className="text-bone">{view.backend === 't3' ? 'T3 Code' : view.agents.find((a) => a.id === view.agent)?.name ?? view.agent} <span className="text-grave">· read-only</span></dd>
+        <dt className="text-grave">Drafts checks</dt><dd className="text-bone">{view.backend === 't3' ? 'T3 Code' : view.agents.find((a) => a.id === view.agent)?.name ?? view.agent} <span className="text-grave">· read-only</span></dd>
         <dt className="text-grave">Runs trials</dt><dd data-testid="trial-agent" className={view.trialAgent ? 'text-bone' : 'text-blood-hot'}>{view.trialAgent ? <>{view.trialAgent} <span className="text-grave">· in Skiller's sandbox</span></> : !view.sandbox.available ? 'Nobody: Skiller has no sandbox here, so trials are off' : 'Nobody yet: install Claude Code and sign in once with claude'}</dd>
       </dl>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>

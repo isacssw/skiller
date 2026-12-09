@@ -9,7 +9,7 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 - **One meaning of workflow.** The map lists only skills that call other skills, playbooks and the ones you built; a skill's Map tab shows what it calls, and "Called by" replaces "Workflows that use it". Evals are now the Deep check, offered on coding skills, and the loop stepper is gone.
 - **The tour ends on a result.** It counts your skills and how often your agents used them, connects your agent, then checks your most used skill and opens it on its score.
 - Skills has a Sync N missing links button (it was on the Overview); a drifted or clashing skill opens on Installs, where its fix is; Settings › Team has Connect to a team…; ⌘K opens the skill you picked, not the last one; Check won't offer Draft when your agent isn't on this computer.
-- A one-trial deep check run says Smoke test, not "No verdict" beside "1 of 1 trial passed", and shows no ▲ or ▼ against a full run.
+- A one-trial deep check run says Smoke test, not "No verdict" beside "1 of 1 trial passed", and shows no ▲ or ▼ against a full run. The team's runs are under Team deep checks, and a missing agent's command reads without backticks.
 - Add from GitHub ticks nothing in a repository of many skills (one alone is ticked); its button says Pick a skill until you do.
 - **Skiller on Linux.** Each release has an AppImage for x64 and arm64 beside the Mac `.dmg`, and the AppImage updates itself from GitHub Releases as the Mac app does. On Linux Skiller says "this computer" and Ctrl+K, keeps the desktop's own title bar, and doesn't run trials yet: it has no Linux sandbox, so Evals says so and drafting works with T3 Code ([docs/linux.md](docs/linux.md)).
 - Skiller is open source under the [MIT License](LICENSE).

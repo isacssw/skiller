@@ -6,14 +6,14 @@ export function teamRunOff(team: TeamView): string | null {
   return team.offline ?? team.can?.runEvals ?? null;
 }
 
-/** The team's eval agent in words: "a subscription login (Claude): only the owner runs team evals". */
+/** The team's eval agent in words: "a subscription login (Claude): only the owner runs team deep checks". */
 export function agentLine(team: TeamView): string {
   const s = team.settings;
   if (!s) return '';
   const label = s.agentLabel ? ` (${s.agentLabel})` : '';
   return s.agentKind === 'api-key'
-    ? `The team's eval agent runs on an API key${label}: the owner and admins run team evals, and may allow others.`
-    : `The team's eval agent runs on a subscription login${label}${s.agentKind === null ? ', as its kind isn\'t set' : ''}: only the owner runs team evals.`;
+    ? `The team's agent runs on an API key${label}: the owner and admins run team deep checks, and may allow others.`
+    : `The team's eval agent runs on a subscription login${label}${s.agentKind === null ? ', as its kind isn\'t set' : ''}: only the owner runs team deep checks.`;
 }
 
 /** Your approved suites whose skills are all on the team and that the team doesn't have yet: they can be proposed. */

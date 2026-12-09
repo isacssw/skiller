@@ -397,8 +397,8 @@ describe('team evals, on the server', NEEDS_SANDBOX, () => {
 
   test('a subscription agent: an admin is refused with the reason; the owner runs it, and everyone reads the result', async () => {
     const view = await ben.engine.teamView();
-    assert.match(view.can?.runEvals ?? '', /subscription login \(Claude\): only the owner runs team evals/);
-    await assert.rejects(ben.engine.runTeamEval({ suiteId: 'skill-review-guide', scope: 'one' }), /only the owner runs team evals/);
+    assert.match(view.can?.runEvals ?? '', /subscription login \(Claude\): only the owner runs team deep checks/);
+    await assert.rejects(ben.engine.runTeamEval({ suiteId: 'skill-review-guide', scope: 'one' }), /only the owner runs team deep checks/);
     await assert.rejects(ana.engine.setEvalAccess({ member: ids.cal, allowed: true }), /nobody else can be allowed/);
 
     const started = await ana.engine.runTeamEval({ suiteId: 'skill-review-guide', scope: 'one' });

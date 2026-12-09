@@ -236,7 +236,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await page.getByRole('button', { name: 'Run one trial' }).click();
   const status = page.getByTestId('run-status');
   await assert.visible(page.getByRole('heading', { name: /^Run #1 · bug-fix v1$/ }), 'the run opens');
-  await assert.visible(status.getByText(/^(Pass|Fail|No verdict)$/), 'the trial finishes, and the run leads with its verdict word', 90000);
+  await assert.visible(status.getByText(/^Smoke test$/), 'the one trial finishes, and the run says what it is: Smoke test, no verdict', 90000);
   const cell = page.locator('[data-cell="off-by-one--1"]');
   assert.equal(await cell.getAttribute('data-outcome'), 'pass', 'the grid shows the trial passed');
   assert.equal(await cell.textContent(), '✓', 'as ✓');
@@ -271,7 +271,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   const checksY = (await checksRow.boundingBox())?.y ?? Infinity;
   const criteriaY = (await criteria.boundingBox())?.y ?? -Infinity;
   assert.ok(verdictY < checksY && checksY < criteriaY, 'the verdict line leads under the title, then the checks, then the criteria', JSON.stringify({ verdictY, checksY, criteriaY }));
-  assert.ok(/^(✓ Pass|✗ Fail|○ No verdict)\b.* · 1 of 1 trial passed · rubric \d+/.test((await page.getByTestId('run-summary').innerText()).replace(/\s+/g, ' ')), 'one verdict line: the word, trials passed, the rubric', await page.getByTestId('run-summary').innerText());
+  assert.ok(/^○ Smoke test\b.* · 1 of 1 trial passed · rubric \d+/.test((await page.getByTestId('run-summary').innerText()).replace(/\s+/g, ' ')), 'one verdict line: the word, trials passed, the rubric', await page.getByTestId('run-summary').innerText());
   const required = criteria.locator('[data-criterion-score="root-cause"]');
   const pill = await required.getByText('REQUIRED').boundingBox();
   const name = await required.locator('[data-criterion-toggle]').boundingBox();

@@ -47,7 +47,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await assert.visible(page.getByRole('heading', { name: /^Run #10 · tdd v1$/ }), 'run #10 opens', 20000);
-  await assert.visible(status.getByText(/^(Pass|Fail|No verdict)$/), 'the trial finishes with a verdict', 120000);
+  await assert.visible(status.getByText(/^(Pass|Fail|Smoke test|No verdict)$/), 'the trial finishes with a verdict', 120000);
   await shot('run-done');
 
   await step();

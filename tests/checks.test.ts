@@ -111,7 +111,7 @@ describe('does it fire?', () => {
     const { home, engine } = newHome();
     writeFileSync(join(home, '.skiller/agent.json'), JSON.stringify({ backend: 'acp', agent: 'codex', agents: [{ id: 'codex', name: 'Codex', command: '/nonexistent/codex-acp', needs: '/nonexistent/codex', apiHosts: [] }] }));
     const v = await engine.check('architect');
-    assert.match(v.blocked ?? '', /Codex needs the `\/nonexistent\/codex` command/);
+    assert.match(v.blocked ?? '', /Codex needs the \/nonexistent\/codex command/);
   });
 
   test('cancel keeps the prompts that finished', NEEDS_SANDBOX, async () => {

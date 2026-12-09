@@ -471,15 +471,15 @@ test('Settings › Team: the status line, who may change roles and eval access, 
   assert.equal(teamStatusLine(v, () => '14m ago'), 'acme at 127.0.0.1:47830 · up · you are Ana, owner · synced 14m ago');
   assert.equal(memberControls(v.members[0]!, v).role, 'The owner stays the owner.');
   assert.equal(memberControls(v.members[1]!, v).role, null);
-  const sub = teamView({ ...v, can: { ...can, allowEvals: 'acme\'s eval agent runs on a subscription login: only the owner runs team evals.' } });
-  assert.match(memberControls(v.members[2]!, sub).evals ?? '', /only the owner runs team evals/);
+  const sub = teamView({ ...v, can: { ...can, allowEvals: 'acme\'s agent runs on a subscription login: only the owner runs team deep checks.' } });
+  assert.match(memberControls(v.members[2]!, sub).evals ?? '', /only the owner runs team deep checks/);
   assert.equal(memberControls(v.members[2]!, teamView({ ...v, settings: { agentKind: 'api-key', agentLabel: 'pi', evalRunners: ['cal'] } })).allowed, true);
   assert.deepEqual(stoppable(teamView({ me: { id: 'ben', name: 'Ben', role: 'admin' }, skills: [row({ state: 'available' }, { sharedByYou: true }), row({ state: 'available' }, { name: 'tdd' })] })), ['review-guide']);
 });
 
 test('team evals: why Run is off, the agent line, and which suites can be proposed', () => {
-  assert.equal(teamRunOff(teamView({ can: { ...can, runEvals: 'only the owner runs team evals' } })), 'only the owner runs team evals');
-  assert.match(agentLine(teamView()), /subscription login \(Claude\): only the owner runs team evals/);
+  assert.equal(teamRunOff(teamView({ can: { ...can, runEvals: 'only the owner runs team deep checks' } })), 'only the owner runs team deep checks');
+  assert.match(agentLine(teamView()), /subscription login \(Claude\): only the owner runs team deep checks/);
   assert.match(agentLine(teamView({ settings: { agentKind: 'api-key', agentLabel: 'pi', evalRunners: [] } })), /API key \(pi\): the owner and admins/);
   const suite = (id: string, skills: string[], status: 'approved' | 'draft' = 'approved') => ({ id, title: id, targetKind: 'skill' as const, version: 1, status, approved: null, tasks: 1, skills, where: 'This Mac', lastRun: null, updatedAt: null });
   const local: EvalsView = { suites: [suite('skill-review-guide', ['review-guide']), suite('skill-tdd', ['tdd']), suite('draft', ['review-guide'], 'draft')], runs: [], sandbox: true };

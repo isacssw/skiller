@@ -73,7 +73,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await panel.getByTestId('proposal-applied').getByTestId('proposal-rerun').click();
   await assert.visible(page.getByRole('heading', { name: /^Run #10 · bug-fix v2$/ }), 'run #10 starts', 20000);
   await say('9 trials run in the sandbox.', 1000);
-  await assert.visible(page.getByTestId('run-status').getByText(/^(Pass|Fail|No verdict)$/), 'run #10 finishes', 400000);
+  await assert.visible(page.getByTestId('run-status').getByText(/^(Pass|Fail|Smoke test|No verdict)$/), 'run #10 finishes', 400000);
   await shot('run-done');
 
   await step();
