@@ -105,7 +105,7 @@ export type SkillerApi = {
    *  `others`: install your other skills beside it, so it competes for the agent's pick as in real use. */
   runCheck(skill: string, options?: { others?: boolean }): Promise<CheckView>;
   /** One prompt answered twice in the sandbox, with the skill installed and without, so you can judge the answers. */
-  compareAnswers(input: { skill: string; prompt: string }): Promise<CheckView>;
+  compareAnswers(input: { skill: string; prompt: string; others?: boolean }): Promise<CheckView>;
   /** Which answer of a comparison was better. */
   pickAnswer(input: { skill: string; prompt: string; pick: CheckPick }): Promise<CheckView>;
   /** Stops a run (finished prompts stay) or a draft. */
@@ -986,6 +986,8 @@ export type CheckCompareView = {
   status: 'running' | 'done';
   with: CheckAnswerView; without: CheckAnswerView;
   pick: CheckPick | null;
+  /** Your other skills installed on both sides: 0 for the skill alone against none. */
+  others: number;
   /** The skill changed since these answers. */
   edited: boolean;
 };
@@ -997,6 +999,8 @@ export type CheckRunView = {
   agent: string;
   /** Your other skills installed beside it: 0 when it ran alone. */
   others: number;
+  /** The agent, model and other skills' revisions it ran with, as one string: before → after needs the same. */
+  setup: string;
   /** Prompts it got right, of `total`. */
   right: number; total: number;
   fires: { right: number; of: number };
@@ -1029,7 +1033,7 @@ export type CheckView = {
   edited: boolean;
   /** The prompts changed since `last`: its score is on other prompts. */
   promptsChanged: boolean;
-  /** `last` ran on another agent than the run before it: a new baseline, so no before → after. */
+  /** `last` ran on another setup (agent, model or other skills) than the run before it: a new baseline, no before → after. */
   agentChanged: boolean;
   /** Your other skills a run can install beside this one. */
   othersAvailable: number;
@@ -1040,7 +1044,7 @@ export type CheckView = {
 
 export type CheckSummary = {
   skill: string;
-  last: { right: number; total: number; at: string } | null;
+  last: { right: number; total: number; errors: number; at: string } | null;
   before: { right: number; total: number } | null;
   running: boolean;
   edited: boolean;

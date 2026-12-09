@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ActionView, CheckCompareView, CheckPick, CheckPrompt, CheckResultView, CheckView, EditProposalView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import { Button, Check, cx, errorText, InfoTip, Input, LiveDot, ProposalPanel } from '../../ui/index.ts';
-import { answerMeta, blankPrompts, canImprove, capLine, delta, IMPROVE_GOAL, outcome, pickWord, progress, runMeta, score, splitLine } from '../../ui/index.ts';
+import { answerMeta, blankPrompts, canImprove, capLine, compareSetup, delta, headline, IMPROVE_GOAL, outcome, pickWord, progress, runMeta, score, splitLine } from '../../ui/index.ts';
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave' } as const;
 
@@ -57,7 +57,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   };
   const withOthers = others ?? (view?.last?.others ?? 0) > 0;
   const run = () => act(api.runCheck(name, { others: withOthers }));
-  const compare = (prompt: string) => { setComparing(prompt); act(api.compareAnswers({ skill: name, prompt })); };
+  const compare = (prompt: string) => { setComparing(prompt); act(api.compareAnswers({ skill: name, prompt, others: withOthers })); };
   const pick = (prompt: string, p: CheckPick) => act(api.pickAnswer({ skill: name, prompt, pick: p }));
   const improve = () => {
     setBusy(true);
@@ -91,15 +91,15 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
         <div data-testid="check-result">
           <div className="flex items-baseline gap-3">
             {d && view.before ? <span className="text-2xl font-semibold tabular-nums text-grave" data-testid="check-before">{score(view.before)} →</span> : null}
-            <span className="text-4xl font-semibold tabular-nums text-bone" data-testid="check-score">{score(view.last)}</span>
+            <span className={cx('font-semibold tabular-nums', headline(view.last).complete ? 'text-4xl text-bone' : 'text-2xl text-blood-hot')} data-testid="check-score">{headline(view.last).text}</span>
             {d && view.before ? (
               <span className={cx('text-sm font-semibold', d.tone === 'up' ? 'text-bone' : d.tone === 'down' ? 'text-blood-hot' : 'text-fog')} data-testid="check-delta" data-tone={d.tone}>{d.text}</span>
             ) : null}
-            <span className="text-sm text-fog">right</span>
+            {headline(view.last).complete ? <span className="text-sm text-fog">right</span> : null}
           </div>
           <p className="mt-1 text-sm text-bone" data-testid="check-split">{splitLine(view.last)}</p>
           <p className="mt-0.5 text-xs text-grave" data-testid="check-run-meta">{runMeta(view.last)}</p>
-          {view.agentChanged ? <p className="mt-2 text-xs text-fog" data-testid="check-agent-changed">New agent since the last run: a fresh baseline, so no before → after.</p> : null}
+          {view.agentChanged ? <p className="mt-2 text-xs text-fog" data-testid="check-agent-changed">New agent or setup since the last run: a fresh baseline, so no before → after.</p> : null}
           {view.edited ? <p className="mt-2 border-l-4 border-blood pl-2 text-xs text-bone" data-testid="check-edited">Edited since this score. Re-check to see if it helped.</p> : null}
           {view.promptsChanged && !view.edited ? <p className="mt-2 text-xs text-fog" data-testid="check-prompts-changed">Prompts changed since this score.</p> : null}
         </div>
@@ -171,7 +171,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
                         </div>
                         {expanded ? <Transcript result={r} /> : null}
                         {c && (comparing === p.id || c.status === 'running') ? (
-                          <Compare name={name} compare={c} busy={busy} onPick={(x) => pick(p.id, x)} onAgain={() => compare(p.id)} />
+                          <Compare name={name} compare={c} busy={busy} limits={view.limits} onPick={(x) => pick(p.id, x)} onAgain={() => compare(p.id)} onCancel={() => act(api.cancelCheck(name))} />
                         ) : null}
                       </li>
                     );
@@ -236,10 +236,18 @@ function Blocked({ text, onAgentSettings }: { text: string; onAgentSettings: () 
 }
 
 /** One prompt answered with the skill and without, side by side, and which is better. */
-function Compare({ name, compare: c, busy, onPick, onAgain }: { name: string; compare: CheckCompareView; busy: boolean; onPick: (p: CheckPick) => void; onAgain: () => void }) {
+function Compare({ name, compare: c, busy, limits, onPick, onAgain, onCancel }: {
+  name: string; compare: CheckCompareView; busy: boolean; limits: CheckView['limits']; onPick: (p: CheckPick) => void; onAgain: () => void; onCancel: () => void;
+}) {
+  // Only two finished answers can be judged: an error or a cancel on either side is nothing to compare.
+  const judgeable = c.with.state === 'done' && c.without.state === 'done';
   const sides = [{ key: 'with', label: `With ${name}`, a: c.with }, { key: 'without', label: 'Without', a: c.without }] as const;
   return (
     <div className="space-y-2 border-t border-line bg-void px-3 py-3 text-xs" data-testid="check-compare" role="region" aria-label="Compare answers">
+      <div className="flex items-center gap-2 text-[11px] text-grave">
+        <span data-testid="compare-setup">{compareSetup(c.others, name)} · ≤ {limits.secondsEach / 60} min each · ≤ ${limits.spendUsd}</span>
+        {c.status === 'running' ? <Button size="sm" tone="ghost" className="ml-auto" onClick={onCancel} data-testid="compare-cancel">Cancel</Button> : null}
+      </div>
       <div className="grid grid-cols-2 gap-2">
         {sides.map(({ key, label, a }) => (
           <div key={key} className="min-w-0 rounded-lg border border-line p-2" data-answer={key}>
@@ -249,7 +257,13 @@ function Compare({ name, compare: c, busy, onPick, onAgain }: { name: string; co
           </div>
         ))}
       </div>
-      {c.status === 'done' ? (
+      {c.status === 'done' && !judgeable ? (
+        <div className="flex items-center gap-2" data-testid="compare-unjudgeable">
+          <span className="text-fog">One side has no answer, so there's nothing to judge.</span>
+          <Button size="sm" tone="ghost" className="ml-auto" disabled={busy} onClick={onAgain}>Again</Button>
+        </div>
+      ) : null}
+      {c.status === 'done' && judgeable ? (
         <div className="flex flex-wrap items-center gap-2" data-testid="compare-pick">
           <span className="text-fog">Which is better?</span>
           {(['with', 'without', 'same'] as const).map((p) => (

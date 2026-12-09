@@ -51,11 +51,15 @@ type RunRecord = {
   agent: string;
   /** Your other skills installed beside it; missing on runs before the option: 0. */
   others?: number;
+  /** What else shaped it: the agent's id and model, and each other skill's name and revision. A run compares only with one on the same setup. */
+  setup?: string;
   results: ResultRecord[];
 };
 type AnswerRecord = CheckAnswerView;
 type CompareRecord = {
   prompt: string; text: string; agent: string; startedAt: string; revision: string;
+  /** Your other skills installed on both sides; missing on compares before the option: 0. */
+  others?: number;
   with: AnswerRecord; without: AnswerRecord; pick: CheckPick | null;
 };
 type CheckFile = { version: 1; skill: string; prompts: CheckPrompt[]; draftedBy: string | null; runs: RunRecord[]; compares: CompareRecord[] };
@@ -63,6 +67,9 @@ const PICKS: readonly CheckPick[] = ['with', 'without', 'same'];
 
 const FILE_RE = /^[A-Za-z0-9._-]+$/;
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** A run's setup, as one comparable string: the agent and model, and the other skills installed with their revisions. */
+const setupOf = (choice: { agent: { id: string }; label: string; model: string | null }, others: readonly { name: string; hash: string }[]): string =>
+  createHash('sha256').update(JSON.stringify([choice.agent.id, choice.label, choice.model, others.map((o) => `${o.name}@${o.hash}`).toSorted((x, y) => x.localeCompare(y))])).digest('hex').slice(0, 16);
 const digestOf = (prompts: CheckPrompt[]): string => createHash('sha256').update(JSON.stringify(prompts.map((p) => [p.text.trim(), p.should]))).digest('hex').slice(0, 16);
 
 /** A result is right when the agent did what the prompt's kind expects: loaded the skill, or left it alone. */
@@ -138,7 +145,7 @@ export function createChecks(ctx: ChecksContext) {
   };
 
   /** Your other skills, one copy each: what a run with others installs beside the checked one. */
-  const othersOf = (name: string): { name: string; dir: string }[] => {
+  const othersOf = (name: string): { name: string; dir: string; hash: string }[] => {
     let skills: Skill[] = [];
     try { skills = ctx.scan().skills; } catch { return []; }
     const seen = new Set<string>([name]);
@@ -147,7 +154,7 @@ export function createChecks(ctx: ChecksContext) {
       const copy = s.copies.find(isYourCopy) ?? s.copies[0];
       if (!copy) return [];
       seen.add(s.name);
-      return [{ name: s.name, dir: copy.realPath }];
+      return [{ name: s.name, dir: copy.realPath, hash: copy.hash }];
     });
   };
 
@@ -176,7 +183,7 @@ export function createChecks(ctx: ChecksContext) {
     const not = results.filter((x) => !x.should);
     const cost = results.reduce<number | null>((sum, x) => (x.costUsd === null ? sum : (sum ?? 0) + x.costUsd), null);
     return {
-      id: r.id, number: r.number, status: r.status, startedAt: r.startedAt, endedAt: r.endedAt, revision: r.revision, agent: r.agent, others: r.others ?? 0,
+      id: r.id, number: r.number, status: r.status, startedAt: r.startedAt, endedAt: r.endedAt, revision: r.revision, agent: r.agent, others: r.others ?? 0, setup: r.setup ?? `${r.agent}|${r.others ?? 0}`,
       right: done.filter((x) => x.right).length, total: results.length,
       fires: { right: should.filter((x) => x.right).length, of: should.length },
       quiet: { right: not.filter((x) => x.right).length, of: not.length },
@@ -211,7 +218,7 @@ export function createChecks(ctx: ChecksContext) {
     // Before → after: the finished run before the last one, on the same prompts and agent, alone or with your other
     // skills alike, both without errors.
     const earlier = last ? finished.slice(0, -1).findLast((r) => r.promptsDigest === last.promptsDigest) ?? null : null;
-    const comparable = earlier !== null && last !== null && earlier.agent === last.agent && (earlier.others > 0) === (last.others > 0) && earlier.errors === 0 && last.errors === 0;
+    const comparable = earlier !== null && last !== null && earlier.setup === last.setup && earlier.errors === 0 && last.errors === 0;
     const before = comparable ? earlier : null;
     const d = drafting.get(skill);
     let agent: string | null = null;
@@ -229,12 +236,12 @@ export function createChecks(ctx: ChecksContext) {
       before,
       edited: last !== null && current !== null && last.revision !== current,
       promptsChanged: last !== null && last.promptsDigest !== digestOf(f.prompts),
-      agentChanged: earlier !== null && last !== null && earlier.agent !== last.agent,
+      agentChanged: earlier !== null && last !== null && earlier.setup !== last.setup,
       othersAvailable: othersOf(skill).length,
       compares: f.compares.toReversed().map((c): CheckCompareView => ({
         prompt: c.prompt, text: c.text, agent: c.agent, startedAt: c.startedAt,
         status: c.with.state === 'running' || c.without.state === 'running' ? 'running' : 'done',
-        with: c.with, without: c.without, pick: c.pick,
+        with: c.with, without: c.without, pick: c.pick, others: c.others ?? 0,
         edited: current !== null && c.revision !== current,
       })),
       history: finished.map((r) => ({ number: r.number, right: r.right, total: r.total, at: r.endedAt ?? r.startedAt })),
@@ -447,7 +454,7 @@ export function createChecks(ctx: ChecksContext) {
     }
   };
 
-  const compare = (skill: string, promptId: string): void => {
+  const compare = (skill: string, promptId: string, withOthers: boolean): void => {
     const key = `${skill}\n${promptId}`;
     if (comparing.has(key)) throw new Error('Those answers are being compared.');
     if (running.has(skill)) throw new Error('Wait for the check to finish, or cancel it, before comparing answers.');
@@ -460,7 +467,9 @@ export function createChecks(ctx: ChecksContext) {
     const p = f.prompts.find((x) => x.id === promptId);
     if (!p) throw new Error('That prompt is gone. Pick one from the list.');
     const blank = (): AnswerRecord => ({ state: 'running', text: '', loaded: false, seconds: null, costUsd: null, reason: null });
-    const record: CompareRecord = { prompt: p.id, text: p.text, agent: choice.label, startedAt: now().toISOString(), revision: hash, with: blank(), without: blank(), pick: null };
+    // With your other skills, both sides get them: the only difference between the answers is this skill.
+    const others = withOthers ? othersOf(skill) : [];
+    const record: CompareRecord = { prompt: p.id, text: p.text, agent: choice.label, startedAt: now().toISOString(), revision: hash, others: others.length, with: blank(), without: blank(), pick: null };
     const save = () => {
       const latest = read(skill);
       latest.compares = [...latest.compares.filter((c) => c.prompt !== record.prompt), record].slice(-12);
@@ -469,7 +478,7 @@ export function createChecks(ctx: ChecksContext) {
     save();
     const controller = new AbortController();
     const spent = () => (record.with.costUsd ?? 0) + (record.without.costUsd ?? 0);
-    const sides: [AnswerRecord, Install[]][] = [[record.with, [{ name: skill, dir: source }]], [record.without, []]];
+    const sides: [AnswerRecord, Install[]][] = [[record.with, [{ name: skill, dir: source }, ...others]], [record.without, others]];
     const done = Promise.all(sides.map(([out, installs]) => answer({ choice, skill, installs, prompt: p.id, text: p.text, out, signal: controller.signal, spent, progress: save })))
       .then(() => save())
       .catch((e: unknown) => log(`Compare of ${skill} failed: ${errorText(e)}`))
@@ -484,13 +493,14 @@ export function createChecks(ctx: ChecksContext) {
     const choice = chooseTrialAgent(home);
     if (!choice) throw new Error(NO_TRIAL_AGENT);
     const { dir: source, hash } = skillOf(skill);
-    const installs: Install[] = [{ name: skill, dir: source }, ...(withOthers ? othersOf(skill) : [])];
+    const others = withOthers ? othersOf(skill) : [];
+    const installs: Install[] = [{ name: skill, dir: source }, ...others];
     const f = settle(read(skill));
     if (f.prompts.length === 0) throw new Error('Draft the prompts first, or write them.');
     const run: RunRecord = {
       id: `check-${now().getTime()}-${randomBytes(2).toString('hex')}`,
       number: (f.runs.at(-1)?.number ?? 0) + 1,
-      startedAt: now().toISOString(), endedAt: null, status: 'running', revision: hash, promptsDigest: digestOf(f.prompts), agent: choice.label, others: installs.length - 1,
+      startedAt: now().toISOString(), endedAt: null, status: 'running', revision: hash, promptsDigest: digestOf(f.prompts), agent: choice.label, others: others.length, setup: setupOf(choice, others),
       results: f.prompts.map((p) => ({ prompt: p.id, text: p.text, should: p.should, state: 'queued', seconds: null, costUsd: null, reason: null, events: [] })),
     };
     f.runs.push(run);
@@ -533,7 +543,7 @@ export function createChecks(ctx: ChecksContext) {
     return [...new Set(names)].flatMap((name): CheckSummary[] => {
       if (!FILE_RE.test(name) || !existsSync(fileOf(name))) return [];
       const v = view(name);
-      return [{ skill: name, last: v.last ? { right: v.last.right, total: v.last.total, at: v.last.endedAt ?? v.last.startedAt } : null, before: v.before ? { right: v.before.right, total: v.before.total } : null, running: v.latest?.status === 'running', edited: v.edited }];
+      return [{ skill: name, last: v.last ? { right: v.last.right, total: v.last.total, errors: v.last.errors, at: v.last.endedAt ?? v.last.startedAt } : null, before: v.before ? { right: v.before.right, total: v.before.total } : null, running: v.latest?.status === 'running', edited: v.edited }];
     });
   };
 
@@ -560,13 +570,15 @@ export function createChecks(ctx: ChecksContext) {
       return view(skill);
     },
     runCheck: async (skill: string, options?: { others?: boolean }): Promise<CheckView> => { start(skill, options?.others === true); return view(skill); },
-    compareAnswers: async ({ skill, prompt }: { skill: string; prompt: string }): Promise<CheckView> => { compare(skill, prompt); return view(skill); },
+    compareAnswers: async ({ skill, prompt, others }: { skill: string; prompt: string; others?: boolean }): Promise<CheckView> => { compare(skill, prompt, others === true); return view(skill); },
     pickAnswer: async ({ skill, prompt, pick }: { skill: string; prompt: string; pick: CheckPick }): Promise<CheckView> => {
       if (!PICKS.includes(pick)) throw new Error('Pick with, without or same.');
       const f = read(skill);
       const c = f.compares.find((x) => x.prompt === prompt);
       if (!c) throw new Error('Compare those answers first.');
       if (c.with.state === 'running' || c.without.state === 'running') throw new Error('Wait for both answers.');
+      // A judgment needs two answers: an error or a cancel on either side is nothing to judge.
+      if (c.with.state !== 'done' || c.without.state !== 'done') throw new Error('One side has no answer. Compare again.');
       c.pick = pick;
       write(f);
       return view(skill);

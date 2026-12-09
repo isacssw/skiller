@@ -84,6 +84,8 @@ export default async ({ page, assert, shot, run }) => {
   const row = check.getByLabel('Should load it').getByRole('listitem').first();
   await row.getByTestId('compare-open').click();
   const compare = row.getByTestId('check-compare');
+  // Ticked, both sides get your others: it says so, with its limits.
+  await assert.visible(compare.getByTestId('compare-setup').getByText(/^Both sides have your \d+ other skills; only architect differs · ≤ 2 min each · ≤ \$1$/), 'it says what it compares, and its limits');
   await assert.visible(compare.getByTestId('compare-pick'), 'both answers arrive, then: Which is better?', 60000);
   const answers = await compare.getByTestId('answer-text').allInnerTexts();
   assert.equal(answers.length, 2, 'two answers, side by side');

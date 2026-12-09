@@ -70,7 +70,7 @@ describe('does it fire?', () => {
     const fired = first.last?.results.find((r) => r.state === 'fired');
     assert.ok(fired?.events.some((e) => e.kind === 'skill' && /architect/.test(e.text)), 'the transcript shows the load');
     assert.equal(readFileSync(skillMd, 'utf8'), original, 'a check never writes to the skill');
-    assert.deepEqual((await engine.checks()).find((c) => c.skill === 'architect'), { skill: 'architect', last: { right: 4, total: 6, at: first.last?.endedAt ?? '' }, before: null, running: false, edited: false });
+    assert.deepEqual((await engine.checks()).find((c) => c.skill === 'architect'), { skill: 'architect', last: { right: 4, total: 6, errors: 0, at: first.last?.endedAt ?? '' }, before: null, running: false, edited: false });
 
     const proposal = await engine.proposeEdit({ skill: 'architect', goal: 'Fire on the prompts it missed.', fromCheck: true });
     const done = await until(() => engine.proposal(proposal.id), (p: EditProposalView) => p.status !== 'drafting', 'the proposal');
@@ -122,7 +122,7 @@ describe('does it fire?', () => {
   });
 
   test('with your other skills installed: the run says how many, and compares only with runs alike', NEEDS_SANDBOX, async () => {
-    const { engine } = newHome();
+    const { engine, skillMd } = newHome();
     await engine.saveCheckPrompts({ skill: 'tdd', prompts: [{ id: 'a', text: 'Write the failing test first, then the code.', should: true }, { id: 'b', text: 'What time is it in Tokyo?', should: false }] });
     const ready = await engine.check('tdd');
     assert.ok(ready.othersAvailable > 0, 'the fixture home has other skills of yours');
@@ -138,6 +138,17 @@ describe('does it fire?', () => {
     await engine.runCheck('tdd', { others: true });
     const again = await until(() => engine.check('tdd'), (v) => finished(v) && v.latest?.number === 3, 'a second run with others');
     assert.equal(again.before?.number, 2, 'two runs with others compare');
+    // Another skill of yours changed: the competition changed, so it's a fresh baseline.
+    writeFileSync(skillMd, `${readFileSync(skillMd, 'utf8')}\nEdited.\n`);
+    await engine.scan();
+    await engine.runCheck('tdd', { others: true });
+    const changed = await until(() => engine.check('tdd'), (v) => finished(v) && v.latest?.number === 4, 'a run after another skill changed');
+    assert.equal(changed.before, null, 'another skill\'s new revision: no before → after');
+    assert.equal(changed.agentChanged, true, 'and it says the setup changed');
+    // Compare answers with your others: both sides get them.
+    await engine.compareAnswers({ skill: 'tdd', prompt: 'a', others: true });
+    const compared = await until(() => engine.check('tdd'), (v) => v.compares[0]?.status === 'done', 'both answers with others');
+    assert.equal(compared.compares[0]?.others, ready.othersAvailable);
   });
 
   test('compare answers: one prompt answered with the skill and without, and which is better', NEEDS_SANDBOX, async () => {
@@ -174,6 +185,12 @@ describe('does it fire?', () => {
     assert.equal(run.last?.results[0]?.state, 'error');
     assert.equal(run.last?.right, 0);
     assert.equal(run.last?.errors, 1);
+    // Nothing to judge when a side has no answer.
+    await engine.saveCheckPrompts({ skill: 'tdd', prompts: [{ id: 'a', text: 'Write the failing test first.', should: true }, { id: 'b', text: 'What time is it in Tokyo?', should: false }] });
+    await engine.compareAnswers({ skill: 'tdd', prompt: 'a' });
+    const failed = await until(() => engine.check('tdd'), (v) => v.compares[0]?.status === 'done', 'both sides, failed');
+    assert.equal(failed.compares[0]?.with.state, 'error');
+    await assert.rejects(engine.pickAnswer({ skill: 'tdd', prompt: 'a', pick: 'with' }), /no answer/, 'a failed side can\'t be judged');
   });
 
   test('a picked agent that is not on this computer blocks Draft and Run, saying what is missing', NEEDS_SANDBOX, async () => {

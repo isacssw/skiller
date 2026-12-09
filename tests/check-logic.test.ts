@@ -2,7 +2,7 @@
 // Skills list's Used and Check cells, and the strip's counts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerMeta, canImprove, capLine, checkCell, delta, isCoding, outcome, pickWord, progress, runCost, runMeta, score, splitLine, stripCounts, usageSources, usageWindow, usesText } from '../app/renderer/ui/check.logic.ts';
+import { answerMeta, canImprove, capLine, checkCell, compareSetup, headline, delta, isCoding, outcome, pickWord, progress, runCost, runMeta, score, splitLine, stripCounts, usageSources, usageWindow, usesText } from '../app/renderer/ui/check.logic.ts';
 import type { CheckResultView, UsageView } from '../src/engine/types.ts';
 
 const result = (state: CheckResultView['state'], should: boolean, right: boolean | null): Pick<CheckResultView, 'state' | 'right' | 'should'> => ({ state, should, right });
@@ -59,10 +59,10 @@ test('Skills: the Used and Check cells, and the strip counts used, quiet and che
   assert.equal(usesText(0), '');
   assert.deepEqual(checkCell(undefined), { text: '', delta: null, label: 'not checked' });
   const at = '';
-  assert.equal(checkCell({ skill: 'a', last: { right: 6, total: 6, at }, before: { right: 4, total: 6 }, running: false, edited: false }).label, '6/6 right, ▲ +2 from 4/6');
+  assert.equal(checkCell({ skill: 'a', last: { right: 6, total: 6, errors: 0, at }, before: { right: 4, total: 6 }, running: false, edited: false }).label, '6/6 right, ▲ +2 from 4/6');
   assert.equal(checkCell({ skill: 'a', last: null, before: null, running: true, edited: false }).text, 'checking…');
   const usage: UsageView = { days: 30, sources: [{ source: 'claude-code', label: 'Claude Code', sessions: 312 }, { source: 'codex', label: 'Codex', sessions: 40 }], skills: { a: { uses: 3, last: '' } } };
-  assert.deepEqual(stripCounts(['a', 'b', 'b'], usage, [{ skill: 'b', last: { right: 1, total: 2, at }, before: null, running: false, edited: false }]), { used: 1, quiet: 1, checked: 1 });
+  assert.deepEqual(stripCounts(['a', 'b', 'b'], usage, [{ skill: 'b', last: { right: 1, total: 2, errors: 0, at }, before: null, running: false, edited: false }]), { used: 1, quiet: 1, checked: 1 });
   assert.deepEqual(stripCounts(['a'], undefined, []), { used: null, quiet: null, checked: 0 }, 'no logs: no used or quiet, never 0');
   assert.deepEqual(stripCounts(['a', 'b'], undefined, [], ['a']), { used: null, quiet: null, checked: 1 }, 'a deep check result counts as checked');
   assert.equal(usageSources(usage), 'Claude Code (312 sessions), Codex (40)');
@@ -86,4 +86,18 @@ test('the uses window names the logs it read', () => {
   assert.equal(usageWindow({ days: 30, sources: [src('Claude Code'), src('Codex')] }), 'last 30 days of Claude Code and Codex logs');
   assert.equal(usageWindow({ days: 30, sources: [src('Claude Code')] }), 'last 30 days of Claude Code logs');
   assert.equal(usageWindow({ days: 30, sources: [] }), 'last 30 days');
+});
+
+test('a run with errors is incomplete, never a score; an all-errored run is not checked', () => {
+  const at = '';
+  assert.deepEqual(headline({ right: 4, total: 6, errors: 0 }), { text: '4/6', complete: true });
+  assert.deepEqual(headline({ right: 0, total: 2, errors: 2 }), { text: 'Incomplete', complete: false });
+  assert.equal(checkCell({ skill: 'a', last: { right: 0, total: 2, errors: 2, at }, before: null, running: false, edited: false }).text, 'incomplete');
+  assert.deepEqual(stripCounts(['a'], undefined, [{ skill: 'a', last: { right: 0, total: 2, errors: 2, at }, before: null, running: false, edited: false }]), { used: null, quiet: null, checked: 0 });
+  assert.deepEqual(stripCounts(['a'], undefined, [{ skill: 'a', last: { right: 1, total: 2, errors: 1, at }, before: null, running: false, edited: false }]), { used: null, quiet: null, checked: 1 }, 'some answers: still checked, shown as incomplete');
+});
+
+test('Compare answers says what it compares', () => {
+  assert.equal(compareSetup(0, 'tdd'), 'tdd alone, against no skills');
+  assert.equal(compareSetup(7, 'tdd'), 'Both sides have your 7 other skills; only tdd differs');
 });

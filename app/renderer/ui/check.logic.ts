@@ -76,6 +76,8 @@ export function checkCell(c: CheckSummary | undefined): { text: string; delta: R
   if (!c) return { text: '', delta: null, label: 'not checked' };
   if (c.running && !c.last) return { text: 'checking…', delta: null, label: 'checking' };
   if (!c.last) return { text: '', delta: null, label: 'not checked' };
+  // A run with errors has no score to show: some prompts never got an answer.
+  if (c.last.errors > 0) return { text: 'incomplete', delta: null, label: `incomplete: ${c.last.errors} error${c.last.errors === 1 ? '' : 's'}` };
   const d = delta(c.before, c.last);
   return { text: score(c.last), delta: d, label: `${score(c.last)} right${d ? `, ${d.text} from ${c.before ? score(c.before) : ''}` : ''}${c.edited ? ', edited since' : ''}` };
 }
@@ -87,7 +89,8 @@ export const usesText = (n: number | undefined): string => (n ? `${n}×` : '');
 export function stripCounts(names: string[], usage: UsageView | undefined, checks: CheckSummary[], deep: readonly string[] = []): { used: number | null; quiet: number | null; checked: number } {
   const unique = [...new Set(names)];
   // Checked: a "Does it fire?" score, or a deep check with a verdict. Either is proof the row can show.
-  const checked = new Set([...checks.filter((c) => c.last).map((c) => c.skill), ...deep]);
+  // A run where every prompt errored proves nothing: not checked.
+  const checked = new Set([...checks.filter((c) => c.last && c.last.errors < c.last.total).map((c) => c.skill), ...deep]);
   if (!usage || usage.sources.length === 0) return { used: null, quiet: null, checked: unique.filter((n) => checked.has(n)).length };
   const used = unique.filter((n) => (usage.skills[n]?.uses ?? 0) > 0).length;
   return { used, quiet: unique.length - used, checked: unique.filter((n) => checked.has(n)).length };
@@ -116,3 +119,11 @@ export const canImprove = (v: Pick<CheckView, 'last'>, editable: boolean): boole
 /** Blank prompts to write by hand: three of each kind. */
 export const blankPrompts = (): { id: string; text: string; should: boolean }[] =>
   [...[1, 2, 3].map((i) => ({ id: `s${i}`, text: '', should: true })), ...[1, 2, 3].map((i) => ({ id: `n${i}`, text: '', should: false }))];
+
+/** What the big number says: the score, or "Incomplete" when prompts errored (their split line says how many). */
+export const headline = (r: Pick<CheckRunView, 'right' | 'total' | 'errors'>): { text: string; complete: boolean } =>
+  r.errors > 0 ? { text: 'Incomplete', complete: false } : { text: score(r), complete: true };
+
+/** What Compare answers compares, said on it: the skill alone against none, or with your other skills on both sides. */
+export const compareSetup = (others: number, name: string): string =>
+  others > 0 ? `Both sides have your ${others} other skill${others === 1 ? '' : 's'}; only ${name} differs` : `${name} alone, against no skills`;
