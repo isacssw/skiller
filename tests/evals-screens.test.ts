@@ -162,8 +162,8 @@ test('beside Trials per task, the total is short; the sum and its cost sit in th
   assert.equal(trialsTotal(1, 1, null), '= 1 trial');
 });
 
-test('Deep checks counts say "no local runs yet" when only the team has runs', () => {
-  assert.equal(countsLine(1, 0, 0), '1 suite · no runs yet');
-  assert.equal(countsLine(1, 0, 2), '1 suite · no local runs yet');
-  assert.equal(countsLine(2, 1, 2), '2 suites · 1 run');
+test('Deep checks counts the team runs it lists, and leaves out a zero', () => {
+  assert.equal(countsLine(1, 0, 0), '1 suite');
+  assert.equal(countsLine(1, 0, 2), '1 suite · 2 team runs', 'never "no runs" beside a list of team runs');
+  assert.equal(countsLine(2, 1, 2), '2 suites · 1 run · 2 team runs');
 });

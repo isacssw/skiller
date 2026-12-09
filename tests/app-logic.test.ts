@@ -426,6 +426,7 @@ test('the Team tile: Connect, up, offline with when it synced and Retry, not pai
   assert.equal(up.state === 'up' && teamTile({ ...up, state: 'offline' }, NOW).action, 'retry');
   assert.equal(up.state === 'up' && teamTile({ ...up, state: 'offline', syncedAt: null }, NOW).detail, 'offline · synced never');
   assert.equal(up.state === 'up' && teamTile({ ...up, state: 'not-paired' }, NOW).action, 'pair');
+  assert.equal(up.state === 'up' && teamTile({ ...up, state: 'mismatch' }, NOW).detail, 'other version', 'a version mismatch is not called offline');
   assert.match(connectProblem('', 'K7Q4MX') ?? '', /address/);
   assert.match(connectProblem('teamserver', 'K7Q') ?? '', /6 characters/);
   assert.equal(connectProblem('teamserver', 'k7q-4mx'), null);

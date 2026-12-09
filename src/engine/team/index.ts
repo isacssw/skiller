@@ -85,7 +85,7 @@ export function createTeam(ctx: TeamContext) {
   const cachePath = join(dir, 'cache.json');
   const revisionsDir = join(dir, 'revisions');
   const probes = new Map<string, { probe: Probe; code: string; until: number }>();
-  let live: { state: 'up' | 'offline' | 'connecting' | 'not-paired'; error: string | null; mismatch?: boolean } = { state: 'connecting', error: null };
+  let live: { state: 'up' | 'offline' | 'mismatch' | 'connecting' | 'not-paired'; error: string | null } = { state: 'connecting', error: null };
   let follower: { stop: () => void } | null = null;
   let onChange: (() => void) | null = null;
 
@@ -109,11 +109,11 @@ export function createTeam(ctx: TeamContext) {
     return { state: live.state, team: p.team, address: p.address, member: c?.snapshot.me ?? p.member, syncedAt: c?.syncedAt ?? null, error: live.error };
   };
 
-  const setLive = (state: typeof live.state, error: string | null = null, mismatch = false): void => {
+  const setLive = (state: typeof live.state, error: string | null = null): void => {
     // A version mismatch stays the reason until the server answers again: a dropped stream while it lasts says nothing new.
-    if (state === 'offline' && !mismatch && live.mismatch) return;
+    if (state === 'offline' && live.state === 'mismatch') return;
     const changed = live.state !== state || live.error !== error;
-    live = { state, error, mismatch };
+    live = { state, error };
     if (changed) onChange?.();
   };
 
@@ -122,7 +122,7 @@ export function createTeam(ctx: TeamContext) {
     const p = paired();
     if (!p) return 'Not connected to a team. Connect from the Team tile.';
     if (live.state === 'not-paired') return live.error ?? `${Here} isn't paired with ${p.team} any more. Pair again.`;
-    if (live.state === 'offline' && live.mismatch && live.error) return `${live.error} Team actions wait until both run the same version.`;
+    if (live.state === 'mismatch') return `${live.error ?? 'The app and the server need the same Skiller version.'} Team actions wait until both match.`;
     if (live.state === 'offline') {
       const c = cache();
       return `${p.team} is offline${c ? ` (synced ${ago(c.syncedAt, now())})` : ''}: team actions wait until it's back. ${live.error ?? ''}`.trim();
@@ -144,7 +144,7 @@ export function createTeam(ctx: TeamContext) {
         throw new Error(offlineReason() ?? error.message);
       }
       if (error instanceof NotPaired) setLive('not-paired', error.message);
-      if (error instanceof VersionMismatch) setLive('offline', error.message, true);
+      if (error instanceof VersionMismatch) setLive('mismatch', error.message);
       throw error;
     }
   };
@@ -354,7 +354,7 @@ export function createTeam(ctx: TeamContext) {
 
     teamSync: async (): Promise<TeamView> => {
       if (!paired()) return view();
-      try { await sync(8000); } catch (error) { if (!(error instanceof NotPaired) && live.state !== 'offline') setLive('offline', message(error)); }
+      try { await sync(8000); } catch (error) { if (!(error instanceof NotPaired) && live.state !== 'offline' && live.state !== 'mismatch') setLive('offline', message(error)); }
       if (!follower && onChange) startFollow();
       return view();
     },

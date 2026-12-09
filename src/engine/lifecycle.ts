@@ -150,7 +150,8 @@ export function createLifecycle(ctx: LifecycleContext) {
   const sourceLabel = (skill: Skill | undefined, entry: LockEntry | undefined): string | null => {
     const p = entry?.provenance;
     if (p?.kind === 'github') return p.url.replace(/^https:\/\/github\.com\//, '').replace(/^file:\/\//, '');
-    if (p?.kind === 'local') return entry?.owned ? `local · ${tilde(dirname(entry.source))}` : tilde(entry?.source ?? '');
+    // A local skill Skiller didn't make has no source: its own folder is where it lives, not where it came from.
+    if (p?.kind === 'local') return entry?.owned ? `local · ${tilde(dirname(entry.source))}` : null;
     return skill?.source?.url?.replace(/^https:\/\/(github\.com\/)?/, '') ?? null;
   };
 

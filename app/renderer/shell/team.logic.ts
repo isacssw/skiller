@@ -25,6 +25,7 @@ export function teamTile(status: TeamStatus, now: Date): TeamTileView {
     case 'up': return { dot: 'up', label: status.team, detail: 'up', action: 'settings' };
     case 'connecting': return { dot: 'off', label: status.team, detail: 'connecting…', action: 'settings' };
     case 'offline': return { dot: 'off', label: status.team, detail: `offline · synced ${ago(status.syncedAt, now)}`, action: 'retry' };
+    case 'mismatch': return { dot: 'off', label: status.team, detail: 'other version', action: 'settings' };
     case 'not-paired': return { dot: 'off', label: status.team, detail: 'not paired', action: 'pair' };
   }
 }

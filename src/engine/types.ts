@@ -306,7 +306,7 @@ export type EvalsSummary = {
  */
 export type TeamStatus =
   | { state: 'unpaired' }
-  | { state: 'up' | 'offline' | 'connecting' | 'not-paired'; team: string; address: string; member: { id: string; name: string; role: Role }; syncedAt: string | null; error: string | null };
+  | { state: 'up' | 'offline' | 'mismatch' | 'connecting' | 'not-paired'; team: string; address: string; member: { id: string; name: string; role: Role }; syncedAt: string | null; error: string | null };
 
 export type Overview = {
   home: string;

@@ -476,10 +476,10 @@ export function trialsTotal(tasks: number, k: number, perTrial: StudioView['perT
   return cost ? `${head} ≈ ${cost}` : head;
 }
 
-/** Deep checks' counts: "1 suite · 2 runs". With none of yours but team runs below, "no local runs yet", not "no runs yet". */
+/** Deep checks' counts: "1 suite · 2 runs · 3 team runs"; a zero is left out, never "no runs" beside a list of runs. */
 export function countsLine(suites: number, runs: number, teamRuns: number): string {
-  const none = teamRuns > 0 ? 'no local runs yet' : 'no runs yet';
-  return `${suites} suite${suites === 1 ? '' : 's'} · ${runs === 0 ? none : `${runs} run${runs === 1 ? '' : 's'}`}`;
+  const n = (k: number, word: string) => `${k} ${word}${k === 1 ? '' : 's'}`;
+  return [n(suites, 'suite'), runs ? n(runs, 'run') : '', teamRuns ? n(teamRuns, 'team run') : ''].filter(Boolean).join(' · ');
 }
 
 /** Evals' headline: the latest run, how it went, and on what. Null with no runs yet. */

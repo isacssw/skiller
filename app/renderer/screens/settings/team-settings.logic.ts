@@ -10,7 +10,7 @@ export function teamStatusLine(team: TeamView, ago: (iso: string | null) => stri
   const s = team.status;
   if (s.state === 'unpaired') return 'Not connected to a team.';
   const who = team.me ? ` · you are ${team.me.name}, ${team.me.role}` : '';
-  const word = s.state === 'not-paired' ? 'not paired' : s.state;
+  const word = s.state === 'not-paired' ? 'not paired' : s.state === 'mismatch' ? 'other version' : s.state;
   return `${s.team} at ${s.address} · ${word}${who} · synced ${ago(s.syncedAt)}`;
 }
 
