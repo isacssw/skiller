@@ -55,7 +55,7 @@ export function App() {
     return () => window.removeEventListener('skiller-tour', read);
   }, []);
 
-  /** The team as this Mac sees it (cached when offline), and the Overview's counts that depend on it. */
+  /** The team as this Mac sees it (cached when offline), and the counts (Skills' strip, the Inbox) that depend on it. */
   const loadTeam = useCallback((sync = false) => {
     const api = bridge().api;
     (sync ? api.teamSync() : api.teamView()).then(setTeam, () => {}).finally(() => { void api.overview().then(setOverview, () => {}); });

@@ -35,8 +35,8 @@ const USER_FOLDER: Record<Agent, string> = {
 };
 
 /**
- * One row per agent, found ones first. `skills` counts your skills the agent loads, from every folder it reads, as the
- * Overview counts them; without the Overview's coverage, those folders' own. The shared folder is no agent: it shows
+ * One row per agent, found ones first. `skills` counts your skills the agent loads, from every folder it reads, from the
+ * engine's coverage; without it, those folders' own. The shared folder is no agent: it shows
  * as a row only when Skiller can't read it.
  */
 export function agentRows(scan: Pick<ScanResult, 'locations'> & { home?: string }, coverage?: Pick<AgentCoverage, 'agent' | 'loadable'>[]): AgentRow[] {

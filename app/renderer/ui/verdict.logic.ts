@@ -3,7 +3,7 @@ import type { RunCompare } from '../../../src/engine/types.ts';
 type Verdict = Exclude<RunCompare['verdict'], null | 'not comparable'>;
 
 /**
- * The one name for a comparison's verdict, wherever it shows (Overview, Before / after, a workflow row): a word and a
+ * The one name for a comparison's verdict, wherever it shows (Before / after, a map row): a word and a
  * glyph. Better: more passes or a better metric, nothing worse. Worse: fewer, or only worse. Mixed: both. Same: no
  * threshold moved.
  */

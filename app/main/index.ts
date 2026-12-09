@@ -117,15 +117,15 @@ function createWindow(): BrowserWindow {
   return win;
 }
 
-/** Waits for the Overview (the first scan) to render, or the first-launch tour on a home Skiller hasn't used; fails after a minute. */
+/** Waits for Skills (the first scan) to render, or the first-launch tour on a home Skiller hasn't used; fails after a minute. */
 async function runSmoke(win: BrowserWindow): Promise<void> {
   const shown = await win.webContents.executeJavaScript(`new Promise((resolve) => {
     const started = Date.now();
-    const look = () => document.querySelector('[data-testid="overview-summary"], [data-testid="tour"]') ? resolve(true)
+    const look = () => document.querySelector('table[aria-label="Skills"], [data-testid="skills-empty"], [data-testid="tour"]') ? resolve(true)
       : Date.now() - started > 60000 ? resolve(false) : setTimeout(look, 100);
     look();
   })`) as unknown;
-  console.log(shown === true ? 'smoke: ok, the Overview (or the tour) rendered' : 'smoke: FAIL, neither the Overview nor the tour rendered');
+  console.log(shown === true ? 'smoke: ok, Skills (or the tour) rendered' : 'smoke: FAIL, neither Skills nor the tour rendered');
   // On Linux, how the AppImage ran: from its FUSE mount (APPDIR under /tmp/.mount_*) or extracted, and whether its
   // AppRun turned Chromium's sandbox off (it adds --no-sandbox where unprivileged user namespaces are blocked).
   if (process.platform === 'linux') {

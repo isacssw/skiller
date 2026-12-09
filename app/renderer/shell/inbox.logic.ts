@@ -1,4 +1,4 @@
-// What the Inbox count stands for, in words: the sidebar badge's label and the Overview's Inbox row. Pure.
+// What the Inbox count stands for, in words: the Inbox button's label on Skills. Pure.
 import type { InboxItem } from '../../../src/engine/types.ts';
 
 const n = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
