@@ -103,6 +103,8 @@ export default async ({ page, assert, shot, run, log }) => {
   await check.getByTestId('check-rerun').click();
   await page.waitForFunction(() => /\/12$/.test(document.querySelector('[data-testid="check-score"]')?.textContent ?? ''), null, { timeout: 90000 });
   log(`twelve prompts: ${await check.getByTestId('check-score').innerText()}`);
+  // A fresh miss after an applied edit: Improve… is offered again, in the same drawer.
+  if (!/^12\/12$/.test(await check.getByTestId('check-score').innerText())) await assert.visible(check.getByTestId('check-improve'), 'a new miss after Apply: Improve… again, no reopening');
   await shot('check-fresh');
 
   // Checks live under .skiller/checks, never in the skill.

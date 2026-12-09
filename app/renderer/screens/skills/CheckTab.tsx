@@ -198,7 +198,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
               <Button tone="primary" disabled={busy || view.blocked !== null} onClick={run} data-testid="check-run">Run</Button>
             ) : (
               <>
-                {canImprove(view, editable) && !view.edited && !proposal ? <Button tone="primary" disabled={busy} onClick={improve} data-testid="check-improve">Improve…</Button> : null}
+                {canImprove(view, editable) && !view.edited && !panel ? <Button tone="primary" disabled={busy} onClick={improve} data-testid="check-improve">Improve…</Button> : null}
                 {panelRechecks ? null : <Button tone={view.edited || view.promptsChanged ? 'primary' : 'handle'} disabled={busy || view.blocked !== null} onClick={run} data-testid="check-rerun">Re-check</Button>}
               </>
             )}

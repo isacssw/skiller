@@ -168,14 +168,16 @@ export function createProposals(ctx: ProposalsContext) {
       }
     }
     if (r.check) {
-      lines.push('', `Check #${r.check.number} gave an agent prompts in an empty folder with only this skill installed. Agents decide whether to load a skill mostly from its name and description (the frontmatter), so start there.`);
+      const triggers = r.check.missed.length + r.check.extra.length > 0;
+      if (triggers) lines.push('', `Check #${r.check.number} gave an agent prompts in an empty folder with this skill installed. Agents decide whether to load a skill mostly from its name and description (the frontmatter), so start there.`);
       if (r.check.missed.length) lines.push('It should have loaded the skill for these and didn\'t:', ...r.check.missed.map((t) => `- "${t}"`));
       if (r.check.extra.length) lines.push('It loaded the skill for these, which aren\'t its job:', ...r.check.extra.map((t) => `- "${t}"`));
       for (const u of r.check.unhelpful ?? []) {
         lines.push('', `For "${u.prompt}" it loaded the skill, but the person judged the answer ${u.pick === 'without' ? 'worse than without it' : 'no better than without it'}. Make the skill's guidance earn its place for requests like this.`,
           'With the skill:', u.with.slice(0, 1500), 'Without it:', u.without.slice(0, 1500));
       }
-      lines.push('Describe the kind of request the skill is for, in the words people use, and what it is not for. Don\'t paste these prompts in.');
+      if (triggers) lines.push('Describe the kind of request the skill is for, in the words people use, and what it is not for. Don\'t paste these prompts in.');
+      else lines.push('', 'It loads when it should. Improve what it tells the agent to do, so its answers beat the ones without it. Don\'t paste these prompts in.');
     }
     if (previous?.files) {
       lines.push('', 'Your last proposal is below. Revise it as the person asks.');

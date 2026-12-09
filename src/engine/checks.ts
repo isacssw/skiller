@@ -332,8 +332,12 @@ export function createChecks(ctx: ChecksContext) {
         write({ ...f, prompts: fresh ? [...had, ...added].slice(0, 12) : drafted, draftedBy: choice.label });
         drafting.delete(skill);
       } catch (error) {
-        entry.error = errorText(error);
-        log(`Check draft for ${skill} failed: ${entry.error}`);
+        // A cancel is not a failure: no red "Stopped.", just the prompts as they were.
+        if (controller.signal.aborted) drafting.delete(skill);
+        else {
+          entry.error = errorText(error);
+          log(`Check draft for ${skill} failed: ${entry.error}`);
+        }
       } finally {
         entry.done = null;
         try { rmSync(workdir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* temp */ }

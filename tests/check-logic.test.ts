@@ -2,7 +2,7 @@
 // Skills list's Used and Check cells, and the strip's counts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerMeta, canImprove, capLine, checkCell, compareSetup, headline, delta, isCoding, outcome, pickWord, progress, runCost, runMeta, score, splitLine, stripCounts, usageSources, usageWindow, usesText } from '../app/renderer/ui/check.logic.ts';
+import { answerMeta, canImprove, capLine, checkCell, compareSetup, hasScore, headline, delta, isCoding, outcome, pickWord, progress, runCost, runMeta, score, splitLine, stripCounts, usageSources, usageWindow, usesText } from '../app/renderer/ui/check.logic.ts';
 import type { CheckResultView, UsageView } from '../src/engine/types.ts';
 
 const result = (state: CheckResultView['state'], should: boolean, right: boolean | null): Pick<CheckResultView, 'state' | 'right' | 'should'> => ({ state, should, right });
@@ -103,4 +103,11 @@ test('a run with errors is incomplete, never a score; an all-errored run is not 
 test('Compare answers says what it compares', () => {
   assert.equal(compareSetup(0, 'tdd'), 'tdd alone, against no skills · an empty folder, read and search only');
   assert.equal(compareSetup(7, 'tdd'), 'Both sides have your 7 other skills; only tdd differs · an empty folder, read and search only');
+});
+
+test('Checked: one predicate for the count and the filter', () => {
+  const at = '';
+  assert.equal(hasScore({ skill: 'a', last: { right: 0, total: 2, errors: 2, at }, before: null, running: false, edited: false }), false, 'all errors: not checked');
+  assert.equal(hasScore({ skill: 'a', last: { right: 1, total: 2, errors: 1, at }, before: null, running: false, edited: false }), true);
+  assert.equal(hasScore(undefined), false);
 });

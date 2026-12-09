@@ -6,7 +6,7 @@ import type { SkillSelect, SkillsFocus } from '../../shell/nav.logic.ts';
 import { Badge, Button, Check, Icon, InfoTip, Input, PageHeader, Segmented, Select, StateMark, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { SkillDrawer } from './SkillDrawer.tsx';
-import { checkCell, stripCounts, usageSources, usageWindow, usesText } from '../../ui/index.ts';
+import { checkCell, hasScore, stripCounts, usageSources, usageWindow, usesText } from '../../ui/index.ts';
 import { ALL_AGENTS, blurb, agentsCell, quietColumns, type Scope } from './skills.logic.ts';
 import { teamBadge, teamRowsFor } from './team.logic.ts';
 import { TeamDrawer } from './TeamDrawer.tsx';
@@ -125,7 +125,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
     (!driftOnly || s.drift) &&
     (!noSourceOnly || sourceless(s)) &&
     (agent === 'all' || agentsOf(s).includes(agent)) &&
-    (show === 'all' || (show === 'used' ? usesOf(s.name) > 0 : show === 'quiet' ? usesOf(s.name) === 0 : (!!checkOf.get(s.name)?.last || deepChecked.includes(s.name)))) &&
+    (show === 'all' || (show === 'used' ? usesOf(s.name) > 0 : show === 'quiet' ? usesOf(s.name) === 0 : (hasScore(checkOf.get(s.name)) || deepChecked.includes(s.name)))) &&
     matches(s.name, s.description))
     // Most used first: the skills that earn their place lead; then by name.
     .sort((a, b) => HARNESS_ORDER.indexOf(a.builtIn ?? 'shared') - HARNESS_ORDER.indexOf(b.builtIn ?? 'shared') || usesOf(b.name) - usesOf(a.name) || a.name.localeCompare(b.name));

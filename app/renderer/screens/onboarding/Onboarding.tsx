@@ -506,8 +506,8 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
       {result ? (
         <div className="tour-rise mt-6" data-testid="tour-result">
           <div className="flex items-baseline gap-3">
-            <span className="text-[56px] leading-none font-semibold tracking-[-0.04em] tabular-nums" data-testid="tour-score">{headline(result).text}</span>
-            <span className="text-[14px] text-fog">right · {chosen}</span>
+            <span className={cx('leading-none font-semibold tracking-[-0.04em] tabular-nums', headline(result).complete ? 'text-[56px]' : 'text-[32px] text-blood-hot')} data-testid="tour-score">{headline(result).text}</span>
+            <span className="text-[14px] text-fog">{headline(result).complete ? 'right · ' : ''}{chosen}</span>
           </div>
           <p className="mt-2 text-[14px] text-bone" data-testid="tour-split">{splitLine(result)}</p>
           <p className="mt-3 text-[13px] text-fog">{result.right === result.total ? 'Your agent picks it every time it should, and only then.' : result.errors > 0 ? 'Some prompts got no answer: open it and Re-check.' : 'Improve it, then Re-check.'}</p>

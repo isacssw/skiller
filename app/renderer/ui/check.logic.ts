@@ -88,11 +88,13 @@ export function checkCell(c: CheckSummary | undefined, deep: 'untested' | 'pass'
 export const usesText = (n: number | undefined): string => (n ? `${n}×` : '');
 
 /** The strip over Skills: used and quiet (only with logs to read), and checked. */
+/** A check that counts as Checked: a finished run with at least one prompt answered. One where every prompt errored proves nothing. */
+export const hasScore = (c: CheckSummary | undefined): boolean => !!c?.last && c.last.errors < c.last.total;
+
 export function stripCounts(names: string[], usage: UsageView | undefined, checks: CheckSummary[], deep: readonly string[] = []): { used: number | null; quiet: number | null; checked: number } {
   const unique = [...new Set(names)];
   // Checked: a "Does it fire?" score, or a deep check with a verdict. Either is proof the row can show.
-  // A run where every prompt errored proves nothing: not checked.
-  const checked = new Set([...checks.filter((c) => c.last && c.last.errors < c.last.total).map((c) => c.skill), ...deep]);
+  const checked = new Set([...checks.filter(hasScore).map((c) => c.skill), ...deep]);
   if (!usage || usage.sources.length === 0) return { used: null, quiet: null, checked: unique.filter((n) => checked.has(n)).length };
   const used = unique.filter((n) => (usage.skills[n]?.uses ?? 0) > 0).length;
   return { used, quiet: unique.length - used, checked: unique.filter((n) => checked.has(n)).length };
