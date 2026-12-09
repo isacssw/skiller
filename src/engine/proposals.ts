@@ -25,6 +25,8 @@ export type ProposalsContext = {
   skillDetail: (name: string) => Promise<SkillDetail>;
   planEdit: (input: { name: string; files: { path: string; content: string }[]; title?: string }) => Promise<Plan>;
   failures: (runId: string) => RunFailures;
+  /** The last check's misses ("Does it fire?"), for an edit asked from the Check tab. */
+  checkMisses?: (skill: string) => CheckMisses | null;
   now?: () => Date;
   log?: (line: string) => void;
   /** Tests: a stand-in for T3 Code's `t3` command. */
@@ -35,11 +37,15 @@ type Status = EditProposalView['status'];
 type ProposedFile = { path: string; content: string };
 type SavedSession = { backend: 't3' | 'acp'; id: string; link: string | null };
 
+type CheckMisses = { number: number; missed: string[]; extra: string[] };
+
 type ProposalRecord = {
   id: string;
   skill: string;
   goal: string;
   runId: string | null;
+  /** Asked from a check: the prompts it missed and the ones it fired on but shouldn't have. */
+  check?: CheckMisses | null;
   createdAt: string;
   /** The skill folder's hash when the agent was given it: a different hash now means the proposal is stale. */
   base: string;
@@ -160,6 +166,12 @@ export function createProposals(ctx: ProposalsContext) {
         for (const g of t.grades) lines.push(`  Model grade, ${g.criterion}: ${g.score}/4. ${g.why}`);
       }
     }
+    if (r.check) {
+      lines.push('', `Check #${r.check.number} gave an agent prompts in an empty folder with only this skill installed. Agents decide whether to load a skill mostly from its name and description (the frontmatter), so start there.`);
+      if (r.check.missed.length) lines.push('It should have loaded the skill for these and didn\'t:', ...r.check.missed.map((t) => `- "${t}"`));
+      if (r.check.extra.length) lines.push('It loaded the skill for these, which aren\'t its job:', ...r.check.extra.map((t) => `- "${t}"`));
+      lines.push('Describe the kind of request the skill is for, in the words people use, and what it is not for. Don\'t paste these prompts in.');
+    }
     if (previous?.files) {
       lines.push('', 'Your last proposal is below. Revise it as the person asks.');
       for (const f of previous.files) lines.push(`\`\`\`\`skiller-file path=${f.path}`, f.content.trimEnd(), '````');
@@ -178,7 +190,7 @@ export function createProposals(ctx: ProposalsContext) {
       'If another file of the skill must change too, send it whole in its own ````skiller-file path=<path in skill/> block. Use four backticks, as here, so fences inside a file stay inside it.',
       '',
       '```skiller-context',
-      JSON.stringify({ skill: r.skill, files: files.map((f) => `skill/${f}`), goal: r.goal, request: r.request, run: failures ? { number: failures.number, failed: failures.trials.map((t) => t.task) } : null }, null, 2),
+      JSON.stringify({ skill: r.skill, files: files.map((f) => `skill/${f}`), goal: r.goal, request: r.request, run: failures ? { number: failures.number, failed: failures.trials.map((t) => t.task) } : null, check: r.check ?? null }, null, 2),
       '```',
     );
     return lines.join('\n');
@@ -334,7 +346,7 @@ export function createProposals(ctx: ProposalsContext) {
   };
 
   return {
-    proposeEdit: async ({ skill, goal, runId }: { skill: string; goal: string; runId?: string | null }): Promise<EditProposalView> => {
+    proposeEdit: async ({ skill, goal, runId, fromCheck }: { skill: string; goal: string; runId?: string | null; fromCheck?: boolean }): Promise<EditProposalView> => {
       if (!isString(goal) || !goal.trim()) throw new Error('Say what the skill should do better.');
       const { detail, source } = await editable(skill);
       if (runId) {
@@ -342,7 +354,9 @@ export function createProposals(ctx: ProposalsContext) {
         if (!f.skills.includes(detail.name)) throw new Error(`Run #${f.number} didn't use ${detail.name}.`);
       }
       const id = `edit-${now().getTime()}-${randomBytes(2).toString('hex')}`;
-      const r: ProposalRecord = { id, skill: detail.name, goal: goal.trim().slice(0, 4000), runId: runId ?? null, createdAt: now().toISOString(), base: hashOf(source), status: 'drafting', why: null, files: null, error: null, request: null };
+      const check = fromCheck ? ctx.checkMisses?.(detail.name) ?? null : null;
+      if (fromCheck && !check) throw new Error(`Run a check of ${detail.name} first.`);
+      const r: ProposalRecord = { id, skill: detail.name, goal: goal.trim().slice(0, 4000), runId: runId ?? null, check, createdAt: now().toISOString(), base: hashOf(source), status: 'drafting', why: null, files: null, error: null, request: null };
       write(r);
       try { await open(r, source); } catch (error) {
         rmSync(dir(id), { recursive: true, force: true });

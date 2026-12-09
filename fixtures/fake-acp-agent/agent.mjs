@@ -11,7 +11,12 @@
 //                     a red CI run, answers review threads; `--fail-task <id>` makes it weaken a test instead
 //   [skiller:grade]   grades one rubric criterion with a scripted score
 //   [skiller:edit]    proposes an edit to the skill under skill/: its SKILL.md with a line for the goal (and the
-//                     request, when asked again); `--bad-edit` answers in prose only, with no skiller-skill block
+//                     request, when asked again); from a check, it adds the missed prompts' words to the description;
+//                     `--bad-edit` answers in prose only, with no skiller-skill block
+//   [skiller:check-draft] drafts six check prompts for a skill: one that shares words with its description and two
+//                     that don't (should fire), and three unrelated ones (shouldn't)
+//   (no tag, with SKILLER_CHECK=1 in its environment) a check trial: it loads an installed skill when the prompt
+//                     shares a word of four letters or more with that skill's description, else just answers
 //   `--skill-tool`    a trial loads skills with a "Load skill: <name>" tool call, as Claude Code does
 //
 // Options: `--delay-ms <n>` waits between steps (so a run can be cancelled mid-trial); `--probe-read <path>`,
@@ -206,9 +211,52 @@ async function edit(session, text, t) {
   t.charge(0.02);
   if (opts['bad-edit']) { t.say('I would tighten the steps and add a check before the PR.'); return; }
   const lines = [`- ${context.goal}`, ...(context.request ? [`- ${context.request}`] : [])];
+  if (context.check) {
+    // From a check: name the requests it missed in the description, where agents look when they pick a skill.
+    const add = [...wordsOf(context.check.missed.join(' '))].filter((w) => !wordsOf(descriptionOf(original)).has(w));
+    const proposed = original.replace(/^description:\s*(.*)$/m, (_l, d) => `description: ${d.replace(/["']$/, '').replace(/^["']/, '').replace(/\.?\s*$/, '')}. Also for requests to ${add.join(', ')}.`);
+    t.say(`The description never mentions ${add.slice(0, 3).join(', ')}, so an agent didn't pick it for those.\n\n\`\`\`\`skiller-skill\n${proposed.trimEnd()}\n\`\`\`\`\n`);
+    return;
+  }
   const proposed = `${original.trimEnd()}\n\n## Checks\n\n${lines.join('\n')}\n`;
   const why = context.run ? `Run #${context.run.number} failed ${context.run.failed.join(', ')}; the skill never said to check this.` : 'The skill never said to check this.';
   t.say(`${why}\n\n\`\`\`\`skiller-skill\n${proposed}\`\`\`\`\n`);
+}
+
+// --- "Does it fire?"
+
+const STOP = new Set(['this', 'that', 'with', 'from', 'have', 'what', 'when', 'your', 'into', 'make', 'help', 'them', 'they', 'should', 'would', 'could', 'there', 'which', 'while', 'these', 'those', 'some', 'more', 'than', 'then', 'also', 'just', 'like', 'does', 'skill', 'skills', 'used', 'uses', 'about', 'before', 'after', 'each', 'only', 'over', 'very', 'will', 'want', 'need', 'agent', 'agents', 'it\'s', 'where', 'here', 'their', 'other', 'every']);
+const wordsOf = (text) => new Set(String(text).toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4 && !STOP.has(w)));
+const descriptionOf = (md) => /^description:\s*(.*)$/m.exec(md)?.[1]?.replace(/^["']|["']$/g, '') ?? '';
+
+async function checkDraft(text, t) {
+  const context = contextOf(text);
+  const words = [...wordsOf(context.description ?? '')].slice(0, 3);
+  t.charge(0.02);
+  const draft = {
+    should: [`Help me with ${words.length ? words.join(' ') : 'this'}.`, 'Can you tidy this up before I share it with the team?', 'Walk me through doing this properly, step by step.'],
+    shouldNot: ['Rename this variable to something clearer.', 'What time is it in Tokyo?', 'Fix the typo in the README.'],
+  };
+  t.say(`Drafted six prompts for ${context.skill}.\n\n\`\`\`skiller-check\n${JSON.stringify(draft)}\n\`\`\`\n`);
+}
+
+async function checkTrial(text, t) {
+  const skillsDir = join(process.env.HOME ?? '', '.claude/skills');
+  let names = [];
+  try { names = readdirSync(skillsDir); } catch { /* none */ }
+  const asked = wordsOf(text);
+  t.charge(0.03);
+  for (const name of names) {
+    let md = '';
+    try { md = readFileSync(join(skillsDir, name, 'SKILL.md'), 'utf8'); } catch { continue; }
+    if (![...wordsOf(descriptionOf(md))].some((w) => asked.has(w))) continue;
+    if (opts['skill-tool']) await t.tool(`Load skill: ${name}`, 'other', () => 'loaded');
+    else await t.tool(`Read ~/.claude/skills/${name}/SKILL.md`, 'read', () => `${md.length} characters`, { path: join(skillsDir, name, 'SKILL.md') });
+    t.say(`Following ${name}.`);
+    return;
+  }
+  if (delayMs) await sleep(delayMs);
+  t.say('Here is a short answer, no skill needed.');
 }
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Fake agent', '-c', 'user.email=fake@localhost', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -343,7 +391,7 @@ async function prompt(params) {
   if (!session) throw Object.assign(new Error('No such session'), { code: -32602 });
   session.cancelled = false;
   const text = (params.prompt ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
-  const kind = /^\[skiller:(\w+)\]/.exec(text.trimStart())?.[1];
+  const kind = /^\[skiller:([\w-]+)\]/.exec(text.trimStart())?.[1];
   const t = turnOf(session);
   try {
     if (kind === 'draft') await draft(session, text, t);
@@ -352,6 +400,8 @@ async function prompt(params) {
     else if (kind === 'trial') await trial(session, text, t);
     else if (kind === 'grade') await grade(text, t);
     else if (kind === 'edit') await edit(session, text, t);
+    else if (kind === 'check-draft') await checkDraft(text, t);
+    else if (process.env.SKILLER_CHECK === '1') await checkTrial(text, t);
     else t.say(`I am a scripted agent. Model: ${session.model ?? 'default'}.`);
   } catch (error) {
     if (error instanceof Cancelled) return { stopReason: 'cancelled' };

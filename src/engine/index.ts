@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { scan as scanHome } from '../core/scan.ts';
 import type { ScanResult } from '../core/types.ts';
 import { listWorkflows, parseWorkflow } from '../core/workflow.ts';
+import { readUsage, type UsageCache } from '../core/usage.ts';
+import { createChecks } from './checks.ts';
 import { createEvals } from './evals/index.ts';
 import { createLifecycle } from './lifecycle.ts';
 import { readOnboarding, writeOnboarding } from './onboarding.ts';
@@ -82,7 +84,9 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
 
   const life = createLifecycle({ home, host: host ?? homeTrashHost(home), scan: current, changed: () => { last = undefined; }, workflowsUsing });
   const evals = createEvals({ home, fixturesDir: fixturesDir ?? CHECKOUT_FIXTURES, scan: current, ...(runsOn ? { runsOn } : {}), ...(log ? { log } : {}), ...(t3Bin ? { t3Bin } : {}) });
-  const proposals = createProposals({ home, skillDetail: life.skillDetail, planEdit: life.planEdit, failures: evals.failures, ...(log ? { log } : {}), ...(t3Bin ? { t3Bin } : {}) });
+  const checks = createChecks({ home, scan: current, ...(log ? { log } : {}), ...(t3Bin ? { t3Bin } : {}) });
+  const proposals = createProposals({ home, skillDetail: life.skillDetail, planEdit: life.planEdit, failures: evals.failures, checkMisses: checks.misses, ...(log ? { log } : {}), ...(t3Bin ? { t3Bin } : {}) });
+  const usageCache: UsageCache = new Map();
   const team = createTeam({ home, scan: current, plans: life, run: evals.run, evals: evals.evals, ...(teamProtocol ? { protocol: teamProtocol } : {}) });
 
   return {
@@ -142,6 +146,18 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     askProposal: proposals.askProposal,
     discardProposal: proposals.discardProposal,
     planProposal: proposals.planProposal,
+    check: checks.check,
+    draftCheck: checks.draftCheck,
+    saveCheckPrompts: checks.saveCheckPrompts,
+    runCheck: checks.runCheck,
+    cancelCheck: checks.cancelCheck,
+    checks: checks.checks,
+    usage: async () => {
+      const u = await readUsage(home, { cache: usageCache });
+      // Only names that are skills here: a typed `/compact` is a command, not a skill.
+      const names = new Set(current().skills.map((s) => s.name));
+      return { days: u.days, sources: u.sources.map((s) => ({ ...s, label: s.source === 'claude-code' ? 'Claude Code' : 'Codex' })), skills: Object.fromEntries(Object.entries(u.skills).filter(([n]) => names.has(n))) };
+    },
     agentSettings: evals.agentSettings,
     updateAgentSettings: evals.updateAgentSettings,
     evals: evals.evals,
@@ -200,6 +216,6 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     teamWorkflows: team.teamWorkflows,
     teamWorkflow: team.teamWorkflow,
     followTeam: team.follow,
-    close: async () => { team.close(); await proposals.close(); await evals.close(); },
+    close: async () => { team.close(); await checks.close(); await proposals.close(); await evals.close(); },
   };
 }

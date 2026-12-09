@@ -3,7 +3,7 @@
 // Used by the tests and by verify-skiller's seeded home.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { hashFolder } from '../src/core/hash.ts';
 import { scan } from '../src/core/scan.ts';
@@ -396,3 +396,35 @@ export const NEEDS_SANDBOX = {
   skip: sandboxAvailable() ? false : 'needs macOS sandbox-exec: Skiller runs trials, references and ACP agents only inside it, and has no Linux sandbox yet',
 };
 
+
+// --- Session logs (the Used column): what Claude Code and Codex keep, with known skill loads.
+
+/**
+ * Claude Code and Codex session logs in `home`, relative to `now`. In the last 30 days: bald-mode in 4 sessions (typed
+ * `/bald-mode`), architect in 3 (its Skill tool), tdd in 2 (one by reading its SKILL.md), grill-me in 1 (Codex). Also
+ * a 40-day-old session that loaded deslop (outside the window) and a Codex session whose instructions list every
+ * skill's path (never a use).
+ */
+export const SESSION_USES = { 'bald-mode': 4, architect: 3, tdd: 2, 'grill-me': 1 } as const;
+export function withSessionLogs(home: string, now = new Date()): void {
+  const at = (daysAgo: number) => new Date(now.getTime() - daysAgo * 86_400_000).toISOString();
+  const claude = (project: string, id: string, daysAgo: number, lines: object[]) => {
+    const file = join(home, '.claude/projects', project, `${id}.jsonl`);
+    write(file, `${lines.map((l) => JSON.stringify({ ...l, timestamp: at(daysAgo), sessionId: id })).join('\n')}\n`);
+    const t = new Date(at(daysAgo));
+    utimesSync(file, t, t);
+  };
+  const skillTool = (name: string) => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: `t-${name}`, name: 'Skill', input: { skill: name } }] } });
+  const typed = (name: string) => ({ type: 'user', message: { role: 'user', content: `<command-message>${name}</command-message>\n<command-name>/${name}</command-name>` } });
+  const readMd = (path: string) => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't-read', name: 'Read', input: { file_path: path } }] } });
+  for (let i = 0; i < 4; i++) claude('-Users-you-src-app', `bald-${i}`, 1 + i * 5, [typed('bald-mode'), typed('compact')]);
+  for (let i = 0; i < 3; i++) claude('-Users-you-src-app', `arch-${i}`, 2 + i, [skillTool('architect'), skillTool('architect')]);
+  claude('-Users-you-src-lib', 'tdd-0', 3, [skillTool('tdd')]);
+  claude('-Users-you-src-lib', 'tdd-1', 9, [readMd(join(home, '.agents/skills/tdd/SKILL.md'))]);
+  claude('-Users-you-src-lib', 'old-0', 40, [skillTool('deslop')]);
+  const codex = join(home, '.codex/sessions/2026/01/02/rollout-fixture.jsonl');
+  write(codex, `${[
+    { timestamp: at(4), type: 'session_meta', payload: { instructions: 'Skills: ~/.agents/skills/tdd/SKILL.md ~/.agents/skills/deslop/SKILL.md' } },
+    { timestamp: at(4), type: 'response_item', payload: { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd: 'cat ~/.agents/skills/grill-me/SKILL.md' }) } },
+  ].map((l) => JSON.stringify(l)).join('\n')}\n`);
+}

@@ -5,7 +5,7 @@ import type { Destination } from './agents.ts';
 import type { Answers, SessionState, TranscriptEntry, WaitingQuestion } from './agent/backend.ts';
 import type {
   AuditEvent, CodeCheck, EvalSuite, EvidenceState, GradeReview, Proposal, Provenance, Role, RunManifest, RunStatus, ScorePoint, SkillRecord, SuiteContent, TeamEvalSettings, TeamMemberView,
-  TeamPermissions, TeamSkill, Trial, TrialOutcome,
+  TeamPermissions, TeamSkill, Trial, TrialEvent, TrialOutcome,
 } from './model.ts';
 
 export type SkillerApi = {
@@ -81,7 +81,7 @@ export type SkillerApi = {
   // from `planProposal` is applied, so History's Undo reverses it like any save.
 
   /** Starts the agent, read-only on a copy of the skill: your goal, and with `runId` that run's failed trials. */
-  proposeEdit(input: { skill: string; goal: string; runId?: string | null }): Promise<EditProposalView>;
+  proposeEdit(input: { skill: string; goal: string; runId?: string | null; fromCheck?: boolean }): Promise<EditProposalView>;
   /** A proposal: the agent's progress, its why, and each changed file against the skill as it is now. */
   proposal(id: string): Promise<EditProposalView>;
   /** A skill's open proposals (drafting, ready, failed), newest first. */
@@ -91,6 +91,24 @@ export type SkillerApi = {
   discardProposal(id: string): Promise<EditProposalView>;
   /** The save plan for a ready proposal. Refused for read-only and built-in skills, and when the skill changed since. */
   planProposal(id: string): Promise<Plan>;
+
+  // --- "Does it fire?": the quick check on one skill (checks.ts). Prompts your agent gets in an empty folder with only
+  // that skill installed; no test repository, no approval. Nothing is written to the skill.
+
+  /** A skill's check: its prompts, the latest run, and the run before it on the same prompts. */
+  check(skill: string): Promise<CheckView>;
+  /** The agent drafts six prompts (three should load the skill, three shouldn't), read-only. Runs in the background. */
+  draftCheck(skill: string): Promise<CheckView>;
+  /** Saves prompts edited by hand. */
+  saveCheckPrompts(input: { skill: string; prompts: CheckPrompt[] }): Promise<CheckView>;
+  /** Runs every prompt as its own trial in the sandbox, under CHECK_LIMITS. Returns at once; `check` follows it. */
+  runCheck(skill: string): Promise<CheckView>;
+  /** Stops a run (finished prompts stay) or a draft. */
+  cancelCheck(skill: string): Promise<CheckView>;
+  /** Every skill with a check: its last score and the one before, for the Skills list. */
+  checks(): Promise<CheckSummary[]>;
+  /** Which skills your agents loaded in the last 30 days, from the session logs on this computer. Read-only, rough. */
+  usage(): Promise<UsageView>;
 
   // --- The built-in agent and evals (slice 5).
 
@@ -216,6 +234,7 @@ const METHODS: Record<ApiMethod, true> = {
   planSave: true, saveDraft: true, planApplyDraft: true, openInEditor: true, editorChanges: true, planSync: true,
   planResolveDrift: true, planResolveClash: true, planDelete: true, applyPlan: true, retryFailed: true, undo: true, history: true,
   proposeEdit: true, proposal: true, skillProposals: true, askProposal: true, discardProposal: true, planProposal: true,
+  check: true, draftCheck: true, saveCheckPrompts: true, runCheck: true, cancelCheck: true, checks: true, usage: true,
   agentSettings: true, updateAgentSettings: true, evals: true, draftEval: true, studio: true, answerAgent: true, askAgent: true, editSuite: true,
   discardDraft: true, endDraft: true, testPlan: true, startTest: true, approvalSummary: true, approveSuite: true, startRun: true, run: true, trial: true,
   cancelRun: true, scores: true, evidence: true, reviewGrade: true, markTask: true, addFailureAsTask: true,
@@ -921,3 +940,74 @@ export type ManifestFile = { path: string; size: number; warnings: string[] };
 export type FileDiff = { path: string; change: 'added' | 'removed' | 'modified'; before: string | null; after: string | null; binary: boolean };
 
 export type { AuditEvent };
+
+// --- "Does it fire?" (checks.ts)
+
+/** One prompt of a check, and whether an agent given it should load the skill. */
+export type CheckPrompt = { id: string; text: string; should: boolean };
+
+/** One prompt's trial: fired (loaded the skill), quiet (answered without it), or it couldn't tell. */
+export type CheckResultView = {
+  prompt: string; text: string; should: boolean;
+  state: 'queued' | 'running' | 'fired' | 'quiet' | 'error' | 'cancelled';
+  /** Fired when it should, or stayed quiet when it shouldn't; null until it ends, or when it errored. */
+  right: boolean | null;
+  seconds: number | null; costUsd: number | null; reason: string | null;
+  events: TrialEvent[];
+};
+
+export type CheckRunView = {
+  id: string; number: number; status: 'running' | 'done' | 'cancelled'; startedAt: string; endedAt: string | null;
+  /** The skill's revision (folder hash) it ran on. */
+  revision: string;
+  agent: string;
+  /** Prompts it got right, of `total`. */
+  right: number; total: number;
+  fires: { right: number; of: number };
+  quiet: { right: number; of: number };
+  errors: number;
+  costUsd: number | null;
+  seconds: number | null;
+  promptsDigest: string;
+  results: CheckResultView[];
+};
+
+export type CheckView = {
+  skill: string;
+  prompts: CheckPrompt[];
+  /** The agent that drafted the prompts; null for prompts written by hand, or none yet. */
+  draftedBy: string | null;
+  drafting: { status: 'drafting' | 'failed'; error: string | null } | null;
+  /** The agent the trials run on; null when none can here. */
+  agent: string | null;
+  /** Why Run can't start here; null when it can. */
+  blocked: string | null;
+  limits: { trials: number; secondsEach: number; spendUsd: number; atOnce: number };
+  /** The newest run, going or not. */
+  latest: CheckRunView | null;
+  /** The newest finished run: the score. */
+  last: CheckRunView | null;
+  /** The finished run before `last` on the same prompts: the "before" of before → after. */
+  before: CheckRunView | null;
+  /** The skill changed since `last`: Re-check. */
+  edited: boolean;
+  /** The prompts changed since `last`: its score is on other prompts. */
+  promptsChanged: boolean;
+  history: { number: number; right: number; total: number; at: string }[];
+};
+
+export type CheckSummary = {
+  skill: string;
+  last: { right: number; total: number; at: string } | null;
+  before: { right: number; total: number } | null;
+  running: boolean;
+  edited: boolean;
+};
+
+/** Uses per skill in the last `days` days: sessions that loaded it, from each agent's logs here. */
+export type UsageView = {
+  days: number;
+  /** The agents whose logs were read, with how many sessions. None: nothing to rank by. */
+  sources: { source: 'claude-code' | 'codex'; label: string; sessions: number }[];
+  skills: Record<string, { uses: number; last: string }>;
+};
