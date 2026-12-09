@@ -7,6 +7,7 @@ import { hashEntries } from '../../core/hash.ts';
 import { SKIP_DIRS } from '../../core/locations.ts';
 import { SHARE_LIMITS } from '../../server/protocol.ts';
 import type { FileDiff, ManifestFile } from '../types.ts';
+import { HERE } from '../../lib/platform.ts';
 
 export type SkillFile = { path: string; data: Buffer };
 
@@ -50,7 +51,7 @@ export function manifest(files: SkillFile[], links: string[], homes: string[]): 
   const out = files.map((f): ManifestFile => {
     const warnings = SECRET_NAMES.filter(([re]) => re.test(f.path)).map(([, why]) => why);
     const binary = f.data.includes(0);
-    if (binary) warnings.push('a binary file: check what it is before it leaves this Mac');
+    if (binary) warnings.push(`a binary file: check what it is before it leaves ${HERE}`);
     else {
       const text = f.data.toString('utf8');
       for (const [re, why] of SECRET_TEXT) if (re.test(text)) warnings.push(why);

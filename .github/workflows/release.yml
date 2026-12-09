@@ -1,17 +1,27 @@
 name: Release
 
 # Not run yet: nothing is released. Run by hand, on main, after a commit made by
-# `node scripts/release.ts prepare <version>`. It publishes the version in package.json as a GitHub Release with the
-# arm64 .dmg and SHA256SUMS, which the in-app updater reads (src/app-updates.ts). See docs/releasing.md.
+# `node scripts/release.ts prepare <version>`. It publishes the version in package.json as one GitHub Release with the
+# Mac's arm64 .dmg, an AppImage for each Linux architecture (x64, arm64) and one SHA256SUMS over them, which the in-app
+# updater reads (src/app-updates.ts). If any build fails, nothing is published. See docs/releasing.md.
+#
+# Dry run: run it by hand with `dry_run` on, from any branch. It builds and smoke-tests every leg, assembles the
+# release folder and notes, and keeps them as the `release-dry-run` artifact. It creates no tag and no release.
 
 on:
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build everything and keep the would-be release as an artifact; publish nothing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: release
+  # A dry run waits in its own queue, so it never replaces a pending release.
+  group: ${{ inputs.dry_run && 'release-dry-run' || 'release' }}
   cancel-in-progress: false
 
 jobs:
@@ -29,9 +39,12 @@ jobs:
         with:
           node-version: 24
       - id: version
+        env:
+          DRY_RUN: ${{ inputs.dry_run == true }}
         run: |
           node scripts/release.ts should-publish | tee decision.txt
           version=$(sed -n 's/^version=//p' decision.txt)
+          if [ "$DRY_RUN" = true ]; then echo "version=$version" >> "$GITHUB_OUTPUT"; echo "prerelease=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           if [ -z "$version" ] || [ "$version" = 0.0.0 ]; then echo "::error::package.json has no released version."; exit 1; fi
           if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then echo "::error::v$version is already released."; exit 1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -47,33 +60,107 @@ jobs:
       - name: Smoke-test the packaged app
         timeout-minutes: 5
         run: pnpm app:smoke
-      - run: node scripts/release.ts sums release
       - uses: actions/upload-artifact@v4
         with:
-          name: release-assets
-          path: |
-            release/*.dmg
-            release/SHA256SUMS
+          name: release-assets-macos-arm64
+          path: release/*.dmg
           if-no-files-found: error
           compression-level: 0
 
-  publish:
+  # The AppImage for each Linux architecture, tested and smoke-tested as CI's `linux` and `app-linux` jobs do.
+  build-linux:
     needs: build
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x64
+            file: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            file: arm64
+    name: build-linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          mkdir -p "$RUNNER_TEMP/pnpm-bin"
+          corepack enable --install-directory "$RUNNER_TEMP/pnpm-bin" pnpm
+          echo "$RUNNER_TEMP/pnpm-bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      # The virtual display, FUSE 3 for the AppImage runtime, and the libraries Electron loads.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth fuse3 libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxss1 libnotify4
+      - run: pnpm app:package:linux --${{ matrix.arch }}
+      - name: Smoke-test the packaged app
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          image=$(ls release/Skiller-*-${{ matrix.file }}.AppImage)
+          chmod +x "$image"
+          xvfb-run -a "$image" --smoke | tee smoke.log
+          grep -q '^smoke linux: APPIMAGE .* APPDIR /tmp/\.mount_' smoke.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets-linux-${{ matrix.arch }}
+          path: release/Skiller-*-${{ matrix.file }}.AppImage
+          if-no-files-found: error
+          compression-level: 0
+
+  # One release with every build: the download page lists the Mac .dmg and both AppImages, with SHA256SUMS over all.
+  publish:
+    needs: [build, build-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DRY_RUN: ${{ inputs.dry_run == true }}
+      VERSION: ${{ needs.build.outputs.version }}
+      PRERELEASE: ${{ needs.build.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: actions/download-artifact@v4
         with:
-          name: release-assets
+          pattern: release-assets-*
+          merge-multiple: true
           path: assets
-      - env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ needs.build.outputs.version }}
-          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+      - name: Assemble the release folder and notes
         run: |
-          node scripts/release.ts notes "$VERSION" > notes.md
+          set -euo pipefail
+          # Exactly one .dmg and an AppImage per Linux architecture, named after this version.
+          for name in "Skiller-$VERSION-arm64.dmg" "Skiller-$VERSION-x86_64.AppImage" "Skiller-$VERSION-arm64.AppImage"; do
+            if [ ! -f "assets/$name" ]; then echo "::error::$name is missing."; ls -l assets; exit 1; fi
+          done
+          if [ "$(ls assets | wc -l)" -ne 3 ]; then echo "::error::Unexpected files in the release folder."; ls -l assets; exit 1; fi
+          node scripts/release.ts sums assets
+          (cd assets && sha256sum -c SHA256SUMS)
+          if [ "$DRY_RUN" = true ]; then echo "(dry run: no changelog section is required)" > notes.md; else node scripts/release.ts notes "$VERSION" > notes.md; fi
+      - name: Keep the would-be release (dry run)
+        if: env.DRY_RUN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dry-run
+          path: |
+            assets/
+            notes.md
+          if-no-files-found: error
+          compression-level: 0
+      - name: Publish the GitHub Release
+        if: env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
           flags=()
           if [ "$PRERELEASE" = true ]; then flags+=(--prerelease --latest=false); fi
-          gh release create "v$VERSION" assets/*.dmg assets/SHA256SUMS --target "$GITHUB_SHA" --title "Skiller $VERSION" --notes-file notes.md "${flags[@]}"
+          # Creates the tag on exactly the commit that was built and tested.
+          gh release create "v$VERSION" assets/* --target "$GITHUB_SHA" --title "Skiller $VERSION" --notes-file notes.md "${flags[@]}"

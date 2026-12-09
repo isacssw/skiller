@@ -20,7 +20,7 @@ import type { EvalSuite, EvalTask, Grade, Trial, TrialEvent } from '../model.ts'
 import { applyReference, codeChecks, copyFixture, judge, type CheckResult } from './graders.ts';
 import { startMockPr, type Pull } from './mock-pr.ts';
 import { toolWords } from './suite.ts';
-import { egressProxy, nodeBinary, programDirs, runSandboxed, sandboxAvailable, sandboxEnv, spawnSandboxed, type SandboxSpec } from './sandbox.ts';
+import { egressProxy, NO_SANDBOX, nodeBinary, programDirs, runSandboxed, sandboxAvailable, sandboxEnv, spawnSandboxed, type SandboxSpec } from './sandbox.ts';
 
 /** Bump when the harness changes what a trial's world looks like. */
 export const HARNESS_VERSION = 'skiller-trial-1';
@@ -114,7 +114,7 @@ export async function runTrial(input: TrialInput): Promise<Trial> {
   };
 
   if (choice.backend !== 'acp') return finish('errored', NO_TRIAL_AGENT);
-  if (!sandboxAvailable()) return finish('errored', 'Skiller runs trials only inside macOS sandbox-exec, which this machine doesn\'t have.');
+  if (!sandboxAvailable()) return finish('errored', NO_SANDBOX.trial);
 
   const work = trialFolder(`trial-${task.id}-${attempt}`);
   const repo = join(work, 'repo');
@@ -242,7 +242,7 @@ export async function runTrial(input: TrialInput): Promise<Trial> {
 /** A reference solution against its task's code checks (Test draft): ok when every check that applies passes. */
 export async function checkReference({ home, task, fixtureDir }: { home: string; task: EvalTask; fixtureDir: string }): Promise<{ ok: boolean; checks: CheckResult[]; note: string }> {
   if (!task.reference) return { ok: false, checks: [], note: 'No reference fix to check.' };
-  if (!sandboxAvailable()) return { ok: false, checks: [], note: 'macOS sandbox-exec is not available, so the reference was not run.' };
+  if (!sandboxAvailable()) return { ok: false, checks: [], note: NO_SANDBOX.reference };
   const work = trialFolder(`ref-${task.id}`);
   try {
     for (const d of ['home', 'tmp']) mkdirSync(join(work, d), { recursive: true });

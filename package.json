@@ -9,8 +9,9 @@
   "homepage": "https://github.com/isacssw/skiller#readme",
   "repository": { "type": "git", "url": "git+https://github.com/isacssw/skiller.git" },
   "bugs": { "url": "https://github.com/isacssw/skiller/issues" },
-  "keywords": ["agent-skills", "claude-code", "codex", "evals", "electron", "macos"],
+  "keywords": ["agent-skills", "claude-code", "codex", "evals", "electron", "macos", "linux"],
   "main": "app/out/main/index.mjs",
+  "desktopName": "dev.skiller.app.desktop",
   "bin": { "skiller": "src/cli.ts" },
   "scripts": {
     "skiller": "node src/cli.ts",
@@ -24,6 +25,7 @@
     "app:dev": "pnpm app:build && node node_modules/electron/install.js && electron .",
     "app:renderer": "vite --config app/renderer/vite.config.ts",
     "app:package": "pnpm app:build && electron-builder --mac --arm64 --publish never",
+    "app:package:linux": "pnpm app:build && electron-builder --linux AppImage --publish never",
     "app:smoke": "release/mac-arm64/Skiller.app/Contents/MacOS/Skiller --smoke",
     "brand:icons": "node scripts/brand-icons.ts",
     "release": "node scripts/release.ts"

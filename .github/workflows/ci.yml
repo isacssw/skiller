@@ -54,7 +54,7 @@ jobs:
           node scripts/scan-private.ts --history --since "$SINCE"
       - run: pnpm test
 
-  # Builds the app as a release does (ad-hoc signed, arm64 .dmg), smoke-tests it, and keeps the .dmg for a week.
+  # Builds the Mac app as a release does (ad-hoc signed, arm64 .dmg), smoke-tests it, and keeps the .dmg for a week.
   app:
     runs-on: macos-latest
     steps:
@@ -75,6 +75,81 @@ jobs:
         with:
           name: skiller-app-${{ github.sha }}
           path: release/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  # The core and the app's logic on Linux: types and lint, then every test. Tests that need macOS (sandbox-exec) skip
+  # with their reason; the Linux-only ones (the AppImage swap script) run here.
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          mkdir -p "$RUNNER_TEMP/pnpm-bin"
+          corepack enable --install-directory "$RUNNER_TEMP/pnpm-bin" pnpm
+          echo "$RUNNER_TEMP/pnpm-bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+
+  # The app on Linux: the AppImage for each architecture, built and smoke-tested as the macOS `app` job does, on a
+  # virtual display. It runs through the AppImage's own runtime (FUSE mount), with no libfuse2 (removed if the runner
+  # has it), as on current Ubuntu desktops. The AppImage is kept for a week. No secrets: this runs fork PR code.
+  app-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x64
+            file: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            file: arm64
+    name: app-linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          mkdir -p "$RUNNER_TEMP/pnpm-bin"
+          corepack enable --install-directory "$RUNNER_TEMP/pnpm-bin" pnpm
+          echo "$RUNNER_TEMP/pnpm-bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      # The virtual display, FUSE 3 for the AppImage runtime, and the libraries Electron loads.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth fuse3 libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxss1 libnotify4
+      - run: pnpm app:package:linux --${{ matrix.arch }}
+      - name: Run the AppImage without libfuse2, as on Ubuntu 24.04 and later
+        run: |
+          ls -l release/*.AppImage
+          echo "fusermount3: $(command -v fusermount3 || echo missing)"
+          echo "kernel.apparmor_restrict_unprivileged_userns = $(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo unset)"
+          packages=$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'libfuse2*' 2>/dev/null | awk '/^ii/ {print $2}' || true)
+          echo "libfuse2 packages installed: ${packages:-none}"
+          if [ -n "$packages" ]; then sudo apt-get remove -y $packages; fi
+          sudo ldconfig
+          if ldconfig -p | grep -q 'libfuse.so.2'; then echo "libfuse.so.2 is still here"; exit 1; fi
+      - name: Smoke-test the packaged app
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          image=$(ls release/Skiller-*-${{ matrix.file }}.AppImage)
+          chmod +x "$image"
+          xvfb-run -a "$image" --smoke | tee smoke.log
+          # It ran from the runtime's FUSE mount, not an extracted copy.
+          grep -q '^smoke linux: APPIMAGE .* APPDIR /tmp/\.mount_' smoke.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skiller-linux-${{ matrix.arch }}-${{ github.sha }}
+          path: release/Skiller-*-${{ matrix.file }}.AppImage
           if-no-files-found: error
           retention-days: 7
           compression-level: 0

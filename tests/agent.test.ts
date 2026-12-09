@@ -8,7 +8,7 @@ import { after, describe, test } from 'node:test';
 import { createAcpBackend } from '../src/engine/agent/acp.ts';
 import { launchFor, readAgentSettings, searchPath, writeAgentSettings, type AcpAgent } from '../src/engine/agent/agents.ts';
 import { claudeAccessArgs } from '../src/engine/agent/claude-cli.ts';
-import { programDirs, sandboxEnv } from '../src/engine/evals/sandbox.ts';
+import { programDirs, sandboxAvailable, sandboxEnv } from '../src/engine/evals/sandbox.ts';
 import type { AgentBackend, SessionState } from '../src/engine/agent/backend.ts';
 import { backendFor, chooseTrialAgent, NO_TRIAL_AGENT } from '../src/engine/agent/select.ts';
 import { createT3Backend } from '../src/engine/agent/t3.ts';
@@ -127,7 +127,8 @@ describe('the agent choice in Settings', () => {
     assert.equal(row?.installed, true, 'the scripted agent is found');
     assert.equal(row?.model, 'scripted');
     assert.deepEqual(view.agents.slice(0, 4).map((a) => a.name), ['Claude Code', 'Codex', 'Gemini CLI', 'OpenCode']);
-    assert.ok(view.sandbox.covers.length > 0 && view.sandbox.doesNotCover.length > 0, 'what the sandbox covers and does not is said');
+    if (sandboxAvailable()) assert.ok(view.sandbox.covers.length > 0 && view.sandbox.doesNotCover.length > 0, 'what the sandbox covers and does not is said');
+    else assert.deepEqual(view.sandbox, { available: false, covers: [], doesNotCover: [] }, 'no sandbox here (Linux): no coverage is claimed');
     const next = await engine.updateAgentSettings({ backend: 'acp', agent: 'fake', model: 'other-model' });
     assert.equal(next.agents.find((a) => a.id === 'fake')?.model, 'other-model');
     assert.throws(() => writeAgentSettings(home, { backend: 'acp', agent: 'fake', model: '--rm' }), /isn't a model name/);
@@ -182,7 +183,10 @@ test('an agent that signs in through the Keychain finds it from a scratch home, 
   const launch = launchFor(agent, { HOME: home }, process.env.PATH ?? '');
   assert.ok(!('missing' in launch));
   const own = join(userInfo().homedir, 'Library/Keychains');
-  if (!existsSync(own)) return;
+  if (!existsSync(own)) {
+    assert.equal(launch.readable, undefined, 'no Keychains folder (Linux): nothing is linked or made readable');
+    return;
+  }
   assert.deepEqual(launch.readable, [own], 'the sandbox may read the Keychains folder, nothing else of the home');
   assert.equal(readlinkSync(join(home, 'Library/Keychains')), own, 'the scratch home links to it');
   assert.ok(programDirs(launch, []).includes(own));

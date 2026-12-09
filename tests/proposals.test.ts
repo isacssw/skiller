@@ -9,7 +9,7 @@ import { after, describe, test } from 'node:test';
 import { parseProposal } from '../src/engine/proposals.ts';
 import { createEngine, type Engine } from '../src/engine/index.ts';
 import type { EditProposalView } from '../src/engine/types.ts';
-import { makeFixtureHome, makeScoreHistory, withFakeAgent } from './fixture-home.ts';
+import { makeFixtureHome, makeScoreHistory, NEEDS_SANDBOX, withFakeAgent } from './fixture-home.ts';
 
 const homes: string[] = [];
 const engines: Engine[] = [];
@@ -38,7 +38,7 @@ async function until(engine: Engine, id: string, done: (p: EditProposalView) => 
 }
 
 describe('the agent proposes an edit you approve', () => {
-  test('propose, see the why and the diff, approve as a save plan, then undo restores the skill', async () => {
+  test('propose, see the why and the diff, approve as a save plan, then undo restores the skill', NEEDS_SANDBOX, async () => {
     const { engine, skillMd } = newHome();
     const original = readFileSync(skillMd, 'utf8');
     const started = await engine.proposeEdit({ skill: 'architect', goal: 'Say to name the boundary before changing it.' });
@@ -73,7 +73,7 @@ describe('the agent proposes an edit you approve', () => {
     assert.equal((await engine.proposal(started.id)).status, 'ready', 'after Undo the proposal can be approved again');
   });
 
-  test('asking again revises the proposal; discarding it closes it', async () => {
+  test('asking again revises the proposal; discarding it closes it', NEEDS_SANDBOX, async () => {
     const { engine } = newHome();
     const started = await engine.proposeEdit({ skill: 'architect', goal: 'Name the boundary first.' });
     await until(engine, started.id, (p) => p.status === 'ready');
@@ -92,7 +92,7 @@ describe('the agent proposes an edit you approve', () => {
     await assert.rejects(engine.proposeEdit({ skill: 'codex/skill-creator', goal: 'Shorter.' }), /Built into Codex/);
   });
 
-  test('a proposal made before the skill changed is refused: ask again', async () => {
+  test('a proposal made before the skill changed is refused: ask again', NEEDS_SANDBOX, async () => {
     const { engine, skillMd } = newHome();
     const started = await engine.proposeEdit({ skill: 'architect', goal: 'Name the boundary first.' });
     await until(engine, started.id, (p) => p.status === 'ready');
@@ -109,7 +109,7 @@ describe('the agent proposes an edit you approve', () => {
     assert.equal(plan.kind, 'save');
   });
 
-  test('a reply with no SKILL.md block is a plain-words error, not a proposal', async () => {
+  test('a reply with no SKILL.md block is a plain-words error, not a proposal', NEEDS_SANDBOX, async () => {
     const { engine, skillMd } = newHome(['--bad-edit']);
     const original = readFileSync(skillMd, 'utf8');
     const started = await engine.proposeEdit({ skill: 'architect', goal: 'Tighter steps.' });
@@ -121,7 +121,7 @@ describe('the agent proposes an edit you approve', () => {
     assert.equal(readFileSync(skillMd, 'utf8'), original);
   });
 
-  test('from a run: the agent is given the failed trials, and a skill the run did not use is refused', async () => {
+  test('from a run: the agent is given the failed trials, and a skill the run did not use is refused', NEEDS_SANDBOX, async () => {
     const { home, engine } = newHome();
     const { runs } = makeScoreHistory(home);
     const run = runs[5]!;

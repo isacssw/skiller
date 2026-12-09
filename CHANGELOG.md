@@ -4,6 +4,7 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 
 ## Unreleased
 
+- **Skiller on Linux.** Each release has an AppImage for x64 and arm64 beside the Mac `.dmg`, and the AppImage updates itself from GitHub Releases as the Mac app does. On Linux Skiller says "this computer" and Ctrl+K, keeps the desktop's own title bar, and doesn't run trials yet: it has no Linux sandbox, so Evals says so and drafting works with T3 Code ([docs/linux.md](docs/linux.md)).
 - Skiller is open source under the [MIT License](LICENSE).
 - Team › Connect's address box and its error give a neutral example (`team-server`, `100.101.102.103:47830`).
 - An empty Overview no longer says connecting a team arrives later (Team › Connect works), and shows one Add skill button, not two.

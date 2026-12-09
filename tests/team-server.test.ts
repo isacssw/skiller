@@ -14,7 +14,7 @@ import type { RunView, TeamView } from '../src/engine/types.ts';
 import { addMember, initServer, setAgentKind, startServer, workspaceOf, type RunningServer } from '../src/server/index.ts';
 import { openPairing, serverWords } from '../src/server/state.ts';
 import { readAudit, readTeam } from '../src/server/store.ts';
-import { withFakeAgent } from './fixture-home.ts';
+import { NEEDS_SANDBOX, withFakeAgent } from './fixture-home.ts';
 
 const homes: string[] = [];
 const engines: Engine[] = [];
@@ -383,7 +383,7 @@ async function finished(engine: Engine, runId: string): Promise<RunView> {
   throw new Error('timed out waiting on the team run');
 }
 
-describe('team evals, on the server', () => {
+describe('team evals, on the server', NEEDS_SANDBOX, () => {
   test('the owner\'s team suite publishes directly; it binds the team\'s revision', async () => {
     anaSuite();
     const p = await ana.engine.proposeTeamSuite({ suiteId: 'skill-review-guide', note: 'One task.' });

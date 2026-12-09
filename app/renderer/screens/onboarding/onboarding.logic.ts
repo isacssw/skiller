@@ -2,6 +2,7 @@
 // runs trials, and which skills to offer for a first eval. No React, no Electron.
 import type { Agent, ScanResult, WorkflowEntry } from '../../../../src/core/types.ts';
 import type { AgentCoverage, AgentSettingsView, OnboardingStep } from '../../../../src/engine/types.ts';
+import { MAC, type PlatformWords } from '../../ui/platform.logic.ts';
 
 export const STEP_LABEL: Record<OnboardingStep, string> = {
   welcome: 'Welcome', agents: 'Your agent', skills: 'Skills', 'hands-off': 'Hands off', trials: 'Trials', 'first-eval': 'First eval',
@@ -77,14 +78,15 @@ export const REVEAL_MAX = 24;
 /**
  * Who drafts evals and who runs trials, from Settings › Agent; null where nobody can. `offer`: with nobody to draft but
  * an agent installed here (T3 Code picked, not installed, Claude Code is), the agent one click can make the drafter.
+ * Without a sandbox (Linux) an ACP agent neither drafts nor is offered: Skiller runs one only inside the sandbox.
  */
 export function trialSetup(view: AgentSettingsView): { drafts: string | null; runs: string | null; offer: { id: string; name: string } | null } {
   const picked = view.agents.find((a) => a.id === view.agent);
-  const drafts = view.backend === 't3' ? (view.t3.installed ? 'T3 Code' : null) : picked?.installed ? picked.name : null;
+  const drafts = view.backend === 't3' ? (view.t3.installed ? 'T3 Code' : null) : picked?.installed && view.sandbox.available ? picked.name : null;
   // The trial agent is named even when its command is gone; the tour says nobody can, rather than a name that won't run.
   const runner = view.agents.find((a) => a.name === view.trialAgent);
   const runs = runner && !runner.installed ? null : view.trialAgent;
-  const usable = view.agents.filter((a) => a.installed);
+  const usable = view.sandbox.available ? view.agents.filter((a) => a.installed) : [];
   const pick = usable.find((a) => a.name === runs) ?? usable[0];
   return { drafts, runs, offer: drafts === null && pick ? { id: pick.id, name: pick.name } : null };
 }
@@ -147,21 +149,23 @@ const T3_RUNS = ['Claude Code', 'Codex'];
  * The agents to pick from, ready ones first: every ACP agent that can run here, T3 Code, and Claude Code, Codex and T3
  * Code even when they can't (so a fresh Mac still says what's missing). Others that can't run are left out.
  */
-export function agentChoices(view: AgentSettingsView, rows: AgentRow[] | null): AgentChoice[] {
+export function agentChoices(view: AgentSettingsView, rows: AgentRow[] | null, w: PlatformWords = MAC): AgentChoice[] {
   const row = (a: Agent) => rows?.find((r) => r.agent === a);
   const acp = view.agents.map((a): AgentChoice => {
     const folderOf = FOLDER_OF[a.id];
     const r = folderOf ? row(folderOf) : undefined;
     const adapter = !a.installed && a.missing?.includes('ACP adapter');
     return {
-      key: `acp:${a.id}`, name: a.name, ready: a.installed, status: a.installed ? null : adapter ? 'needs an adapter' : 'not on this Mac', why: a.missing,
+      // Without a sandbox (Linux) an ACP agent can't draft or run trials, so it isn't offered as ready.
+      key: `acp:${a.id}`, name: a.name, ready: a.installed && view.sandbox.available,
+      status: a.installed ? (view.sandbox.available ? null : 'no sandbox here') : adapter ? 'needs an adapter' : `not on ${w.here}`, why: a.missing,
       fix: adapter ? `Install ${a.command.split(' ')[0]} to connect ${a.name}.` : null,
-      connected: view.configured && view.backend === 'acp' && view.agent === a.id && a.installed,
+      connected: view.configured && view.backend === 'acp' && view.agent === a.id && a.installed && view.sandbox.available,
       denied: r?.state === 'denied', folder: r ? r.folder : null, also: r?.also ?? [], skills: r && r.state === 'found' ? r.skills : null, via: null,
     };
   });
   const t3: AgentChoice = {
-    key: 't3', name: 'T3 Code', ready: view.t3.installed, status: view.t3.installed ? null : 'not on this Mac', why: null, fix: null, connected: view.configured && view.backend === 't3' && view.t3.installed,
+    key: 't3', name: 'T3 Code', ready: view.t3.installed, status: view.t3.installed ? null : `not on ${w.here}`, why: null, fix: null, connected: view.configured && view.backend === 't3' && view.t3.installed,
     denied: false, folder: null, also: [], skills: null, via: T3_RUNS,
   };
   const own = (k: string) => acp.filter((c) => c.key === k);

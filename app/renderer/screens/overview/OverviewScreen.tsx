@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { AgentCoverage, EvalsView, NeedRow, Overview, OverviewWorkflow, RunCompare } from '../../../../src/engine/types.ts';
 import type { Target } from '../../shell/nav.logic.ts';
 import { bridge } from '../../bridge.ts';
-import { Badge, Button, Eyebrow, Icon, LOOP_SHORT, LoopStepper, PageHeader, Tile, cx, verdictOf, LiveDot, type LoopStepView, type PlanRequest } from '../../ui/index.ts';
+import { Badge, Button, Eyebrow, Icon, LOOP_SHORT, LoopStepper, PageHeader, Tile, cx, verdictOf, LiveDot, type LoopStepView, type PlanRequest, WORDS } from '../../ui/index.ts';
 import { allCovered, coverageTarget, guideProgress, improving, loopGuide, needsLine, reachTarget, runningNow, stepButton, type LoopGuide, evidenceLine, evidenceNote, missingLinks, needAction, needTarget, needsYou, overviewSummary, reachLine, workflowAge, workflowOrder } from './overview.logic.ts';
 
 /**
@@ -52,7 +52,7 @@ export function OverviewScreen({ overview, evals, inbox, inboxWords, onGo, onAdd
   const noEvals = o.evidence.tested === 0 && evidenceLine(o, evals) === 'No evals yet';
   return (
     <div className="h-full overflow-auto pb-12">
-      <PageHeader title="Overview" summary={<p className="mt-1 text-[13px] text-grave" data-testid="overview-summary">{overviewSummary(o)}</p>}>
+      <PageHeader title="Overview" summary={<p className="mt-1 text-[13px] text-grave" data-testid="overview-summary">{overviewSummary(o, WORDS)}</p>}>
         <Button tone={guide?.action?.target === 'add' ? 'primary' : 'handle'} onClick={onAdd}><Icon name="plus" />Add skill</Button>
       </PageHeader>
       <div className="space-y-8 px-8">
@@ -98,7 +98,7 @@ export function OverviewScreen({ overview, evals, inbox, inboxWords, onGo, onAdd
         <section aria-label="Library" role="region">
           <div className={cx('grid gap-4', noEvals ? 'grid-cols-1' : 'grid-cols-2')}>
             {noEvals ? null : <Stat label="Evals" testid="tile-evidence" big={String(o.evidence.tested)} unit="tested" line={evidenceLine(o, evals)} note={evidenceNote(o) || undefined} onOpen={() => onGo({ screen: 'evals' })} />}
-            <Stat label="Loaded by your agents" testid="tile-reach" big={String(o.reach.loadable)} unit={`/ ${o.reach.total}`} line={reachLine(o)} {...(reach ? { onOpen: () => onGo(reach) } : {})} />
+            <Stat label="Loaded by your agents" testid="tile-reach" big={String(o.reach.loadable)} unit={`/ ${o.reach.total}`} line={reachLine(o, WORDS)} {...(reach ? { onOpen: () => onGo(reach) } : {})} />
           </div>
           <Coverage agents={o.reach.agents} onGo={onGo} onSync={sync} />
         </section>
@@ -276,7 +276,7 @@ function Coverage({ agents, onGo, onSync }: { agents: AgentCoverage[]; onGo: (ta
     <section role="region" aria-label="Agent coverage" className="mt-4">
       <SectionTitle aside={missing > 0 ? <Button size="sm" onClick={onSync}>Sync {missing} missing {missing === 1 ? 'link' : 'links'}</Button> : null}>Agents</SectionTitle>
       <div className="rounded-xl border border-line px-4 py-3">
-        {agents.length === 0 ? <p className="text-[13px] text-grave">No agent folders on this Mac.</p> : (
+        {agents.length === 0 ? <p className="text-[13px] text-grave">No agent folders on {WORDS.here}.</p> : (
           <ul className="space-y-1">
             {agents.map((a) => <CoverageRow key={a.agent} agent={a} onGo={onGo} />)}
           </ul>

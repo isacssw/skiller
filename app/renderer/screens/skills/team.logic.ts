@@ -2,13 +2,14 @@
 // one is off. Pure. The server checks every write again; these are the same reasons it gives.
 import type { TeamSkillRow, TeamView } from '../../../../src/engine/types.ts';
 import type { Scope } from './skills.logic.ts';
+import { MAC, type PlatformWords } from '../../ui/platform.logic.ts';
 
 export type TeamAction = 'get' | 'update' | 'suggest' | 'undo' | 'stop';
 
 /** The row's badge and its local line: AVAILABLE, INSTALLED v3, UPDATE v4, SHARED BY YOU, PRIVATE FORK. */
-export function teamBadge(r: TeamSkillRow): { badge: string; tone: 'blood' | 'handle' | 'outline'; here: string } {
+export function teamBadge(r: TeamSkillRow, w: PlatformWords = MAC): { badge: string; tone: 'blood' | 'handle' | 'outline'; here: string } {
   switch (r.local.state) {
-    case 'available': return { badge: 'AVAILABLE', tone: 'outline', here: 'not on this Mac' };
+    case 'available': return { badge: 'AVAILABLE', tone: 'outline', here: `not on ${w.here}` };
     case 'installed': return { badge: `INSTALLED v${r.local.version}`, tone: 'handle', here: r.local.edits ? `v${r.local.version} here, with local edits` : `v${r.local.version} here` };
     case 'update': return { badge: `UPDATE v${r.version}`, tone: 'blood', here: `v${r.local.version} here${r.local.edits ? ', with local edits' : ''}` };
     case 'yours':

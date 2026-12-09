@@ -3,6 +3,8 @@
 //
 //   assets/brand/icon.png    1024×1024, the Dock and window icon (app/main/index.ts) and electron-builder's source
 //   assets/brand/icon.icns   the macOS app icon, from an iconset of every size macOS asks for (iconutil)
+//   assets/brand/icons/      the Linux app icon, one <size>x<size>.png per size a desktop asks for (electron-builder
+//                            `linux.icon` puts them in the AppImage's hicolor theme)
 //
 // Skiller has no menu-bar (tray) icon, so there is no monochrome template. Rerun after changing the SVG.
 import { execFileSync } from 'node:child_process';
@@ -22,6 +24,9 @@ const ICONSET: [string, number][] = [16, 32, 128, 256, 512].flatMap((pt): [strin
   [`icon_${pt}x${pt}@2x.png`, pt * 2],
 ]);
 
+/** The sizes in a Linux icon theme (hicolor) a desktop picks from. */
+const LINUX_SIZES = [16, 24, 32, 48, 64, 128, 256, 512];
+
 const browser = await chromium.launch();
 try {
   const render = async (size: number, to: string): Promise<void> => {
@@ -38,7 +43,9 @@ try {
   for (const [name, size] of ICONSET) await render(size, join(iconset, name));
   execFileSync('iconutil', ['-c', 'icns', iconset, '-o', join(brand, 'icon.icns')]);
   rmSync(work, { recursive: true, force: true });
-  console.log('wrote assets/brand/icon.png and assets/brand/icon.icns');
+  mkdirSync(join(brand, 'icons'), { recursive: true });
+  for (const size of LINUX_SIZES) await render(size, join(brand, 'icons', `${size}x${size}.png`));
+  console.log('wrote assets/brand/icon.png, assets/brand/icon.icns and assets/brand/icons/*.png');
 } finally {
   await browser.close();
 }

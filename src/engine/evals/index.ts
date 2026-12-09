@@ -29,13 +29,14 @@ import type {
 } from '../types.ts';
 import { checkThresholds, compareSides, proposedThresholds, runMetrics } from './compare.ts';
 import { GRADERS_VERSION, plainCheckDetail } from './graders.ts';
-import { egressProxy, programDirs, SANDBOX_COVERS, SANDBOX_GAPS, SANDBOX_VERSION, sandboxAvailable, sandboxEnv, spawnSandboxed } from './sandbox.ts';
+import { egressProxy, NO_SANDBOX, programDirs, SANDBOX_COVERS, SANDBOX_GAPS, SANDBOX_VERSION, sandboxAvailable, sandboxEnv, spawnSandboxed } from './sandbox.ts';
 import {
   checkContent, CODE_CHECKS, DraftError, isSuiteId, latestSuite, parseDraft, readSuite, runRefusal, saveContent, suiteDir, suiteFolders, suiteIdFor, suiteIds,
   suiteDigest, suiteLines, suiteVersions, writeSuite, type DraftContext,
 } from './suite.ts';
 import { combineEvidence, compareWith, criterionScores, scorePoint, seriesMarks, suiteEvidence, taskTallies } from './scores.ts';
 import { checkReference, HARNESS_VERSION, runTrial, trialFolder, type TrialSkill } from './trial.ts';
+import { HERE, Here } from '../../lib/platform.ts';
 
 export type EvalsContext = {
   home: string;
@@ -106,7 +107,7 @@ export function createEvals(ctx: EvalsContext) {
   const { home, fixturesDir } = ctx;
   const now = ctx.now ?? (() => new Date());
   const log = ctx.log ?? (() => {});
-  const where = ctx.runsOn === 'server' ? 'The team server' : 'This Mac';
+  const where = ctx.runsOn === 'server' ? 'The team server' : Here;
   const evalsDir = join(skillerDir(home), 'evals');
   const runsDir = join(evalsDir, 'runs');
   const studios = new Map<string, Studio>();
@@ -150,7 +151,7 @@ export function createEvals(ctx: EvalsContext) {
       if (!w) throw new Error(`Skiller found no workflow of yours called ${id}.`);
       const yours = (name: string) => scan.skills.find((s) => s.name === name && isYours(s));
       const skills = [w.entry, ...w.steps.map((st) => st.skill)].filter((n) => yours(n)).map(bySkill).filter((s): s is TrialSkill & { hash: string } => s !== null);
-      if (skills.length === 0) throw new Error(`None of ${w.title}'s skills is on this Mac any more.`);
+      if (skills.length === 0) throw new Error(`None of ${w.title}'s skills is on ${HERE} any more.`);
       return {
         kind: 'workflow', id: target.id, title: w.title, skills: skills.map(({ name, dir }) => ({ name, dir })),
         revisions: Object.fromEntries(skills.map((s) => [s.name, s.hash])), files: skills.flatMap(filesOf),
@@ -238,7 +239,7 @@ export function createEvals(ctx: EvalsContext) {
     for (const [name, dir] of Object.entries(fixtures())) cpSync(dir, join(workdir, 'fixtures', name), { recursive: true });
     mkdirSync(join(workdir, 'home'), { recursive: true });
     mkdirSync(join(workdir, 'tmp'), { recursive: true });
-    if (choice.backend === 'acp' && !sandboxAvailable()) throw new Error('Skiller drafts with an ACP agent only inside macOS sandbox-exec, which this machine doesn\'t have.');
+    if (choice.backend === 'acp' && !sandboxAvailable()) throw new Error(NO_SANDBOX.draft);
     // The drafting agent reaches its model API through the proxy, and nothing else.
     const proxy = await egressProxy(choice.backend === 'acp' ? choice.agent.apiHosts : [], (e) => { if (!e.allowed) log(`Drafting agent: refused a connection to ${e.target}.`); });
     const port = Number(new URL(proxy.url).port);
@@ -790,7 +791,9 @@ export function createEvals(ctx: EvalsContext) {
     tests.delete(key);
   };
 
-  const sandboxLines = (choice: AgentChoice): string[] => [
+  // No sandbox here (Linux, for now): nothing it would cover is claimed, only that runs are refused.
+  const sandboxView = () => sandboxAvailable() ? { available: true, covers: SANDBOX_COVERS, doesNotCover: SANDBOX_GAPS } : { available: false, covers: [], doesNotCover: [] };
+  const sandboxLines = (choice: AgentChoice): string[] => !sandboxAvailable() ? [NO_SANDBOX.blocked] : [
     ...SANDBOX_COVERS.map((line) => (line.startsWith('Network') && choice.backend === 'acp' && choice.agent.apiHosts.length ? `${line} (${choice.agent.apiHosts.join(', ')})` : line)),
     `Not covered: ${SANDBOX_GAPS.join('; ')}.`,
   ];
@@ -800,10 +803,10 @@ export function createEvals(ctx: EvalsContext) {
   };
 
   return {
-    agentSettings: async () => agentSettingsView(home, { available: sandboxAvailable(), covers: SANDBOX_COVERS, doesNotCover: SANDBOX_GAPS }),
+    agentSettings: async () => agentSettingsView(home, sandboxView()),
     updateAgentSettings: async (input: { backend: 't3' | 'acp'; agent?: string | null; model?: string | null }) => {
       writeAgentSettings(home, input);
-      return agentSettingsView(home, { available: sandboxAvailable(), covers: SANDBOX_COVERS, doesNotCover: SANDBOX_GAPS });
+      return agentSettingsView(home, sandboxView());
     },
 
     evals: async (): Promise<EvalsView> => {
@@ -934,7 +937,7 @@ export function createEvals(ctx: EvalsContext) {
           `Run one trial of ${suite.tasks[0]?.id ?? 'the first task'} on ${choice.label} to measure time and cost.`,
           'Never counts towards a score. Unknown estimates say unknown, never zero.',
         ],
-        blocked: !sandboxAvailable() ? 'This machine has no macOS sandbox-exec, so Skiller won\'t run anything.' : choice.backend === 't3' ? `The references run; the trial is skipped. ${NO_TRIAL_AGENT}` : null,
+        blocked: !sandboxAvailable() ? NO_SANDBOX.blocked : choice.backend === 't3' ? `The references run; the trial is skipped. ${NO_TRIAL_AGENT}` : null,
       };
     },
 
@@ -961,9 +964,9 @@ export function createEvals(ctx: EvalsContext) {
         ...(suite.status !== 'draft' ? [`v${version} is already ${suite.status}.`] : []),
         ...(failed ? [`${plural(failed, 'reference fix', 'reference fixes')} failed ${failed === 1 ? 'its' : 'their'} checks: the task or its checks may be wrong. Test draft lists which.`] : []),
         ...(changed.length ? [`Changed since drafting: ${changed.join(', ')}.`] : []),
-        ...(!current ? [`Skiller can't find ${suite.target.title} on ${where === 'This Mac' ? 'this Mac' : 'the team server'}.`] : []),
+        ...(!current ? [`Skiller can't find ${suite.target.title} on ${ctx.runsOn === 'server' ? 'the team server' : HERE}.`] : []),
         ...(choice.backend === 't3' ? [NO_TRIAL_AGENT] : []),
-        ...(!sandboxAvailable() ? ['No macOS sandbox-exec here: runs are refused.'] : []),
+        ...(!sandboxAvailable() ? [NO_SANDBOX.notice] : []),
       ];
       const notes = !test?.current
         ? ['Not tried yet: Test draft runs each task\'s reference fix once to check the task, and one trial to measure time and cost. You can approve without it.']
@@ -971,7 +974,7 @@ export function createEvals(ctx: EvalsContext) {
       return {
         suiteId, version, digest: suite.digest,
         target: { title: suite.target.title, revisions },
-        where: `${where}, in the sandbox`, sandbox: sandboxLines(choice), agent: `${choice.label}${choice.model ? ` · ${choice.model}` : ''}`,
+        where: sandboxAvailable() ? `${where}, in the sandbox` : `${where}, no sandbox: runs are refused`, sandbox: sandboxLines(choice), agent: `${choice.label}${choice.model ? ` · ${choice.model}` : ''}`,
         tools: suite.limits.tools, limits: suite.limits, passPolicy: suite.passPolicy,
         tasks: { should: suite.tasks.filter((t) => t.kind === 'should').length, shouldNot: suite.tasks.filter((t) => t.kind === 'should-not').length, refOk: Object.values(refs).filter((r) => r === 'ok').length, refUntested: untested },
         trialsPerTask: suite.trialsPerTask,
@@ -1001,9 +1004,9 @@ export function createEvals(ctx: EvalsContext) {
       if (refused) throw new Error(refused);
       const choice = chooseTrialAgent(home);
       if (!choice) throw new Error(NO_TRIAL_AGENT);
-      if (!sandboxAvailable()) throw new Error('Skiller runs trials only inside macOS sandbox-exec, which this machine doesn\'t have.');
+      if (!sandboxAvailable()) throw new Error(NO_SANDBOX.trial);
       const target = targetOf(suite);
-      if (!target) throw new Error(`Skiller can't find ${suite.target.title} on this Mac.`);
+      if (!target) throw new Error(`Skiller can't find ${suite.target.title} on ${HERE}.`);
       if (active.size > 0) throw new Error('A run is already going. Wait for it, or cancel it.');
       const first = suite.tasks[0];
       if (!first) throw new Error('The suite has no tasks.');

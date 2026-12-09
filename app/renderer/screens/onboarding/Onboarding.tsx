@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import type { ScanResult } from '../../../../src/core/types.ts';
 import type { AgentSettingsView, OnboardingStep, Overview } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { BrandMark, Button, Icon, StateMark, cx, errorText } from '../../ui/index.ts';
+import { BrandMark, Button, Icon, StateMark, cx, errorText, WORDS } from '../../ui/index.ts';
 import {
   REVEAL_MAX, STEPS, STEP_LABEL, agentChoices, agentRows, agentsFound, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, firstEvalPicks, goneAgent, listWords, needsLine, nextStep, prevStep,
   skillReveal, stepAnnouncement, stepIndex, trialSetup, type AgentChoice, type AgentRow,
@@ -185,7 +185,7 @@ function Agents({ scan, overview, error, loading, onRescan, onNext, onDone }: {
 }) {
   const agent = useAgentSetup();
   const rows = scan ? agentRows(scan, overview?.reach.agents) : null;
-  const choices = agent.view ? agentChoices(agent.view, rows) : null;
+  const choices = agent.view ? agentChoices(agent.view, rows, WORDS) : null;
   const [pick, setPick] = useState<string>();
   // A pick a later Look again found gone falls back to the default, never to a row that can't run.
   const chosen = choices?.some((c) => c.key === pick && c.ready) ? pick ?? null : choices ? defaultPick(choices) : null;
@@ -233,7 +233,7 @@ function Agents({ scan, overview, error, loading, onRescan, onNext, onDone }: {
       )}
       {picked?.key === 't3' ? (
         <p className="mt-3 text-[13px] text-fog" data-testid="tour-t3" aria-live="polite">
-          {runner ? `T3 Code drafts evals. ${runner} runs trials.` : 'T3 Code drafts evals. No agent on this Mac can run trials yet.'}
+          {runner ? `T3 Code drafts evals. ${runner} runs trials.` : `T3 Code drafts evals. No agent on ${WORDS.here} can run trials yet.`}
         </p>
       ) : null}
       {install ? (
@@ -254,7 +254,7 @@ function Agents({ scan, overview, error, loading, onRescan, onNext, onDone }: {
       {agent.updateError ? (
         <div role="alert" className="mt-3 text-[13px]" data-testid="tour-connect-failed">
           <p className="text-blood-hot">{/EACCES|EPERM|permission/i.test(agent.updateError)
-            ? 'Couldn’t save your agent choice. Check permissions for ~/.skiller in Finder › Get Info, then connect again.'
+            ? `Couldn’t save your agent choice. Check permissions for ~/.skiller in ${WORDS.permissions}, then connect again.`
             : 'Couldn’t save your agent choice. Try again.'}</p>
           <details className="mt-1 text-[12px] text-grave">
             <summary className="cursor-pointer select-none hover:text-fog">Error details</summary>
@@ -282,7 +282,7 @@ function Agents({ scan, overview, error, loading, onRescan, onNext, onDone }: {
       {none ? <p className="mt-4 text-[13px] text-fog" data-testid="tour-no-folders">No skill folders yet. Add a skill when the tour ends.</p> : null}
       {denied.length > 0 ? (
         <p role="alert" className="mt-4 text-[13px] text-blood-hot" data-testid="tour-denied">
-          Skiller can’t read {listWords(denied.map((r) => r.folder))}. Check folder permissions in Finder › Get Info, then look again.
+          Skiller can’t read {listWords(denied.map((r) => r.folder))}. Check folder permissions in {WORDS.permissions}, then look again.
         </p>
       ) : null}
       {folders && !install && !stale ? <div className="mt-5"><LookAgain loading={busy} onClick={again} /></div> : null}
@@ -302,7 +302,7 @@ function ChoiceLine({ choice: c, picked, onPick, delay }: { choice: AgentChoice;
         {!c.ready ? <span className="text-grave">{c.status}</span>
           : c.denied ? <span className="text-blood-hot">can’t read</span>
           : c.skills !== null ? <span className="text-fog">{c.skills} {c.skills === 1 ? 'skill' : 'skills'}</span>
-          : c.connected ? null : <span className="text-grave">on this Mac</span>}
+          : c.connected ? null : <span className="text-grave">on {WORDS.here}</span>}
         {c.connected ? <span className="inline-flex h-[18px] items-center gap-1.5 rounded-full border border-line-strong px-2 text-[11px] font-medium text-bone" data-testid="agent-connected"><span aria-hidden className="size-1.5 rounded-full bg-up" />Connected</span> : null}
       </span>
       {c.via || c.folder || c.fix ? (
@@ -461,11 +461,20 @@ function AgentFix({ agent, who, picked, onSettings }: { agent: AgentSetup; who: 
     return (
       <>
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <p className="text-[13px] text-fog">{picked ? `${picked} isn’t on this Mac. ${offer.name} is.` : `${offer.name} is on this Mac.`}</p>
+          <p className="text-[13px] text-fog">{picked ? `${picked} isn’t on ${WORDS.here}. ${offer.name} is.` : `${offer.name} is on ${WORDS.here}.`}</p>
           <Button onClick={() => agent.use(offer.id)} disabled={agent.checking}>Use {offer.name}</Button>
         </div>
         {failed}
       </>
+    );
+  }
+  // No sandbox here (Linux): trials are off whoever is installed, so there is nothing to install for them.
+  if (agent.view && !agent.view.sandbox.available && !who.runs) {
+    return (
+      <div className="mt-4 space-y-3">
+        <p className="text-[13px] text-fog">Skiller has no sandbox for {WORDS.mac ? 'this Mac' : 'Linux'} yet, so it runs no trials here. {who.drafts ? `${who.drafts} still drafts evals.` : 'T3 Code can still draft evals.'}</p>
+        {failed}
+      </div>
     );
   }
   if (!who.runs || !who.drafts) {
@@ -562,7 +571,7 @@ function FirstEval({ scan, error, loading, onRescan, onDone }: {
           : <Primary label="Open Agent settings" run={() => onDone({ to: 'agent-settings' })} later={later} />}
         <H>Set up an agent</H>
         <p className="mt-2 text-[14px] text-fog" data-testid="tour-no-drafter">
-          {offer ? `An agent drafts your first eval. ${offer.name} is on this Mac.` : 'Choose an agent to draft your first eval.'}
+          {offer ? `An agent drafts your first eval. ${offer.name} is on ${WORDS.here}.` : 'Choose an agent to draft your first eval.'}
         </p>
         {agent.updateError ? <p role="alert" className="mt-3 text-[13px] text-blood-hot">Couldn’t change the agent: {agent.updateError}</p> : null}
       </>

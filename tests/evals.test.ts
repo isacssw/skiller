@@ -13,7 +13,7 @@ import { createEngine, type Engine } from '../src/engine/index.ts';
 import { DraftError, parseDraft } from '../src/engine/evals/suite.ts';
 import { plainCheckDetail, qaProofDetail } from '../src/engine/evals/graders.ts';
 import type { RunView, StudioView } from '../src/engine/types.ts';
-import { makeFixtureHome, withFakeAgent } from './fixture-home.ts';
+import { makeFixtureHome, NEEDS_SANDBOX, withFakeAgent } from './fixture-home.ts';
 
 const BUG_FIX = 'bald-mode/playbooks/bug-fix.md';
 const FIXTURE = join(import.meta.dirname, '../fixtures/bug-fix-eval');
@@ -100,7 +100,7 @@ describe('reading the agent\'s draft', () => {
   });
 });
 
-describe('a suite from draft to one trial', () => {
+describe('a suite from draft to one trial', NEEDS_SANDBOX, () => {
   let home: string;
   let engine: Engine;
   let studio: StudioView;
@@ -245,7 +245,7 @@ describe('a suite from draft to one trial', () => {
 /** The first non-loopback IPv4 address of this machine, if it has one. */
 const lanAddress = (): string | null => Object.values(networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal)?.address ?? null;
 
-describe('the sandbox', () => {
+describe('the sandbox', NEEDS_SANDBOX, () => {
   test('a trial cannot read your home, write into an agent folder, or reach a host beyond loopback; each refusal is in its transcript', async () => {
     // A canary on this machine's own LAN address: reachable without the sandbox, so a leak would show, and no packet
     // leaves the machine. Without a LAN address, TEST-NET-1 (192.0.2.1), which routes nowhere.
@@ -293,7 +293,7 @@ describe('the sandbox', () => {
 });
 
 describe('skills a trial loads', () => {
-  test('a skill loaded with Claude Code\'s Skill tool counts as loaded, like one read from its SKILL.md', async () => {
+  test('a skill loaded with Claude Code\'s Skill tool counts as loaded, like one read from its SKILL.md', NEEDS_SANDBOX, async () => {
     const { engine } = newHome(['--skill-tool']);
     const s = await draft(engine);
     await approve(engine, s.suiteId, 1);
@@ -303,7 +303,7 @@ describe('skills a trial loads', () => {
     assert.ok(t.events.some((e) => e.kind === 'skill' && e.text === 'loaded bald-mode'), t.events.filter((e) => e.kind === 'tool').map((e) => e.text).join(' | '));
   });
 
-  test('the drafting agent is told each prompt starts the workflow the way a person does', async () => {
+  test('the drafting agent is told each prompt starts the workflow the way a person does', NEEDS_SANDBOX, async () => {
     const { engine } = newHome();
     const s = await draft(engine);
     const brief = s.agent.entries.find((e) => e.role === 'user')?.text ?? '';
@@ -311,7 +311,7 @@ describe('skills a trial loads', () => {
     assert.match(brief, /Draft 6 to 8 seed tasks/, 'with no count asked for, the agent picks 6 to 8');
   });
 
-  test('a quick draft asks the agent for exactly 3 tasks, and the suite it drafts has 3', async () => {
+  test('a quick draft asks the agent for exactly 3 tasks, and the suite it drafts has 3', NEEDS_SANDBOX, async () => {
     const { engine } = newHome();
     const opened = await engine.draftEval({ kind: 'workflow', id: BUG_FIX }, { tasks: 3 });
     const asked = await studioUntil(engine, opened.suiteId, (s) => s.agent.waiting.length > 0);
@@ -332,7 +332,7 @@ describe('skills a trial loads', () => {
   });
 });
 
-describe('cancel and restart', () => {
+describe('cancel and restart', NEEDS_SANDBOX, () => {
   test('opening Eval Studio twice at once (a window rendering twice) starts one drafting session, not two', async () => {
     const { engine } = newHome();
     const [a, b] = await Promise.all([engine.draftEval({ kind: 'workflow', id: BUG_FIX }), engine.draftEval({ kind: 'workflow', id: BUG_FIX })]);
@@ -402,7 +402,7 @@ setInterval(() => {}, 1000);
   });
 });
 
-describe('an eval on a workflow you built', () => {
+describe('an eval on a workflow you built', NEEDS_SANDBOX, () => {
   test('drafting reads exactly the workflow\'s skills, entry and steps, and the suite binds their revisions', async () => {
     const { engine } = newHome();
     const built = await engine.createWorkflow({ title: 'Ship a feature', entry: 'architect', steps: [{ skill: 'tdd', when: 'after shaping', how: 'with the criteria' }, { skill: 'deslop', when: 'before the PR', how: 'on the diff' }] });
@@ -424,7 +424,7 @@ describe('an eval on a workflow you built', () => {
   });
 });
 
-describe('a first reply that is not a draft', () => {
+describe('a first reply that is not a draft', NEEDS_SANDBOX, () => {
   test('when the agent\'s JSON breaks, Studio says why and asking it again makes the draft', async () => {
     const { engine } = newHome(['--bad-draft']);
     const opened = await engine.draftEval({ kind: 'workflow', id: BUG_FIX });
@@ -512,7 +512,7 @@ describe('drafting on T3 Code (a stand-in t3 command)', () => {
   });
 });
 
-test('with no ACP adapter, a trial runs on Claude Code\'s own CLI inside the sandbox: skills load, the fix is checked', async () => {
+test('with no ACP adapter, a trial runs on Claude Code\'s own CLI inside the sandbox: skills load, the fix is checked', NEEDS_SANDBOX, async () => {
   const { engine } = newHome();
   const s = await draft(engine);
   await approve(engine, s.suiteId, 1);

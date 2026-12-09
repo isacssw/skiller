@@ -16,8 +16,9 @@
 // What it does not cover, said plainly: Mach services (the Keychain, launchd and other system services stay
 // reachable, as they are to any process), ~/Library/Keychains for an agent that signs in through it (Claude Code:
 // agents.ts `login`), reading system folders (/System, /usr, /Library, /etc), CPU, memory and
-// disk use, and anything the agent's model provider does with what it is sent. It is a macOS mechanism: on another
-// OS Skiller refuses to run a trial rather than run it unsandboxed.
+// disk use, and anything the agent's model provider does with what it is sent. It is a macOS mechanism: on Linux (and
+// any other OS) Skiller has no sandbox yet, so it refuses to run a trial, a reference or an ACP agent rather than run
+// one unsandboxed (`NO_SANDBOX`, docs/linux.md).
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { createServer, connect, type Socket } from 'node:net';
@@ -25,12 +26,33 @@ import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, isAbsolute, sep } from 'node:path';
 import type { AcpLaunch } from '../agent/agents.ts';
 import { findCommand, searchPath } from '../agent/agents.ts';
+import { HERE, IS_MAC } from '../../lib/platform.ts';
 
 const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 /** Names the sandbox in a run's manifest. Bump it when the profile changes. */
 export const SANDBOX_VERSION = 'sandbox-exec/skiller-1';
 
 export const sandboxAvailable = (): boolean => process.platform === 'darwin' && existsSync(SANDBOX_EXEC);
+
+/**
+ * What Skiller says when `sandboxAvailable()` is false, for each thing it then refuses. A Mac without sandbox-exec is
+ * rare; on Linux there is no sandbox yet. Either way nothing runs unsandboxed instead.
+ */
+export const NO_SANDBOX = IS_MAC ? {
+  trial: 'Skiller runs trials only inside macOS sandbox-exec, which this machine doesn\'t have.',
+  reference: 'macOS sandbox-exec is not available, so the reference was not run.',
+  acp: 'Skiller runs an ACP agent only inside macOS sandbox-exec, which this machine doesn\'t have.',
+  draft: 'Skiller drafts with an ACP agent only inside macOS sandbox-exec, which this machine doesn\'t have.',
+  blocked: 'This machine has no macOS sandbox-exec, so Skiller won\'t run anything.',
+  notice: 'No macOS sandbox-exec here: runs are refused.',
+} : {
+  trial: 'Skiller doesn\'t run trials on Linux yet: it runs an agent only inside a sandbox, and it has none for Linux.',
+  reference: 'Skiller has no sandbox for Linux yet, so the reference was not run.',
+  acp: 'Skiller runs an ACP agent only inside a sandbox, and it has none for Linux yet. Draft with T3 Code instead.',
+  draft: 'Skiller drafts with an ACP agent only inside a sandbox, and it has none for Linux yet. Draft with T3 Code instead.',
+  blocked: 'Skiller has no sandbox for Linux yet, so it won\'t run anything here.',
+  notice: 'No sandbox on Linux yet: runs are refused.',
+};
 
 const real = (path: string): string => { try { return realpathSync(path); } catch { return path; } };
 const quote = (path: string): string => `"${path.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
@@ -189,7 +211,7 @@ export async function egressProxy(allow: string[], onEvent: (event: EgressEvent)
 export const SANDBOX_COVERS = [
   'No reading your home folder (its agent folders and repos), other accounts\' homes, /Volumes or the temp folders',
   'No writing anywhere but the trial\'s own folder',
-  'Network only to the trial\'s mock PR service and Skiller\'s proxy on this Mac; the proxy reaches the model API and nothing else',
+  `Network only to the trial's mock PR service and Skiller's proxy on ${HERE}; the proxy reaches the model API and nothing else`,
   'No signalling or inspecting your other processes',
 ];
 export const SANDBOX_GAPS = [

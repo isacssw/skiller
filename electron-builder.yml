@@ -1,5 +1,6 @@
-# Packages the app as an unsigned, ad-hoc signed macOS .app and an arm64 .dmg, as Serra does. Run with
-# `pnpm app:package`; the .dmg lands in release/. See docs/releasing.md for installing and updating.
+# Packages the app as an ad-hoc signed macOS .app in an arm64 .dmg (`pnpm app:package`, on a Mac), and as a Linux
+# AppImage for x64 and arm64 (`pnpm app:package:linux`, on Linux), as Serra does. Both land in release/. See
+# docs/releasing.md for building, installing and updating, and docs/linux.md for what differs on Linux.
 appId: dev.skiller.app
 productName: Skiller
 # The app reports package.json's version: the last release, set by `node scripts/release.ts prepare`.
@@ -8,7 +9,7 @@ directories:
   buildResources: assets/brand
 # A plain folder instead of an asar archive, as in Serra: small, nothing secret, and easy to inspect.
 asar: false
-# Only the bundle, the icon the main process loads at run time (app/main/index.ts) and the eval fixture repository
+# Only the bundle, the icon the main process loads at run time for the window (app/main/index.ts) and the eval fixture repository
 # trials run on. Dev dependencies (React, Vite, ...) are bundled or build-only; there are no production dependencies.
 files:
   - package.json
@@ -18,7 +19,8 @@ files:
   - fixtures/bug-fix-eval/**
 # No native modules, so nothing to rebuild against Electron.
 npmRebuild: false
-# Nothing is published from a build. A release (.github/workflows/release.yml) uploads the .dmg and SHA256SUMS itself.
+# Nothing is published from a build. A release (.github/workflows/release.yml) uploads the .dmg, the AppImages and
+# SHA256SUMS itself.
 publish: null
 
 mac:
@@ -37,3 +39,23 @@ dmg:
   sign: false
   # Skiller's own updater reads GitHub Releases and SHA256SUMS (src/app-updates.ts), not electron-updater's latest-mac.yml.
   writeUpdateInfo: false
+
+# Linux: one AppImage per architecture, built on Linux runners (`pnpm app:package:linux`; add --x64 or --arm64). Named
+# Skiller-<version>-x86_64.AppImage and Skiller-<version>-arm64.AppImage: the updater picks its file by that suffix
+# (src/app-updates.ts `assetFor`). An AppImage, as Serra and T3 Code ship, because it runs on any current distribution
+# without installing, and Skiller's updater can replace the one file in place. No .deb yet (docs/linux.md).
+linux:
+  target:
+    - AppImage
+  # Rendered from assets/brand/logo-chosen by `pnpm brand:icons`, one <size>x<size>.png per size.
+  icon: assets/brand/icons
+  category: Development
+  executableName: skiller
+  synopsis: Map your agent skills and prove them with evals
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  # The .desktop file is named after package.json's desktopName, so a desktop shell links the window to its entry.
+  syncDesktopName: true
+# The static AppImage runtime needs only fusermount3 (the fuse3 package). The default (legacy) runtime needs
+# libfuse.so.2, which Ubuntu 24.04 and later no longer install. Only the AppImage reads this; the Mac build ignores it.
+toolsets:
+  appimage: "1.0.3"

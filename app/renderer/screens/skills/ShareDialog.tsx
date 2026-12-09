@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Role } from '../../../../src/engine/model.ts';
 import type { SharePreview } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, Dialog, Eyebrow, TextArea, errorText, reviewLine, sentText } from '../../ui/index.ts';
+import { Button, Dialog, Eyebrow, TextArea, errorText, reviewLine, sentText, WORDS } from '../../ui/index.ts';
 
 const size = (bytes: number): string => (bytes < 1024 ? `${bytes} B` : bytes < 1_048_576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1_048_576).toFixed(1)} MB`);
 
@@ -27,13 +27,13 @@ export function ShareDialog({ name, role, onClose, onShared }: { name: string; r
   return (
     <Dialog label={`Share ${name}`} onClose={onClose} wide>
       <h2 className="mb-1 text-lg font-semibold">Share {name}{view ? ` with ${view.team}` : ''}</h2>
-      <p className="text-sm text-fog">These files leave this Mac, and nothing else. Links are never shared.{view ? ` ${reviewLine(role, view.team)}` : ''}</p>
+      <p className="text-sm text-fog">These files leave {WORDS.here}, and nothing else. Links are never shared.{view ? ` ${reviewLine(role, view.team)}` : ''}</p>
       {error ? <p role="alert" className="mt-3 text-sm font-medium text-blood-hot">{error}</p> : null}
       {view ? (
         <div className="mt-4 space-y-4">
           <div>
             <Eyebrow>{view.files.length} {view.files.length === 1 ? 'file' : 'files'} · {size(view.totalBytes)}</Eyebrow>
-            <ul className="space-y-1" aria-label="Files that leave this Mac">
+            <ul className="space-y-1" aria-label={`Files that leave ${WORDS.here}`}>
               {view.files.map((f) => (
                 <li key={f.path} className="rounded-xl border border-line px-3 py-1.5 text-xs" data-testid="share-file" data-warn={f.warnings.length > 0 ? 'yes' : 'no'}>
                   <span className="selectable font-mono font-medium text-bone">{f.path}</span> <span className="text-grave">{size(f.size)}</span>

@@ -3,7 +3,7 @@ import type { Agent, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, LibrarySkill, SkillEvidence, TeamView, ToolSkillKind } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import type { SkillSelect, SkillsFocus } from '../../shell/nav.logic.ts';
-import { Badge, Button, Check, Icon, Input, PageHeader, Segmented, Select, StateMark, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest } from '../../ui/index.ts';
+import { Badge, Button, Check, Icon, Input, PageHeader, Segmented, Select, StateMark, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { SkillDrawer } from './SkillDrawer.tsx';
 import { ALL_AGENTS, blurb, evalSummary, evidenceCell, isEvidenceFilter, agentsCell, matchesEvidence, quietColumns, type EvidenceFilter, type Scope } from './skills.logic.ts';
@@ -109,7 +109,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
   const quiet = quietColumns([
     ...visible.map((s) => ({ agents: rowAgents(s), source: sourceOf(s) })),
     ...extra.map((l) => ({ agents: 'none', source: l.sourceLabel })),
-    ...teamList.map((r) => ({ agents: teamBadge(r).here, source: teamSource(r) })),
+    ...teamList.map((r) => ({ agents: teamBadge(r, WORDS).here, source: teamSource(r) })),
   ]);
   // Evals test your skills only: a list of tool skills has no Eval column.
   const columns = { ...quiet, eval: visible.some(isYours) || extra.length > 0 || teamList.length > 0 };
@@ -234,7 +234,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
                   badges={<Badge tone="outline">NOT INSTALLED</Badge>} agents="none" source={l.sourceLabel} columns={columns} />
               ))}
               {teamList.map((r) => {
-                const b = teamBadge(r);
+                const b = teamBadge(r, WORDS);
                 return (
                   <Row key={`team:${r.name}`} name={r.name} description={r.description} selected={r.name === teamSelected} onSelect={() => { setTeamSelected(r.name); setSelected(undefined); }}
                     badges={<><Badge tone="handle">TEAM</Badge><Badge tone={b.tone}>{b.badge}</Badge></>} agents={b.here} source={teamSource(r)} testid="team-row" columns={columns} />

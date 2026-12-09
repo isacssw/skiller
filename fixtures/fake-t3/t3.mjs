@@ -2,13 +2,14 @@
 // A stand-in for T3 Code's `t3` command, for tests: one thread whose reply streams in. The first `thread show` calls
 // return the reply's opening words with a run still going, as T3 does while the agent writes; later calls return the
 // whole reply (FAKE_T3_REPLY, a file) with the run ended. State lives in FAKE_T3_STATE (a JSON file).
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 
 const statePath = process.env.FAKE_T3_STATE;
 if (!statePath) { console.error('FAKE_T3_STATE is not set'); process.exit(2); }
 const read = () => { try { return JSON.parse(readFileSync(statePath, 'utf8')); } catch { return { starts: 0, shows: 0, sent: [] }; } };
 const state = read();
-const save = () => writeFileSync(statePath, JSON.stringify(state));
+// Atomic: a `show` running beside a `start` must never read a half-written file (it would count no starts).
+const save = () => { const tmp = `${statePath}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(state)); renameSync(tmp, statePath); };
 const [group, command] = process.argv.slice(2);
 const stdin = () => { try { return readFileSync(0, 'utf8'); } catch { return ''; } };
 

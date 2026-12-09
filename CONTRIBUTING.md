@@ -80,7 +80,9 @@ pnpm app:package   # release/Skiller-<version>-arm64.dmg
 pnpm app:smoke     # opens the packaged app, waits for the skill map, quits: 0 = ok
 ```
 
-For an Intel Mac: `pnpm app:build && pnpm exec electron-builder --mac --x64`. Releases: [docs/releasing.md](docs/releasing.md).
+For an Intel Mac: `pnpm app:build && pnpm exec electron-builder --mac --x64`. On Linux, `pnpm app:package:linux` builds
+the AppImage for the machine's architecture (add `--x64` or `--arm64`), and `xvfb-run -a release/Skiller-*.AppImage --smoke`
+smoke-tests it without a display ([docs/linux.md](docs/linux.md)). Releases: [docs/releasing.md](docs/releasing.md).
 
 ## Layout
 

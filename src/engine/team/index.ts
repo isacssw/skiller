@@ -28,6 +28,7 @@ import {
   NotPaired, parseAddress, probeServer, Refused, sendCode, StaleBase, teamClient, Unreachable, VersionMismatch, type Pin, type Probe, type TeamClient,
 } from './client.ts';
 import { diffFiles, manifest, readSkillFiles, type SkillFile } from './files.ts';
+import { HERE, Here } from '../../lib/platform.ts';
 
 type Paired = {
   id: string;
@@ -97,7 +98,7 @@ export function createTeam(ctx: TeamContext) {
 
   const clientFor = (p: Paired): TeamClient => {
     const t = token();
-    if (!t) throw new NotPaired(`This Mac has no key for ${p.team}. Pair again.`);
+    if (!t) throw new NotPaired(`${Here} has no key for ${p.team}. Pair again.`);
     return teamClient({ endpoint: { host: p.host, port: p.port }, pin: pin(p), token: t, team: p.team, protocol });
   };
 
@@ -118,7 +119,7 @@ export function createTeam(ctx: TeamContext) {
   const offlineReason = (): string | null => {
     const p = paired();
     if (!p) return 'Not connected to a team. Connect from the Team tile.';
-    if (live.state === 'not-paired') return live.error ?? `This Mac isn't paired with ${p.team} any more. Pair again.`;
+    if (live.state === 'not-paired') return live.error ?? `${Here} isn't paired with ${p.team} any more. Pair again.`;
     if (live.state === 'offline') {
       const c = cache();
       return `${p.team} is offline${c ? ` (synced ${ago(c.syncedAt, now())})` : ''}: team actions wait until it's back. ${live.error ?? ''}`.trim();
@@ -288,7 +289,7 @@ export function createTeam(ctx: TeamContext) {
 
   const proposalOf = (id: string): Proposal => {
     const p = snapshotOrThrow().proposals.find((x) => x.id === id);
-    if (!p) throw new Error('No such proposal on this Mac. Sync, then try again.');
+    if (!p) throw new Error(`No such proposal on ${HERE}. Sync, then try again.`);
     return p;
   };
 
@@ -309,7 +310,7 @@ export function createTeam(ctx: TeamContext) {
         if (s === 'live') { setLive('up'); resync(); }
         else if (s === 'offline') setLive('offline', error ?? `Lost ${p.team}. Check that skiller server is running there, and Tailscale (or your SSH tunnel) is up.`);
       },
-      notPaired: () => setLive('not-paired', `This Mac isn't paired with ${p.team} any more: its device was revoked or you left the team. Pair again.`),
+      notPaired: () => setLive('not-paired', `${Here} isn't paired with ${p.team} any more: its device was revoked or you left the team. Pair again.`),
     }, { maxRetryMs: 5000 });
     follower = { stop };
   };
@@ -437,7 +438,7 @@ export function createTeam(ctx: TeamContext) {
       const s = snap.skills.find((x) => x.name === name);
       if (!s) throw new Error(`${snap.server.team} has no skill named ${name}.`);
       const here = localDir(name);
-      if (!here) throw new Error(`${name} isn't on this Mac: Get a copy first, edit it, then suggest the change.`);
+      if (!here) throw new Error(`${name} isn't on ${HERE}: Get a copy first, edit it, then suggest the change.`);
       const entry = readLock(home)[name];
       const baseVersion = entry?.provenance.kind === 'team' && entry.provenance.version ? entry.provenance.version : s.version;
       const base = s.versions.find((v) => v.number === baseVersion) ?? s.versions.at(-1);
@@ -522,7 +523,7 @@ export function createTeam(ctx: TeamContext) {
       await fresh();
       const p = proposalOf(id);
       const here = localDir(p.name);
-      if (!here) throw new Error(`${p.name} isn't on this Mac.`);
+      if (!here) throw new Error(`${p.name} isn't on ${HERE}.`);
       const s = snapshotOrThrow().skills.find((x) => x.name === p.name);
       const { files } = readSkillFiles(here);
       await call('resubmit', {
@@ -557,7 +558,7 @@ export function createTeam(ctx: TeamContext) {
       const snap = snapshotOrThrow();
       const s = snap.skills.find((x) => x.name === name);
       const entry = readLock(home)[name];
-      if (!s || entry?.provenance.kind !== 'team') throw new Error(`${name} on this Mac didn't come from ${snap.server.team}.`);
+      if (!s || entry?.provenance.kind !== 'team') throw new Error(`${name} on ${HERE} didn't come from ${snap.server.team}.`);
       const here = readSkillFiles(entry.source).files;
       return {
         name, team: snap.server.team, installed: entry.provenance.version ?? 0, version: s.version, edits: hashEntries(here) !== entry.provenance.revision,
@@ -572,7 +573,7 @@ export function createTeam(ctx: TeamContext) {
       const snap = snapshotOrThrow();
       const s = snap.skills.find((x) => x.name === name);
       const entry = readLock(home)[name];
-      if (!s || entry?.provenance.kind !== 'team') throw new Error(`${name} on this Mac didn't come from ${snap.server.team}.`);
+      if (!s || entry?.provenance.kind !== 'team') throw new Error(`${name} on ${HERE} didn't come from ${snap.server.team}.`);
       const from = await revisionDir(s.revision);
       const edits = existsSync(entry.source) && hashFolder(entry.source).hash !== entry.provenance.revision;
       return ctx.plans.planTeamApply({ name, from, edits, team: snap.server.team, provenance: { kind: 'team', team: snap.server.team, version: s.version, revision: s.revision } });
