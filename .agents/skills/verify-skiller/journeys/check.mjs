@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export default async ({ page, assert, shot, run }) => {
+export default async ({ page, assert, shot, run, log }) => {
   const table = page.getByRole('table', { name: 'Skills' });
   await assert.visible(page.getByTestId('skills-strip'), 'Skills is the first screen, with its strip');
   assert.equal(await page.getByRole('navigation', { name: 'Places' }).getByRole('button').count(), 1, 'the sidebar has one place: Skills');
@@ -95,6 +95,15 @@ export default async ({ page, assert, shot, run }) => {
   await compare.getByTestId('compare-pick').getByRole('button', { name: 'With', exact: true }).click();
   await assert.visible(row.getByTestId('prompt-pick').getByText(/helps/), 'the pick marks the row: helps');
   await shot('check-compare');
+
+  // Add fresh prompts: six new ones the edit never saw, beside the old six; Re-check runs all twelve.
+  await check.getByTestId('check-fresh').click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="check"] li[data-prompt]').length === 12, null, { timeout: 60000 });
+  await assert.visible(check.getByTestId('check-prompts-changed'), 'the score is on the old six: it says so');
+  await check.getByTestId('check-rerun').click();
+  await page.waitForFunction(() => /\/12$/.test(document.querySelector('[data-testid="check-score"]')?.textContent ?? ''), null, { timeout: 90000 });
+  log(`twelve prompts: ${await check.getByTestId('check-score').innerText()}`);
+  await shot('check-fresh');
 
   // Checks live under .skiller/checks, never in the skill.
   const home = path.join(run.dir, 'home');

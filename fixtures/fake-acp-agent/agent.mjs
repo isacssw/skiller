@@ -14,7 +14,8 @@
 //                     request, when asked again); from a check, it adds the missed prompts' words to the description;
 //                     `--bad-edit` answers in prose only, with no skiller-skill block
 //   [skiller:check-draft] drafts six check prompts for a skill: one that shares words with its description and two
-//                     that don't (should fire), and three unrelated ones (shouldn't)
+//                     that don't (should fire), and three unrelated ones (shouldn't); six others when the context has
+//                     an "avoid" list (Add fresh prompts)
 //   (no tag, with SKILLER_CHECK=1 in its environment) a check trial: it loads an installed skill when the prompt
 //                     shares a word of four letters or more with that skill's description and answers by it, else
 //                     gives a short answer (so Compare answers shows two different answers)
@@ -236,7 +237,12 @@ async function checkDraft(text, t) {
   const context = contextOf(text);
   const words = [...wordsOf(context.description ?? '')].slice(0, 3);
   t.charge(0.02);
-  const draft = {
+  // Asked for fresh prompts (an "avoid" list): new ones, unlike those, still on the description's words.
+  const fresh = Array.isArray(context.avoid) && context.avoid.length > 0;
+  const draft = fresh ? {
+    should: [`I want to ${words.length ? words.toReversed().join(' and ') : 'do this'} today.`, 'Is there a better way to approach this before I start?', 'Review what I have so far and tell me what to change.'],
+    shouldNot: ['Convert this date to ISO format.', 'How many days until Friday?', 'Sort this list alphabetically.'],
+  } : {
     should: [`Help me with ${words.length ? words.join(' ') : 'this'}.`, 'Can you tidy this up before I share it with the team?', 'Walk me through doing this properly, step by step.'],
     shouldNot: ['Rename this variable to something clearer.', 'What time is it in Tokyo?', 'Fix the typo in the README.'],
   };

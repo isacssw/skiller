@@ -89,6 +89,21 @@ describe('does it fire?', () => {
     assert.deepEqual(second.history.map((h) => h.right), [4, 6]);
   });
 
+  test('Add fresh prompts: six new ones beside the old, unlike them; the next run is on all twelve', NEEDS_SANDBOX, async () => {
+    const { engine } = newHome();
+    await engine.draftCheck('architect');
+    const first = await until(() => engine.check('architect'), drafted, 'the draft');
+    await engine.runCheck('architect');
+    await until(() => engine.check('architect'), finished, 'the run');
+    await engine.draftCheck('architect', { fresh: true });
+    const more = await until(() => engine.check('architect'), (v) => v.prompts.length > 6 || v.drafting?.status === 'failed', 'fresh prompts');
+    assert.equal(more.drafting, null, more.drafting?.error ?? '');
+    assert.equal(more.prompts.length, 12);
+    assert.deepEqual(more.prompts.slice(0, 6), first.prompts, 'the old six stay, first');
+    assert.equal(new Set(more.prompts.map((p) => p.text)).size, 12, 'none repeated');
+    assert.equal(more.promptsChanged, true, 'the score is on the old six: Re-check');
+  });
+
   test('prompts edited by hand are kept; a blank one is refused; a run on new prompts has no before', NEEDS_SANDBOX, async () => {
     const { engine } = newHome();
     await assert.rejects(engine.runCheck('tdd'), /Draft the prompts first/);

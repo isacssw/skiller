@@ -98,7 +98,7 @@ export type SkillerApi = {
   /** A skill's check: its prompts, the latest run, and the run before it on the same prompts. */
   check(skill: string): Promise<CheckView>;
   /** The agent drafts six prompts (three should load the skill, three shouldn't), read-only. Runs in the background. */
-  draftCheck(skill: string): Promise<CheckView>;
+  draftCheck(skill: string, options?: { fresh?: boolean }): Promise<CheckView>;
   /** Saves prompts edited by hand. */
   saveCheckPrompts(input: { skill: string; prompts: CheckPrompt[] }): Promise<CheckView>;
   /** Runs every prompt as its own trial in the sandbox, under CHECK_LIMITS. Returns at once; `check` follows it.

@@ -250,13 +250,14 @@ export function createChecks(ctx: ChecksContext) {
 
   // --- Drafting the prompts
 
-  const draftBrief = (name: string, description: string, files: string[], others: string): string => [
+  const draftBrief = (name: string, description: string, files: string[], others: string, avoid: string[]): string => [
     `[skiller:check-draft] Write ${PER_KIND * 2} test prompts for the skill "${name}".`,
     '',
     `Its files are under skill/. Other skills on this computer are listed in others.md. You work read-only.`,
     `${PER_KIND} prompts a person might type to their coding agent that SHOULD make it load "${name}", and ${PER_KIND} that should NOT:`,
     'near misses close in topic that are another skill\'s job, or no skill\'s. Write each as the person would, one or two sentences,',
     `in their words: never name the skill. Vary them: one plain, one indirect, one with context. Its description: ${description.slice(0, 600)}`,
+    ...(avoid.length ? ['', 'These were tested already: write new ones, unlike them (the "avoid" list in the context).'] : []),
     '',
     'Answer with one block and nothing after it:',
     '```skiller-check',
@@ -264,7 +265,7 @@ export function createChecks(ctx: ChecksContext) {
     '```',
     '',
     '```skiller-context',
-    JSON.stringify({ skill: name, description, files: files.map((f) => `skill/${f}`), others }),
+    JSON.stringify({ skill: name, description, files: files.map((f) => `skill/${f}`), others, ...(avoid.length ? { avoid } : {}) }),
     '```',
   ].join('\n');
 
@@ -304,7 +305,8 @@ export function createChecks(ctx: ChecksContext) {
     }
   };
 
-  const draft = (skill: string): void => {
+  /** Drafts six prompts; `fresh` adds six new ones beside those there, unlike them, so a re-check isn't only on the examples an edit was made from. */
+  const draft = (skill: string, fresh = false): void => {
     const existing = drafting.get(skill);
     if (existing?.done) return;
     const { skill: s, dir: source } = skillOf(skill);
@@ -319,10 +321,14 @@ export function createChecks(ctx: ChecksContext) {
         for (const d of ['home', 'tmp']) mkdirSync(join(workdir, d), { recursive: true });
         writeFileSync(join(workdir, 'others.md'), `${othersMd(skill)}\n`);
         const files = existsSync(join(workdir, 'skill', 'SKILL.md')) ? ['SKILL.md'] : [];
-        const reply = await oneTurn(choice, workdir, `Check ${skill}`, draftBrief(skill, s.description, files, 'others.md'), controller.signal);
-        const prompts = parseCheckDraft(reply);
+        const had = fresh ? read(skill).prompts : [];
+        const reply = await oneTurn(choice, workdir, `Check ${skill}`, draftBrief(skill, s.description, files, 'others.md', had.map((p) => p.text)), controller.signal);
+        const drafted = parseCheckDraft(reply);
+        const seen = new Set(had.map((p) => p.text.trim().toLowerCase()));
+        const added = drafted.filter((p) => !seen.has(p.text.trim().toLowerCase())).map((p) => ({ ...p, id: `f${p.id}` }));
+        if (fresh && added.length === 0) throw new Error('The agent repeated the prompts you have. Draft again, or write new ones yourself.');
         const f = read(skill);
-        write({ ...f, prompts, draftedBy: choice.label });
+        write({ ...f, prompts: fresh ? [...had, ...added].slice(0, 12) : drafted, draftedBy: choice.label });
         drafting.delete(skill);
       } catch (error) {
         entry.error = errorText(error);
@@ -560,7 +566,11 @@ export function createChecks(ctx: ChecksContext) {
 
   return {
     check: async (skill: string): Promise<CheckView> => view(skill),
-    draftCheck: async (skill: string): Promise<CheckView> => { draft(skill); return view(skill); },
+    draftCheck: async (skill: string, options?: { fresh?: boolean }): Promise<CheckView> => {
+      if (options?.fresh && running.has(skill)) throw new Error('Wait for the check to finish, or cancel it, before adding prompts.');
+      draft(skill, options?.fresh === true);
+      return view(skill);
+    },
     saveCheckPrompts: async ({ skill, prompts }: { skill: string; prompts: CheckPrompt[] }): Promise<CheckView> => {
       skillOf(skill);
       if (running.has(skill)) throw new Error('Wait for the check to finish, or cancel it, before changing its prompts.');

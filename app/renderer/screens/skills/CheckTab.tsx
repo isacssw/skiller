@@ -199,8 +199,11 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
               </>
             )}
             <Button tone="ghost" onClick={() => setEditing(view.prompts)}>Edit prompts</Button>
+            {/* After a score, six new prompts beside these: a re-check then tests more than the examples an edit came from. */}
+            {view.last && view.prompts.length <= 6 ? <Button tone="ghost" disabled={busy || view.blocked !== null} onClick={() => act(api.draftCheck(name, { fresh: true }))} title="Six new prompts the agent hasn't seen, beside these. Re-check then tests both." data-testid="check-fresh">Add fresh prompts</Button> : null}
             <span className="text-[11px] text-grave" data-testid="check-cap">{capLine(view.limits)}</span>
           </div>
+          {view.drafting?.status === 'failed' ? <p role="alert" className="text-xs font-medium text-blood-hot" data-testid="check-fresh-error">{view.drafting.error}</p> : null}
           {view.othersAvailable > 0 ? (
             <div data-testid="check-others">
               <Check checked={withOthers} onChange={setOthers} title={`Installs your ${view.othersAvailable} other skills beside ${name}, so it competes for the agent's pick as in real use.`}>With my other skills installed</Check>
