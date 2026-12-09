@@ -34,6 +34,7 @@ test('each prompt: ✓ or ✗ with what the agent did; a should-load prompt left
   assert.equal(canImprove({ last: { results: [{ right: false }] }, compares: [] } as never, false), false, 'not a skill you can edit');
   assert.equal(canImprove({ last: { results: [{ right: true }] }, compares: [] } as never, true), false, 'nothing missed');
   assert.equal(canImprove({ last: { results: [{ right: true }] }, compares: [{ pick: 'same' }] } as never, true), true, 'a 6/6 skill whose answer was no better: Improve');
+  assert.equal(canImprove({ last: { results: [{ right: true }] }, compares: [{ pick: 'same', edited: true }] } as never, true), false, 'a judgment of an earlier version is no reason to edit this one');
 });
 
 test('a run says where it ran: the agent, alone or with your other skills, time and cost', () => {
@@ -100,6 +101,6 @@ test('a run with errors is incomplete, never a score; an all-errored run is not 
 });
 
 test('Compare answers says what it compares', () => {
-  assert.equal(compareSetup(0, 'tdd'), 'tdd alone, against no skills');
-  assert.equal(compareSetup(7, 'tdd'), 'Both sides have your 7 other skills; only tdd differs');
+  assert.equal(compareSetup(0, 'tdd'), 'tdd alone, against no skills · an empty folder, read and search only');
+  assert.equal(compareSetup(7, 'tdd'), 'Both sides have your 7 other skills; only tdd differs · an empty folder, read and search only');
 });

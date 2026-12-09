@@ -197,6 +197,23 @@ describe('does it fire?', () => {
     assert.equal(readFileSync(skillMd, 'utf8'), original, 'comparing never writes to the skill');
   });
 
+  test('runs from before setups were recorded never compare: a fresh baseline', NEEDS_SANDBOX, async () => {
+    const { home, engine } = newHome();
+    await engine.saveCheckPrompts({ skill: 'tdd', prompts: [{ id: 'a', text: 'Write the failing test first, then the code.', should: true }, { id: 'b', text: 'What time is it in Tokyo?', should: false }] });
+    await engine.runCheck('tdd');
+    await until(() => engine.check('tdd'), finished, 'the first run');
+    await engine.runCheck('tdd');
+    const two = await until(() => engine.check('tdd'), (v) => finished(v) && v.latest?.number === 2, 'the second run');
+    assert.equal(two.before?.number, 1, 'recorded setups, alike: comparable');
+    const file = join(home, '.skiller/checks/tdd.json');
+    const f = JSON.parse(readFileSync(file, 'utf8')) as { runs: { setup?: string }[] };
+    for (const r of f.runs) delete r.setup;
+    writeFileSync(file, JSON.stringify(f));
+    const legacy = await engine.check('tdd');
+    assert.equal(legacy.before, null, 'setup unknown: no before → after');
+    assert.equal(legacy.agentChanged, true, 'it says to start a fresh baseline');
+  });
+
   test('an agent that fails is an error, never a pass for a prompt it should stay off', NEEDS_SANDBOX, async () => {
     const { home, engine } = newHome();
     writeFileSync(join(home, '.skiller/agent.json'), JSON.stringify({ backend: 'acp', agent: 'fake', agents: [{ id: 'fake', name: 'Broken agent', command: process.execPath, args: ['-e', 'process.exit(1)'], apiHosts: [] }] }));

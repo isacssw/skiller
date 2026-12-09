@@ -117,7 +117,7 @@ export const IMPROVE_GOAL = 'Load it for the requests it missed, and not for the
 
 /** Whether to offer Improve: some prompt went wrong, and the skill is yours to edit. */
 export const canImprove = (v: Pick<CheckView, 'last' | 'compares'>, editable: boolean): boolean =>
-  editable && ((v.last?.results.some((r) => r.right === false) ?? false) || v.compares.some((c) => c.pick === 'without' || c.pick === 'same'));
+  editable && ((v.last?.results.some((r) => r.right === false) ?? false) || v.compares.some((c) => !c.edited && (c.pick === 'without' || c.pick === 'same')));
 
 /** Blank prompts to write by hand: three of each kind. */
 export const blankPrompts = (): { id: string; text: string; should: boolean }[] =>
@@ -129,4 +129,4 @@ export const headline = (r: Pick<CheckRunView, 'right' | 'total' | 'errors'>): {
 
 /** What Compare answers compares, said on it: the skill alone against none, or with your other skills on both sides. */
 export const compareSetup = (others: number, name: string): string =>
-  others > 0 ? `Both sides have your ${others} other skill${others === 1 ? '' : 's'}; only ${name} differs` : `${name} alone, against no skills`;
+  `${others > 0 ? `Both sides have your ${others} other skill${others === 1 ? '' : 's'}; only ${name} differs` : `${name} alone, against no skills`} · an empty folder, read and search only`;

@@ -153,7 +153,8 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
                     const o = r ? outcome(r) : null;
                     const expanded = open === p.id && r && r.events.length > 0;
                     const c = compareOf(p);
-                    const mark = pickWord(c?.pick ?? null);
+                    // A judgment of an earlier version says so: it isn't evidence about the skill as it is now.
+                    const mark = c?.edited && c.pick ? { word: 'earlier version', tone: 'quiet' as const } : pickWord(c?.pick ?? null);
                     // Compare answers: a prompt that should load it, once the check has run on it.
                     const canCompare = should && r !== undefined && r.state !== 'queued' && r.state !== 'running' && !running && view.blocked === null;
                     return (
@@ -168,7 +169,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
                           {canCompare ? (
                             <button type="button" className="no-drag shrink-0 border-l border-line px-3 text-[11px] font-medium text-fog hover:bg-ink hover:text-bone" aria-expanded={comparing === p.id}
                               onClick={() => (c && comparing !== p.id ? setComparing(p.id) : comparing === p.id ? setComparing(null) : compare(p.id))} data-testid="compare-open">
-                              {c ? 'Answers' : 'Compare answers'}
+                              {c ? (c.edited ? 'Compare again' : 'Answers') : 'Compare answers'}
                             </button>
                           ) : null}
                         </div>

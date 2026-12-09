@@ -183,7 +183,7 @@ export function createChecks(ctx: ChecksContext) {
     const not = results.filter((x) => !x.should);
     const cost = results.reduce<number | null>((sum, x) => (x.costUsd === null ? sum : (sum ?? 0) + x.costUsd), null);
     return {
-      id: r.id, number: r.number, status: r.status, startedAt: r.startedAt, endedAt: r.endedAt, revision: r.revision, agent: r.agent, others: r.others ?? 0, setup: r.setup ?? `${r.agent}|${r.others ?? 0}`,
+      id: r.id, number: r.number, status: r.status, startedAt: r.startedAt, endedAt: r.endedAt, revision: r.revision, agent: r.agent, others: r.others ?? 0, setup: r.setup ?? null,
       right: done.filter((x) => x.right).length, total: results.length,
       fires: { right: should.filter((x) => x.right).length, of: should.length },
       quiet: { right: not.filter((x) => x.right).length, of: not.length },
@@ -218,7 +218,8 @@ export function createChecks(ctx: ChecksContext) {
     // Before → after: the finished run before the last one, on the same prompts and agent, alone or with your other
     // skills alike, both without errors.
     const earlier = last ? finished.slice(0, -1).findLast((r) => r.promptsDigest === last.promptsDigest) ?? null : null;
-    const comparable = earlier !== null && last !== null && earlier.setup === last.setup && earlier.errors === 0 && last.errors === 0;
+    // A run from before setups were recorded has an unknown setup: never comparable, a fresh baseline instead.
+    const comparable = earlier !== null && last !== null && earlier.setup !== null && earlier.setup === last.setup && earlier.errors === 0 && last.errors === 0;
     const before = comparable ? earlier : null;
     const d = drafting.get(skill);
     let agent: string | null = null;
@@ -236,7 +237,7 @@ export function createChecks(ctx: ChecksContext) {
       before,
       edited: last !== null && current !== null && last.revision !== current,
       promptsChanged: last !== null && last.promptsDigest !== digestOf(f.prompts),
-      agentChanged: earlier !== null && last !== null && earlier.setup !== last.setup,
+      agentChanged: earlier !== null && last !== null && (earlier.setup === null || earlier.setup !== last.setup),
       othersAvailable: othersOf(skill).length,
       compares: f.compares.toReversed().map((c): CheckCompareView => ({
         prompt: c.prompt, text: c.text, agent: c.agent, startedAt: c.startedAt,
@@ -558,7 +559,8 @@ export function createChecks(ctx: ChecksContext) {
     const v = view(skill);
     const last = v.last;
     if (!last) return null;
-    const unhelpful = v.compares.flatMap((c) => (c.pick === 'without' || c.pick === 'same' ? [{ prompt: c.text, with: c.with.text, without: c.without.text, pick: c.pick }] : []));
+    // Only judgments of the skill as it is now: an answer from before an edit is no evidence about this version.
+    const unhelpful = v.compares.flatMap((c) => (!c.edited && (c.pick === 'without' || c.pick === 'same') ? [{ prompt: c.text, with: c.with.text, without: c.without.text, pick: c.pick }] : []));
     return {
       number: last.number,
       missed: last.results.filter((r) => r.should && r.right === false).map((r) => r.text),

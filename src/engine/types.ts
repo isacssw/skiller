@@ -999,8 +999,8 @@ export type CheckRunView = {
   agent: string;
   /** Your other skills installed beside it: 0 when it ran alone. */
   others: number;
-  /** The agent, model and other skills' revisions it ran with, as one string: before → after needs the same. */
-  setup: string;
+  /** The agent, model and other skills' revisions it ran with, as one string: before → after needs the same. Null on runs from before it was recorded. */
+  setup: string | null;
   /** Prompts it got right, of `total`. */
   right: number; total: number;
   fires: { right: number; of: number };
