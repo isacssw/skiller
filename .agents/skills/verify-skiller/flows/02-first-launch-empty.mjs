@@ -21,7 +21,7 @@ export const useCase = {
   ],
   checks: [
     'The sidebar has one place, Skills, and marks it.',
-    'No health score or count shows as 0.',
+    'While Skills is empty, no health score or count shows as 0.',
     'Rescan updates the "last scanned" time and finds the new skill without a restart.',
   ],
 };
