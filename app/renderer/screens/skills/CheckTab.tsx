@@ -101,7 +101,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
 
       {none && !drafting ? (
         <div className="space-y-3" data-testid="check-empty">
-          <p className="text-sm text-fog">Six prompts: three that should load {name}, three that shouldn't. Your agent drafts them; you can edit them.</p>
+          <p className="text-sm text-fog">Six prompts: three that should load {name}, three that shouldn't. Your agent drafts them; edit them, or paste requests you really typed.</p>
           {view.drafting?.status === 'failed' ? <p role="alert" className="text-xs font-medium text-blood-hot" data-testid="check-draft-error">{view.drafting.error}</p> : null}
           {view.blocked ? <Blocked text={view.blocked} onAgentSettings={onAgentSettings} /> : null}
           <div className="flex flex-wrap gap-2">
@@ -223,7 +223,7 @@ function PromptEditor({ prompts, onChange, onSave, onCancel, busy }: {
         <div key={String(should)} className="space-y-1.5">
           <div className="text-[11px] font-medium text-grave">{should ? 'Should load it' : 'Shouldn\'t'}</div>
           {prompts.filter((p) => p.should === should).map((p, i) => (
-            <Input key={p.id} aria-label={`${should ? 'Should load it' : 'Shouldn\'t'} ${i + 1}`} className="w-full" value={p.text} placeholder={should ? 'A request this skill is for' : 'A request that isn\'t its job'} onChange={(e) => set(p.id, e.target.value)} />
+            <Input key={p.id} aria-label={`${should ? 'Should load it' : 'Shouldn\'t'} ${i + 1}`} className="w-full" value={p.text} placeholder={should ? 'A request you typed that this skill is for' : 'A request that isn\'t its job'} onChange={(e) => set(p.id, e.target.value)} />
           ))}
         </div>
       ))}
