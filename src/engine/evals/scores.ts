@@ -154,6 +154,7 @@ export function scorePoint(run: Run, suite: EvalSuite | null, trials: Trial[]): 
     passAt3: k.passAt, passHat3: k.passHat,
     cohort: cohortOf(run),
     verdict, why,
+    ...(m.scope === 'one' ? { smoke: true as const } : {}),
     revisions: m.revisions,
   };
 }

@@ -352,6 +352,8 @@ test('a point reads in words; partial and incomplete never say PASS', () => {
   assert.match(runVerdict(pass).why, /pass policy/, 'what the word stands for sits in its tip');
   const partial = runVerdict(point(1, 'd', { status: 'partial', verdict: null, why: 'A partial run: it never counts as passing evidence.' }));
   assert.deepEqual([partial.glyph, partial.word, partial.why], ['○', 'No verdict', 'A partial run: it never counts as passing evidence.'], 'a partial run is never a pass');
+  const smoke = point(1, 'd', { verdict: null, smoke: true, why: 'A one-trial run: a smoke test, not evidence.', completion: { passed: 1, ran: 1, errored: 0, scheduled: 1 } });
+  assert.deepEqual([runVerdict(smoke).word, verdictWord(smoke)], ['Smoke test', 'SMOKE TEST'], 'a one-trial run says what it is, not "No verdict" beside "1 of 1 trial passed"');
   assert.equal(primaryAction({ suite: null, running: null }), 'draft');
   assert.equal(primaryAction({ suite: { id: 's', version: 2, status: 'draft', approved: 1, passPolicy: { completionAtLeast: 0.8 }, trials: 9 }, running: null }), 'run');
   assert.equal(primaryAction({ suite: { id: 's', version: 1, status: 'draft', approved: null, passPolicy: { completionAtLeast: 0.8 }, trials: 9 }, running: null }), 'review');
@@ -955,6 +957,7 @@ test('a run compared with an earlier one says the change and leads to that workf
   assert.equal(runMove({ ...score, rubric: { ...score.rubric, score: 80 } }, { ...same, was: { ...same.was, rubric: { ...same.was.rubric, score: 84 } } })?.glyph, '▼', 'as many passed and a lower rubric: down');
   assert.equal(runMove({ ...score, rubric: { ...score.rubric, score: 70 } }, compare)?.glyph, '◆', 'more passed but a lower rubric: mixed');
   assert.equal(runMove({ ...score, rubric: { ...score.rubric, score: 76 } }, same)?.glyph, '=', 'nothing moved');
+  assert.equal(runMove({ ...score, smoke: true }, compare), null, 'a smoke test shows no move against a full run');
   assert.equal(runMove(score, { comparable: false, first: true, reason: 'x' }), null, 'a first run has no move');
   assert.deepEqual(runMove(score, { comparable: false, first: false, reason: 'Not directly comparable: run #1 is a different cohort (suite v2).' }), { glyph: '○', tone: 'grave', text: 'not comparable', tip: 'Not directly comparable: run #1 is a different cohort (suite v2).' });
   assert.equal(compareLine(score, { comparable: false, first: true, reason: 'Not directly comparable: no earlier run of this suite.' }), null, 'a first run says nothing about comparing');

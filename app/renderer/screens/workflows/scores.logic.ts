@@ -116,12 +116,13 @@ export const pct = (v: number | null): string => (v === null ? '—' : `${Math.r
 export const policyLine = (passAt: number | null): string => (passAt === null ? 'The suite has no pass policy.' : `A run passes when at least ${pct(passAt)} of trials pass every check.`);
 
 /** What a point says against the pass policy, in one word. Never PASS for a partial or incomplete run. */
-export function verdictWord(p: ScorePoint): 'PASS' | 'FAIL' | 'PARTIAL' | 'INCOMPLETE' | 'ERRORED' | 'NO VERDICT' {
+export function verdictWord(p: ScorePoint): 'PASS' | 'FAIL' | 'PARTIAL' | 'INCOMPLETE' | 'ERRORED' | 'SMOKE TEST' | 'NO VERDICT' {
   if (p.verdict === 'pass') return 'PASS';
   if (p.verdict === 'fail') return 'FAIL';
   if (p.status === 'partial') return 'PARTIAL';
   if (p.status === 'errored') return 'ERRORED';
   if (p.rubric.incomplete) return 'INCOMPLETE';
+  if (p.smoke) return 'SMOKE TEST';
   return 'NO VERDICT';
 }
 

@@ -197,7 +197,8 @@ describe('score rules', () => {
   });
   test('too many errored trials to judge, a one-trial run and an all-errored run give no verdict', () => {
     assert.equal(scorePoint(runOf('complete', 3), suite, [trial('pass'), trial('errored', null), trial('errored', null)]).verdict, null);
-    assert.equal(scorePoint(runOf('complete', 1, 'one'), suite, [trial('pass')]).verdict, null);
+    const smoke = scorePoint(runOf('complete', 1, 'one'), suite, [trial('pass')]);
+    assert.deepEqual([smoke.verdict, smoke.smoke], [null, true], 'a one-trial run is a smoke test');
     const errored = scorePoint(runOf('errored', 2), suite, [trial('errored', null), trial('errored', null)]);
     assert.deepEqual([errored.status, errored.verdict], ['errored', null]);
   });

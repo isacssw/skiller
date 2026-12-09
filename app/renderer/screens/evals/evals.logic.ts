@@ -227,12 +227,14 @@ export const percent = (v: number | null): string => (v === null ? '—' : `${Ma
 export type Mark = { glyph: '✓' | '✗' | '●' | '○' | '▲' | '▼' | '◆' | '='; tone: 'bone' | 'blood' | 'fog' | 'grave' };
 
 /**
- * The run's verdict against the suite's pass policy, as a glyph and one word: Pass, Fail, or No verdict (a partial or
- * incomplete run, never a pass). `why` says what the word stands for, for a tip.
+ * The run's verdict against the suite's pass policy, as a glyph and one word: Pass, Fail, Smoke test (one trial), or No
+ * verdict (a partial or incomplete run, never a pass). `why` says what the word stands for, for a tip.
  */
-export function runVerdict(p: Pick<ScorePoint, 'verdict' | 'why'>): Mark & { word: 'Pass' | 'Fail' | 'No verdict'; why: string } {
+export function runVerdict(p: Pick<ScorePoint, 'verdict' | 'why' | 'smoke'>): Mark & { word: 'Pass' | 'Fail' | 'Smoke test' | 'No verdict'; why: string } {
   if (p.verdict === 'pass') return { glyph: '✓', tone: 'bone', word: 'Pass', why: 'Against the suite\'s pass policy. A trial passes when every code check passes, QA proof included.' };
   if (p.verdict === 'fail') return { glyph: '✗', tone: 'blood', word: 'Fail', why: 'Against the suite\'s pass policy. A trial passes when every code check passes, QA proof included.' };
+  // "No verdict" beside "1 of 1 trial passed" read as a contradiction: a one-trial run says what it is.
+  if (p.smoke) return { glyph: '○', tone: 'fog', word: 'Smoke test', why: p.why ?? 'A one-trial run: a smoke test, not evidence.' };
   return { glyph: '○', tone: 'fog', word: 'No verdict', why: p.why ?? 'This run has no verdict.' };
 }
 
@@ -244,8 +246,9 @@ export const trialsPassed = (c: Pick<ScorePoint['completion'], 'passed' | 'ran'>
  * fewer (or as many and a lower rubric), ◆ one up and the other down, = neither moved. The numbers go in `tip`. Null
  * for a first run; a run that can't be compared says so with ○.
  */
-export function runMove(score: Pick<ScorePoint, 'completion' | 'rubric'>, c: RunView['compare']): (Mark & { text: string; tip: string }) | null {
-  if (!c) return null;
+export function runMove(score: Pick<ScorePoint, 'completion' | 'rubric' | 'smoke'>, c: RunView['compare']): (Mark & { text: string; tip: string }) | null {
+  // A smoke test is no evidence: no ▲ or ▼ against a full run.
+  if (!c || score.smoke) return null;
   if (!c.comparable) return c.first ? null : { glyph: '○', tone: 'grave', text: 'not comparable', tip: c.reason };
   const rate = (x: { passed: number; ran: number }) => (x.ran ? x.passed / x.ran : 0);
   const sign = (a: number | null, b: number | null) => (a === null || b === null ? 0 : Math.sign(b - a));
