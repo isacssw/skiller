@@ -37,13 +37,13 @@ export function runStatusWord(status: RunStatus, partial: boolean): string {
 
 export const runGoing = (status: RunStatus): boolean => status === 'running' || status === 'queued' || status === 'waiting';
 
-export type DraftTarget = { label: string; group: 'Workflows' | 'Skills'; target: EvalTarget };
+export type DraftTarget = { label: string; group: 'Maps' | 'Skills'; target: EvalTarget };
 
 /** What the Evals screen's Draft eval offers: each playbook workflow and each skill with no suite yet. */
 export function draftTargets(workflows: { id: string; title: string }[], evidence: SkillEvidence[], suites: EvalsView['suites']): DraftTarget[] {
   const has = (kind: EvalTarget['kind'], title: string) => suites.some((s) => s.targetKind === kind && s.title === title);
   return [
-    ...workflows.filter((w) => !has('workflow', w.title)).map((w): DraftTarget => ({ label: w.title, group: 'Workflows', target: { kind: 'workflow', id: w.id } })),
+    ...workflows.filter((w) => !has('workflow', w.title)).map((w): DraftTarget => ({ label: w.title, group: 'Maps', target: { kind: 'workflow', id: w.id } })),
     ...evidence.filter((e) => e.suites.length === 0 && !has('skill', e.skill)).map((e): DraftTarget => ({ label: e.skill, group: 'Skills', target: { kind: 'skill', id: e.skill } }))
       .sort((a, b) => a.label.localeCompare(b.label)),
   ];

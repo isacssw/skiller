@@ -175,7 +175,12 @@ function DeepCheck({ name, coding, evidence, onEvals }: { name: string; coding: 
           })}
         </ul>
       ) : null}
-      {own ? null : <Button size="sm" onClick={() => onEvals({ kind: 'draft', target: { kind: 'skill', id: name }, tasks: 3 })}>Set up a deep check</Button>}
+      {own ? null : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={() => onEvals({ kind: 'draft', target: { kind: 'skill', id: name }, tasks: 3 })}>Set up a deep check</Button>
+          <span className="text-[11px] text-grave" data-testid="deep-setup-note">Your agent starts drafting 3 tasks at once; nothing runs until you approve them.</span>
+        </div>
+      )}
     </div>
   );
 }

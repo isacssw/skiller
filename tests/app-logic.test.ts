@@ -516,7 +516,7 @@ test('team workflows: which suites feed the score strip, and where a run ran', (
   assert.equal(whereRan('mac', 'acme'), 'This Mac');
 });
 
-test('Evals offers a draft for each workflow and skill with no suite yet, workflows first', () => {
+test('Evals offers a draft for each workflow and skill with no suite yet, maps first', () => {
   const suites = [{ title: 'bug-fix', targetKind: 'workflow' }, { title: 'tdd', targetKind: 'skill' }] as unknown as Parameters<typeof draftTargets>[2];
   const evidence = [
     { skill: 'tdd', state: 'pass', suites: [{}] },
@@ -524,7 +524,7 @@ test('Evals offers a draft for each workflow and skill with no suite yet, workfl
     { skill: 'architect', state: 'untested', suites: [] },
   ] as unknown as Parameters<typeof draftTargets>[1];
   const got = draftTargets([{ id: 'bf', title: 'bug-fix' }, { id: 'rel', title: 'release' }], evidence, suites);
-  assert.deepEqual(got.map((t) => `${t.group}:${t.label}`), ['Workflows:release', 'Skills:architect', 'Skills:orphan']);
+  assert.deepEqual(got.map((t) => `${t.group}:${t.label}`), ['Maps:release', 'Skills:architect', 'Skills:orphan']);
   assert.deepEqual(got[0]?.target, { kind: 'workflow', id: 'rel' });
 });
 

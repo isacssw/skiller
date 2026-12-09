@@ -25,7 +25,7 @@ export function EvalsScreen({ untested, open: initial, team, onTeam, onSkill, on
 
 /** Draft eval: a short menu of what has no suite yet, workflows first. */
 function DraftMenu({ targets, onDraft }: { targets: DraftTarget[]; onDraft: (target: DraftTarget['target'], tasks: number | null) => void }) {
-  const groups = (['Workflows', 'Skills'] as const).map((g) => ({ g, items: targets.filter((t) => t.group === g) })).filter((x) => x.items.length > 0);
+  const groups = (['Maps', 'Skills'] as const).map((g) => ({ g, items: targets.filter((t) => t.group === g) })).filter((x) => x.items.length > 0);
   const popover = usePopover();
   const [size, setSize] = useState<DraftSize>('full');
   return (
