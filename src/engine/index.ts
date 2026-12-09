@@ -170,6 +170,8 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     draftCheck: checks.draftCheck,
     saveCheckPrompts: checks.saveCheckPrompts,
     runCheck: checks.runCheck,
+    compareAnswers: checks.compareAnswers,
+    pickAnswer: checks.pickAnswer,
     cancelCheck: checks.cancelCheck,
     checks: checks.checks,
     usage: async () => {

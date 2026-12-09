@@ -41,7 +41,7 @@ export default async ({ page, assert, shot, run }) => {
   assert.ok(/^on \S/.test(await check.getByTestId('check-run-meta').innerText()), 'and names the agent it ran on');
   assert.equal(await check.locator('li[data-right="false"]').count(), 2, 'two prompts marked wrong');
   assert.equal(await check.locator('li[data-outcome="fired"]').count(), 1, 'one prompt loaded the skill');
-  await check.locator('li[data-outcome="fired"] button').click();
+  await check.locator('li[data-outcome="fired"] button').first().click();
   await assert.visible(check.getByTestId('check-transcript').getByText('Loaded architect'), 'its transcript shows the load');
   await assert.visible(table.getByRole('row', { name: 'architect' }).getByTestId('check-cell').getByText('4/6'), 'the row\'s Check cell: 4/6');
   if (skillMd) assert.equal(await detail.getByRole('tab', { name: 'Content' }).click().then(() => detail.getByLabel('SKILL.md').innerText()), skillMd, 'the check wrote nothing to the skill');
@@ -57,7 +57,8 @@ export default async ({ page, assert, shot, run }) => {
   await review.getByRole('button', { name: 'Approve and apply' }).click();
   await assert.visible(check.getByTestId('check-edited'), 'after the edit: the score is out of date, Re-check');
   await shot('check-edited');
-  await panel.getByTestId('proposal-rerun').or(check.getByTestId('check-rerun')).first().click();
+  assert.equal(await check.getByRole('button', { name: 'Re-check' }).count(), 1, 'after Apply: one Re-check, in the edit\'s panel, not a second under the prompts');
+  await panel.getByTestId('proposal-rerun').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="check-score"]')?.textContent === '6/6', null, { timeout: 60000 });
   assert.equal(await check.getByTestId('check-score').innerText(), '6/6', 'Re-check: 6/6');
   assert.ok(/4\/6 →\s*6\/6\s*▲ \+2/.test(await check.getByTestId('check-result').innerText()), 'and reads 4/6 → 6/6 ▲ +2');
@@ -65,6 +66,33 @@ export default async ({ page, assert, shot, run }) => {
   await assert.hidden(check.getByTestId('edit-proposal'), 'the new score answers whether it helped: the edit\'s panel folds away');
   assert.equal(await check.getByRole('button', { name: 'Re-check' }).count(), 1, 'one Re-check');
   await shot('check-6-of-6');
+  assert.ok(/ · alone · /.test(await check.getByTestId('check-run-meta').innerText()), 'the run ran alone: only architect installed');
+
+  // With my other skills installed: off by default; ticked, the next run installs your others beside it.
+  const others = check.getByTestId('check-others').getByRole('checkbox', { name: 'With my other skills installed' });
+  await assert.visible(others, 'Re-check offers: With my other skills installed');
+  assert.equal(await others.isChecked(), false, 'off by default');
+  await others.check();
+  await shot('check-others');
+  await check.getByTestId('check-rerun').click();
+  await page.waitForFunction(() => /with your \d+ skills/.test(document.querySelector('[data-testid="check-run-meta"]')?.textContent ?? ''), null, { timeout: 60000 });
+  const meta = await check.getByTestId('check-run-meta').innerText();
+  assert.ok(/with your \d+ skills/.test(meta), `the run says your others were installed (${meta})`);
+  assert.equal(await check.getByTestId('check-before').count(), 0, 'alone → with others is no before → after');
+
+  // Compare answers: a should-load prompt answered with architect and without, side by side; you pick the better.
+  const row = check.getByLabel('Should load it').getByRole('listitem').first();
+  await row.getByTestId('compare-open').click();
+  const compare = row.getByTestId('check-compare');
+  await assert.visible(compare.getByTestId('compare-pick'), 'both answers arrive, then: Which is better?', 60000);
+  const answers = await compare.getByTestId('answer-text').allInnerTexts();
+  assert.equal(answers.length, 2, 'two answers, side by side');
+  assert.ok(answers.every((a) => a.trim().length > 0), 'each side has an answer');
+  assert.ok(answers[0] !== answers[1], `with and without answer differently (${answers.join(' | ')})`);
+  await assert.visible(compare.locator('[data-answer="with"]').getByTestId('answer-meta').getByText(/^loaded it/), 'the with side says it loaded the skill');
+  await compare.getByTestId('compare-pick').getByRole('button', { name: 'With', exact: true }).click();
+  await assert.visible(row.getByTestId('prompt-pick').getByText(/helps/), 'the pick marks the row: helps');
+  await shot('check-compare');
 
   // Checks live under .skiller/checks, never in the skill.
   const home = path.join(run.dir, 'home');

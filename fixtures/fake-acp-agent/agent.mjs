@@ -16,7 +16,8 @@
 //   [skiller:check-draft] drafts six check prompts for a skill: one that shares words with its description and two
 //                     that don't (should fire), and three unrelated ones (shouldn't)
 //   (no tag, with SKILLER_CHECK=1 in its environment) a check trial: it loads an installed skill when the prompt
-//                     shares a word of four letters or more with that skill's description, else just answers
+//                     shares a word of four letters or more with that skill's description and answers by it, else
+//                     gives a short answer (so Compare answers shows two different answers)
 //   `--skill-tool`    a trial loads skills with a "Load skill: <name>" tool call, as Claude Code does
 //
 // Options: `--delay-ms <n>` waits between steps (so a run can be cancelled mid-trial); `--probe-read <path>`,
@@ -254,7 +255,8 @@ async function checkTrial(text, t) {
     if (![...wordsOf(descriptionOf(md))].some((w) => asked.has(w))) continue;
     if (opts['skill-tool']) await t.tool(`Load skill: ${name}`, 'other', () => 'loaded');
     else await t.tool(`Read ~/.claude/skills/${name}/SKILL.md`, 'read', () => `${md.length} characters`, { path: join(skillsDir, name, 'SKILL.md') });
-    t.say(`Following ${name}.`);
+    // With the skill, the answer follows it: its description becomes the plan (so with and without differ).
+    t.say(`Following ${name}. ${descriptionOf(md)} First, I'll name the boundary; then shape the change in two steps and check each.`);
     return;
   }
   if (delayMs) await sleep(delayMs);

@@ -71,7 +71,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await assert.visible(check.getByTestId('check-edited'), 'the score is out of date: Re-check');
 
   await step();
-  await check.getByTestId('check-rerun').click();
+  await check.getByTestId('edit-proposal').getByTestId('proposal-rerun').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="check-score"]')?.textContent === '6/6', null, { timeout: 60000 });
   assert.ok(/4\/6 →\s*6\/6\s*▲ \+2/.test(await check.getByTestId('check-result').innerText()), '4/6 → 6/6 ▲ +2');
   await assert.visible(table.getByRole('row', { name: 'architect' }).getByTestId('check-cell').getByText(/6\/6/), 'the row says 6/6');

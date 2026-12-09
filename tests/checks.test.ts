@@ -121,6 +121,50 @@ describe('does it fire?', () => {
     assert.equal(next.agentChanged, true);
   });
 
+  test('with your other skills installed: the run says how many, and compares only with runs alike', NEEDS_SANDBOX, async () => {
+    const { engine } = newHome();
+    await engine.saveCheckPrompts({ skill: 'tdd', prompts: [{ id: 'a', text: 'Write the failing test first, then the code.', should: true }, { id: 'b', text: 'What time is it in Tokyo?', should: false }] });
+    const ready = await engine.check('tdd');
+    assert.ok(ready.othersAvailable > 0, 'the fixture home has other skills of yours');
+    await engine.runCheck('tdd');
+    const alone = await until(() => engine.check('tdd'), finished, 'the run alone');
+    assert.equal(alone.last?.others, 0);
+    assert.match(alone.last?.results[0]?.events[0]?.text ?? '', /with only tdd installed/);
+    await engine.runCheck('tdd', { others: true });
+    const crowd = await until(() => engine.check('tdd'), (v) => finished(v) && v.latest?.number === 2, 'the run with others');
+    assert.equal(crowd.last?.others, ready.othersAvailable);
+    assert.match(crowd.last?.results[0]?.events[0]?.text ?? '', new RegExp(`with tdd and your ${ready.othersAvailable} other skills installed`));
+    assert.equal(crowd.before, null, 'alone and with others: no before → after');
+    await engine.runCheck('tdd', { others: true });
+    const again = await until(() => engine.check('tdd'), (v) => finished(v) && v.latest?.number === 3, 'a second run with others');
+    assert.equal(again.before?.number, 2, 'two runs with others compare');
+  });
+
+  test('compare answers: one prompt answered with the skill and without, and which is better', NEEDS_SANDBOX, async () => {
+    const { engine, skillMd } = newHome();
+    const original = readFileSync(skillMd, 'utf8');
+    await engine.saveCheckPrompts({ skill: 'architect', prompts: [{ id: 'a', text: 'Help me shape this change across the boundary.', should: true }, { id: 'b', text: 'What time is it in Tokyo?', should: false }] });
+    await assert.rejects(engine.pickAnswer({ skill: 'architect', prompt: 'a', pick: 'with' }), /Compare those answers first/);
+    const started = await engine.compareAnswers({ skill: 'architect', prompt: 'a' });
+    assert.equal(started.compares[0]?.status, 'running');
+    await assert.rejects(engine.compareAnswers({ skill: 'architect', prompt: 'a' }), /being compared/);
+    const done = await until(() => engine.check('architect'), (v) => v.compares[0]?.status === 'done', 'both answers');
+    const c = done.compares[0];
+    assert.equal(c?.with.state, 'done', c?.with.reason ?? '');
+    assert.equal(c?.without.state, 'done', c?.without.reason ?? '');
+    assert.equal(c?.with.loaded, true, 'with it installed, the agent loaded it');
+    assert.equal(c?.without.loaded, false);
+    assert.match(c?.with.text ?? '', /Following architect/);
+    assert.match(c?.without.text ?? '', /short answer/);
+    assert.notEqual(c?.with.text, c?.without.text);
+    assert.equal(c?.pick, null);
+    const picked = await engine.pickAnswer({ skill: 'architect', prompt: 'a', pick: 'with' });
+    assert.equal(picked.compares[0]?.pick, 'with');
+    await assert.rejects(engine.pickAnswer({ skill: 'architect', prompt: 'a', pick: 'better' as never }), /Pick with, without or same/);
+    assert.equal((await engine.check('architect')).compares.length, 1, 'one comparison a prompt');
+    assert.equal(readFileSync(skillMd, 'utf8'), original, 'comparing never writes to the skill');
+  });
+
   test('an agent that fails is an error, never a pass for a prompt it should stay off', NEEDS_SANDBOX, async () => {
     const { home, engine } = newHome();
     writeFileSync(join(home, '.skiller/agent.json'), JSON.stringify({ backend: 'acp', agent: 'fake', agents: [{ id: 'fake', name: 'Broken agent', command: process.execPath, args: ['-e', 'process.exit(1)'], apiHosts: [] }] }));

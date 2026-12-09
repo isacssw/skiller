@@ -2,7 +2,7 @@
 // Skills list's Used and Check cells, and the strip's counts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canImprove, capLine, checkCell, delta, isCoding, outcome, progress, runCost, score, splitLine, stripCounts, usageSources, usageWindow, usesText } from '../app/renderer/ui/check.logic.ts';
+import { answerMeta, canImprove, capLine, checkCell, delta, isCoding, outcome, pickWord, progress, runCost, runMeta, score, splitLine, stripCounts, usageSources, usageWindow, usesText } from '../app/renderer/ui/check.logic.ts';
 import type { CheckResultView, UsageView } from '../src/engine/types.ts';
 
 const result = (state: CheckResultView['state'], should: boolean, right: boolean | null): Pick<CheckResultView, 'state' | 'right' | 'should'> => ({ state, should, right });
@@ -33,6 +33,25 @@ test('each prompt: ✓ or ✗ with what the agent did; a should-load prompt left
   assert.equal(canImprove({ last: { results: [{ right: false }] } as never }, true), true);
   assert.equal(canImprove({ last: { results: [{ right: false }] } as never }, false), false, 'not a skill you can edit');
   assert.equal(canImprove({ last: { results: [{ right: true }] } as never }, true), false, 'nothing missed');
+});
+
+test('a run says where it ran: the agent, alone or with your other skills, time and cost', () => {
+  assert.equal(runMeta({ agent: 'Claude Code', others: 0, seconds: 48, costUsd: 0.18 }), 'on Claude Code · alone · 48 s · $0.18');
+  assert.equal(runMeta({ agent: 'Codex', others: 7, seconds: 60, costUsd: null }), 'on Codex · with your 7 skills · 60 s');
+  assert.equal(runMeta({ agent: 'Codex', others: 1, seconds: null, costUsd: null }), 'on Codex · with your 1 skill');
+});
+
+test('compare answers: each side says whether it loaded the skill; the pick is one word on the row', () => {
+  const a = { state: 'done' as const, loaded: true, seconds: 12, costUsd: 0.04, reason: null };
+  assert.equal(answerMeta(a, true), 'loaded it · 12 s · $0.04');
+  assert.equal(answerMeta({ ...a, loaded: false }, true), 'didn\'t load it · 12 s · $0.04');
+  assert.equal(answerMeta({ ...a, loaded: false }, false), '12 s · $0.04', 'without the skill there is nothing to load');
+  assert.equal(answerMeta({ ...a, state: 'running' }, true), 'answering…');
+  assert.equal(answerMeta({ ...a, state: 'error', reason: 'No answer within 2 min.' }, false), 'No answer within 2 min.');
+  assert.deepEqual(pickWord('with'), { word: 'helps', tone: 'right' });
+  assert.deepEqual(pickWord('without'), { word: 'hurts', tone: 'wrong' });
+  assert.deepEqual(pickWord('same'), { word: 'no difference', tone: 'quiet' });
+  assert.equal(pickWord(null), null);
 });
 
 test('Skills: the Used and Check cells, and the strip counts used, quiet and checked', () => {

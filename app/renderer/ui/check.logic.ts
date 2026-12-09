@@ -1,6 +1,6 @@
 // The Check tab's pure half ("Does it fire?"): the cap on the Run button, the score and its before → after, each
 // prompt's outcome in a glyph and a word, the Skills list's Used and Check cells, and the strip's counts. No React.
-import type { CheckResultView, CheckRunView, CheckSummary, CheckView, UsageView } from '../../../src/engine/types.ts';
+import type { CheckAnswerView, CheckPick, CheckResultView, CheckRunView, CheckSummary, CheckView, UsageView } from '../../../src/engine/types.ts';
 
 /** What one Run costs at most, said before it starts: "6 prompts · ≤ 2 min each · ≤ $1". */
 export const capLine = (l: CheckView['limits']): string =>
@@ -24,6 +24,27 @@ export const splitLine = (r: Pick<CheckRunView, 'fires' | 'quiet' | 'errors'>): 
     r.quiet.of ? `stayed off ${r.quiet.right} of ${r.quiet.of} it shouldn't` : null,
     r.errors ? `${r.errors} error${r.errors === 1 ? '' : 's'}, not scored` : null,
   ].filter(Boolean).join(' · ');
+
+/** Where a run ran: "on Claude Code · alone · 48 s · $0.18", or "with your 7 skills" when your others were installed. */
+export const runMeta = (r: Pick<CheckRunView, 'agent' | 'others' | 'seconds' | 'costUsd'>): string =>
+  [`on ${r.agent}`, r.others > 0 ? `with your ${r.others} skill${r.others === 1 ? '' : 's'}` : 'alone', runCost(r)].filter(Boolean).join(' · ');
+
+/** A comparison's verdict in one word, for its prompt's row: the skill helps, hurts, or makes no difference. */
+export function pickWord(pick: CheckPick | null): { word: string; tone: 'right' | 'wrong' | 'quiet' } | null {
+  switch (pick) {
+    case 'with': return { word: 'helps', tone: 'right' };
+    case 'without': return { word: 'hurts', tone: 'wrong' };
+    case 'same': return { word: 'no difference', tone: 'quiet' };
+    case null: return null;
+  }
+}
+
+/** One side of a comparison, under its answer: "loaded it · 12 s · $0.04", or where it is. */
+export function answerMeta(a: Pick<CheckAnswerView, 'state' | 'loaded' | 'seconds' | 'costUsd' | 'reason'>, withSkill: boolean): string {
+  if (a.state === 'running') return 'answering…';
+  if (a.state !== 'done') return a.reason ?? a.state;
+  return [withSkill ? (a.loaded ? 'loaded it' : 'didn\'t load it') : null, runCost(a)].filter(Boolean).join(' · ');
+}
 
 /** How long and what it cost: "48 s · $0.18"; cost left out when the agent reports none. */
 export function runCost(r: Pick<CheckRunView, 'seconds' | 'costUsd'>): string {

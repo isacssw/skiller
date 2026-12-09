@@ -1,8 +1,11 @@
 // "Does it fire?" — the quick check on one skill. Six prompts a person might type (three should make an agent load
-// the skill, three shouldn't), each given to your agent in an empty scratch folder with only this skill installed.
-// A trial ends as soon as the agent loads the skill or answers. No test repository, no suite, no approval.
+// the skill, three shouldn't), each given to your agent in an empty scratch folder with only this skill installed
+// (or, asked, with your other skills beside it). A trial ends as soon as the agent loads the skill or answers.
+// No test repository, no suite, no approval. Compare answers runs one prompt to the end twice, with the skill and
+// without it, for the person to judge.
 //
-// Where things live, under `<home>/.skiller/checks/<skill>.json`: the prompts, and every run with its results.
+// Where things live, under `<home>/.skiller/checks/<skill>.json`: the prompts, every run with its results, and the
+// comparisons.
 // Nothing is ever written to the skill's folder.
 import { createHash, randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,7 +20,7 @@ import { trialFolder } from './evals/trial.ts';
 import type { TrialEvent } from './model.ts';
 import { isYourCopy } from './records.ts';
 import { skillerDir, writeJsonAtomic } from './store.ts';
-import type { CheckPrompt, CheckResultView, CheckRunView, CheckSummary, CheckView } from './types.ts';
+import type { CheckAnswerView, CheckCompareView, CheckPick, CheckPrompt, CheckResultView, CheckRunView, CheckSummary, CheckView } from './types.ts';
 
 export type ChecksContext = {
   home: string;
@@ -46,9 +49,17 @@ type RunRecord = {
   /** The prompts it ran: a run compares only with one on the same prompts. */
   promptsDigest: string;
   agent: string;
+  /** Your other skills installed beside it; missing on runs before the option: 0. */
+  others?: number;
   results: ResultRecord[];
 };
-type CheckFile = { version: 1; skill: string; prompts: CheckPrompt[]; draftedBy: string | null; runs: RunRecord[] };
+type AnswerRecord = CheckAnswerView;
+type CompareRecord = {
+  prompt: string; text: string; agent: string; startedAt: string; revision: string;
+  with: AnswerRecord; without: AnswerRecord; pick: CheckPick | null;
+};
+type CheckFile = { version: 1; skill: string; prompts: CheckPrompt[]; draftedBy: string | null; runs: RunRecord[]; compares: CompareRecord[] };
+const PICKS: readonly CheckPick[] = ['with', 'without', 'same'];
 
 const FILE_RE = /^[A-Za-z0-9._-]+$/;
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -100,6 +111,8 @@ export function createChecks(ctx: ChecksContext) {
   const dir = join(skillerDir(home), 'checks');
   const drafting = new Map<string, { error: string | null; done: Promise<void> | null; cancel: () => void }>();
   const running = new Map<string, { controller: AbortController; done: Promise<void> }>();
+  /** Comparisons going, by `<skill>\n<prompt id>`. */
+  const comparing = new Map<string, { controller: AbortController; done: Promise<void> }>();
 
   const fileOf = (skill: string): string => {
     if (!FILE_RE.test(skill)) throw new Error(`Not a skill name: ${skill}`);
@@ -110,7 +123,8 @@ export function createChecks(ctx: ChecksContext) {
     const raw = readJsonOrNull(fileOf(skill), isRecord);
     const prompts = Array.isArray(raw?.prompts) ? raw.prompts.filter(isPrompt) : [];
     const runs = Array.isArray(raw?.runs) ? raw.runs.filter((r): r is RunRecord => isRecord(r) && isString(r.id) && Array.isArray(r.results)) : [];
-    return { version: 1, skill, prompts, draftedBy: isString(raw?.draftedBy) ? raw.draftedBy : null, runs };
+    const compares = Array.isArray(raw?.compares) ? raw.compares.filter((c): c is CompareRecord => isRecord(c) && isString(c.prompt) && isRecord(c.with) && isRecord(c.without)) : [];
+    return { version: 1, skill, prompts, draftedBy: isString(raw?.draftedBy) ? raw.draftedBy : null, runs, compares };
   };
   const write = (f: CheckFile): void => { mkdirSync(dir, { recursive: true }); writeJsonAtomic(fileOf(f.skill), f); };
 
@@ -123,6 +137,20 @@ export function createChecks(ctx: ChecksContext) {
     return { skill, dir: copy.realPath, hash: copy.hash };
   };
 
+  /** Your other skills, one copy each: what a run with others installs beside the checked one. */
+  const othersOf = (name: string): { name: string; dir: string }[] => {
+    let skills: Skill[] = [];
+    try { skills = ctx.scan().skills; } catch { return []; }
+    const seen = new Set<string>([name]);
+    return skills.flatMap((s) => {
+      if (s.builtIn || seen.has(s.name) || !FILE_RE.test(s.name)) return [];
+      const copy = s.copies.find(isYourCopy) ?? s.copies[0];
+      if (!copy) return [];
+      seen.add(s.name);
+      return [{ name: s.name, dir: copy.realPath }];
+    });
+  };
+
   // A run left "running" by a Skiller that quit is cut off: its unfinished prompts never count.
   const settle = (f: CheckFile): CheckFile => {
     let changed = false;
@@ -132,6 +160,10 @@ export function createChecks(ctx: ChecksContext) {
       r.endedAt ??= now().toISOString();
       for (const x of r.results) if (x.state === 'running' || x.state === 'queued') { x.state = 'cancelled'; x.reason = 'Skiller stopped before it finished.'; }
       changed = true;
+    }
+    for (const c of f.compares) {
+      if (comparing.has(`${f.skill}\n${c.prompt}`)) continue;
+      for (const a of [c.with, c.without]) if (a.state === 'running') { a.state = 'cancelled'; a.reason = 'Skiller stopped before it finished.'; changed = true; }
     }
     if (changed) write(f);
     return f;
@@ -144,7 +176,7 @@ export function createChecks(ctx: ChecksContext) {
     const not = results.filter((x) => !x.should);
     const cost = results.reduce<number | null>((sum, x) => (x.costUsd === null ? sum : (sum ?? 0) + x.costUsd), null);
     return {
-      id: r.id, number: r.number, status: r.status, startedAt: r.startedAt, endedAt: r.endedAt, revision: r.revision, agent: r.agent,
+      id: r.id, number: r.number, status: r.status, startedAt: r.startedAt, endedAt: r.endedAt, revision: r.revision, agent: r.agent, others: r.others ?? 0,
       right: done.filter((x) => x.right).length, total: results.length,
       fires: { right: should.filter((x) => x.right).length, of: should.length },
       quiet: { right: not.filter((x) => x.right).length, of: not.length },
@@ -176,9 +208,10 @@ export function createChecks(ctx: ChecksContext) {
     const latest = runs.at(-1) ?? null;
     const finished = runs.filter((r) => r.status === 'done');
     const last = finished.at(-1) ?? null;
-    // Before → after: the finished run before the last one, on the same prompts and agent, both without errors.
+    // Before → after: the finished run before the last one, on the same prompts and agent, alone or with your other
+    // skills alike, both without errors.
     const earlier = last ? finished.slice(0, -1).findLast((r) => r.promptsDigest === last.promptsDigest) ?? null : null;
-    const comparable = earlier !== null && last !== null && earlier.agent === last.agent && earlier.errors === 0 && last.errors === 0;
+    const comparable = earlier !== null && last !== null && earlier.agent === last.agent && (earlier.others > 0) === (last.others > 0) && earlier.errors === 0 && last.errors === 0;
     const before = comparable ? earlier : null;
     const d = drafting.get(skill);
     let agent: string | null = null;
@@ -197,6 +230,13 @@ export function createChecks(ctx: ChecksContext) {
       edited: last !== null && current !== null && last.revision !== current,
       promptsChanged: last !== null && last.promptsDigest !== digestOf(f.prompts),
       agentChanged: earlier !== null && last !== null && earlier.agent !== last.agent,
+      othersAvailable: othersOf(skill).length,
+      compares: f.compares.toReversed().map((c): CheckCompareView => ({
+        prompt: c.prompt, text: c.text, agent: c.agent, startedAt: c.startedAt,
+        status: c.with.state === 'running' || c.without.state === 'running' ? 'running' : 'done',
+        with: c.with, without: c.without, pick: c.pick,
+        edited: current !== null && c.revision !== current,
+      })),
       history: finished.map((r) => ({ number: r.number, right: r.right, total: r.total, at: r.endedAt ?? r.startedAt })),
     };
   };
@@ -289,29 +329,54 @@ export function createChecks(ctx: ChecksContext) {
 
   // --- Running it
 
-  /** One prompt, one trial: the agent in an empty folder with only this skill. Ends when it loads the skill or answers. */
-  const trial = async (input: { choice: Extract<AgentChoice, { backend: 'acp' }>; skill: string; source: string; result: ResultRecord; signal: AbortSignal; spent: () => number; progress: () => void }): Promise<void> => {
-    const { choice, skill, source, result, signal, progress } = input;
-    const started = Date.now();
-    const event = (e: Omit<TrialEvent, 'at'>) => { result.events.push({ at: now().toISOString(), ...e }); progress(); };
-    const work = trialFolder(`check-${skill}-${result.prompt}`);
+  type Install = { name: string; dir: string };
+  type Opened = { b: AgentBackend; id: string; close: () => Promise<void> };
+
+  /** The agent in an empty scratch folder, sandboxed, with `installs` as its only skills, given `brief` as typed. */
+  const openSession = async (input: { choice: Extract<AgentChoice, { backend: 'acp' }>; label: string; title: string; installs: Install[]; brief: string; onRefused: (target: string) => void }): Promise<Opened> => {
+    const { choice } = input;
+    const work = trialFolder(input.label);
     const project = join(work, 'project');
     const agentHome = join(work, 'home');
     const temp = join(work, 'tmp');
     let backend: AgentBackend | null = null;
     let closeProxy: (() => Promise<void>) | null = null;
+    const close = async () => {
+      await backend?.close().catch(() => {});
+      await closeProxy?.();
+      try { rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* temp */ }
+    };
     try {
       for (const d of [project, agentHome, temp]) mkdirSync(d, { recursive: true });
-      for (const folder of ['.claude/skills', '.agents/skills', '.codex/skills']) cpSync(source, join(agentHome, folder, skill), { recursive: true, dereference: true, filter: (p) => !/\/(\.git|node_modules)(\/|$)/.test(p) });
-      event({ kind: 'setup', text: `An empty folder, with only ${skill} installed`, ok: null });
-      const proxy = await egressProxy(choice.agent.apiHosts, (e) => { if (!e.allowed) event({ kind: 'network', text: `Refused a connection to ${e.target}`, ok: false }); });
+      for (const s of input.installs) {
+        for (const folder of ['.claude/skills', '.agents/skills', '.codex/skills']) cpSync(s.dir, join(agentHome, folder, s.name), { recursive: true, dereference: true, filter: (p) => !/\/(\.git|node_modules)(\/|$)/.test(p) });
+      }
+      const proxy = await egressProxy(choice.agent.apiHosts, (e) => { if (!e.allowed) input.onRefused(e.target); });
       closeProxy = proxy.close;
       const port = Number(new URL(proxy.url).port);
       const env = sandboxEnv(agentHome, temp, { HTTPS_PROXY: proxy.url, HTTP_PROXY: proxy.url, https_proxy: proxy.url, http_proxy: proxy.url, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', SKILLER_CHECK: '1' });
       const b = backendFor(choice, { env, log, spawn: (launch, cwd) => spawnSandboxed(launch, { workdir: work, protect: [home], readable: programDirs(launch, [home]), ports: [port] }, cwd) });
       backend = b;
       // The prompt exactly as a person would type it: nothing tells the agent it is being checked.
-      const id = await b.start({ cwd: project, title: `Check ${skill}`, brief: result.text, access: 'policy', tools: ['read', 'search', 'think'] });
+      const id = await b.start({ cwd: project, title: input.title, brief: input.brief, access: 'policy', tools: ['read', 'search', 'think'] });
+      return { b, id, close };
+    } catch (error) {
+      await close();
+      throw error;
+    }
+  };
+
+  /** One prompt, one trial: the agent in an empty folder with this skill (and maybe your others). Ends when it loads the skill or answers. */
+  const trial = async (input: { choice: Extract<AgentChoice, { backend: 'acp' }>; skill: string; installs: Install[]; result: ResultRecord; signal: AbortSignal; spent: () => number; progress: () => void }): Promise<void> => {
+    const { choice, skill, result, signal, progress } = input;
+    const started = Date.now();
+    const event = (e: Omit<TrialEvent, 'at'>) => { result.events.push({ at: now().toISOString(), ...e }); progress(); };
+    let opened: Opened | null = null;
+    try {
+      const others = input.installs.length - 1;
+      event({ kind: 'setup', text: others > 0 ? `An empty folder, with ${skill} and your ${others} other skill${others === 1 ? '' : 's'} installed` : `An empty folder, with only ${skill} installed`, ok: null });
+      opened = await openSession({ choice, label: `check-${skill}-${result.prompt}`, title: `Check ${skill}`, installs: input.installs, brief: result.text, onRefused: (t) => event({ kind: 'network', text: `Refused a connection to ${t}`, ok: false }) });
+      const { b, id } = opened;
       let seen = 0;
       for (;;) {
         const state = await b.wait(id, 250);
@@ -344,26 +409,88 @@ export function createChecks(ctx: ChecksContext) {
       result.reason = errorText(error);
     } finally {
       result.seconds = Math.round((Date.now() - started) / 100) / 10;
-      await backend?.close();
-      await closeProxy?.();
-      try { rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* temp */ }
+      await opened?.close();
       progress();
     }
   };
 
-  const start = (skill: string): void => {
-    if (running.has(skill)) throw new Error(`A check of ${skill} is running.`);
+  /** One prompt answered to the end: the agent's whole answer, and whether it loaded the skill on the way. */
+  const answer = async (input: { choice: Extract<AgentChoice, { backend: 'acp' }>; skill: string; installs: Install[]; prompt: string; text: string; out: AnswerRecord; signal: AbortSignal; spent: () => number; progress: () => void }): Promise<void> => {
+    const { choice, skill, out, signal, progress } = input;
+    const started = Date.now();
+    let opened: Opened | null = null;
+    try {
+      opened = await openSession({ choice, label: `answer-${skill}-${input.prompt}`, title: `Answer ${skill}`, installs: input.installs, brief: input.text, onRefused: () => {} });
+      const { b, id } = opened;
+      for (;;) {
+        const state = await b.wait(id, 250);
+        out.costUsd = state.cost ? state.cost.amount : out.costUsd;
+        out.loaded ||= state.entries.some((e) => loadsSkill(e, skill));
+        const said = state.entries.filter((e) => e.role === 'assistant' && e.text.trim()).map((e) => e.text.trim());
+        out.text = (said.join('\n\n') || state.answer || '').slice(0, 8000);
+        progress();
+        if (state.status === 'failed') { out.state = 'error'; out.reason = state.error ?? 'The agent stopped with an error.'; break; }
+        if (state.status !== 'running' && state.status !== 'waiting') { out.state = 'done'; break; }
+        // A question back is its answer: nobody is there to reply.
+        if (state.status === 'waiting') { out.state = 'done'; await b.interrupt(id).catch(() => {}); break; }
+        if (signal.aborted) { out.state = 'cancelled'; out.reason = 'Cancelled.'; await b.interrupt(id).catch(() => {}); break; }
+        if (Date.now() - started > CHECK_LIMITS.secondsEach * 1000) { out.state = 'error'; out.reason = `No answer within ${CHECK_LIMITS.secondsEach / 60} min.`; await b.interrupt(id).catch(() => {}); break; }
+        if (input.spent() > CHECK_LIMITS.spendUsd) { out.state = 'error'; out.reason = `Stopped at the $${CHECK_LIMITS.spendUsd} limit.`; await b.interrupt(id).catch(() => {}); break; }
+      }
+    } catch (error) {
+      out.state = 'error';
+      out.reason = errorText(error);
+    } finally {
+      out.seconds = Math.round((Date.now() - started) / 100) / 10;
+      await opened?.close();
+      progress();
+    }
+  };
+
+  const compare = (skill: string, promptId: string): void => {
+    const key = `${skill}\n${promptId}`;
+    if (comparing.has(key)) throw new Error('Those answers are being compared.');
+    if (running.has(skill)) throw new Error('Wait for the check to finish, or cancel it, before comparing answers.');
     const why = blocked();
     if (why) throw new Error(why);
     const choice = chooseTrialAgent(home);
     if (!choice) throw new Error(NO_TRIAL_AGENT);
     const { dir: source, hash } = skillOf(skill);
     const f = settle(read(skill));
+    const p = f.prompts.find((x) => x.id === promptId);
+    if (!p) throw new Error('That prompt is gone. Pick one from the list.');
+    const blank = (): AnswerRecord => ({ state: 'running', text: '', loaded: false, seconds: null, costUsd: null, reason: null });
+    const record: CompareRecord = { prompt: p.id, text: p.text, agent: choice.label, startedAt: now().toISOString(), revision: hash, with: blank(), without: blank(), pick: null };
+    const save = () => {
+      const latest = read(skill);
+      latest.compares = [...latest.compares.filter((c) => c.prompt !== record.prompt), record].slice(-12);
+      write(latest);
+    };
+    save();
+    const controller = new AbortController();
+    const spent = () => (record.with.costUsd ?? 0) + (record.without.costUsd ?? 0);
+    const sides: [AnswerRecord, Install[]][] = [[record.with, [{ name: skill, dir: source }]], [record.without, []]];
+    const done = Promise.all(sides.map(([out, installs]) => answer({ choice, skill, installs, prompt: p.id, text: p.text, out, signal: controller.signal, spent, progress: save })))
+      .then(() => save())
+      .catch((e: unknown) => log(`Compare of ${skill} failed: ${errorText(e)}`))
+      .finally(() => comparing.delete(key));
+    comparing.set(key, { controller, done });
+  };
+
+  const start = (skill: string, withOthers: boolean): void => {
+    if (running.has(skill)) throw new Error(`A check of ${skill} is running.`);
+    const why = blocked();
+    if (why) throw new Error(why);
+    const choice = chooseTrialAgent(home);
+    if (!choice) throw new Error(NO_TRIAL_AGENT);
+    const { dir: source, hash } = skillOf(skill);
+    const installs: Install[] = [{ name: skill, dir: source }, ...(withOthers ? othersOf(skill) : [])];
+    const f = settle(read(skill));
     if (f.prompts.length === 0) throw new Error('Draft the prompts first, or write them.');
     const run: RunRecord = {
       id: `check-${now().getTime()}-${randomBytes(2).toString('hex')}`,
       number: (f.runs.at(-1)?.number ?? 0) + 1,
-      startedAt: now().toISOString(), endedAt: null, status: 'running', revision: hash, promptsDigest: digestOf(f.prompts), agent: choice.label,
+      startedAt: now().toISOString(), endedAt: null, status: 'running', revision: hash, promptsDigest: digestOf(f.prompts), agent: choice.label, others: installs.length - 1,
       results: f.prompts.map((p) => ({ prompt: p.id, text: p.text, should: p.should, state: 'queued', seconds: null, costUsd: null, reason: null, events: [] })),
     };
     f.runs.push(run);
@@ -386,7 +513,7 @@ export function createChecks(ctx: ChecksContext) {
           if (spent() > CHECK_LIMITS.spendUsd) { r.state = 'cancelled'; r.reason = `Not run: the check reached its $${CHECK_LIMITS.spendUsd} limit.`; continue; }
           r.state = 'running';
           save();
-          await trial({ choice, skill, source, result: r, signal: controller.signal, spent: () => spent() - (r.costUsd ?? 0), progress: save });
+          await trial({ choice, skill, installs, result: r, signal: controller.signal, spent: () => spent() - (r.costUsd ?? 0), progress: save });
         }
       };
       await Promise.all(Array.from({ length: CHECK_LIMITS.atOnce }, worker));
@@ -432,22 +559,36 @@ export function createChecks(ctx: ChecksContext) {
       drafting.delete(skill);
       return view(skill);
     },
-    runCheck: async (skill: string): Promise<CheckView> => { start(skill); return view(skill); },
+    runCheck: async (skill: string, options?: { others?: boolean }): Promise<CheckView> => { start(skill, options?.others === true); return view(skill); },
+    compareAnswers: async ({ skill, prompt }: { skill: string; prompt: string }): Promise<CheckView> => { compare(skill, prompt); return view(skill); },
+    pickAnswer: async ({ skill, prompt, pick }: { skill: string; prompt: string; pick: CheckPick }): Promise<CheckView> => {
+      if (!PICKS.includes(pick)) throw new Error('Pick with, without or same.');
+      const f = read(skill);
+      const c = f.compares.find((x) => x.prompt === prompt);
+      if (!c) throw new Error('Compare those answers first.');
+      if (c.with.state === 'running' || c.without.state === 'running') throw new Error('Wait for both answers.');
+      c.pick = pick;
+      write(f);
+      return view(skill);
+    },
     cancelCheck: async (skill: string): Promise<CheckView> => {
       running.get(skill)?.controller.abort();
       drafting.get(skill)?.cancel();
+      const mine = [...comparing].filter(([k]) => k.startsWith(`${skill}\n`)).map(([, c]) => c);
+      for (const c of mine) c.controller.abort();
       await running.get(skill)?.done;
+      await Promise.all(mine.map((c) => c.done));
       return view(skill);
     },
     checks: async (): Promise<CheckSummary[]> => summaries(),
     /** Not on SkillerApi: proposals read it to brief the agent. */
     misses,
     /** Waits for every check and draft going (tests, close). */
-    settled: async (): Promise<void> => { await Promise.all([...running.values()].map((r) => r.done)); await Promise.all([...drafting.values()].flatMap((d) => (d.done ? [d.done] : []))); },
+    settled: async (): Promise<void> => { await Promise.all([...running.values(), ...comparing.values()].map((r) => r.done)); await Promise.all([...drafting.values()].flatMap((d) => (d.done ? [d.done] : []))); },
     close: async (): Promise<void> => {
-      for (const r of running.values()) r.controller.abort();
+      for (const r of [...running.values(), ...comparing.values()]) r.controller.abort();
       for (const d of drafting.values()) d.cancel();
-      await Promise.all([...running.values()].map((r) => r.done));
+      await Promise.all([...running.values(), ...comparing.values()].map((r) => r.done));
       await Promise.all([...drafting.values()].flatMap((d) => (d.done ? [d.done] : [])));
     },
   };

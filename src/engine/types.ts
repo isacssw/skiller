@@ -101,8 +101,13 @@ export type SkillerApi = {
   draftCheck(skill: string): Promise<CheckView>;
   /** Saves prompts edited by hand. */
   saveCheckPrompts(input: { skill: string; prompts: CheckPrompt[] }): Promise<CheckView>;
-  /** Runs every prompt as its own trial in the sandbox, under CHECK_LIMITS. Returns at once; `check` follows it. */
-  runCheck(skill: string): Promise<CheckView>;
+  /** Runs every prompt as its own trial in the sandbox, under CHECK_LIMITS. Returns at once; `check` follows it.
+   *  `others`: install your other skills beside it, so it competes for the agent's pick as in real use. */
+  runCheck(skill: string, options?: { others?: boolean }): Promise<CheckView>;
+  /** One prompt answered twice in the sandbox, with the skill installed and without, so you can judge the answers. */
+  compareAnswers(input: { skill: string; prompt: string }): Promise<CheckView>;
+  /** Which answer of a comparison was better. */
+  pickAnswer(input: { skill: string; prompt: string; pick: CheckPick }): Promise<CheckView>;
   /** Stops a run (finished prompts stay) or a draft. */
   cancelCheck(skill: string): Promise<CheckView>;
   /** Every skill with a check: its last score and the one before, for the Skills list. */
@@ -234,7 +239,7 @@ const METHODS: Record<ApiMethod, true> = {
   planSave: true, saveDraft: true, planApplyDraft: true, openInEditor: true, editorChanges: true, planSync: true,
   planResolveDrift: true, planResolveClash: true, planDelete: true, applyPlan: true, retryFailed: true, undo: true, history: true,
   proposeEdit: true, proposal: true, skillProposals: true, askProposal: true, discardProposal: true, planProposal: true,
-  check: true, draftCheck: true, saveCheckPrompts: true, runCheck: true, cancelCheck: true, checks: true, usage: true,
+  check: true, draftCheck: true, saveCheckPrompts: true, runCheck: true, compareAnswers: true, pickAnswer: true, cancelCheck: true, checks: true, usage: true,
   agentSettings: true, updateAgentSettings: true, evals: true, draftEval: true, studio: true, answerAgent: true, askAgent: true, editSuite: true,
   discardDraft: true, endDraft: true, testPlan: true, startTest: true, approvalSummary: true, approveSuite: true, startRun: true, run: true, trial: true,
   cancelRun: true, scores: true, evidence: true, reviewGrade: true, markTask: true, addFailureAsTask: true,
@@ -964,11 +969,34 @@ export type CheckResultView = {
   events: TrialEvent[];
 };
 
+export type CheckPick = 'with' | 'without' | 'same';
+
+/** One side of a comparison: the agent's whole answer to the prompt. */
+export type CheckAnswerView = {
+  state: 'running' | 'done' | 'error' | 'cancelled';
+  text: string;
+  /** It loaded the skill (only possible with it installed). */
+  loaded: boolean;
+  seconds: number | null; costUsd: number | null; reason: string | null;
+};
+
+/** A prompt answered with the skill and without it, and which the person judged better. */
+export type CheckCompareView = {
+  prompt: string; text: string; agent: string; startedAt: string;
+  status: 'running' | 'done';
+  with: CheckAnswerView; without: CheckAnswerView;
+  pick: CheckPick | null;
+  /** The skill changed since these answers. */
+  edited: boolean;
+};
+
 export type CheckRunView = {
   id: string; number: number; status: 'running' | 'done' | 'cancelled'; startedAt: string; endedAt: string | null;
   /** The skill's revision (folder hash) it ran on. */
   revision: string;
   agent: string;
+  /** Your other skills installed beside it: 0 when it ran alone. */
+  others: number;
   /** Prompts it got right, of `total`. */
   right: number; total: number;
   fires: { right: number; of: number };
@@ -1003,6 +1031,10 @@ export type CheckView = {
   promptsChanged: boolean;
   /** `last` ran on another agent than the run before it: a new baseline, so no before → after. */
   agentChanged: boolean;
+  /** Your other skills a run can install beside this one. */
+  othersAvailable: number;
+  /** Answers compared with and without the skill, one per prompt, newest first. */
+  compares: CheckCompareView[];
   history: { number: number; right: number; total: number; at: string }[];
 };
 
