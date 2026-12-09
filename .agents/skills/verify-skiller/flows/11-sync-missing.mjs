@@ -41,7 +41,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await assert.visible(dialog.locator('[data-testid="plan-target"]').first(), 'the plan lists targets');
   await assert.visible(dialog.getByText(/Link ~\/\.gemini\/config\/skills\/architect/).first(), 'e.g. a link into Antigravity\'s folder');
-  await assert.visible(dialog.getByText(/Nothing is written until you press Sync\./), 'nothing is written until Sync');
+  await assert.visible(dialog.getByText(/^Nothing is written until Sync\.$/), 'nothing is written until Sync');
   await shot('plan');
   await say('Each line is one link. Nothing is written until you press Sync.');
 
