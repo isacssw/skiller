@@ -7,7 +7,7 @@ import { criterionScores } from '../src/engine/evals/scores.ts';
 import type { Workflow } from '../src/core/types.ts';
 import type { Trial } from '../src/engine/model.ts';
 import {
-  approvalCheckLines, changedLabel, checkSummary, criterionCells, criterionLine, criterionName, latestRunLine, limitsLine, namesLine, noticeLabel, qaProofLine, runRowStatus, testRepoLines, toolsWords, trialsTotal, withoutRepeats,
+  approvalCheckLines, changedLabel, checkSummary, countsLine, criterionCells, criterionLine, criterionName, latestRunLine, limitsLine, namesLine, noticeLabel, qaProofLine, runRowStatus, testRepoLines, toolsWords, trialsTotal, withoutRepeats,
 } from '../app/renderer/screens/evals/evals.logic.ts';
 import { DRAFT_SIZES, draftTasks } from '../app/renderer/ui/draft-size.logic.ts';
 import { toolWords } from '../src/engine/evals/suite.ts';
@@ -156,4 +156,10 @@ test('beside Trials per task, the total is short; the sum and its cost sit in th
   assert.equal(trialsTotal(7, 3, null), '= 21 trials');
   assert.equal(trialsTotal(3, 2, { seconds: 120, usd: 0.33, from: 'run' }), '= 6 trials ≈ $1.98, ~12 min');
   assert.equal(trialsTotal(1, 1, null), '= 1 trial');
+});
+
+test('Deep checks counts say "no local runs yet" when only the team has runs', () => {
+  assert.equal(countsLine(1, 0, 0), '1 suite · no runs yet');
+  assert.equal(countsLine(1, 0, 2), '1 suite · no local runs yet');
+  assert.equal(countsLine(2, 1, 2), '2 suites · 1 run');
 });

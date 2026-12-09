@@ -176,8 +176,10 @@ export function createChecks(ctx: ChecksContext) {
     const latest = runs.at(-1) ?? null;
     const finished = runs.filter((r) => r.status === 'done');
     const last = finished.at(-1) ?? null;
-    // Before → after: the finished run before the last one, on the same prompts.
-    const before = last ? finished.slice(0, -1).findLast((r) => r.promptsDigest === last.promptsDigest) ?? null : null;
+    // Before → after: the finished run before the last one, on the same prompts and agent, both without errors.
+    const earlier = last ? finished.slice(0, -1).findLast((r) => r.promptsDigest === last.promptsDigest) ?? null : null;
+    const comparable = earlier !== null && last !== null && earlier.agent === last.agent && earlier.errors === 0 && last.errors === 0;
+    const before = comparable ? earlier : null;
     const d = drafting.get(skill);
     let agent: string | null = null;
     try { agent = chooseTrialAgent(home)?.label ?? null; } catch { /* none */ }
@@ -194,6 +196,7 @@ export function createChecks(ctx: ChecksContext) {
       before,
       edited: last !== null && current !== null && last.revision !== current,
       promptsChanged: last !== null && last.promptsDigest !== digestOf(f.prompts),
+      agentChanged: earlier !== null && last !== null && earlier.agent !== last.agent,
       history: finished.map((r) => ({ number: r.number, right: r.right, total: r.total, at: r.endedAt ?? r.startedAt })),
     };
   };
@@ -325,13 +328,14 @@ export function createChecks(ctx: ChecksContext) {
           break;
         }
         if (state.status !== 'running' && state.status !== 'waiting') {
-          if (state.status === 'failed' && state.error && !state.entries.some((e) => e.role !== 'user')) { result.state = 'error'; result.reason = state.error; }
+          // Only an answer that ends well is a choice not to load it: a failed agent never scores as staying off.
+          if (state.status === 'failed') { result.state = 'error'; result.reason = state.error ?? 'The agent stopped with an error.'; }
           else result.state = 'quiet';
           break;
         }
         if (state.status === 'waiting') { result.state = 'quiet'; result.reason = 'It asked a question without loading the skill.'; await b.interrupt(id).catch(() => {}); break; }
         if (signal.aborted) { result.state = 'cancelled'; result.reason = 'Cancelled.'; await b.interrupt(id).catch(() => {}); break; }
-        if (Date.now() - started > CHECK_LIMITS.secondsEach * 1000) { result.state = 'quiet'; result.reason = `Didn't load it within ${CHECK_LIMITS.secondsEach / 60} min.`; await b.interrupt(id).catch(() => {}); break; }
+        if (Date.now() - started > CHECK_LIMITS.secondsEach * 1000) { result.state = 'error'; result.reason = `No answer within ${CHECK_LIMITS.secondsEach / 60} min.`; await b.interrupt(id).catch(() => {}); break; }
         if (input.spent() + (result.costUsd ?? 0) > CHECK_LIMITS.spendUsd) { result.state = 'error'; result.reason = `Stopped at the $${CHECK_LIMITS.spendUsd} limit.`; await b.interrupt(id).catch(() => {}); break; }
       }
       event({ kind: result.state === 'fired' ? 'skill' : 'check', text: result.state === 'fired' ? `Loaded ${skill}` : result.state === 'quiet' ? `Didn't load ${skill}` : result.reason ?? result.state, ok: rightOf(result) });

@@ -80,8 +80,11 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
             {d && view.before ? (
               <span className={cx('text-sm font-semibold', d.tone === 'up' ? 'text-bone' : d.tone === 'down' ? 'text-blood-hot' : 'text-fog')} data-testid="check-delta" data-tone={d.tone}>{d.text}</span>
             ) : null}
+            <span className="text-sm text-fog">right</span>
           </div>
-          <p className="mt-1 text-xs text-grave" data-testid="check-split">{splitLine(view.last)}{runCost(view.last) ? ` · ${runCost(view.last)}` : ''}</p>
+          <p className="mt-1 text-sm text-bone" data-testid="check-split">{splitLine(view.last)}</p>
+          <p className="mt-0.5 text-xs text-grave" data-testid="check-run-meta">{[`on ${view.last.agent}`, runCost(view.last)].filter(Boolean).join(' · ')}</p>
+          {view.agentChanged ? <p className="mt-2 text-xs text-fog" data-testid="check-agent-changed">New agent since the last run: a fresh baseline, so no before → after.</p> : null}
           {view.edited ? <p className="mt-2 border-l-4 border-blood pl-2 text-xs text-bone" data-testid="check-edited">Edited since this score. Re-check to see if it helped.</p> : null}
           {view.promptsChanged && !view.edited ? <p className="mt-2 text-xs text-fog" data-testid="check-prompts-changed">Prompts changed since this score.</p> : null}
         </div>

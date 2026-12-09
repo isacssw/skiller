@@ -37,7 +37,8 @@ export default async ({ page, assert, shot, run }) => {
   await check.getByTestId('check-run').click();
   await assert.visible(check.getByTestId('check-score'), 'a score arrives', 60000);
   assert.equal(await check.getByTestId('check-score').innerText(), '4/6', 'fires 4/6 on the first run');
-  assert.ok(/fires 1 of 3 · quiet 3 of 3/.test(await check.getByTestId('check-split').innerText()), 'the split: fires 1 of 3, quiet 3 of 3');
+  assert.ok(/loaded for 1 of 3 it should · stayed off 3 of 3 it shouldn't/.test(await check.getByTestId('check-split').innerText()), 'the split leads: loaded for 1 of 3, stayed off 3 of 3');
+  assert.ok(/^on \S/.test(await check.getByTestId('check-run-meta').innerText()), 'and names the agent it ran on');
   assert.equal(await check.locator('li[data-right="false"]').count(), 2, 'two prompts marked wrong');
   assert.equal(await check.locator('li[data-outcome="fired"]').count(), 1, 'one prompt loaded the skill');
   await check.locator('li[data-outcome="fired"] button').click();

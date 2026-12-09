@@ -3,7 +3,7 @@ import type { WorkflowEntry } from '../../../../src/core/types.ts';
 import type { EvalsView, RunRow, SkillEvidence, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import { SkillsTouch, StateMark, DRAFT_SIZES, DRAFT_SIZE_HINT, Icon, PageHeader, Segmented, Tile, cx, draftTasks, usePopover, type DraftSize, arrowFocus, LiveDot, WORDS } from '../../ui/index.ts';
-import { draftTargets, latestRunLine, money, runCounts, runGoing, runRowStatus, type DraftTarget } from './evals.logic.ts';
+import { countsLine, draftTargets, latestRunLine, money, runCounts, runGoing, runRowStatus, type DraftTarget } from './evals.logic.ts';
 import { RunPanel } from './RunPanel.tsx';
 import { Studio } from './Studio.tsx';
 import { TeamEvals } from './TeamEvals.tsx';
@@ -73,7 +73,7 @@ function EvalsList({ untested, onOpen, team, onTeam }: { untested: number; onOpe
         {runGoing(view.runs[0].status) ? <LiveDot /> : <span aria-hidden className={TONE[latest.tone]}>{latest.glyph}</span>}<span data-testid="latest-run">{latest.text}</span>
       </button>
     )
-    : <span data-testid="evals-counts">{`${view.suites.length} suite${view.suites.length === 1 ? '' : 's'} · ${view.runs.length === 0 ? 'no runs yet' : `${view.runs.length} run${view.runs.length === 1 ? '' : 's'}`}`}</span>;
+    : <span data-testid="evals-counts">{countsLine(view.suites.length, view.runs.length, team?.evals?.runs.length ?? 0)}</span>;
 
   return (
     <div className="h-full overflow-auto pb-10">

@@ -17,9 +17,13 @@ export function delta(before: Pick<CheckRunView, 'right'> | null | undefined, af
   return { text: '= same', tone: 'same' };
 }
 
-/** The two halves of a score: "fires 1 of 3 · quiet 3 of 3". */
-export const splitLine = (r: Pick<CheckRunView, 'fires' | 'quiet'>): string =>
-  [r.fires.of ? `fires ${r.fires.right} of ${r.fires.of}` : null, r.quiet.of ? `quiet ${r.quiet.right} of ${r.quiet.of}` : null].filter(Boolean).join(' · ');
+/** The two halves of a score, which the total blends: "loaded for 1 of 3 it should · stayed off 3 of 3 it shouldn't", and errors. */
+export const splitLine = (r: Pick<CheckRunView, 'fires' | 'quiet' | 'errors'>): string =>
+  [
+    r.fires.of ? `loaded for ${r.fires.right} of ${r.fires.of} it should` : null,
+    r.quiet.of ? `stayed off ${r.quiet.right} of ${r.quiet.of} it shouldn't` : null,
+    r.errors ? `${r.errors} error${r.errors === 1 ? '' : 's'}, not scored` : null,
+  ].filter(Boolean).join(' · ');
 
 /** How long and what it cost: "48 s · $0.18"; cost left out when the agent reports none. */
 export function runCost(r: Pick<CheckRunView, 'seconds' | 'costUsd'>): string {
@@ -30,13 +34,13 @@ export function runCost(r: Pick<CheckRunView, 'seconds' | 'costUsd'>): string {
 
 export type Outcome = { glyph: string; word: string; tone: 'right' | 'wrong' | 'quiet' };
 
-/** One prompt's outcome: ✓ or ✗ with what the agent did (fired, quiet), or where it is. */
+/** One prompt's outcome: ✓ or ✗ with what the agent did (fired, missed, stayed off), or where it is. */
 export function outcome(r: Pick<CheckResultView, 'state' | 'right' | 'should'>): Outcome {
   switch (r.state) {
     case 'queued': return { glyph: '·', word: 'waiting', tone: 'quiet' };
     case 'running': return { glyph: '…', word: 'checking', tone: 'quiet' };
     case 'fired': return { glyph: r.right ? '✓' : '✗', word: 'fired', tone: r.right ? 'right' : 'wrong' };
-    case 'quiet': return { glyph: r.right ? '✓' : '✗', word: r.should ? 'missed' : 'quiet', tone: r.right ? 'right' : 'wrong' };
+    case 'quiet': return { glyph: r.right ? '✓' : '✗', word: r.should ? 'missed' : 'stayed off', tone: r.right ? 'right' : 'wrong' };
     case 'error': return { glyph: '!', word: 'error', tone: 'wrong' };
     case 'cancelled': return { glyph: '–', word: 'cancelled', tone: 'quiet' };
   }
@@ -65,6 +69,13 @@ export function stripCounts(names: string[], usage: UsageView | undefined, check
   if (!usage || usage.sources.length === 0) return { used: null, quiet: null, checked: unique.filter((n) => checked.has(n)).length };
   const used = unique.filter((n) => (usage.skills[n]?.uses ?? 0) > 0).length;
   return { used, quiet: unique.length - used, checked: unique.filter((n) => checked.has(n)).length };
+}
+
+/** The window uses are counted over, and from which logs: "last 30 days of Claude Code and Codex logs". */
+export function usageWindow(u: Pick<UsageView, 'days' | 'sources'>): string {
+  const names = u.sources.map((s) => s.label);
+  const from = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+  return `last ${u.days} days${from ? ` of ${from} logs` : ''}`;
 }
 
 /** Where the uses come from, for the strip's ⓘ: "Claude Code (312 sessions), Codex (40)". */

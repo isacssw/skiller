@@ -166,7 +166,9 @@ export default async ({ page, assert, shot, run, log }) => {
     await shot('team-workflow-offline');
     await tile.click();
     await openDeepChecks(page, 'grill-me');
-    await assert.visible(teamEvals.getByTestId('team-run-off').getByText(/acme runs a newer Skiller server \(team protocol 2, at least 2; this app speaks 1\)\. Update this app\./), 'the app names the mismatch and the fix: update this app', 30000);
+    const mismatch = teamEvals.getByText(/acme runs a newer Skiller server \(team protocol 2, at least 2; this app speaks 1\)\. Update this app\./);
+    await assert.visible(mismatch, 'the app names the mismatch and the fix: update this app', 30000);
+    assert.equal(await mismatch.count(), 1, 'once, not again under the suites');
     assert.ok(await runButton.isDisabled(), 'team actions wait while the versions differ');
     await shot('version-mismatch');
   } finally {

@@ -13,7 +13,7 @@ export function agentLine(team: TeamView): string {
   const label = s.agentLabel ? ` (${s.agentLabel})` : '';
   return s.agentKind === 'api-key'
     ? `The team's agent runs on an API key${label}: the owner and admins run team deep checks, and may allow others.`
-    : `The team's eval agent runs on a subscription login${label}${s.agentKind === null ? ', as its kind isn\'t set' : ''}: only the owner runs team deep checks.`;
+    : `The team's agent runs on a subscription login${label}${s.agentKind === null ? ', as its kind isn\'t set' : ''}: only the owner runs team deep checks.`;
 }
 
 /** Your approved suites whose skills are all on the team and that the team doesn't have yet: they can be proposed. */

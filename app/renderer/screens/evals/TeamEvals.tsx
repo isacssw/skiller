@@ -43,7 +43,7 @@ export function TeamEvals({ team, local, onTeam }: { team: TeamView; local: Eval
           ))}
         </ul>
       ) : <p className="text-sm text-fog">No team suites yet. Propose one of yours: its skills must be on the team.</p>}
-      {off && view?.suites.length ? <p className="text-xs text-fog" data-testid="team-run-off">{off}</p> : null}
+      {off && off !== team.offline && view?.suites.length ? <p className="text-xs text-fog" data-testid="team-run-off">{off}</p> : null}
       {canPropose.length ? (
         <div className="flex flex-wrap items-center gap-2" aria-label="Propose to team">
           <span className="text-xs text-fog">Yours, on team skills:</span>

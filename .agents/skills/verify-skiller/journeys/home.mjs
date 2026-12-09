@@ -30,7 +30,7 @@ export default async ({ page, assert, shot, run }) => {
   await assert.visible(places.getByRole('button', { name: 'Skills' }).and(page.locator('[aria-current="page"]')), 'and marks it');
   await assert.visible(page.getByRole('button', { name: 'Settings' }), 'Settings sits in the footer');
   assert.equal(await page.getByTestId('team-tile').count(), 0, 'no Team tile until a team is connected');
-  assert.equal(await text('skill-summary'), '8 of yours · last 30 days', 'one line: how many, and the window the uses come from');
+  assert.equal(await text('skill-summary'), '8 of yours · last 30 days of Claude Code and Codex logs', 'one line: how many, and the window and logs the uses come from');
   assert.equal(await text('strip-used-number'), '4', 'Used: 4 skills loaded in the last 30 days');
   assert.equal(await text('strip-quiet-number'), '4', 'Quiet: 4 none of your agents loaded');
   assert.equal(await text('strip-checked-number'), '0', 'Checked: none yet');

@@ -107,6 +107,31 @@ describe('does it fire?', () => {
     assert.equal(next.before, null, 'different prompts: no before → after');
   });
 
+  test('before → after needs the same agent: a run on another is a fresh baseline', NEEDS_SANDBOX, async () => {
+    const { home, engine } = newHome();
+    await engine.saveCheckPrompts({ skill: 'tdd', prompts: [{ id: 'a', text: 'Write the failing test first, then the code.', should: true }, { id: 'b', text: 'What time is it in Tokyo?', should: false }] });
+    await engine.runCheck('tdd');
+    await until(() => engine.check('tdd'), finished, 'the run');
+    const file = join(home, '.skiller/agent.json');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('"Scripted agent"', '"Another agent"'));
+    await engine.runCheck('tdd');
+    const next = await until(() => engine.check('tdd'), (v) => finished(v) && v.latest?.number === 2, 'the second run');
+    assert.equal(next.last?.agent, 'Another agent');
+    assert.equal(next.before, null, 'another agent: no before → after');
+    assert.equal(next.agentChanged, true);
+  });
+
+  test('an agent that fails is an error, never a pass for a prompt it should stay off', NEEDS_SANDBOX, async () => {
+    const { home, engine } = newHome();
+    writeFileSync(join(home, '.skiller/agent.json'), JSON.stringify({ backend: 'acp', agent: 'fake', agents: [{ id: 'fake', name: 'Broken agent', command: process.execPath, args: ['-e', 'process.exit(1)'], apiHosts: [] }] }));
+    await engine.saveCheckPrompts({ skill: 'tdd', prompts: [{ id: 'b', text: 'What time is it in Tokyo?', should: false }] });
+    await engine.runCheck('tdd');
+    const run = await until(() => engine.check('tdd'), finished, 'the run');
+    assert.equal(run.last?.results[0]?.state, 'error');
+    assert.equal(run.last?.right, 0);
+    assert.equal(run.last?.errors, 1);
+  });
+
   test('a picked agent that is not on this computer blocks Draft and Run, saying what is missing', NEEDS_SANDBOX, async () => {
     const { home, engine } = newHome();
     writeFileSync(join(home, '.skiller/agent.json'), JSON.stringify({ backend: 'acp', agent: 'codex', agents: [{ id: 'codex', name: 'Codex', command: '/nonexistent/codex-acp', needs: '/nonexistent/codex', apiHosts: [] }] }));

@@ -16,7 +16,7 @@ export const useCase = {
     'Click Re-check.',
   ],
   expected: [
-    'The first run reads 4/6: fires 1 of 3, quiet 3 of 3.',
+    'The first run reads 4/6 right: loaded for 1 of 3 it should, stayed off 3 of 3 it shouldn\'t.',
     'Each prompt says fired, missed or quiet, with its transcript.',
     'After the edit, Re-check reads 4/6 → 6/6 ▲ +2, and the row\'s Check cell says 6/6.',
   ],

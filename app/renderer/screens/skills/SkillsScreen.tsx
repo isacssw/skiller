@@ -6,7 +6,7 @@ import type { SkillSelect, SkillsFocus } from '../../shell/nav.logic.ts';
 import { Badge, Button, Check, Icon, InfoTip, Input, PageHeader, Segmented, Select, StateMark, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { SkillDrawer } from './SkillDrawer.tsx';
-import { checkCell, stripCounts, usageSources, usesText } from '../../ui/index.ts';
+import { checkCell, stripCounts, usageSources, usageWindow, usesText } from '../../ui/index.ts';
 import { ALL_AGENTS, blurb, agentsCell, quietColumns, type Scope } from './skills.logic.ts';
 import { teamBadge, teamRowsFor } from './team.logic.ts';
 import { TeamDrawer } from './TeamDrawer.tsx';
@@ -191,7 +191,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
                 // Yours: "Yours 73" is right below, so the line says how their evals are going, and what needs you.
                 : <>
                   {`${counts.skills} of yours`}
-                  {ranked ? ` · last ${usage?.days ?? 30} days` : ''}
+                  {ranked && usage ? ` · ${usageWindow(usage)}` : ''}
                   {counts.drift > 0 ? <> · <span className="text-blood-hot">{counts.drift} drifted</span></> : null}
                 </>}
             </p>

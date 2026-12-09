@@ -470,6 +470,12 @@ export function trialsTotal(tasks: number, k: number, perTrial: StudioView['perT
   return cost ? `${head} ≈ ${cost}` : head;
 }
 
+/** Deep checks' counts: "1 suite · 2 runs". With none of yours but team runs below, "no local runs yet", not "no runs yet". */
+export function countsLine(suites: number, runs: number, teamRuns: number): string {
+  const none = teamRuns > 0 ? 'no local runs yet' : 'no runs yet';
+  return `${suites} suite${suites === 1 ? '' : 's'} · ${runs === 0 ? none : `${runs} run${runs === 1 ? '' : 's'}`}`;
+}
+
 /** Evals' headline: the latest run, how it went, and on what. Null with no runs yet. */
 export function latestRunLine(runs: Pick<RunRow, 'number' | 'status' | 'partial' | 'counts' | 'suite' | 'version'>[], titles: Map<string, string>): (Mark & { text: string }) | null {
   const r = runs[0];

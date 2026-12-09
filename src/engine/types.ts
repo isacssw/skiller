@@ -989,12 +989,14 @@ export type CheckView = {
   latest: CheckRunView | null;
   /** The newest finished run: the score. */
   last: CheckRunView | null;
-  /** The finished run before `last` on the same prompts: the "before" of before → after. */
+  /** The finished run before `last` on the same prompts and agent, neither with errors: the "before" of before → after. */
   before: CheckRunView | null;
   /** The skill changed since `last`: Re-check. */
   edited: boolean;
   /** The prompts changed since `last`: its score is on other prompts. */
   promptsChanged: boolean;
+  /** `last` ran on another agent than the run before it: a new baseline, so no before → after. */
+  agentChanged: boolean;
   history: { number: number; right: number; total: number; at: string }[];
 };
 

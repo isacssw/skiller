@@ -4,7 +4,7 @@
 
 - Draft 6 prompts: the agent writes 3 requests that should load the skill and 3 that shouldn't, from the skill and the names of your others (read-only). Or Write my own; Edit prompts later.
 - Run, with the cap shown first (`6 prompts · ≤ 2 min each · ≤ $1`). Each prompt goes to your agent in an empty folder with only this skill installed, in the sandbox. No test repository, no Approve.
-- The score: `4/6`, with `fires 1 of 3 · quiet 3 of 3`, time and cost; each prompt's outcome (✓ fired, ✗ missed, ✓ quiet, ✗ fired) and its transcript.
+- The score: `4/6`, with `loaded for 1 of 3 it should · stayed off 3 of 3 it shouldn't` (and `N errors, not scored`), then `on <agent> · time · cost`; each prompt's outcome (✓ fired, ✗ missed, ✓ stayed off, ✗ fired, ! error); before → after only on the same prompts and agent, neither run with errors (`check-agent-changed` otherwise) and its transcript.
 - Improve…: the agent proposes an edit from the misses; review the diff, apply (Undo after); Re-check reads `4/6 → 6/6 ▲ +2`.
 - Cancel keeps the prompts that finished; a cancelled run is no score.
 - Blocked (no agent that can run here, or no sandbox): says why, with Agent settings.

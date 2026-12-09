@@ -2,7 +2,7 @@
 // Skills list's Used and Check cells, and the strip's counts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canImprove, capLine, checkCell, delta, isCoding, outcome, progress, runCost, score, splitLine, stripCounts, usageSources, usesText } from '../app/renderer/ui/check.logic.ts';
+import { canImprove, capLine, checkCell, delta, isCoding, outcome, progress, runCost, score, splitLine, stripCounts, usageSources, usageWindow, usesText } from '../app/renderer/ui/check.logic.ts';
 import type { CheckResultView, UsageView } from '../src/engine/types.ts';
 
 const result = (state: CheckResultView['state'], should: boolean, right: boolean | null): Pick<CheckResultView, 'state' | 'right' | 'should'> => ({ state, should, right });
@@ -15,8 +15,9 @@ test('Run says its cap first; the score reads right of total, and before → aft
   assert.deepEqual(delta({ right: 6 }, { right: 5 }), { text: '▼ −1', tone: 'down' });
   assert.deepEqual(delta({ right: 5 }, { right: 5 }), { text: '= same', tone: 'same' });
   assert.equal(delta(null, { right: 5 }), null, 'one run: nothing to compare');
-  assert.equal(splitLine({ fires: { right: 1, of: 3 }, quiet: { right: 3, of: 3 } }), 'fires 1 of 3 · quiet 3 of 3');
-  assert.equal(splitLine({ fires: { right: 2, of: 2 }, quiet: { right: 0, of: 0 } }), 'fires 2 of 2', 'no half with no prompts');
+  assert.equal(splitLine({ fires: { right: 1, of: 3 }, quiet: { right: 3, of: 3 }, errors: 0 }), 'loaded for 1 of 3 it should · stayed off 3 of 3 it shouldn\'t');
+  assert.equal(splitLine({ fires: { right: 2, of: 2 }, quiet: { right: 0, of: 0 }, errors: 0 }), 'loaded for 2 of 2 it should', 'no half with no prompts');
+  assert.equal(splitLine({ fires: { right: 1, of: 3 }, quiet: { right: 2, of: 3 }, errors: 1 }), 'loaded for 1 of 3 it should · stayed off 2 of 3 it shouldn\'t · 1 error, not scored', 'an error is said, never a pass');
   assert.equal(runCost({ seconds: 48, costUsd: 0.18 }), '48 s · $0.18');
   assert.equal(runCost({ seconds: 0, costUsd: null }), '< 1 s', 'never "0 s"; no cost when the agent reports none');
   assert.equal(runCost({ seconds: 300, costUsd: null }), '5 min');
@@ -26,7 +27,7 @@ test('each prompt: ✓ or ✗ with what the agent did; a should-load prompt left
   assert.deepEqual(outcome(result('fired', true, true)), { glyph: '✓', word: 'fired', tone: 'right' });
   assert.deepEqual(outcome(result('fired', false, false)), { glyph: '✗', word: 'fired', tone: 'wrong' });
   assert.deepEqual(outcome(result('quiet', true, false)), { glyph: '✗', word: 'missed', tone: 'wrong' });
-  assert.deepEqual(outcome(result('quiet', false, true)), { glyph: '✓', word: 'quiet', tone: 'right' });
+  assert.deepEqual(outcome(result('quiet', false, true)), { glyph: '✓', word: 'stayed off', tone: 'right' });
   assert.equal(outcome(result('running', true, null)).word, 'checking');
   assert.equal(progress({ results: [{ state: 'fired' }, { state: 'running' }, { state: 'queued' }] as CheckResultView[] }), '1 of 3');
   assert.equal(canImprove({ last: { results: [{ right: false }] } as never }, true), true);
@@ -58,4 +59,11 @@ test('Sync N missing counts each agent\'s gaps', async () => {
   const gap = (missing: string[]) => ({ missing }) as unknown as Parameters<typeof missingLinks>[0][number];
   assert.equal(missingLinks([gap(['notes']), gap([]), gap(['a', 'b'])]), 3);
   assert.equal(missingLinks([]), 0);
+});
+
+test('the uses window names the logs it read', () => {
+  const src = (label: string) => ({ source: 'codex' as const, label, sessions: 1 });
+  assert.equal(usageWindow({ days: 30, sources: [src('Claude Code'), src('Codex')] }), 'last 30 days of Claude Code and Codex logs');
+  assert.equal(usageWindow({ days: 30, sources: [src('Claude Code')] }), 'last 30 days of Claude Code logs');
+  assert.equal(usageWindow({ days: 30, sources: [] }), 'last 30 days');
 });

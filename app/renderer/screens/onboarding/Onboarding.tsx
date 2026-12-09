@@ -505,8 +505,9 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
         <div className="tour-rise mt-6" data-testid="tour-result">
           <div className="flex items-baseline gap-3">
             <span className="text-[56px] leading-none font-semibold tracking-[-0.04em] tabular-nums" data-testid="tour-score">{score(result)}</span>
-            <span className="text-[14px] text-fog">{chosen} · {splitLine(result)}</span>
+            <span className="text-[14px] text-fog">right · {chosen}</span>
           </div>
+          <p className="mt-2 text-[14px] text-bone" data-testid="tour-split">{splitLine(result)}</p>
           <p className="mt-3 text-[13px] text-fog">{result.right === result.total ? 'Your agent picks it every time it should, and only then.' : 'Improve it, then Re-check.'}</p>
         </div>
       ) : null}
