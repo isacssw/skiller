@@ -4,26 +4,32 @@ import type { ActionView, EditProposalView, EvalsView, FileChange, InstallRow, S
 import { bridge } from '../../bridge.ts';
 import { Button, Check, Dialog, DrawerClose, InfoTip, ProposalPanel, ProposeDialog, SkillsTouch, StateMark, useDrawerFocus, Eyebrow, Input, Select, Tabs, Tile, cx, drawerClass, diffLines, tilde, day, when, type DiffLine, type PlanRequest } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
+import { CheckTab } from './CheckTab.tsx';
+import { isCoding } from '../../ui/index.ts';
 import { ShareDialog } from './ShareDialog.tsx';
 import { blurb, body, failedTargets, isForeign, drawerWide, skillChecks, stateWord, suiteEvidenceLine } from './skills.logic.ts';
 import { shareOff } from './team.logic.ts';
 
 const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
-type Tab = 'content' | 'installs' | 'evals' | 'history';
-const TABS: { id: Tab; label: string }[] = [{ id: 'content', label: 'Content' }, { id: 'installs', label: 'Installs' }, { id: 'evals', label: 'Evals' }, { id: 'history', label: 'History' }];
+type Tab = 'content' | 'check' | 'map' | 'installs' | 'history';
+const TABS: { id: Tab; label: string }[] = [{ id: 'content', label: 'Content' }, { id: 'check', label: 'Check' }, { id: 'map', label: 'Map' }, { id: 'installs', label: 'Installs' }, { id: 'history', label: 'History' }];
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 type Props = {
-  name: string; skill: Skill | undefined; scan: ScanResult; initialTab?: 'content' | 'installs' | 'history'; initialEdit?: boolean;
+  name: string; skill: Skill | undefined; scan: ScanResult; initialTab?: 'content' | 'check' | 'installs' | 'history'; initialEdit?: boolean;
   onClose: () => void; onPlan: (request: PlanRequest) => void; onChanged: () => void; onEvals: (open: EvalOpen) => void;
+  /** The whole map of a skill that calls others. */
+  onMap: (name: string) => void;
+  /** Settings › Agent, when no agent can run a check. */
+  onAgentSettings: () => void;
   /** After the agent's edit is applied (the toast, a rescan), and its Undo. */
   onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void;
   evidence?: SkillEvidence | undefined;
   team?: TeamView | undefined; onTeam?: () => void;
 };
 
-/** The detail drawer: the source, then Content · Installs · Evals · History. */
-export function SkillDrawer({ name, skill, scan, initialTab, initialEdit, onClose, onPlan, onChanged, onEvals, onApplied, onUndo, evidence, team, onTeam }: Props) {
+/** The detail drawer: the source, then Content · Check · Map (a skill that calls others) · Installs · History. */
+export function SkillDrawer({ name, skill, scan, initialTab, initialEdit, onClose, onPlan, onChanged, onEvals, onMap, onAgentSettings, onApplied, onUndo, evidence, team, onTeam }: Props) {
   const drawer = useDrawerFocus();
   const [sharing, setSharing] = useState(false);
   const [shared, setShared] = useState<string>();
@@ -31,7 +37,8 @@ export function SkillDrawer({ name, skill, scan, initialTab, initialEdit, onClos
   const onTeamSkill = team?.skills.some((s) => s.name === name) ?? false;
   const off = shareOff(name, team);
   const builtIn = skill?.builtIn;
-  const [tab, setTab] = useState<Tab>(initialTab ?? (builtIn ? 'content' : 'installs'));
+  // It opens on what the skill says: Content.
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'content');
   const [detail, setDetail] = useState<SkillDetail>();
   const [error, setError] = useState<string>();
   // The agent's proposal is the work in front of you: the drawer widens for it and keeps that width until it closes.
@@ -77,14 +84,20 @@ export function SkillDrawer({ name, skill, scan, initialTab, initialEdit, onClos
           </div>
         ) : null}
         {shared ? <p role="status" className="text-sm font-medium text-bone">{shared}</p> : null}
-        <Tabs label="Skill tabs" value={tab} tabs={builtIn ? TABS.filter((t) => t.id === 'content' || t.id === 'installs') : TABS} onChange={setTab} />
+        <Tabs label="Skill tabs" value={tab} tabs={TABS.filter((t) => (t.id !== 'map' || (detail?.calls.length ?? 0) > 0) && (!builtIn || t.id !== 'history'))} onChange={setTab} />
         {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
         <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
           {tab === 'content' && !detail && !error ? <p className="text-xs text-grave" data-testid="content-loading">Reading SKILL.md…</p> : null}
           {tab === 'content' && unreadable ? <p className="text-xs text-fog" data-testid="content-unreadable">{unreadable}</p> : null}
-          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} home={home} initialEdit={initialEdit ?? false} evidence={evidence} onEvals={onEvals} onPlan={onPlan} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onChanged={() => { reload(); onChanged(); }} /> : null}
+          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} home={home} initialEdit={initialEdit ?? false} evidence={evidence} onEvals={onEvals} onCheck={() => setTab('check')} onPlan={onPlan} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onChanged={() => { reload(); onChanged(); }} /> : null}
+          {tab === 'check' ? (
+            <div className="space-y-6">
+              <CheckTab name={name} editable={!builtIn && !detail?.readOnly && !detail?.imported} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
+              <DeepCheck name={name} coding={isCoding(name, skill?.description ?? detail?.description ?? '')} evidence={evidence} onEvals={onEvals} />
+            </div>
+          ) : null}
+          {tab === 'map' && detail ? <MapTab detail={detail} onMap={() => onMap(name)} /> : null}
           {tab === 'installs' ? <InstallsTab detail={detail} skill={skill} home={home} onPlan={onPlan} onChanged={() => { reload(); onChanged(); }} /> : null}
-          {tab === 'evals' ? <EvalsTab name={name} evidence={evidence} onEvals={onEvals} /> : null}
           {tab === 'history' && detail ? <HistoryTab detail={detail} /> : null}
         </div>
       </div>
@@ -93,18 +106,38 @@ export function SkillDrawer({ name, skill, scan, initialTab, initialEdit, onClos
   );
 }
 
-/** The suites that cover this skill (its own, and workflows that install it), or Draft eval for it. */
-function EvalsTab({ name, evidence, onEvals }: { name: string; evidence: SkillEvidence | undefined; onEvals: (open: EvalOpen) => void }) {
+/** What the skill calls, and the way to its whole map. */
+function MapTab({ detail, onMap }: { detail: SkillDetail; onMap: () => void }) {
+  return (
+    <div className="space-y-3" data-testid="map-tab">
+      <p className="text-sm text-fog">{detail.name} calls {detail.calls.length === 1 ? '1 skill' : `${detail.calls.length} skills`}.</p>
+      <ul className="flex flex-wrap gap-1.5" aria-label="Skills it calls">
+        {detail.calls.map((c) => <li key={c} className="rounded-md border border-line px-2 py-0.5 text-xs text-bone">{c}</li>)}
+      </ul>
+      <Button tone="primary" onClick={onMap}>Open the map</Button>
+    </div>
+  );
+}
+
+/**
+ * The optional deep check: a bug fixed on a sample repository with this skill, graded. Offered on a skill about code,
+ * or one an eval already covers; its suites, and their results.
+ */
+function DeepCheck({ name, coding, evidence, onEvals }: { name: string; coding: boolean; evidence: SkillEvidence | undefined; onEvals: (open: EvalOpen) => void }) {
   const [view, setView] = useState<EvalsView>();
   const [error, setError] = useState<string>();
   useEffect(() => { bridge().api.evals().then(setView, (e: unknown) => setError(errorText(e))); }, [name]);
   const suites = view?.suites.filter((s) => s.skills.includes(name)) ?? [];
-  const own = suites.some((s) => s.targetKind === 'skill' && s.title === name);
+  const own = suites.find((s) => s.targetKind === 'skill' && s.title === name);
+  if (!view || (!coding && suites.length === 0)) return null;
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 border-t border-line pt-4" role="region" aria-label="Deep check" data-testid="deep-check">
+      <div className="flex items-center gap-1.5">
+        <h3 className="text-sm font-semibold text-bone">Deep check</h3>
+        <InfoTip label="About the deep check"><span>Your agent fixes a bug in a small sample repository with this skill installed, then tests and a judge grade the work. Slower: minutes per trial.</span></InfoTip>
+      </div>
       {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
-      <EvidenceTile name={name} evidence={evidence} onEvals={onEvals} onError={setError} />
-      {view && suites.length === 0 ? <p className="text-sm text-fog" data-testid="evals-empty">No eval suite covers {name} yet, so it is untested: not bad health.</p> : null}
+      {evidence && evidence.suites.length > 0 ? <EvidenceTile name={name} evidence={evidence} onEvals={onEvals} onError={setError} /> : null}
       {suites.length ? (
         <ul className="space-y-1.5" aria-label="Suites covering this skill">
           {suites.map((s) => (
@@ -115,7 +148,7 @@ function EvalsTab({ name, evidence, onEvals }: { name: string; evidence: SkillEv
           ))}
         </ul>
       ) : null}
-      {view && !own ? <Button tone="primary" onClick={() => onEvals({ kind: 'draft', target: { kind: 'skill', id: name } })}>Draft eval for {name}</Button> : null}
+      {own ? null : <Button size="sm" onClick={() => onEvals({ kind: 'draft', target: { kind: 'skill', id: name }, tasks: 3 })}>Set up a deep check</Button>}
     </div>
   );
 }
@@ -130,7 +163,7 @@ function EvidenceTile({ name, evidence, onEvals, onError }: { name: string; evid
   };
   return (
     <Tile className="space-y-2 text-xs" role="region" aria-label="Eval results">
-      <Eyebrow className="mb-0">Eval · {evidence.suites.length > 1 ? `Multiple suites (${evidence.suites.length})` : evidence.state}</Eyebrow>
+      <Eyebrow className="mb-0">Deep check · {evidence.suites.length > 1 ? `Multiple suites (${evidence.suites.length})` : evidence.state}</Eyebrow>
       <ul className="space-y-2">
         {evidence.suites.map((s) => (
           <li key={s.suiteId} data-evidence={s.suiteId}>
@@ -364,7 +397,7 @@ function ClashDialog({ detail, home, onClose, onPlan }: { detail: SkillDetail; h
         <label className={cx('flex items-start gap-2', renamable.length === 0 && 'opacity-50')}>
           <input type="radio" className="mt-1 accent-bone" disabled={renamable.length === 0} checked={choice === 'rename'} onChange={() => setChoice('rename')} aria-label="Rename your copy" />
           <span>
-            <span className="font-medium text-bone">Rename your copy.</span> <span className="text-fog">Its folder and its frontmatter name change; the other keeps the name. Workflows that call {detail.name} by name then reach the other one.</span>
+            <span className="font-medium text-bone">Rename your copy.</span> <span className="text-fog">Its folder and its frontmatter name change; the other keeps the name. Skills that call {detail.name} by name then reach the other one.</span>
             {renamable.length > 1 ? (
               <Select aria-label="Copy to rename" value={copy} onChange={(e) => setCopy(e.target.value)} className="mt-2 block w-full text-xs">
                 {renamable.map((c) => <option key={c.path} value={c.path}>{tilde(c.path, home)}</option>)}
@@ -421,8 +454,8 @@ function DeleteDialog({ detail, home, onClose, onPlan }: { detail: SkillDetail; 
 
 // --- Content
 
-function ContentTab({ detail, home, initialEdit, evidence, onEvals, onPlan, onApplied, onUndo, onProposal, onChanged }: {
-  detail: SkillDetail; home: string; initialEdit: boolean; evidence: SkillEvidence | undefined; onEvals: (open: EvalOpen) => void; onPlan: (r: PlanRequest) => void;
+function ContentTab({ detail, home, initialEdit, evidence, onEvals, onCheck, onPlan, onApplied, onUndo, onProposal, onChanged }: {
+  detail: SkillDetail; home: string; initialEdit: boolean; evidence: SkillEvidence | undefined; onEvals: (open: EvalOpen) => void; onCheck: () => void; onPlan: (r: PlanRequest) => void;
   onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void; onChanged: () => void;
   /** Where the proposal shown here is, each time that changes: the drawer widens for it. */
   onProposal: (status: EditProposalView['status']) => void;
@@ -453,7 +486,9 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onPlan, onAp
   const rerunSuite = (s: { suiteId: string; version: number }) => {
     api.startRun({ suiteId: s.suiteId, version: s.version, scope: 'all' }).then((r) => onEvals({ kind: 'run', id: r.manifest.id }), (e: unknown) => setError(errorText(e)));
   };
-  const rerun = (evidence?.suites ?? []).map((s) => ({ title: s.title, start: () => rerunSuite(s) }));
+  // After an edit: the evals that cover it run again, or, with none, the check answers "did it help?".
+  const suiteRerun = (evidence?.suites ?? []).map((s) => ({ title: s.title, start: () => rerunSuite(s) }));
+  const rerun = suiteRerun.length ? suiteRerun : [{ title: 'the check', start: onCheck }];
   const appliedHere = proposal !== null && !editing && proposalStatus === 'applied';
   const valid = checks.every((c) => c.ok);
   const dirty = text !== (detail.draft ?? detail.content);
@@ -493,11 +528,11 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onPlan, onAp
         {canPropose && !editing ? <Button size="sm" onClick={() => setProposing(true)} title="The agent proposes a diff; nothing changes until you approve it.">Ask the agent to improve…</Button> : null}
       </div>
       {proposing ? <ProposeDialog skills={[detail.name]} onClose={() => setProposing(false)} onStarted={setProposal} /> : null}
-      {proposal && !editing ? <ProposalPanel key={proposal.id} initial={proposal} revision={detail.content} onStatus={onProposalStatus} onRun={openRun} rerun={rerun} onApplied={(a) => onApplied(a, true)} onUndo={onUndo} onGone={() => setProposal(null)} /> : null}
+      {proposal && !editing ? <ProposalPanel key={proposal.id} initial={proposal} revision={detail.content} onStatus={onProposalStatus} onRun={openRun} rerun={rerun} {...(suiteRerun.length ? {} : { rerunLabel: 'Check it' })} onApplied={(a) => onApplied(a, true)} onUndo={onUndo} onGone={() => setProposal(null)} /> : null}
       {saved && detail.draft !== null ? <p className="text-xs font-medium text-bone" data-testid="draft-saved">{saved}</p> : null}
       {!appliedHere && evidence?.suites.some((s) => s.state === 'stale') ? (
         <div className="flex items-center gap-2 border-l-4 border-blood pl-2 text-xs text-bone" data-testid="evidence-stale">
-          <span>Eval stale: {evidence.suites.filter((s) => s.state === 'stale').map((s) => s.title).join(', ')} tested an older revision.</span>
+          <span>Deep check stale: {evidence.suites.filter((s) => s.state === 'stale').map((s) => s.title).join(', ')} tested an older revision.</span>
           {evidence.suites.filter((s) => s.state === 'stale').map((s) => (
             <Button key={s.suiteId} size="sm" tone="primary" onClick={() => rerunSuite(s)}>Re-run {s.title}</Button>
           ))}
@@ -514,7 +549,7 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onPlan, onAp
               <div data-testid="editor-changes">
                 <p className="font-medium text-bone">{changes.files.length === 1 ? '1 file changed' : `${changes.files.length} files changed`}:</p>
                 <ul>{changes.files.map((f) => <li key={f.path} className="text-fog">{f.path} <span className="text-grave">({f.change})</span></li>)}</ul>
-                <p className="mt-1 text-fog">Workflows that use it: {changes.workflows.length > 0 ? changes.workflows.join(', ') : 'none'}</p>
+                {changes.workflows.length > 0 ? <p className="mt-1 text-fog">Called by {changes.workflows.join(', ')}</p> : null}
               </div>
             )
           ) : null}
@@ -552,7 +587,7 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onPlan, onAp
         <Eyebrow>{detail.files.length === 1 ? '1 file' : `${detail.files.length} files`}</Eyebrow>
         <ul className="selectable text-xs text-fog" aria-label="Files">{detail.files.map((f) => <li key={f}>{f}</li>)}</ul>
       </div>
-      <p className="text-xs text-fog">Workflows that use it: {detail.workflows.length > 0 ? detail.workflows.join(', ') : 'none'}</p>
+      {detail.workflows.length > 0 ? <p className="text-xs text-fog" data-testid="called-by">Called by {detail.workflows.join(', ')}</p> : null}
     </div>
   );
 }

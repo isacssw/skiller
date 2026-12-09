@@ -30,7 +30,7 @@ function DraftMenu({ targets, onDraft }: { targets: DraftTarget[]; onDraft: (tar
   const [size, setSize] = useState<DraftSize>('full');
   return (
     <details ref={popover} className="relative">
-      <summary className="no-drag flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg bg-bone px-3 text-[13px] font-medium text-void hover:bg-white [&::-webkit-details-marker]:hidden">Draft eval<Icon name="chevron-down" /></summary>
+      <summary className="no-drag flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg bg-bone px-3 text-[13px] font-medium text-void hover:bg-white [&::-webkit-details-marker]:hidden">Set up a deep check<Icon name="chevron-down" /></summary>
       <div className="absolute top-9 right-0 z-20 max-h-96 w-[22rem] overflow-auto rounded-xl border border-line-strong bg-panel p-1.5 shadow-2xl shadow-black" role="group" aria-label="Draft an eval for">
         <div className="space-y-1 px-2 pt-1 pb-2" data-testid="draft-size">
           <Segmented label="Draft size" value={size} options={DRAFT_SIZES.map((d) => ({ value: d.value, label: d.label }))} onChange={setSize} />

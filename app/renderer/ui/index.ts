@@ -38,6 +38,5 @@ export { reviewLine, sentText, versionBy } from './proposal.logic.ts';
 export { day, when } from './when.ts';
 export { Markdown } from './Markdown.tsx';
 export { StateMark, SkillsTouch } from './StateMark.tsx';
-export { LoopStepper } from './LoopStepper.tsx';
-export { loopSteps, LOOP_SHORT, type LoopStepView } from './loop.logic.ts';
 export { KIND_WORDS, TOOL_KINDS, shownSkill, toolKindsOf } from './tool-skills.logic.ts';
+export { blankPrompts, canImprove, capLine, checkCell, delta, IMPROVE_GOAL, isCoding, outcome, progress, runCost, score, splitLine, stripCounts, usageSources, usesText } from './check.logic.ts';

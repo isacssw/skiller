@@ -750,6 +750,7 @@ export function createLifecycle(ctx: LifecycleContext) {
         draft: existsSync(draftPath(name)) ? readFileSync(draftPath(name), 'utf8') : null,
         installs: theirs ? [] : installRows(scan, skill, entry, source),
         workflows: theirs ? [] : ctx.workflowsUsing(name),
+        calls: [],
         history: theirs ? [] : historyFor(name),
         clash: clashOf(skill, readSettings(home)),
       };

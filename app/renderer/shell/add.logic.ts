@@ -14,10 +14,14 @@ export const ADD_DESTS: { dest: Destination; label: string }[] = [
 
 export const isSkillName = (name: string): boolean => /^[a-z0-9][a-z0-9-]{0,63}$/.test(name);
 
-/** Every installable skill starts ticked, except a name you already have: unticked, so yours stays. */
+/**
+ * You pick what to install: a repository of one skill starts with it ticked, one of many with none (you came for one
+ * or two, not twenty). A name you already have is never ticked, so yours stays.
+ */
 export function defaultTicks(f: FetchResult): Record<string, Pick> {
   const repo = f.display.split('/')[1] ?? 'new';
-  return Object.fromEntries(f.skills.map((s) => [s.name, { on: s.problem === null && s.clash === null, as: s.clash ? `${s.name}-${repo}` : '' }]));
+  const one = f.skills.length === 1;
+  return Object.fromEntries(f.skills.map((s) => [s.name, { on: one && s.problem === null && s.clash === null, as: s.clash ? `${s.name}-${repo}` : '' }]));
 }
 
 /** The ticked skills for planAdd; a clash goes under its new name. */

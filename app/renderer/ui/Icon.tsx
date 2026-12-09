@@ -1,7 +1,7 @@
 /** Small line icons (16 px, 1.5 stroke, currentColor), drawn here so the app needs no icon package. Decorative: the
  * control around an icon carries its name. */
 const PATHS = {
-  overview: 'M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z',
+  back: 'M13.5 8h-11M6.5 4l-4 4 4 4',
   skills: 'M8 2 14 5 8 8 2 5zM2 8l6 3 6-3M2 11l6 3 6-3',
   workflows: 'M4 3.5a1.5 1.5 0 1 0 0 .01M4 5v6M12 5.5a1.5 1.5 0 1 0 0 .01M12 7c0 2-2 2.5-4 2.5S4 10 4 11M4 12.5a1.5 1.5 0 1 0 0 .01',
   evals: 'M6 2h4M7 2v4L3.5 12.5A1 1 0 0 0 4.4 14h7.2a1 1 0 0 0 .9-1.5L9 6V2M5 10h6',

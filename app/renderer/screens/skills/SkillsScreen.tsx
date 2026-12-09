@@ -1,12 +1,13 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Agent, ScanResult, Skill } from '../../../../src/core/types.ts';
-import type { ActionView, LibrarySkill, SkillEvidence, TeamView, ToolSkillKind } from '../../../../src/engine/types.ts';
+import type { ActionView, CheckSummary, LibrarySkill, SkillEvidence, TeamView, ToolSkillKind, UsageView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import type { SkillSelect, SkillsFocus } from '../../shell/nav.logic.ts';
-import { Badge, Button, Check, Icon, Input, PageHeader, Segmented, Select, StateMark, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
+import { Badge, Button, Check, Icon, InfoTip, Input, PageHeader, Segmented, Select, StateMark, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { SkillDrawer } from './SkillDrawer.tsx';
-import { ALL_AGENTS, blurb, evalSummary, evidenceCell, isEvidenceFilter, agentsCell, matchesEvidence, quietColumns, type EvidenceFilter, type Scope } from './skills.logic.ts';
+import { checkCell, stripCounts, usageSources, usesText } from '../../ui/index.ts';
+import { ALL_AGENTS, blurb, agentsCell, quietColumns, type Scope } from './skills.logic.ts';
 import { teamBadge, teamRowsFor } from './team.logic.ts';
 import { TeamDrawer } from './TeamDrawer.tsx';
 
@@ -19,11 +20,19 @@ const isYours = (s: Skill) => !s.builtIn;
 type Kind = 'yours' | 'built-in';
 const HARNESS_ORDER: Agent[] = ['claude-code', 'codex', 'cursor', 'antigravity'];
 
-/** `focus` narrows the list to a few names (from the Overview or ⌘K) until cleared; `select` opens one skill. */
-export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan, onApplied, onUndo, onChanged, onEvals, team, onTeam }: {
+/** The strip's filters: every skill, the ones your agents used, the quiet ones, the checked ones. */
+type Show = 'all' | 'used' | 'quiet' | 'checked';
+
+/**
+ * Home: your skills ranked by how often your agents loaded them, with a strip (Used · Quiet · Checked) that filters,
+ * and each skill's check score. `focus` narrows the list to a few names (from ⌘K) until cleared; `select` opens one.
+ */
+export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan, onApplied, onUndo, onChanged, onEvals, onMap, onAgentSettings, inbox, onInbox, team, onTeam }: {
   scan: ScanResult; focus?: SkillsFocus; select?: SkillSelect & { n: number }; onClearFocus: () => void;
   onAdd: () => void; onPlan: (request: PlanRequest) => void; onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void;
-  onChanged: () => void; onEvals: (open: EvalOpen) => void;
+  onChanged: () => void; onEvals: (open: EvalOpen) => void; onMap: (name: string) => void; onAgentSettings: () => void;
+  /** The team's Inbox: a line over the list while something waits on you, and where it goes. */
+  inbox: { count: number; words: string }; onInbox: () => void;
   team: TeamView | undefined; onTeam: () => void;
 }) {
   const [query, setQuery] = useState('');
@@ -36,7 +45,9 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
   const [library, setLibrary] = useState<LibrarySkill[]>([]);
   const [teamSelected, setTeamSelected] = useState<string>();
   const [evidence, setEvidence] = useState<SkillEvidence[]>([]);
-  const [evidenceFilter, setEvidenceFilter] = useState<EvidenceFilter>(focus?.evidence ?? 'all');
+  const [show, setShow] = useState<Show>('all');
+  const [usage, setUsage] = useState<UsageView>();
+  const [checks, setChecks] = useState<CheckSummary[]>([]);
   const focusNames = useMemo(() => (focus && focus.names.length > 0 ? new Set(focus.names) : null), [focus]);
   // Only your skills unless Settings › Folders turns on a kind of tool skill.
   const [toolKinds, setToolKinds] = useState<ToolSkillKind[]>([]);
@@ -51,7 +62,19 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
   useEffect(() => {
     void bridge().api.library().then(setLibrary);
     void bridge().api.evidence().then(setEvidence);
+    void bridge().api.usage().then(setUsage, () => {});
   }, [scan]);
+  // Scores change while a check runs in the drawer: read them every few seconds while it's open, and when it closes.
+  useEffect(() => {
+    const read = () => { void bridge().api.checks().then(setChecks, () => {}); };
+    read();
+    if (!selected) return;
+    const t = setInterval(read, 3000);
+    return () => clearInterval(t);
+  }, [scan, selected]);
+  const checkOf = useMemo(() => new Map(checks.map((c) => [c.skill, c])), [checks]);
+  const usesOf = (name: string): number => usage?.skills[name]?.uses ?? 0;
+  const ranked = (usage?.sources.length ?? 0) > 0;
   const evidenceOf = useMemo(() => new Map(evidence.map((e) => [e.skill, e])), [evidence]);
   // Opened from another screen: show the row (built-in in its own list, no search hiding it), select it, scroll to it.
   // A rescan keeps what you picked since: only a new request selects.
@@ -85,18 +108,20 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
     (!driftOnly || s.drift) &&
     (!noSourceOnly || sourceless(s)) &&
     (agent === 'all' || agentsOf(s).includes(agent)) &&
-    matchesEvidence(evidenceOf.get(s.name), evidenceFilter) &&
+    (show === 'all' || (show === 'used' ? usesOf(s.name) > 0 : show === 'quiet' ? usesOf(s.name) === 0 : !!checkOf.get(s.name)?.last)) &&
     matches(s.name, s.description))
-    .sort((a, b) => HARNESS_ORDER.indexOf(a.builtIn ?? 'shared') - HARNESS_ORDER.indexOf(b.builtIn ?? 'shared') || a.name.localeCompare(b.name));
-  const extra = kind === 'built-in' || scope === 'team' || driftOnly || noSourceOnly || agent !== 'all' || evidenceFilter !== 'all' || focusNames ? [] : notInstalled.filter((l) => matches(l.name, ''));
-  const teamList = kind === 'built-in' || focusNames || driftOnly || noSourceOnly || agent !== 'all' || evidenceFilter !== 'all' ? [] : teamRowsFor(team, scope, query);
+    // Most used first: the skills that earn their place lead; then by name.
+    .sort((a, b) => HARNESS_ORDER.indexOf(a.builtIn ?? 'shared') - HARNESS_ORDER.indexOf(b.builtIn ?? 'shared') || usesOf(b.name) - usesOf(a.name) || a.name.localeCompare(b.name));
+  const filtered = driftOnly || noSourceOnly || agent !== 'all' || show !== 'all';
+  const extra = kind === 'built-in' || scope === 'team' || filtered || focusNames ? [] : notInstalled.filter((l) => matches(l.name, ''));
+  const teamList = kind === 'built-in' || focusNames || filtered ? [] : teamRowsFor(team, scope, query);
 
   const counts = useMemo(() => {
     const pool = scan.skills.filter(isYours);
     const builtIn = toolSkills.length;
     return { skills: pool.length, builtIn, drift: pool.filter((s) => s.drift).length, orphans: pool.filter((s) => !s.source && !lib.get(s.name)?.sourceLabel).length };
   }, [scan, lib, toolSkills]);
-  const evals = useMemo(() => evalSummary(evidence, new Set(scan.skills.filter(isYours).map((s) => s.name))), [evidence, scan]);
+  const strip = useMemo(() => stripCounts(scan.skills.filter(isYours).map((s) => s.name), usage, checks), [scan, usage, checks]);
 
   const sourceOf = (s: Skill): string | null => {
     const label = (isYours(s) ? lib.get(s.name)?.sourceLabel : undefined) ?? s.source?.url?.replace(/^https:\/\//, '') ?? (s.builtIn ? builtInSource(s) : null);
@@ -111,8 +136,9 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
     ...extra.map((l) => ({ agents: 'none', source: l.sourceLabel })),
     ...teamList.map((r) => ({ agents: teamBadge(r, WORDS).here, source: teamSource(r) })),
   ]);
-  // Evals test your skills only: a list of tool skills has no Eval column.
-  const columns = { ...quiet, eval: visible.some(isYours) || extra.length > 0 || teamList.length > 0 };
+  // Use and checks are your skills': a list of tool skills has neither column.
+  const mine = visible.some(isYours) || extra.length > 0 || teamList.length > 0;
+  const columns = { ...quiet, used: mine && ranked, check: mine };
   const skill = scan.skills.find((s) => s.id === selected);
   const teamRow = team?.skills.find((r) => r.name === teamSelected);
   const drawerName = skill ? selected : notInstalled.some((l) => l.name === selected) ? selected : undefined;
@@ -150,10 +176,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
               {scope === 'team' ? `${teamList.length} team skill${teamList.length === 1 ? '' : 's'}` : kind === 'built-in' && toolSkills.length > 0 ? <>{counts.builtIn} came with your tools · read-only</>
                 // Yours: "Yours 73" is right below, so the line says how their evals are going, and what needs you.
                 : <>
-                  {toolSkills.length === 0 ? `${counts.skills} of yours · ` : ''}
-                  {evals.tested === 0 ? 'No evals yet' : `${evals.tested} with an eval`}
-                  {evals.failing > 0 ? <> · <button type="button" className="no-drag text-blood-hot underline decoration-blood/40 underline-offset-2 hover:decoration-blood-hot" aria-pressed={evidenceFilter === 'fail'} onClick={() => setEvidenceFilter(evidenceFilter === 'fail' ? 'all' : 'fail')} data-testid="failing-count">{evals.failing} failing</button></> : null}
-                  {evals.stale > 0 ? ` · ${evals.stale} stale` : null}
+                  {`${counts.skills} of yours`}
+                  {ranked ? ` · last ${usage?.days ?? 30} days` : ''}
                   {counts.drift > 0 ? <> · <span className="text-blood-hot">{counts.drift} drifted</span></> : null}
                 </>}
             </p>
@@ -161,6 +185,24 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
         >
           <Button tone="primary" onClick={onAdd}><Icon name="plus" />Add skill</Button>
         </PageHeader>
+        {kind === 'yours' && scope !== 'team' && counts.skills > 0 ? (
+          <div className="flex flex-wrap items-stretch gap-3 px-8 pb-4" role="group" aria-label="Show" data-testid="skills-strip">
+            {strip.used !== null && strip.quiet !== null ? (
+              <>
+                <StripTile label="Used" value={strip.used} on={show === 'used'} onClick={() => setShow(show === 'used' ? 'all' : 'used')}
+                  tip={usage ? <span data-testid="usage-note">Sessions that loaded each skill in the last {usage.days} days, from {usageSources(usage)} logs on {WORDS.here}. Rough; read-only; nothing leaves {WORDS.here}.</span> : null} />
+                <StripTile label="Quiet" value={strip.quiet} on={show === 'quiet'} onClick={() => setShow(show === 'quiet' ? 'all' : 'quiet')} alarm={strip.quiet > 0} />
+              </>
+            ) : null}
+            <StripTile label="Checked" value={strip.checked} on={show === 'checked'} onClick={() => setShow(show === 'checked' ? 'all' : 'checked')}
+              tip={<span>Skills with a “Does it fire?” check. Open a skill, then Check.</span>} />
+            {inbox.count > 0 ? (
+              <button type="button" onClick={onInbox} className="no-drag ml-auto self-center rounded-lg border border-line px-3 py-1.5 text-[13px] text-bone hover:border-line-strong" data-testid="inbox-strip">
+                <span className="mr-2 inline-block min-w-5 rounded-full bg-blood px-1.5 text-center text-[11px] leading-[18px] font-semibold text-white" data-testid="inbox-count">{inbox.count}</span>{inbox.words}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-8 pb-4">
           <Input aria-label="Search skills" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} className="w-44" />
           {toolSkills.length > 0 ? <Segmented label="Whose" value={kind} onChange={(v) => { setKind(v); setSelected(undefined); }} options={[{ value: 'yours', label: `Yours ${counts.skills}` }, { value: 'built-in', label: `From tools ${counts.builtIn}` }]} /> : null}
@@ -168,13 +210,6 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
           <Select aria-label="Agent" value={agent} onChange={(e) => setAgent(isAgent(e.target.value) ? e.target.value : 'all')}>
             <option value="all">All agents</option>
             {AGENTS.map((a) => <option key={a} value={a}>{AGENT_LABEL[a]}</option>)}
-          </Select>
-          <Select aria-label="Eval" value={evidenceFilter} onChange={(e) => setEvidenceFilter(isEvidenceFilter(e.target.value) ? e.target.value : 'all')}>
-            <option value="all">Any eval</option>
-            <option value="pass">pass</option>
-            <option value="fail">fail</option>
-            <option value="stale">stale</option>
-            <option value="untested">untested</option>
           </Select>
           <details ref={more} className="relative">
             <summary className={cx('no-drag flex h-8 cursor-pointer list-none items-center rounded-lg border px-3 text-[13px] hover:text-bone [&::-webkit-details-marker]:hidden', driftOnly || noSourceOnly ? 'border-line-strong text-bone' : 'border-line text-fog')}>
@@ -195,11 +230,12 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
         </div>
         <div className="@container min-h-0 flex-1 overflow-auto">
           <table className={cx('w-full table-fixed text-sm', visible.length + extra.length + teamList.length === 0 && 'hidden')} aria-label="Skills">
-            <colgroup><col /><col className={cx('w-40', NARROW)} />{columns.agents ? <col className={cx('w-44', MID)} /> : null}{columns.source ? <col className={cx('w-44', MID)} /> : null}</colgroup>
+            <colgroup><col />{columns.used ? <col className={cx('w-24', NARROW)} /> : null}{columns.check ? <col className={cx('w-28', NARROW)} /> : null}{columns.agents ? <col className={cx('w-44', MID)} /> : null}{columns.source ? <col className={cx('w-44', MID)} /> : null}</colgroup>
             <thead className="sticky top-0 z-10 border-b border-line bg-void text-left text-[11px] font-medium text-grave">
               <tr>
                 <th className="py-2.5 pr-4 pl-8">Skill</th>
-                {columns.eval ? <th className={cx('py-2.5 pl-4', columns.agents || columns.source ? 'pr-4' : 'pr-8', NARROW)}>Eval</th> : null}
+                {columns.used ? <th className={cx('px-4 py-2.5', NARROW)}>Used</th> : null}
+                {columns.check ? <th className={cx('py-2.5 pl-4', columns.agents || columns.source ? 'pr-4' : 'pr-8', NARROW)}>Check</th> : null}
                 {columns.agents ? <th className={cx('px-4 py-2.5', MID)}>Loaded by</th> : null}
                 {columns.source ? <th className={cx('py-2.5 pr-8 pl-4', MID)}>Source</th> : null}
               </tr>
@@ -211,7 +247,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
                 return (
                   <Fragment key={s.id}>
                   {heading ? (
-                    <tr className="border-b border-line bg-void" data-testid="harness-heading"><td colSpan={1 + Number(columns.eval) + Number(columns.agents) + Number(columns.source)} className="px-8 pt-5 pb-2 text-[11px] font-semibold tracking-wide text-grave uppercase">
+                    <tr className="border-b border-line bg-void" data-testid="harness-heading"><td colSpan={1 + Number(columns.used) + Number(columns.check) + Number(columns.agents) + Number(columns.source)} className="px-8 pt-5 pb-2 text-[11px] font-semibold tracking-wide text-grave uppercase">
                       Came with {AGENT_LABEL[heading]} · {visible.filter((x) => x.builtIn === heading).length}
                     </td></tr>
                   ) : null}
@@ -224,7 +260,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
                     </>}
                     agents={rowAgents(s)}
                     source={sourceOf(s)}
-                    evidence={s.builtIn ? undefined : evidenceOf.get(s.name)} columns={columns}
+                    uses={s.builtIn ? undefined : usesOf(s.name)} check={s.builtIn ? undefined : checkOf.get(s.name)} columns={columns}
                   />
                   </Fragment>
                 );
@@ -244,7 +280,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
           </table>
           {visible.length + extra.length + teamList.length === 0 ? (
             <p className="px-8 py-10 text-[13px] text-grave" data-testid="skills-empty">
-              {scope === 'team' ? (team?.status.state === 'unpaired' || !team ? 'Not connected to a team.' : 'No team skills yet. Share one from its detail.') : 'No skills match.'}
+              {scope === 'team' ? (team?.status.state === 'unpaired' || !team ? 'Not connected to a team.' : 'No team skills yet. Share one from its detail.') : counts.skills === 0 && kind === 'yours' && !q ? 'No skills yet. + Add skill brings one from GitHub, or makes a new one.' : 'No skills match.'}
             </p>
           ) : null}
         </div>
@@ -263,6 +299,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
           onUndo={onUndo}
           onChanged={onChanged}
           onEvals={onEvals}
+          onMap={onMap}
+          onAgentSettings={onAgentSettings}
           evidence={evidenceOf.get(drawerName)}
           team={team}
           onTeam={onTeam}
@@ -289,13 +327,25 @@ function builtInSource(s: Skill): string {
 const MID = '@max-[46rem]:hidden';
 const NARROW = '@max-[30rem]:hidden';
 
-const TONE = { blood: 'text-blood-hot', bone: 'text-bone', fog: 'text-fog', grave: 'text-grave' } as const;
+/** One count in the strip over Skills, which filters the list to it. */
+function StripTile({ label, value, on, onClick, tip, alarm = false }: { label: string; value: number; on: boolean; onClick: () => void; tip?: ReactNode; alarm?: boolean }) {
+  return (
+    <div className={cx('flex min-w-32 items-start rounded-xl border bg-panel', on ? 'border-bone' : 'border-line')}>
+      <button type="button" onClick={onClick} aria-pressed={on} className="no-drag flex-1 px-4 py-2.5 text-left" data-testid={`strip-${label.toLowerCase()}`}>
+        <span className="block text-[11px] text-grave">{label}</span>
+        <span className={cx('block text-2xl font-semibold tabular-nums', alarm ? 'text-blood-hot' : 'text-bone')} data-testid={`strip-${label.toLowerCase()}-number`}>{value}</span>
+      </button>
+      {tip ? <span className="pt-2 pr-2"><InfoTip label={`About ${label}`}>{tip}</InfoTip></span> : null}
+    </div>
+  );
+}
 
-function Row({ id, name, description, selected, onSelect, badges, agents, source, evidence, testid, columns }: {
-  id?: string; name: string; description: string; selected: boolean; onSelect: () => void; badges: ReactNode; agents: string; source: string | null; evidence?: SkillEvidence | undefined; testid?: string;
-  columns: { agents: boolean; source: boolean; eval?: boolean };
+function Row({ id, name, description, selected, onSelect, badges, agents, source, uses, check, testid, columns }: {
+  id?: string; name: string; description: string; selected: boolean; onSelect: () => void; badges: ReactNode; agents: string; source: string | null;
+  uses?: number | undefined; check?: CheckSummary | undefined; testid?: string;
+  columns: { agents: boolean; source: boolean; used?: boolean; check?: boolean };
 }) {
-  const ev = evidenceCell(evidence);
+  const c = checkCell(check);
   return (
     <tr onClick={onSelect} onKeyDown={(e) => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); }
@@ -311,10 +361,14 @@ function Row({ id, name, description, selected, onSelect, badges, agents, source
         {/* The first sentence; the whole description is on hover and in the drawer. */}
         <div className="truncate text-xs text-grave" title={description}>{blurb(description)}</div>
       </td>
-      {columns.eval === false ? null : <td className={cx('py-2.5 pl-4 text-xs', columns.agents || columns.source ? 'pr-4' : 'pr-8', NARROW)} data-testid="evidence-cell" aria-label={ev.word ? undefined : ev.label} title={ev.word ? undefined : ev.label}>
-        {ev.word ? <div className={cx('font-medium', TONE[ev.tone])}>{ev.glyph ? <span aria-hidden className="mr-1">{ev.glyph}</span> : null}<span>{ev.word}</span></div> : <span aria-hidden className={TONE[ev.tone]}>{ev.glyph}</span>}
-        {ev.detail ? <div className="truncate text-grave" title={ev.detail}>{ev.detail}</div> : null}
-      </td>}
+      {columns.used ? <td className={cx('px-4 py-2.5 text-xs', NARROW)} data-testid="used-cell">
+        {uses ? <span className="font-medium text-bone tabular-nums">{usesText(uses)}</span> : uses === 0 ? <span className="text-grave">quiet</span> : null}
+      </td> : null}
+      {columns.check ? <td className={cx('py-2.5 pl-4 text-xs', columns.agents || columns.source ? 'pr-4' : 'pr-8', NARROW)} data-testid="check-cell" aria-label={c.label} title={c.label}>
+        {c.text ? <span className="font-medium text-bone tabular-nums">{c.text}</span> : null}
+        {c.delta ? <span className={cx('ml-1.5 font-semibold', c.delta.tone === 'up' ? 'text-up' : c.delta.tone === 'down' ? 'text-blood-hot' : 'text-grave')}>{c.delta.text.split(' ')[0]}</span> : null}
+        {check?.edited ? <span className="ml-1.5 text-grave">· edited</span> : null}
+      </td> : null}
       {/* Every agent loading it is the usual case, so that cell is empty; a gap names the agents. */}
       {columns.agents ? <td className={cx('px-4 py-2.5 text-xs text-fog', MID)} data-testid="agents-cell" aria-label={agents === ALL_AGENTS ? ALL_AGENTS : undefined}>{agents === ALL_AGENTS ? '' : agents}</td> : null}
       {columns.source ? <td className={cx('truncate py-2.5 pr-8 pl-4 text-xs text-fog', MID)} title={source ?? undefined}>{source ?? ''}</td> : null}

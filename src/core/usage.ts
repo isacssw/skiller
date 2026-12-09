@@ -10,10 +10,10 @@ import { createReadStream, readdirSync, statSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-export type UsageSource = 'claude-code' | 'codex';
+type UsageSource = 'claude-code' | 'codex';
 
 /** One log file's uses: the skills it loaded and when the session last did. */
-export type LogUses = { skills: string[]; last: string | null };
+type LogUses = { skills: string[]; last: string | null };
 
 /** What `readUsage` found: uses per skill (sessions), the last time each was loaded, and which logs it read. */
 export type Usage = {
@@ -66,7 +66,7 @@ export function codexLineSkills(line: string): string[] {
 const timestampOf = (line: string): string | null => /"timestamp":"([^"]+)"/.exec(line)?.[1] ?? null;
 
 /** One log's uses since `since` (ISO): each skill once, and the last time any loaded. */
-export async function readLog(path: string, source: UsageSource, since: string): Promise<LogUses> {
+async function readLog(path: string, source: UsageSource, since: string): Promise<LogUses> {
   const skills = new Set<string>();
   let last: string | null = null;
   const lines = createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity });
@@ -82,7 +82,7 @@ export async function readLog(path: string, source: UsageSource, since: string):
 }
 
 /** Every `.jsonl` under `dir` changed since `sinceMs`, with its size and time (the cache key). */
-export function logFiles(dir: string, sinceMs: number, depth = 4): { path: string; mtimeMs: number; size: number }[] {
+function logFiles(dir: string, sinceMs: number, depth = 4): { path: string; mtimeMs: number; size: number }[] {
   let entries: Dirent[];
   try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return []; }
   const out: { path: string; mtimeMs: number; size: number }[] = [];
@@ -96,7 +96,7 @@ export function logFiles(dir: string, sinceMs: number, depth = 4): { path: strin
   return out;
 }
 
-export const USAGE_DIRS: { source: UsageSource; dir: (home: string) => string }[] = [
+const USAGE_DIRS: { source: UsageSource; dir: (home: string) => string }[] = [
   { source: 'claude-code', dir: (home) => join(home, '.claude', 'projects') },
   { source: 'codex', dir: (home) => join(home, '.codex', 'sessions') },
 ];

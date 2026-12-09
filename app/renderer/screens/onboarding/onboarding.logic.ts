@@ -1,15 +1,13 @@
-// The first-launch tour's pure half: which step comes next, what the scan found per agent, the skills to reveal, who
-// runs trials, and which skills to offer for a first eval. No React, no Electron.
-import type { Agent, ScanResult, WorkflowEntry } from '../../../../src/core/types.ts';
-import type { AgentCoverage, AgentSettingsView, OnboardingStep } from '../../../../src/engine/types.ts';
+// The first-launch tour's pure half: which step comes next, what the scan found per agent, the skills to reveal, your
+// skills ranked by use, and which to offer for the first check. No React, no Electron.
+import type { Agent, ScanResult } from '../../../../src/core/types.ts';
+import type { AgentCoverage, AgentSettingsView, OnboardingStep, UsageView } from '../../../../src/engine/types.ts';
 import { MAC, type PlatformWords } from '../../ui/platform.logic.ts';
 
-export const STEP_LABEL: Record<OnboardingStep, string> = {
-  welcome: 'Welcome', agents: 'Your agent', skills: 'Skills', 'hands-off': 'Hands off', trials: 'Trials', 'first-eval': 'First eval',
-};
+export const STEP_LABEL: Record<OnboardingStep, string> = { welcome: 'Welcome', skills: 'Your skills', agents: 'Your agent', check: 'Does it fire?' };
 
 /** The steps in order: the engine's ONBOARDING_STEPS (the renderer imports only types from src; a test keeps them equal). */
-export const STEPS: readonly OnboardingStep[] = ['welcome', 'agents', 'skills', 'hands-off', 'trials', 'first-eval'];
+export const STEPS: readonly OnboardingStep[] = ['welcome', 'skills', 'agents', 'check'];
 
 export const stepIndex = (step: OnboardingStep): number => STEPS.indexOf(step);
 export const nextStep = (step: OnboardingStep): OnboardingStep | null => STEPS[stepIndex(step) + 1] ?? null;
@@ -75,31 +73,19 @@ export const countAt = (target: number, t: number): number => Math.round(target 
 /** How many names the reveal shows before "+ N more". */
 export const REVEAL_MAX = 24;
 
-/**
- * Who drafts evals and who runs trials, from Settings › Agent; null where nobody can. `offer`: with nobody to draft but
- * an agent installed here (T3 Code picked, not installed, Claude Code is), the agent one click can make the drafter.
- * Without a sandbox (Linux) an ACP agent neither drafts nor is offered: Skiller runs one only inside the sandbox.
- */
-export function trialSetup(view: AgentSettingsView): { drafts: string | null; runs: string | null; offer: { id: string; name: string } | null } {
-  const picked = view.agents.find((a) => a.id === view.agent);
-  const drafts = view.backend === 't3' ? (view.t3.installed ? 'T3 Code' : null) : picked?.installed && view.sandbox.available ? picked.name : null;
-  // The trial agent is named even when its command is gone; the tour says nobody can, rather than a name that won't run.
-  const runner = view.agents.find((a) => a.name === view.trialAgent);
-  const runs = runner && !runner.installed ? null : view.trialAgent;
-  const usable = view.sandbox.available ? view.agents.filter((a) => a.installed) : [];
-  const pick = usable.find((a) => a.name === runs) ?? usable[0];
-  return { drafts, runs, offer: drafts === null && pick ? { id: pick.id, name: pick.name } : null };
+/** How many of the most used the skills step lists. */
+export const USED_MAX = 6;
+
+/** Your skills your agents loaded, most first, and how many stayed quiet. */
+export function rankByUse(yours: string[], usage: Pick<UsageView, 'skills'>): { used: { name: string; uses: number }[]; quiet: number } {
+  const used = yours.map((name) => ({ name, uses: usage.skills[name]?.uses ?? 0 })).filter((u) => u.uses > 0).sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name));
+  return { used, quiet: yours.length - used.length };
 }
 
-/**
- * Up to `max` of your skills to try a first eval on: skills with playbooks first (their evals say the most),
- * then the rest by name.
- */
-export function firstEvalPicks(yours: string[], entries: Pick<WorkflowEntry, 'kind' | 'skill'>[], max = 8): string[] {
-  // Every skill is a workflow of its own map; a playbook that runs others is what marks a skill that leads one.
-  const leads = new Set(entries.filter((e) => e.kind === 'playbook').map((e) => e.skill));
-  const order = [...yours].sort((a, b) => Number(!leads.has(a)) - Number(!leads.has(b)) || a.localeCompare(b));
-  return order.slice(0, max);
+/** Up to `max` skills to offer for the first check: the most used first (a check of one you use is worth the most), then by name. */
+export function checkPicks(yours: string[], usage: Pick<UsageView, 'skills'> | undefined, max = 6): string[] {
+  const uses = (n: string) => usage?.skills[n]?.uses ?? 0;
+  return [...yours].sort((a, b) => uses(b) - uses(a) || a.localeCompare(b)).slice(0, max);
 }
 
 /** Whether Enter on this element should move the tour on (not when it would press a button or type in a field). */
@@ -111,24 +97,11 @@ export const enterAdvances = (target: { tagName: string; type?: string; isConten
   return !['BUTTON', 'TEXTAREA', 'SELECT', 'A', 'SUMMARY'].includes(target.tagName);
 };
 
-/** "1 needs you", "3 need you". */
-export const needsWords = (n: number): string => `${n} ${n === 1 ? 'needs' : 'need'} you`;
-
-/** What needs you, in a line: the one row named ("handoff · 2 different skills share this name"), or a count. */
-export function needsLine(urgent: number, first: { skill?: string; text: string } | undefined): string {
-  if (urgent === 1 && first?.skill) return `${first.skill} needs you · ${first.text}`;
-  return `${needsWords(urgent)} · see the Overview`;
-}
-
 /** "Claude Code", "Claude Code and Codex", "Claude Code, Codex and Cursor". */
 export function listWords(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
-
-/** The drafter that was picked and isn't here: an ACP agent whose command is gone, or T3 Code when it isn't installed. */
-export const goneAgent = (v: Pick<AgentSettingsView, 'backend' | 'agent' | 'agents' | 't3'>): string | null =>
-  v.backend === 't3' ? (v.t3.installed ? null : 'T3 Code') : (v.agents.find((a) => a.id === v.agent && !a.installed)?.name ?? null);
 
 /**
  * An agent Skiller can connect to: it drafts evals, and (T3 Code aside) runs their trials. `ready`: it can run here.

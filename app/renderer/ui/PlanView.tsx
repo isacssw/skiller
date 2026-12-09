@@ -49,7 +49,7 @@ function PlanNotes({ plan }: { plan: Plan }) {
       ) : null}
       {plan.kind === 'save' || plan.kind === 'apply-draft' || plan.kind === 'delete' || plan.kind === 'resolve-clash' ? (
         <p className="text-fog" data-testid="plan-workflows">
-          <span className="font-medium text-bone">Workflows that use it:</span> {plan.workflows.length > 0 ? plan.workflows.join(', ') : 'none'}
+          <span className="font-medium text-bone">Called by:</span> {plan.workflows.length > 0 ? plan.workflows.join(', ') : 'none'}
         </p>
       ) : null}
     </div>

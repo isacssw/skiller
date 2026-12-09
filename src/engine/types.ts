@@ -335,7 +335,7 @@ export const TOOL_SKILL_KINDS: readonly ToolSkillKind[] = ['plugin', 'system', '
 export type Settings = { newSkillFolder: string | null; keptClashes: string[]; toolSkills: ToolSkillKind[] };
 
 /** The first-launch tour, in order. */
-export const ONBOARDING_STEPS = ['welcome', 'agents', 'skills', 'hands-off', 'trials', 'first-eval'] as const;
+export const ONBOARDING_STEPS = ['welcome', 'skills', 'agents', 'check'] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 /** new: never started (no file, a home Skiller hasn't used). show: the tour opens at `step` on launch. */
 export type OnboardingView = { state: 'new' | 'active' | 'done' | 'skipped'; step: OnboardingStep; show: boolean };
@@ -393,6 +393,8 @@ export type SkillDetail = {
   draft: string | null;
   installs: InstallRow[];
   workflows: string[];
+  /** Skills this one calls (a router), from its map: its Map tab. The engine fills it; the lifecycle leaves it empty. */
+  calls: string[];
   history: ActionView[];
   clash: { kept: boolean; copies: ClashCopy[] } | null;
 };

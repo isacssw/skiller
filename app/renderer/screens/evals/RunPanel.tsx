@@ -30,7 +30,7 @@ export function RunPanel({ runId, initialTrial, onBack, onSuite, onSkill, onComp
   const markTask = (task: string, action: 'validate' | 'regression') => {
     setFailed(undefined);
     bridge().api.markTask({ suiteId: runSuite, task, action }).then((v) => {
-      setGrown(`${action === 'validate' ? `Marked ${task} as a fair test` : `Moved ${task} to regression`} in v${v.suite?.version ?? '?'}, a draft: approve it in Eval Studio before it runs.`);
+      setGrown(`${action === 'validate' ? `Marked ${task} as a fair test` : `Moved ${task} to regression`} in v${v.suite?.version ?? '?'}, a draft: approve it in the deep check before it runs.`);
       reload();
     }, (e: unknown) => setFailed(errorText(e)));
   };
@@ -62,7 +62,7 @@ export function RunPanel({ runId, initialTrial, onBack, onSuite, onSkill, onComp
       <section className="min-w-0 flex-1 overflow-auto pb-10" aria-label="Run">
         <PageHeader
           title={`Run #${m.number} · ${m.suite.title} v${m.suite.version}`}
-          back={{ label: 'Evals', onClick: onBack }}
+          back={{ label: 'Deep check', onClick: onBack }}
           wrap
           summary={<p className="mt-1"><SkillsTouch writes={false} /></p>}
         >
@@ -303,7 +303,7 @@ function Transcript({ runId, task, attempt, criteria, onClose, onGrown, info, on
     setFailed(undefined);
     bridge().api.addFailureAsTask({ runId, task, attempt }).then((v) => {
       const added = v.suite?.tasks.at(-1);
-      onGrown(`Added ${added?.id ?? 'the failure'} to v${v.suite?.version ?? '?'}, a draft: approve it in Eval Studio before it runs.`);
+      onGrown(`Added ${added?.id ?? 'the failure'} to v${v.suite?.version ?? '?'}, a draft: approve it in the deep check before it runs.`);
     }, (e: unknown) => setFailed(errorText(e)));
   };
   const start = t?.startedAt ? Date.parse(t.startedAt) : null;

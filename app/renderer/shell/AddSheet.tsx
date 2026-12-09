@@ -176,7 +176,7 @@ function FromGitHub({ home, onApplied, onClose, onDone }: { home: string; onAppl
         {fetched ? <Button tone="ghost" onClick={onClose}>Cancel</Button> : null}
         {fetched ? (
           <Button tone="primary" disabled={!plan || busy} onClick={() => plan && run(() => bridge().api.applyPlan(plan.id))}>
-            {busy ? 'Installing…' : `Install ${chosen.length === 1 ? '1 skill' : `${chosen.length} skills`}`}
+            {busy ? 'Installing…' : chosen.length === 0 ? 'Pick a skill' : `Install ${chosen.length === 1 ? '1 skill' : `${chosen.length} skills`}`}
           </Button>
         ) : null}
       </div>

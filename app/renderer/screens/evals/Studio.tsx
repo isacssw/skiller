@@ -3,12 +3,12 @@ import type { EvalSuite, EvalTask, RubricCriterion, SuiteContent } from '../../.
 import type { ApprovalSummary, StudioView, TestPlanView, TestView } from '../../../../src/engine/types.ts';
 import type { WaitingQuestion } from '../../../../src/engine/agent/backend.ts';
 import { bridge } from '../../bridge.ts';
-import { Badge, Button, Dialog, Eyebrow, InfoTip, Input, LoopStepper, Markdown, PageHeader, Segmented, SkillsTouch, StateMark, TextArea, Tile, cx, latestStep } from '../../ui/index.ts';
+import { Badge, Button, Dialog, Eyebrow, InfoTip, Input, Markdown, PageHeader, Segmented, SkillsTouch, StateMark, TextArea, Tile, cx, latestStep } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import {
   CHECK_LABEL, TEST_DRAFT_HELP, agentName, approvalCheckLines, qaProofLine, applyEdit, clock, contentOf, conversationText, draftMilestones, duration, fixtureLine, limitsLine, money, passPolicyLine, rubricCount, testRepoLines,
   noticeLabel, toolsWords, withoutRepeats, runCounts, runRowStatus, runStatusWord, studioBusy, studioLine, suiteGlanceLine, summaryState, taskMeta, trialsEstimate, trialsTotal, turnStartedAt, versionDiff, type SuiteEdit,
-  namesLine, noReferenceLine, refGroups, studioLoop, foldToolRuns,
+  namesLine, noReferenceLine, refGroups, foldToolRuns,
 } from './evals.logic.ts';
 import { usePoll } from './usePoll.ts';
 
@@ -73,8 +73,8 @@ export function Studio({ open, onBack, onRun, onViewing }: {
   if (!view) {
     return (
       <div className="h-full p-10">
-        <Button tone="ghost" size="sm" onClick={onBack}>← Evals</Button>
-        <p className="mt-6 font-semibold text-fog" role={loadError ? 'alert' : undefined}>{loadError ?? 'Opening Eval Studio…'}</p>
+        <Button tone="ghost" size="sm" onClick={onBack}>← Deep check</Button>
+        <p className="mt-6 font-semibold text-fog" role={loadError ? 'alert' : undefined}>{loadError ?? 'Opening the deep check…'}</p>
       </div>
     );
   }
@@ -88,7 +88,7 @@ export function Studio({ open, onBack, onRun, onViewing }: {
   const trials = suite ? suite.tasks.length * suite.trialsPerTask : 0;
 
   return (
-    <div className="flex h-full" aria-label="Eval Studio" role="region">
+    <div className="flex h-full" aria-label="Deep check" role="region">
       {agentOpen ? (
         <AgentPane
           view={view}
@@ -102,8 +102,8 @@ export function Studio({ open, onBack, onRun, onViewing }: {
         {/* The header stays at the top while the tasks scroll, so Approve, Test draft and Discard are always at hand. */}
         <div className="sticky top-0 z-10 border-b border-line bg-void" data-testid="studio-header">
         <PageHeader
-          title={`Eval Studio · ${view.target.title}`}
-          back={{ label: 'Evals', onClick: onBack }}
+          title={`Deep check · ${view.target.title}`}
+          back={{ label: 'Deep check', onClick: onBack }}
           wrap
           summary={
             <>
@@ -129,7 +129,6 @@ export function Studio({ open, onBack, onRun, onViewing }: {
             {suite?.status === 'approved' ? <Button tone="primary" onClick={() => startRun('one')}>Run one trial</Button> : null}
           </div>
         </PageHeader>
-        <LoopStepper steps={studioLoop(view)} className="px-8 pb-3" />
         </div>
         <div className="space-y-5 px-8 pt-5">
           {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}

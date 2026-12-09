@@ -22,7 +22,7 @@ export function InboxScreen({ team, onTeam, onPlan, onGo }: {
       <PageHeader title="Inbox" summary={<p className="mt-1 text-[13px] text-grave" data-testid="inbox-summary">{inboxSummary(counts.all)}</p>}>
         <Segmented label="Inbox filter" value={filter} onChange={setFilter} options={[
           { value: 'all', label: label('All', counts.all) }, { value: 'team', label: label('Team', counts.team) },
-          { value: 'evals', label: label('Evals', counts.evals) }, { value: 'updates', label: label('Updates', counts.updates) },
+          { value: 'evals', label: label('Deep checks', counts.evals) }, { value: 'updates', label: label('Updates', counts.updates) },
         ]} />
       </PageHeader>
       {team?.offline && team.status.state !== 'unpaired' ? <p className="px-8 pb-3 text-sm font-medium text-blood-hot" data-testid="inbox-offline">{team.offline}</p> : null}
@@ -46,7 +46,7 @@ export function InboxScreen({ team, onTeam, onPlan, onGo }: {
           })}
           {shown.length === 0 ? (
             <li className="px-5 py-6 text-sm text-fog" data-testid="inbox-empty">
-              {team?.status.state === 'unpaired' ? 'Eval drafts land here. Connect a team for its proposals and updates.' : 'Nothing here.'}
+              {team?.status.state === 'unpaired' ? 'Deep check drafts land here. Connect a team for its proposals and updates.' : 'Nothing here.'}
             </li>
           ) : null}
         </ul>
@@ -66,7 +66,7 @@ function Detail({ item, team, onTeam, onPlan, onGo }: { item: InboxItem; team: T
       <div className="space-y-3">
         <h2 className="text-lg font-semibold">{itemText(item).title}</h2>
         <p className="text-sm text-fog">The agent drafted v{item.version} on {when(item.createdAt)}. Only you approve it.</p>
-        <Button tone="primary" onClick={() => onGo({ screen: 'evals', open: { kind: 'suite', id: item.suiteId } })}>Open in Eval Studio</Button>
+        <Button tone="primary" onClick={() => onGo({ screen: 'evals', open: { kind: 'suite', id: item.suiteId } })}>Open the deep check</Button>
       </div>
     );
   }
@@ -99,7 +99,7 @@ function ProposalDetail({ id, team, onTeam }: { id: string; team: TeamView; onTe
       {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
       {p.evidence ? (
         <Tile className="text-sm text-fog" data-testid="proposal-evidence">
-          <Eyebrow>Eval evidence</Eyebrow>
+          <Eyebrow>Deep check</Eyebrow>
           {p.evidence.suite} v{p.evidence.version}, run #{p.evidence.run}: {p.evidence.after.passed}/{p.evidence.after.ran} passed{p.evidence.after.rubric !== null ? `, rubric ${p.evidence.after.rubric}` : ''}
           {p.evidence.before ? ` (before: ${p.evidence.before.passed}/${p.evidence.before.ran})` : ''}{p.evidence.reason ? ` · ${p.evidence.reason}` : ''}
         </Tile>

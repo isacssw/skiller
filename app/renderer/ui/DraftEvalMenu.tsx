@@ -4,7 +4,7 @@ import { DRAFT_SIZES, DRAFT_SIZE_HINT, draftTasks } from './draft-size.logic.ts'
 import { Icon } from './Icon.tsx';
 
 /**
- * Draft eval for one target: a button that opens the two sizes, Quick draft (3 tasks) and Full draft (6–8 tasks). A
+ * Deep check for one target (drafts its eval): a button that opens the two sizes, Quick draft (3 tasks) and Full draft (6–8 tasks). A
  * choice drafts at once; `tasks` is null for a full draft, the agent's own pick. Escape or a click outside closes it.
  */
 export function DraftEvalMenu({ onDraft, tone = 'handle', disabled }: { onDraft: (tasks: number | null) => void; tone?: 'primary' | 'handle' | undefined; disabled?: boolean | undefined }) {
@@ -22,7 +22,7 @@ export function DraftEvalMenu({ onDraft, tone = 'handle', disabled }: { onDraft:
   }, [open]);
   return (
     <div ref={box} className="relative" data-testid="draft-eval-menu">
-      <Button ref={trigger} tone={tone} disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>Draft eval<Icon name="chevron-down" /></Button>
+      <Button ref={trigger} tone={tone} disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>Deep check<Icon name="chevron-down" /></Button>
       {open ? (
         <div className="absolute top-9 right-0 z-20 w-64 rounded-xl border border-line-strong bg-panel p-1.5 shadow-2xl shadow-black" role="menu" aria-label="Draft size">
           {DRAFT_SIZES.map((d) => (

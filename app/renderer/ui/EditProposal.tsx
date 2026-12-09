@@ -104,7 +104,7 @@ function SkillPicker({ rows, onPick }: { rows: { skill: string; role: string; ch
  * The agent's proposal in the skill's drawer: its progress (a clock and its latest step), why, the files it changes,
  * and Review, which opens the diff in a wide view with Approve and apply. Once applied, Undo sits right here.
  */
-export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, onRun, rerun = [], revision }: {
+export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, onRun, rerun = [], rerunLabel, revision }: {
   /** `onApplied` gets the action once it is applied; Undo for it sits in this panel, so no toast repeats it. */
   initial: EditProposalView; onApplied: (a: ActionView) => void; onUndo: (actionId: string) => void; onGone: () => void;
   /** Where the proposal is, each time that changes: the drawer widens while one is open. */
@@ -113,6 +113,8 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
   onRun?: ((runId: string) => void) | undefined;
   /** Once applied, the evals that test the skill, each a button that runs it again: the step that answers "did it help?". */
   rerun?: { title: string; start: () => void }[];
+  /** The one re-run button's label ("Re-check"); else "Run the eval again". */
+  rerunLabel?: string;
   /** Changes when the skill changes (after Apply or Undo): the panel reads the proposal again. */
   revision?: string;
 }) {
@@ -226,8 +228,8 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
       {/* The mark above says it is in your skills; this row says what's next, with Undo beside it. */}
       {view.status === 'applied' ? (
         <div className="flex items-center gap-2" data-testid="proposal-applied">
-          {rerun.length ? <span className="text-fog" data-testid="proposal-next">See if it helped:</span> : <span className="mr-auto text-fog" data-testid="proposal-next">Next: draft an eval for it to see if it helped.</span>}
-          {rerun.map((r, i) => <Button key={r.title} size="sm" tone="primary" className={i === rerun.length - 1 ? 'mr-auto' : undefined} onClick={r.start} data-testid="proposal-rerun">{rerun.length > 1 ? `Run ${r.title} again` : 'Run the eval again'}</Button>)}
+          {rerun.length ? <span className="text-fog" data-testid="proposal-next">See if it helped:</span> : <span className="mr-auto text-fog" data-testid="proposal-next">Next: check it to see if it helped.</span>}
+          {rerun.map((r, i) => <Button key={r.title} size="sm" tone="primary" className={i === rerun.length - 1 ? 'mr-auto' : undefined} onClick={r.start} data-testid="proposal-rerun">{rerun.length > 1 ? `Run ${r.title} again` : rerunLabel ?? 'Run the eval again'}</Button>)}
           {undoId ? <Button size="sm" onClick={() => { setApplied(undefined); onUndo(undoId); }}>Undo</Button> : null}
         </div>
       ) : null}

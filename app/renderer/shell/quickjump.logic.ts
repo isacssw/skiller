@@ -1,14 +1,14 @@
-// ⌘K: jump to a screen, a skill or a workflow. Pure: the items and their ranking for a query.
+// ⌘K: jump to a screen or a skill. Pure: the items and their ranking for a query.
 import type { ScanResult } from '../../../src/core/types.ts';
 import type { ToolSkillKind } from '../../../src/engine/types.ts';
 import { shownSkill } from '../ui/tool-skills.logic.ts';
 import { SCREENS, type Target } from './nav.logic.ts';
 
-export type JumpItem = { id: string; kind: 'screen' | 'skill' | 'workflow'; label: string; detail: string; target: Target };
+export type JumpItem = { id: string; kind: 'screen' | 'skill'; label: string; detail: string; target: Target };
 
 export const JUMP_MAX = 12;
 
-/** Every place ⌘K can go: the screens, each skill shown (yours, and a tool's of a kind you turned on), and each workflow entry (a skill you installed). */
+/** Every place ⌘K can go: the screens, and each skill shown (yours, and a tool's of a kind you turned on). */
 export function jumpItems(scan: ScanResult | undefined, toolKinds: readonly ToolSkillKind[] = []): JumpItem[] {
   const screens = SCREENS.map((s): JumpItem => ({ id: `screen:${s.id}`, kind: 'screen', label: s.label, detail: 'Screen', target: { screen: s.id } }));
   if (!scan) return screens;
@@ -16,10 +16,7 @@ export function jumpItems(scan: ScanResult | undefined, toolKinds: readonly Tool
     id: `skill:${s.name}`, kind: 'skill', label: s.name, detail: 'Skill',
     target: { screen: 'skills', focus: { label: s.name, names: [s.name], select: s.name } },
   }));
-  const workflows = scan.skills
-    .filter((s) => s.copies.some((c) => c.installs.some((i) => i.kind === 'user')))
-    .map((s): JumpItem => ({ id: `workflow:${s.name}`, kind: 'workflow', label: s.name, detail: 'Workflow', target: { screen: 'workflows', entry: s.name } }));
-  return [...screens, ...skills, ...workflows];
+  return [...screens, ...skills];
 }
 
 /** Items matching `query`, best first: an exact name, then a prefix, then a word start, then anywhere. Screens first on ties. */
@@ -33,7 +30,7 @@ export function rankJump(items: JumpItem[], query: string): JumpItem[] {
     if (l.split(/[-_\s]/).some((w) => w.startsWith(q))) return 2;
     return l.includes(q) ? 3 : -1;
   };
-  const order = { screen: 0, skill: 1, workflow: 2 } as const;
+  const order = { screen: 0, skill: 1 } as const;
   return items
     .map((item) => ({ item, s: score(item.label) }))
     .filter((x) => x.s >= 0)

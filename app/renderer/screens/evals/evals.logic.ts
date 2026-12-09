@@ -3,7 +3,6 @@
 import type { CodeCheck, EvalSuite, EvalTask, RunStatus, ScorePoint, SuiteContent, TrialEvent, TrialOutcome } from '../../../../src/engine/model.ts';
 import type { CriterionScore, EvalTarget, EvalsView, RunRow, RunView, SkillEvidence, StudioView, TaskWhy } from '../../../../src/engine/types.ts';
 import { diffLines, type DiffLine } from '../../ui/diff.logic.ts';
-import { loopSteps, type LoopStepView } from '../../ui/loop.logic.ts';
 
 /** Money as the agent reported it. Unknown is said, never shown as zero. */
 export const money = (usd: number | null | undefined): string => (usd === null || usd === undefined ? 'unknown' : `$${usd < 0.01 && usd > 0 ? usd.toFixed(3) : usd.toFixed(2)}`);
@@ -620,12 +619,6 @@ export function refGroups(refs: { task: string; status: 'ok' | 'failed' | 'untes
 }
 
 
-/** Where this suite is in the loop: approved, how many complete runs. */
-export function studioLoop(view: Pick<StudioView, 'suite' | 'runs'>): LoopStepView[] {
-  const approved = view.suite?.status === 'approved' || view.runs.length > 0;
-  const runs = view.runs.filter((r) => r.status === 'complete' && !r.partial).length;
-  return loopSteps({ approved, runs, changed: false });
-}
 
 type ToolEntry = { role: 'user' | 'assistant' | 'tool'; kind?: string | null; outcome?: string | null; failed?: boolean; ask?: string | null };
 

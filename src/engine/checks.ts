@@ -28,7 +28,7 @@ export type ChecksContext = {
 };
 
 /** The limits a check runs under, shown on its Run button before it starts. */
-export const CHECK_LIMITS = { secondsEach: 120, spendUsd: 1, atOnce: 3 } as const;
+const CHECK_LIMITS = { secondsEach: 120, spendUsd: 1, atOnce: 3 } as const;
 /** How many prompts of each kind a drafted check has. */
 const PER_KIND = 3;
 
@@ -432,12 +432,12 @@ export function createChecks(ctx: ChecksContext) {
     /** Not on SkillerApi: proposals read it to brief the agent. */
     misses,
     /** Waits for every check and draft going (tests, close). */
-    settled: async (): Promise<void> => { await Promise.all([...running.values()].map((r) => r.done)); await Promise.all([...drafting.values()].map((d) => d.done)); },
+    settled: async (): Promise<void> => { await Promise.all([...running.values()].map((r) => r.done)); await Promise.all([...drafting.values()].flatMap((d) => (d.done ? [d.done] : []))); },
     close: async (): Promise<void> => {
       for (const r of running.values()) r.controller.abort();
       for (const d of drafting.values()) d.cancel();
       await Promise.all([...running.values()].map((r) => r.done));
-      await Promise.all([...drafting.values()].map((d) => d.done));
+      await Promise.all([...drafting.values()].flatMap((d) => (d.done ? [d.done] : [])));
     },
   };
 }

@@ -1,7 +1,7 @@
 // The Skills screen's words and checks. Pure: live frontmatter checks for the editor, install states in words, the
 // scope filter, and which target failed in the latest action.
 import type { Agent, ScanResult, Skill } from '../../../../src/core/types.ts';
-import type { ActionView, InstallRow, SkillEvidence, SuiteEvidence } from '../../../../src/engine/types.ts';
+import type { ActionView, InstallRow, SuiteEvidence } from '../../../../src/engine/types.ts';
 
 export type Scope = 'all' | 'private' | 'team';
 
@@ -103,21 +103,6 @@ export function failedTargets(history: ActionView[]): Record<string, string> {
 }
 
 /**
- * The Eval column: a glyph and a state word, and the numbers or "Multiple suites" under it. Untested is not bad
- * health, so it is an empty cell (`label` keeps the word for a screen reader), never "untested" on every row.
- */
-export function evidenceCell(e: SkillEvidence | undefined): { word: string; glyph: string; label: string; detail: string; tone: 'blood' | 'bone' | 'fog' | 'grave' } {
-  if (!e || e.suites.length === 0) return { word: '', glyph: '—', label: 'No eval yet', detail: '', tone: 'grave' };
-  const tone = e.state === 'fail' ? 'blood' : e.state === 'pass' ? 'bone' : e.state === 'stale' ? 'fog' : 'grave';
-  const glyph = e.state === 'pass' ? '✓' : e.state === 'fail' ? '✗' : e.state === 'stale' ? '○' : '';
-  const head = { word: e.state, glyph, label: e.state, tone } as const;
-  if (e.suites.length > 1) return { ...head, detail: `Multiple suites (${e.suites.length})` };
-  const s = e.suites[0];
-  const p = s?.point;
-  return { ...head, detail: p ? `${p.completion.passed}/${p.completion.ran} · ${s.title}` : `${s?.title ?? ''} · no verdict yet` };
-}
-
-/**
  * A description as a row shows it: its first sentence, cut at a word under `max` characters with "…". The row keeps
  * the whole text one hover away (a title) and the drawer shows it in full.
  */
@@ -147,20 +132,6 @@ export function suiteEvidenceLine(s: SuiteEvidence): string {
   if (!p) return `${head} · no run with a verdict yet`;
   return `${head} · ${p.completion.passed}/${p.completion.ran} trials · rubric ${p.rubric.score ?? '—'}${p.rubric.incomplete ? ' incomplete' : ''} · run #${p.number}${s.agent ? ` · ${s.agent}` : ''}`;
 }
-
-/**
- * Skills' one line for your skills: how their evals are going, the answer the column below spreads over rows.
- * Counts only skills of yours (`names`); untested is not counted as a problem.
- */
-export function evalSummary(evidence: SkillEvidence[], names: ReadonlySet<string>): { tested: number; failing: number; stale: number } {
-  const mine = evidence.filter((e) => names.has(e.skill) && e.suites.length > 0);
-  return { tested: mine.length, failing: mine.filter((e) => e.state === 'fail').length, stale: mine.filter((e) => e.state === 'stale').length };
-}
-
-/** The Eval filter on Skills. */
-export type EvidenceFilter = 'all' | SkillEvidence['state'];
-export const matchesEvidence = (e: SkillEvidence | undefined, f: EvidenceFilter): boolean => f === 'all' || (e?.state ?? 'untested') === f;
-export const isEvidenceFilter = (v: string): v is EvidenceFilter => ['all', 'pass', 'fail', 'stale', 'untested'].includes(v);
 
 /**
  * The drawer widens once the agent's proposal shows (drafting, ready, failed or applied with Undo) and keeps that width

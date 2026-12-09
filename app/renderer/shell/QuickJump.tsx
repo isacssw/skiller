@@ -15,7 +15,7 @@ export function QuickJump({ items, onGo, onClose }: { items: JumpItem[]; onGo: (
         <Input
           autoFocus
           aria-label="Jump to"
-          placeholder="Jump to a skill, workflow or screen…"
+          placeholder="Jump to a skill or screen…"
           className="w-full"
           value={query}
           onChange={(e) => { setQuery(e.target.value); setActive(0); }}

@@ -4,6 +4,11 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 
 ## Unreleased
 
+- **Does it fire?** A skill's Check tab drafts 6 prompts (3 that should load the skill, 3 that shouldn't) and runs them on your agent in the sandbox, in an empty folder: no test repository, no approve step. Run shows the cap first ("6 prompts · ≤ 2 min each · ≤ $1"). The result reads "fires 4/6", then "4/6 → 6/6" after Improve… and Re-check. Each prompt opens its transcript; Edit prompts writes your own.
+- **Skills is home.** The Overview is gone. Skills leads with a strip (Used, Quiet, Checked) from the last 30 days of Claude Code and Codex sessions, read-only, and each row says how often your agents loaded it and its check score. The sidebar is Skills and Settings; the map, the deep check and the Inbox open from a skill, with a back bar.
+- **One meaning of workflow.** The map lists only skills that call other skills, playbooks and the ones you built; a skill's Map tab shows what it calls, and "Called by" replaces "Workflows that use it". Evals are now the Deep check, offered on coding skills, and the loop stepper is gone.
+- **The tour ends on a result.** It counts your skills and how often your agents used them, connects your agent, then checks your most used skill and opens it on its score.
+- Add from GitHub ticks nothing in a repository of many skills (one alone is ticked); its button says Pick a skill until you do.
 - **Skiller on Linux.** Each release has an AppImage for x64 and arm64 beside the Mac `.dmg`, and the AppImage updates itself from GitHub Releases as the Mac app does. On Linux Skiller says "this computer" and Ctrl+K, keeps the desktop's own title bar, and doesn't run trials yet: it has no Linux sandbox, so Evals says so and drafting works with T3 Code ([docs/linux.md](docs/linux.md)).
 - Skiller is open source under the [MIT License](LICENSE).
 - Team › Connect's address box and its error give a neutral example (`team-server`, `100.101.102.103:47830`).

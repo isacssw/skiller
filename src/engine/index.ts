@@ -49,11 +49,13 @@ export type Engine = SkillerApi & { close(): Promise<void>; followTeam(changed: 
 export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, log, t3Bin }: EngineOptions): Engine {
   let last: ScanResult | undefined;
   let usedBy: Map<string, string[]> | undefined;
+  let calls: Map<string, string[]> | undefined;
   const readable = new Set<string>();
 
   const rescan = (): ScanResult => {
     last = scanHome(home);
     usedBy = undefined;
+    calls = undefined;
     for (const s of last.skills) for (const c of s.copies) readable.add(join(c.realPath, 'SKILL.md'));
     return last;
   };
@@ -67,20 +69,26 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     return workflow;
   };
 
-  const workflowsUsing = (name: string): string[] => {
-    // Scan first: a rescan forgets the map, so the map is built from the scan it belongs to.
+  /** Which skills call each skill, and which each calls: every skill of yours parsed as an entry, once per scan. */
+  const callMaps = (): { usedBy: Map<string, string[]>; calls: Map<string, string[]> } => {
+    // Scan first: a rescan forgets the maps, so they are built from the scan they belong to.
     const scan = current();
-    if (!usedBy) {
-      const map = new Map<string, string[]>();
+    if (!usedBy || !calls) {
+      const by = new Map<string, string[]>();
+      const out = new Map<string, string[]>();
       for (const entry of scan.skills.filter(isYours)) {
         let nodes: string[];
         try { nodes = parseWorkflow(scan, entry.name).nodes.filter((n) => n.kind === 'skill' && !n.missing).map((n) => n.label); } catch { continue; }
-        for (const n of nodes) if (n !== entry.name) map.set(n, [...(map.get(n) ?? []), entry.name]);
+        const called = [...new Set(nodes.filter((n) => n !== entry.name))];
+        if (called.length) out.set(entry.name, called);
+        for (const n of called) by.set(n, [...(by.get(n) ?? []), entry.name]);
       }
-      usedBy = map;
+      usedBy = by;
+      calls = out;
     }
-    return [...(usedBy.get(name) ?? []), ...built.using(name)];
+    return { usedBy, calls };
   };
+  const workflowsUsing = (name: string): string[] => [...(callMaps().usedBy.get(name) ?? []), ...built.using(name)];
 
   const life = createLifecycle({ home, host: host ?? homeTrashHost(home), scan: current, changed: () => { last = undefined; }, workflowsUsing });
   const evals = createEvals({ home, fixturesDir: fixturesDir ?? CHECKOUT_FIXTURES, scan: current, ...(runsOn ? { runsOn } : {}), ...(log ? { log } : {}), ...(t3Bin ? { t3Bin } : {}) });
@@ -92,8 +100,10 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
   return {
     scan: async () => rescan(),
     workflows: async () => {
+      // Only what is a map: playbooks, and skills that call other skills. A skill that calls nothing is just a skill.
       const scan = current();
-      return [...built.entries(), ...listWorkflows(scan, scan.skills.filter(isYours).map((s) => s.name))];
+      const routers = callMaps().calls;
+      return [...built.entries(), ...listWorkflows(scan, scan.skills.filter(isYours).map((s) => s.name)).filter((e) => e.kind !== 'skill' || routers.has(e.skill))];
     },
     workflow: async (entry) => {
       if (typeof entry !== 'string') throw new Error('entry must be a skill name or <skill>/<playbook>.md');
@@ -119,7 +129,7 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     overview: async () => buildOverview(current(), team.overview(), readSettings(home).keptClashes, evals.summary()),
     skills: async () => allRecords(current(), team.overview().records, readLock(home)),
     library: life.library,
-    skillDetail: life.skillDetail,
+    skillDetail: async (name) => ({ ...await life.skillDetail(name), calls: callMaps().calls.get(name) ?? [] }),
     settings: life.settings,
     updateSettings: life.updateSettings,
     onboarding: async () => readOnboarding(home),

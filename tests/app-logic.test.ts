@@ -4,14 +4,13 @@ import { existsSync } from 'node:fs';
 import test from 'node:test';
 import type { AppRelease, AppUpdatePhase, AppUpdateView } from '../src/app-updates.ts';
 import type { Workflow, WorkflowNode } from '../src/core/types.ts';
-import type { ActionView, Overview, PlannedOp, SkillEvidence } from '../src/engine/types.ts';
-import { coverageTarget, evidenceLine, loopGuide, needTarget, needsLine, needsYou, overviewSummary, reachTarget, stepButton, workflowOrder } from '../app/renderer/screens/overview/overview.logic.ts';
+import type { ActionView, PlannedOp, SkillEvidence } from '../src/engine/types.ts';
 import { diffCount, diffLines, diffParts } from '../app/renderer/ui/diff.logic.ts';
 import { approveBlock, canApprove, elapsed, failedTasks, fixGoal, isLong, latestStep, proposalBusy, proposalLine, proposalMilestones, skillRoles, workingSince, skillPickerRows, backToRun } from '../app/renderer/ui/edit-proposal.logic.ts';
 import { inboxNow, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
-import { agentsCell, blurb, evalSummary, evidenceCell, loadedBy, quietColumns, failedTargets, drawerWide, skillChecks, suiteEvidenceLine } from '../app/renderer/screens/skills/skills.logic.ts';
+import { agentsCell, blurb, loadedBy, quietColumns, failedTargets, drawerWide, skillChecks, suiteEvidenceLine } from '../app/renderer/screens/skills/skills.logic.ts';
 import { ALL_CHECKS, allChecksRow, baselineOff, changedLabel, changeFirst, detailsLabel, checkGlyph, checkWord, deltaBetter, deltaText, deltaTone, fixSkills, fromForm, metricText, nextStep, NOT_FULLY_SCORED, rowWhy, rubricNote, rubricRow, shownDelta, thresholdsNote, thresholdText, toForm, verdictLines, verdictText } from '../app/renderer/screens/workflows/compare.logic.ts';
 import { changedSince, completionText, emptyNext, emptyScore, gradedText, headline, layoutPlot, policyLine, primaryAction, rubricEyebrow, rubricText, tickLabel, verdictWord, whereRan } from '../app/renderer/screens/workflows/scores.logic.ts';
 import { addPicks, defaultTicks, isSkillName } from '../app/renderer/shell/add.logic.ts';
@@ -31,7 +30,6 @@ import { agentLine, proposable, teamRunOff } from '../app/renderer/screens/evals
 import type { EvalSuite, Proposal, Run, TeamSkill, Trial } from '../src/engine/model.ts';
 import { compareSides, DEFAULT_THRESHOLDS, runMetrics } from '../src/engine/evals/compare.ts';
 import type { EvalsView, InboxItem, TeamSkillRow, TeamView } from '../src/engine/types.ts';
-import { loopSteps } from '../app/renderer/ui/loop.logic.ts';
 import { shownSkill, toolKindsOf } from '../app/renderer/ui/tool-skills.logic.ts';
 import { CELL, applyEdit, type SuiteEdit, conversationText, duration, eventBadge, failureLines, failuresFirst, money, runCounts, runStatusWord, runVerdict, trialsPassed, runMove, versionDiff, draftTargets } from '../app/renderer/screens/evals/evals.logic.ts';
 import {
@@ -171,9 +169,9 @@ test('⌘K: screens with no query; then exact, prefix, word start, anywhere; cap
     copies: [{ realPath: `/h/${name}`, hash: 'x', modifiedAt: '', frontmatter: {}, lineage: 'user', installs: [{ path: `/h/${name}`, agent: 'shared' as const, kind: 'user' as const, via: 'folder' as const }] }],
   })) };
   const items = jumpItems(scan);
-  assert.deepEqual(rankJump(items, '').map((i) => i.label), ['Overview', 'Skills', 'Workflows', 'Evals', 'Inbox', 'Settings']);
-  assert.deepEqual(rankJump(items, 'tdd').map((i) => i.id), ['skill:tdd', 'workflow:tdd', 'skill:tdd-helper', 'workflow:tdd-helper', 'skill:make-tdd', 'workflow:make-tdd']);
-  assert.deepEqual(rankJump(items, 'inb').map((i) => i.target), [{ screen: 'inbox' }]);
+  assert.deepEqual(rankJump(items, '').map((i) => i.label), ['Skills', 'Settings']);
+  assert.deepEqual(rankJump(items, 'tdd').map((i) => i.id), ['skill:tdd', 'skill:tdd-helper', 'skill:make-tdd']);
+  assert.deepEqual(rankJump(items, 'sett').map((i) => i.target), [{ screen: 'settings' }]);
   assert.deepEqual(rankJump(items, 'grill')[0]?.target, { screen: 'skills', focus: { label: 'grill-me', names: ['grill-me'], select: 'grill-me' } });
   assert.equal(rankJump(items, 'zzz').length, 0);
   const many = jumpItems({ ...scan, skills: Array.from({ length: 50 }, (_, i) => ({ ...scan.skills[0]!, name: `lib-${i}` })) });
@@ -190,51 +188,6 @@ test('a long diff shows its changes with a few lines around them; the rest folds
   assert.deepEqual(diffCount(lines), { added: 2, removed: 2 });
   assert.deepEqual(diffParts(diffLines('a\nb\nc\nd\ne', 'a\nb\nc\nd\nE'), 3).map((p) => p.kind), ['shown'], 'a fold of one line just shows it');
   assert.deepEqual(diffParts(diffLines('a\nb', 'a\nb'), 3).map((p) => p.kind), ['folded'], 'no change: all folded');
-});
-
-test('Overview: the summary counts only what asks for a decision; rows and bars lead to a filtered view', () => {
-  const base: Overview = {
-    home: '/h', scannedAt: '', folders: { checked: 14, found: 3 },
-    skills: { total: 8, private: 8, shared: 0, team: 0 },
-    evidence: { tested: 0, pass: 0, fail: 0, stale: 0, untested: 8, suites: 0, models: [] },
-    reach: { loadable: 7, total: 8, agents: [] },
-    needsYou: { rows: [{ kind: 'untested', count: 8, text: '8 skills have no eval yet' }], more: 0, urgent: 0 },
-    inbox: 0, workflows: [], team: { state: 'unpaired' },
-  };
-  assert.equal(overviewSummary(base), '8 skills of yours', 'the line under the title counts skills; Needs you has its own answer');
-  assert.equal(needsYou(base).urgent, 0, 'untested is not bad health');
-  assert.deepEqual(needTarget({ kind: 'untested', count: 8, text: '' }), { screen: 'skills', focus: { label: 'No eval yet', names: [], evidence: 'untested' } }, 'untested leads to the untested skills, where drafting starts');
-  assert.equal(needsYou({ ...base, needsYou: { ...base.needsYou, urgent: 17 } }).urgent, 17);
-  assert.equal(overviewSummary({ ...base, skills: { total: 0, private: 0, shared: 0, team: 0 } }), 'No skills found on this Mac yet.');
-  assert.equal(evidenceLine(base), 'No evals yet');
-  const twoSuites = { suites: [{ id: 'bald-mode', status: 'draft' }, { id: 'bug-fix', status: 'approved' }, { id: 'old', status: 'retired' }], runs: [] };
-  assert.equal(evidenceLine(base, twoSuites), '2 suites drafted, none run yet', 'suites with no run yet are not "no evals"');
-  assert.equal(evidenceLine(base, { ...twoSuites, runs: [{ suite: 'bug-fix' }] }), '2 suites drafted, 1 run, none scored yet');
-  assert.equal(evidenceLine(base, { suites: [], runs: [] }), 'No evals yet');
-  assert.equal(evidenceLine(base, { suites: [{ id: 'x', status: 'drafting' }], runs: [] }), '1 suite being drafted', 'a suite the agent is still drafting is not drafted yet');
-  assert.equal(evidenceLine(base, { suites: [...twoSuites.suites, { id: 'x', status: 'drafting' }], runs: [] }), '2 suites drafted, none run yet · 1 suite being drafted');
-  assert.deepEqual(needTarget({ kind: 'drift', skill: 'tdd', text: '' }), { screen: 'skills', focus: { label: 'tdd', names: ['tdd'], select: 'tdd' } });
-  const codex = { agent: 'codex' as const, label: 'Codex', reads: [], state: 'in-use' as const, loadable: 7, total: 8, missing: ['skill-creator'] };
-  assert.deepEqual(coverageTarget(codex), { screen: 'skills', focus: { label: 'Missing from Codex', names: ['skill-creator'] } });
-  assert.equal(coverageTarget({ ...codex, loadable: 8, missing: [] }), null, 'no gaps, no link');
-  assert.deepEqual(reachTarget([codex, { ...codex, agent: 'cursor', label: 'Cursor', missing: ['skill-creator', 'architect'] }]),
-    { screen: 'skills', focus: { label: 'Not loaded by every agent', names: ['architect', 'skill-creator'] } }, 'the Reach tile lists each gap once');
-  assert.equal(reachTarget([{ ...codex, missing: [] }]), null, 'no gaps, no link');
-
-  // The Inbox: one row standing for each item in it, counted as the sidebar badge counts them.
-  const inboxRow = { kind: 'inbox' as const, count: 2, text: '2 waiting in the Inbox' };
-  const withInbox = { ...base, inbox: 2, needsYou: { rows: [{ kind: 'drift' as const, skill: 'tdd', text: 'drifted' }, inboxRow, ...base.needsYou.rows], more: 0, urgent: 2 } };
-  assert.equal(needsYou(withInbox).urgent, 3, 'the drift, then each item in the Inbox');
-  assert.equal(needsLine(needsYou(withInbox).rows), '1 drifted · 2 waiting in the Inbox', 'the Needs you answer names the Inbox in its own words');
-  assert.equal(needsYou(withInbox, 3, '3 eval drafts to review').urgent, 4, 'the badge\'s live count wins');
-  assert.equal(needsLine(needsYou(withInbox, 3, '3 eval drafts to review').rows), '1 drifted · 3 eval drafts', 'and its words');
-  assert.equal(needsYou({ ...base, inbox: 2, needsYou: { ...base.needsYou, rows: [inboxRow, ...base.needsYou.rows], urgent: 1 } }, 2, '2 eval drafts to review').urgent,
-    2, 'only the Inbox: Needs you counts what waits, as the Inbox badge does');
-  assert.deepEqual(needsYou(withInbox, 3).rows.map((r) => r.text), ['drifted', '3 waiting in the Inbox']);
-  assert.deepEqual(needsYou(withInbox, 0).rows.map((r) => r.kind), ['drift'], 'an empty Inbox has no row');
-  assert.deepEqual(needsYou(base, 1).rows.map((r) => r.text), ['1 waiting in the Inbox'], 'a new Inbox item shows before the Overview reads it again');
-  assert.equal(needsYou(base).untested?.kind, 'untested');
-  assert.deepEqual(needsYou(base, 2, '2 eval drafts to review').rows.map((r) => r.text), ['2 eval drafts to review'], 'the row says what waits, as the badge does');
 });
 
 test('the Inbox count in words: what waits, by kind, counting only what needs you', () => {
@@ -290,13 +243,15 @@ test('a plan reads per target, and each target says done, failed or nothing to d
   assert.deepEqual(failedTargets([{ ...action, undoneBy: 'b' }]), {}, 'not once it is undone');
 });
 
-test('Add from GitHub ticks every skill but a name you already have, which installs only under a new name', () => {
+test('Add from GitHub ticks nothing in a repository of many (one alone is ticked); a name you already have installs only under a new name', () => {
   const found = (name: string, clash: boolean) => ({ name, description: 'd', path: name, skillMd: '', files: 1, links: 0, problem: null, clash: clash ? { source: 'mattpocock/skills', path: '~/x', skillMd: '' } : null });
   const f = { id: 'f', url: 'u', display: 'example/skills', commit: 'c', skills: [found('grill-me', true), found('write-a-prd', false)] };
   const ticks = defaultTicks(f);
-  assert.deepEqual(ticks, { 'grill-me': { on: false, as: 'grill-me-skills' }, 'write-a-prd': { on: true, as: '' } });
-  assert.deepEqual(addPicks(f, ticks), [{ name: 'write-a-prd' }]);
-  assert.deepEqual(addPicks(f, { ...ticks, 'grill-me': { on: true, as: 'grill-harder' } }), [{ name: 'grill-me', as: 'grill-harder' }, { name: 'write-a-prd' }]);
+  assert.deepEqual(ticks, { 'grill-me': { on: false, as: 'grill-me-skills' }, 'write-a-prd': { on: false, as: '' } });
+  assert.deepEqual(addPicks(f, ticks), []);
+  assert.deepEqual(defaultTicks({ ...f, skills: [found('write-a-prd', false)] }), { 'write-a-prd': { on: true, as: '' } }, 'a repository of one skill: that one');
+  assert.deepEqual(addPicks(f, { ...ticks, 'write-a-prd': { on: true, as: '' } }), [{ name: 'write-a-prd' }]);
+  assert.deepEqual(addPicks(f, { ...ticks, 'grill-me': { on: true, as: 'grill-harder' } }), [{ name: 'grill-me', as: 'grill-harder' }]);
   assert.equal(isSkillName('Grill Me'), false);
 });
 
@@ -423,17 +378,8 @@ test('Skills\' Agents column names the agents that load a skill, not the folders
   assert.equal(agentsCell(skill([at('claude-code', 'synced'), at('codex', 'system')]), all), 'Claude Code · Codex', 'a gap: the names (Cursor reads only your user installs elsewhere)');
 });
 
-test('Skills\' Eval column: untested is a muted dash, a status is a glyph and a word, several suites say so', () => {
+test('a Deep check suite reads as one line: version, state, trials, rubric, run and agent', () => {
   const suite = (id: string, state: SkillEvidence['state']) => ({ suiteId: id, title: id, targetKind: 'workflow' as const, version: 2, state, point: point(6, 'd'), agent: 'Scripted agent', tested: 'a', current: 'a' });
-  assert.deepEqual(evidenceCell(undefined), { word: '', glyph: '—', label: 'No eval yet', detail: '', tone: 'grave' }, 'a muted dash, not a word on every row; hover and a screen reader say No eval yet');
-  assert.deepEqual(evidenceCell({ skill: 'deslop', state: 'pass', suites: [suite('bug-fix', 'pass')] }), { word: 'pass', glyph: '✓', label: 'pass', detail: '7/9 · bug-fix', tone: 'bone' });
-  assert.deepEqual(evidenceCell({ skill: 'grill-me', state: 'fail', suites: [suite('bug-fix', 'fail')] }), { word: 'fail', glyph: '✗', label: 'fail', detail: '7/9 · bug-fix', tone: 'blood' }, 'only a fail is blood');
-  assert.deepEqual(evidenceCell({ skill: 'tdd', state: 'pass', suites: [suite('bug-fix', 'pass'), suite('skill-tdd', 'pass')] }), { word: 'pass', glyph: '✓', label: 'pass', detail: 'Multiple suites (2)', tone: 'bone' });
-  const mine = new Set(['deslop', 'grill-me', 'tdd', 'orphan']);
-  assert.deepEqual(evalSummary([
-    { skill: 'deslop', state: 'pass', suites: [suite('bug-fix', 'pass')] }, { skill: 'grill-me', state: 'fail', suites: [suite('bug-fix', 'fail')] },
-    { skill: 'tdd', state: 'stale', suites: [suite('bug-fix', 'stale')] }, { skill: 'orphan', state: 'untested', suites: [] }, { skill: 'figma-use', state: 'fail', suites: [suite('x', 'fail')] },
-  ], mine), { tested: 3, failing: 1, stale: 1 }, 'the summary counts your tested skills, failing and stale; untested and others\' skills are not counted');
   assert.equal(suiteEvidenceLine(suite('bug-fix', 'stale')), 'bug-fix suite v2 · stale · 7/9 trials · rubric 78 · run #6 · Scripted agent');
 });
 
@@ -447,12 +393,6 @@ test('Skills\' rows: a description is its first sentence; Loaded by and Source s
   assert.deepEqual(quietColumns([{ agents: 'All agents', source: null }, { agents: 'All agents', source: null }]), { agents: false, source: false }, 'every row "All agents" and "—": both columns go');
   assert.deepEqual(quietColumns([{ agents: 'All agents', source: null }, { agents: 'Codex', source: 'github.com/a/b' }]), { agents: true, source: true });
 });
-
-test('a failing or errored eval row opens its run', () => {
-  assert.deepEqual(needTarget({ kind: 'failing', skill: 'grill-me', run: 'run-7-abcd', text: '' }), { screen: 'evals', open: { kind: 'run', id: 'run-7-abcd' } });
-  assert.deepEqual(needTarget({ kind: 'errored', skill: 'grill-me', run: 'run-8-abcd', text: '' }), { screen: 'evals', open: { kind: 'run', id: 'run-8-abcd' } });
-});
-
 
 // --- The team (slice 7)
 
@@ -583,84 +523,6 @@ test('Evals offers a draft for each workflow and skill with no suite yet, workfl
   assert.deepEqual(got[0]?.target, { kind: 'workflow', id: 'rel' });
 });
 
-test('the Overview\'s next step follows the loop: workflow, eval, baseline, change, run again, compare', () => {
-  const base = { skills: 73, suites: [], runs: [], workflows: [] };
-  const at = (g: ReturnType<typeof loopGuide>) => [g.steps.find((s) => s.state === 'now')?.id, g.action?.label];
-  assert.deepEqual(at(loopGuide({ ...base, skills: 0 })), ['skills', 'Add skill']);
-  assert.equal(stepButton(loopGuide({ ...base, skills: 0 })), null, 'with no skills, the header\'s + Add skill is the one Add skill button');
-  assert.deepEqual(stepButton(loopGuide(base)), { label: 'Open Workflows', target: { screen: 'workflows' } }, 'any other step has its button in the card');
-  assert.deepEqual(at(loopGuide(base)), ['workflow', 'Open Workflows']);
-  const draft = { ...base, suites: [{ id: 'bug-fix', title: 'bug-fix', status: 'draft' as const }], workflows: [{ id: 'bald-mode/playbooks/bug-fix.md', suite: 'bug-fix', stale: false }] };
-  assert.deepEqual(at(loopGuide(draft)), ['eval', 'Review the bug-fix draft']);
-  assert.deepEqual(loopGuide(draft).steps.find((x) => x.id === 'workflow')?.link, { label: 'or build one', target: { screen: 'workflows' } }, 'step 2 still offers building one');
-  assert.equal(loopGuide(base).steps.find((x) => x.id === 'workflow')?.link, undefined, 'with none picked, the step\'s own action is Open Workflows');
-  const approved = { ...draft, suites: [{ id: 'bug-fix', title: 'bug-fix', status: 'approved' as const }] };
-  assert.deepEqual(at(loopGuide(approved)), ['baseline', 'Run bug-fix']);
-  const run = (createdAt: string, partial = false) => ({ suite: 'bug-fix', status: 'complete', partial, createdAt });
-  const baseline = { ...approved, runs: [run('2026-12-06T10:00:00Z'), run('2026-12-06T11:00:00Z', true)] };
-  assert.deepEqual(at(loopGuide(baseline)), ['change', 'Change a skill in bug-fix'], 'a partial run is not a second run');
-  const changed = { ...baseline, workflows: [{ id: 'bald-mode/playbooks/bug-fix.md', suite: 'bug-fix', stale: true }] };
-  assert.deepEqual(at(loopGuide(changed)), ['rerun', 'Run bug-fix again']);
-  const again = { ...approved, runs: [run('2026-12-06T10:00:00Z'), run('2026-12-06T12:00:00Z')] };
-  const g = loopGuide(again);
-  assert.deepEqual(at(g), ['compare', 'See before / after']);
-  assert.deepEqual(g.action?.target, { screen: 'workflows', entry: 'bald-mode/playbooks/bug-fix.md' });
-
-  // It follows the workflow you made or worked on last, not the first one.
-  const built = { id: 'built:fix-a-reported-bug', title: 'Fix a reported bug', at: '2026-12-06T13:00:00Z' };
-  const fresh = loopGuide({ ...again, built: [built] });
-  assert.equal(fresh.focus?.title, 'Fix a reported bug', 'a workflow built after the last run');
-  assert.deepEqual(at(fresh), ['eval', 'Draft an eval for Fix a reported bug']);
-  assert.deepEqual(fresh.action?.target, { screen: 'evals', open: { kind: 'draft', target: { kind: 'workflow', id: 'built:fix-a-reported-bug' } } });
-  assert.equal(loopGuide({ ...again, built: [{ ...built, at: '2026-12-06T09:00:00Z' }] }).focus?.title, 'bug-fix', 'bug-fix ran since');
-  const drafting = loopGuide({ ...again, built: [{ ...built, at: '2026-12-06T09:00:00Z' }], suites: [...again.suites, { id: 'fix-a-reported-bug', title: 'Fix a reported bug', status: 'drafting' as const, targetKind: 'workflow' as const, updatedAt: null }] });
-  assert.deepEqual([drafting.focus?.suite, drafting.focus?.entry, at(drafting)[0]], ['fix-a-reported-bug', 'built:fix-a-reported-bug', 'eval'], 'its suite being drafted is the work now');
-  assert.equal(drafting.steps.filter((s) => s.id === 'workflow').length, 1);
-  const newer = loopGuide({ ...again, suites: [...again.suites, { id: 'skill-tdd', title: 'tdd', status: 'draft' as const, targetKind: 'skill' as const, updatedAt: '2026-12-06T14:00:00Z' }] });
-  assert.deepEqual([newer.focus?.title, ...at(newer)], ['bug-fix', 'compare', 'See before / after'], 'a draft does not lead while two runs wait to be compared');
-  assert.deepEqual(newer.drafts, [{ id: 'skill-tdd', title: 'tdd', target: { screen: 'evals', open: { kind: 'suite', id: 'skill-tdd' } } }], 'the draft is listed quietly');
-});
-
-test('the Overview\'s next step is not held by a draft that was approved, superseded or overtaken', () => {
-  const at = (g: ReturnType<typeof loopGuide>) => [g.focus?.title, g.steps.find((s) => s.state === 'now')?.id, g.action?.label];
-  const run = (suite: string, createdAt: string) => ({ suite, status: 'complete', partial: false, createdAt });
-  const bugFix = { id: 'bug-fix', title: 'bug-fix', status: 'approved' as const, targetKind: 'workflow' as const, updatedAt: '2026-12-01T09:00:00Z' };
-  const workflows = [{ id: 'bald-mode/playbooks/bug-fix.md', suite: 'bug-fix', stale: false }];
-  const stale = { id: 'skill-bald-mode', title: 'bald-mode', status: 'draft' as const, targetKind: 'skill' as const, updatedAt: '2026-12-06T14:00:00Z' };
-
-  // A stale draft, newer than everything, and a workflow with two runs: compare.
-  const two = loopGuide({ skills: 9, suites: [bugFix, stale], runs: [run('bug-fix', '2026-12-02T10:00:00Z'), run('bug-fix', '2026-12-03T10:00:00Z')], workflows });
-  assert.deepEqual(at(two), ['bug-fix', 'compare', 'See before / after']);
-  assert.deepEqual(two.action?.target, { screen: 'workflows', entry: 'bald-mode/playbooks/bug-fix.md' });
-  assert.deepEqual(two.drafts.map((d) => d.title), ['bald-mode']);
-
-  // The draft for skill A beside an approved suite for skill A: not the primary, and not listed either.
-  const a = loopGuide({ skills: 9, suites: [{ ...stale, id: 'skill-bald-mode-2', updatedAt: '2026-12-07T09:00:00Z' }, { ...stale, status: 'approved' as const, updatedAt: '2026-12-05T09:00:00Z' }], runs: [], workflows: [] });
-  assert.deepEqual(at(a), ['bald-mode', 'baseline', 'Run bald-mode']);
-  assert.equal(a.focus?.suite, 'skill-bald-mode');
-  assert.deepEqual(a.drafts, []);
-
-  // A new draft version of a suite that has run: its approved version still holds, the guide follows its runs.
-  const v2 = loopGuide({ skills: 9, suites: [{ ...stale, updatedAt: '2026-12-07T09:00:00Z' }], runs: [run('skill-bald-mode', '2026-12-04T10:00:00Z'), run('skill-bald-mode', '2026-12-05T10:00:00Z')], workflows: [] });
-  assert.deepEqual(at(v2), ['bald-mode', 'compare', 'See before / after']);
-  assert.equal(v2.steps.find((s) => s.id === 'eval')?.state, 'done');
-  assert.deepEqual(v2.drafts, []);
-
-  // Approved and without runs beats a newer draft elsewhere: the baseline is further along.
-  const base = loopGuide({ skills: 9, suites: [bugFix, stale], runs: [], workflows });
-  assert.deepEqual(at(base), ['bug-fix', 'baseline', 'Run bug-fix']);
-
-  // Discarded (gone from the list) or retired: nothing left to review.
-  const gone = loopGuide({ skills: 9, suites: [bugFix, { ...stale, status: 'retired' as const }], runs: [run('bug-fix', '2026-12-02T10:00:00Z')], workflows });
-  assert.deepEqual(at(gone), ['bug-fix', 'change', 'Change a skill in bug-fix']);
-  assert.deepEqual(gone.drafts, []);
-
-  // With nothing further along, the draft still leads.
-  const only = loopGuide({ skills: 9, suites: [stale], runs: [], workflows: [] });
-  assert.deepEqual(at(only), ['bald-mode', 'eval', 'Review the bald-mode draft']);
-  assert.deepEqual(only.drafts, []);
-});
-
 test('before / after: metrics, thresholds and changes read in words', () => {
   const t = { completion: 0.8, requiredCriteria: 0.75, qaProof: 1, noWeakenedTests: 1, shouldNotRefused: 1, maxMinutesPerTrial: 30, maxCostPerTrialUsd: 3 };
   assert.equal(metricText('completion', { value: 7 / 9, count: { hit: 7, of: 9 }, note: null }), '7/9 · 78%');
@@ -732,7 +594,7 @@ test('before / after: the verdict leads with the shared word and glyph and the t
 test('with no run yet, the score strip says the next step and names its button', () => {
   const suite = (approved: number | null) => ({ id: 's', version: 1, status: approved ? 'approved' as const : 'draft' as const, approved, passPolicy: { completionAtLeast: 0.75 }, trials: 1 });
   assert.deepEqual([emptyNext(undefined), emptyNext({ suite: null, running: null }, 'Acme has no team suite.'), emptyNext({ suite: suite(null), running: null }), emptyNext({ suite: suite(1), running: null }), emptyNext({ suite: suite(1), running: 'r' })],
-    ['Draft eval to score this workflow.', 'Acme has no team suite.', 'Review draft to approve suite v1, then run it.', 'Run eval to score it.', 'A run is going: View run to follow it.']);
+    ['Deep check to score it.', 'Acme has no team suite.', 'Review draft to approve suite v1, then run it.', 'Run deep check to score it.', 'A run is going: View run to follow it.']);
   assert.deepEqual(emptyScore(undefined, 'Acme has no team suite.'), { title: 'No eval runs yet', next: 'Acme has no team suite.' });
   const offline = 'acme is offline (synced 2m ago): team actions wait until it\'s back.';
   assert.deepEqual(emptyScore(undefined, 'Acme has no team suite.', { whose: 'acme\'s', why: offline }), { title: 'Can\'t read acme\'s runs now', next: offline },
@@ -1233,14 +1095,6 @@ test('before / after: a missing QA proof fails only the QA proof row, so a shoul
   assert.deepEqual(c.flipped.map((f) => [f.task, f.was.passed, f.now.passed]), [['fix', 0, 2], ['refuse', 0, 1]]);
 });
 
-test('Overview lists the workflow the guide follows first, then those with runs, latest first, then the rest', () => {
-  const w = (id: string, date: string | null) => ({ id, latest: date ? { date } : null });
-  const list = [w('bug-fix', '2026-12-01T00:00:00Z'), w('unrun-a', null), w('older', '2026-11-20T00:00:00Z'), w('unrun-b', null), w('mine', '2026-12-06T00:00:00Z')];
-  assert.deepEqual(workflowOrder(list, null).map((x) => x.id), ['mine', 'bug-fix', 'older', 'unrun-a', 'unrun-b']);
-  assert.deepEqual(workflowOrder(list, 'unrun-b').map((x) => x.id), ['unrun-b', 'mine', 'bug-fix', 'older', 'unrun-a'], 'the one the guide follows leads, run or not');
-});
-
-// First-use clarity: things said once, never "unknown and unknown", and the scope of skills shown.
 test('Test draft groups its reference results and says nothing it does not know', () => {
   assert.deepEqual(refGroups([{ task: 'a', status: 'ok', detail: '' }, { task: 'b', status: 'untested', detail: 'No reference fix to check.' }, { task: 'c', status: 'untested', detail: '' }, { task: 'd', status: 'failed', detail: 'hidden-tests: FAIL' }]),
     { ok: ['a'], failed: [{ task: 'd', detail: 'hidden-tests: FAIL' }], none: 2 });
@@ -1256,18 +1110,6 @@ test('only your skills show unless a kind of tool skill is turned on', () => {
   assert.equal(shownSkill(plugin, []), false, 'a plugin skill is hidden by default');
   assert.equal(shownSkill(synced, ['plugin']), false, 'only the kinds turned on');
   assert.equal(shownSkill(plugin, ['plugin']), true);
-});
-
-test('the loop stepper puts you on the first step not done', () => {
-  const now = (s: ReturnType<typeof loopSteps>) => s.find((x) => x.state === 'now')?.id;
-  assert.equal(now(loopSteps({ approved: false, runs: 0, changed: false })), 'eval');
-  assert.equal(now(loopSteps({ approved: true, runs: 1, changed: false })), 'change');
-  assert.equal(now(loopSteps({ approved: true, runs: 1, changed: true })), 'rerun', 'a skill changed since the run: run it again');
-  assert.equal(now(loopSteps({ approved: true, runs: 2, changed: false })), 'compare');
-  const answered = loopSteps({ approved: true, runs: 2, changed: false, answer: 'hurt' });
-  assert.deepEqual(answered.map((x) => x.state), Array(7).fill('done'), 'compared: every step is done');
-  assert.deepEqual([answered[6]?.short, answered[6]?.glyph], ['Worse', '▼'], 'the last step answers Better? with the verdict');
-  assert.equal(loopSteps({ approved: true, runs: 2, changed: true, answer: 'hurt' })[6]?.short, 'Better?', 'a skill changed since: the old answer no longer stands');
 });
 
 test('the drafting pane folds three or more quiet tool calls into one line', async () => {
