@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { connectApp, freshDir, peerAt, teamServer } from '../team/harness.mjs';
+import { freshDir, peerAt, teamServer } from '../team/harness.mjs';
 import { reseedDemo } from './demo-home.mjs';
 import { flow, nav } from './lib.mjs';
 
@@ -11,10 +11,10 @@ export const useCase = {
   goal: 'Pair this Mac with the team, review a teammate\'s skill, share one of her own, get a copy of the team\'s, and take an update.',
   preconditions: 'A `skiller server` for the team acme runs on this machine (loopback only). Ana is the owner; Ben has already paired his Mac and proposed his review-guide skill.',
   steps: [
-    'Click Team · Connect in the sidebar.',
+    'Open Settings › Team and click Connect to a team….',
     'Enter the server address and the one-time pairing code, then Continue.',
     'Check that the three words match the ones the server shows, and click They match.',
-    'Open the Inbox: Ben\'s share of review-guide waits for review. Click it to read its files, then Approve.',
+    'On Skills, open the Inbox: Ben\'s share of review-guide waits for review. Click it to read its files, then Approve.',
     'Open grill-me in Skills and click Share with acme: read exactly which files leave the Mac, then Share.',
     'Switch Skills to Team: review-guide is available. Click it, then Get a copy.',
     'Ben suggests a change; approve it in the Inbox, then open the update and Apply it.',
@@ -56,8 +56,10 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run, atEnd 
   peer('share', 'review-guide');
 
   await step();
-  await assert.visible(page.getByTestId('overview-summary'), 'the Overview is ready', 30000);
-  await tile.click();
+  await assert.visible(page.getByTestId('skills-strip'), 'Skills is ready', 30000);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('tab', { name: 'Team' }).click();
+  await page.getByRole('region', { name: 'Team' }).getByRole('button', { name: 'Connect to a team…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Connect to a team' });
   await assert.visible(dialog.getByText(/Connecting shares nothing from this Mac/), 'it says connecting shares nothing');
   await shot('connect');
@@ -74,10 +76,10 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run, atEnd 
   await shot('three-words');
   await dialog.getByRole('button', { name: 'They match' }).click();
   await assert.visible(page.getByRole('status', { name: 'Toast' }).getByText('Connected. Nothing on this Mac was shared.'), 'connected; nothing was shared');
-  void connectApp;
 
   await step();
-  await nav(page, /^Inbox/).click();
+  await nav(page, 'Skills').click();
+  await page.getByTestId('inbox-strip').click();
   const item = page.getByTestId('inbox-item').filter({ hasText: '#1 Share · review-guide' });
   await item.click();
   const detail = page.getByTestId('proposal-detail');
@@ -110,7 +112,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run, atEnd 
 
   await step('Ben, on his Mac: "Check the tests too."');
   peer('suggest', 'review-guide', 'Check the tests too.');
-  await nav(page, /^Inbox/).click();
+  await nav(page, 'Skills').click();
+  await page.getByTestId('inbox-strip').click();
   const suggestion = page.getByTestId('inbox-item').filter({ hasText: 'Suggestion · review-guide' });
   await suggestion.click();
   await page.getByTestId('proposal-detail').getByRole('button', { name: 'Approve' }).click();
@@ -144,6 +147,6 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run, atEnd 
   await server.start();
   await tile.click();
   await assert.visible(page.getByTestId('team-detail').filter({ hasText: /^up$/ }), 'back up', 30000);
-  await say('The server is back: the Team tile says up again.');
+  await say('Connected, shared, updated. The server is back up.');
   await shot('back-up');
 });

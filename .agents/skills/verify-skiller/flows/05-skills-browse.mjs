@@ -2,7 +2,7 @@ import { reseedDemo } from './demo-home.mjs';
 import { flow, nav } from './lib.mjs';
 
 export const useCase = {
-  id: '04',
+  id: '05',
   title: 'Browse, filter and inspect skills',
   who: 'A developer who wants to know what a skill does, where it came from and which agents load it.',
   goal: 'Find a skill quickly and read its source, content, installs and history.',

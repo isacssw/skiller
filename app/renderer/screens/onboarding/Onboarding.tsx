@@ -168,8 +168,11 @@ function ScanFailed({ error, loading, onRescan }: { error: string; loading: bool
   );
 }
 
-function Looking() {
-  return <p className="mt-2 flex items-center gap-2.5 text-[13px] text-grave" role="status"><span className="tour-breathe size-1.5 rounded-full bg-fog" />Looking…</p>;
+// A month of session logs can take a few seconds to read the first time: say what the wait is.
+const READING = 'Reading 30 days of your agents\' sessions…';
+
+function Looking({ text = 'Looking…' }: { text?: string }) {
+  return <p className="mt-2 flex items-center gap-2.5 text-[13px] text-grave" role="status"><span className="tour-breathe size-1.5 rounded-full bg-fog" />{text}</p>;
 }
 
 function LookAgain({ loading, onClick }: { loading: boolean; onClick: () => void }) {
@@ -342,7 +345,8 @@ function Skills({ scan, overview, error, loading, onRescan, onNext, onDone }: {
   const n = reveal.yours.length;
   const shown = useCountUp(n, 800);
   const [usage, setUsage] = useState<UsageView>();
-  useEffect(() => { bridge().api.usage().then(setUsage, () => {}); }, [scan]);
+  const [usageRead, setUsageRead] = useState(false);
+  useEffect(() => { bridge().api.usage().then(setUsage, () => {}).finally(() => setUsageRead(true)); }, [scan]);
   const ranked = usage ? rankByUse(reveal.yours, usage) : null;
   const primary = <Primary label="Continue" run={onNext} />;
   if (error && !scan) return <>{primary}<ScanFailed error={error} loading={loading} onRescan={onRescan} /></>;
@@ -370,7 +374,7 @@ function Skills({ scan, overview, error, loading, onRescan, onNext, onDone }: {
         <p className="mt-3 text-[14px] text-fog" data-testid="tour-used-line">
           Your agents loaded <span className="text-bone">{ranked.used.length}</span> in the last {usage?.days ?? 30} days. <span className="text-blood-hot">{ranked.quiet}</span> stayed quiet.
         </p>
-      ) : where.length > 0 ? <p className="mt-3 text-[14px] text-fog">Loaded by {listWords(where)}.</p> : null}
+      ) : !usageRead ? <Looking text={READING} /> : where.length > 0 ? <p className="mt-3 text-[14px] text-fog">Loaded by {listWords(where)}.</p> : null}
       {ranked && ranked.used.length > 0 ? (
         <ul className="mt-6 divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel" aria-label="Most used" data-testid="tour-used">
           {ranked.used.slice(0, USED_MAX).map((u, i) => (
@@ -455,7 +459,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
   const act = (p: Promise<CheckView>) => { setFailed(undefined); p.then(setView, (e: unknown) => setFailed(errorText(e))); };
   const later = () => onDone({ to: 'skills' });
   if (!scan && error) return <><Primary label="Finish" run={later} /><ScanFailed error={error} loading={loading} onRescan={onRescan} /></>;
-  if (!scan || !usageRead) return <><Primary label="Draft 6 prompts" run={() => {}} disabled /><H>Does it fire?</H><Looking /></>;
+  if (!scan || !usageRead) return <><Primary label="Draft 6 prompts" run={() => {}} disabled /><H>Does it fire?</H><Looking text={READING} /></>;
   if (yours.length === 0) {
     return (
       <>
@@ -503,7 +507,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
             <span className="text-[56px] leading-none font-semibold tracking-[-0.04em] tabular-nums" data-testid="tour-score">{score(result)}</span>
             <span className="text-[14px] text-fog">{chosen} · {splitLine(result)}</span>
           </div>
-          <p className="mt-3 text-[13px] text-fog">{result.right === result.total ? 'Your agent picks it every time it should, and only then.' : 'Open it to see each prompt, then Improve and Re-check.'}</p>
+          <p className="mt-3 text-[13px] text-fog">{result.right === result.total ? 'Your agent picks it every time it should, and only then.' : 'Improve it, then Re-check.'}</p>
         </div>
       ) : null}
       {view && view.prompts.length > 0 && !drafting ? (

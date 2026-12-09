@@ -4,13 +4,13 @@ import { reseedDemo } from './demo-home.mjs';
 import { flow, nav } from './lib.mjs';
 
 export const useCase = {
-  id: '09',
+  id: '10',
   title: 'Resolve a skill that drifted between agents',
   who: 'A developer who copied a skill into two agents\' folders and then edited only one copy.',
   goal: 'See the two versions side by side, keep one, and link every agent to it.',
   preconditions: 'The sample home plus code-review in ~/.agents/skills ("Read the diff twice.") and a different copy in ~/.claude/skills ("Read the diff once.").',
   steps: [
-    'On the Overview, Needs you lists code-review: 2 versions on disk. Click Diff.',
+    'On Skills, code-review is marked DRIFT. Open it, then the Installs tab.',
     'Read the drift diff between the two versions.',
     'In Installs, click Resolve on the drifted Claude Code copy.',
     'Keep the ~/.agents copy and click Preview.',
@@ -20,7 +20,7 @@ export const useCase = {
   expected: [
     'The diff shows exactly which lines differ.',
     'After resolving, Claude Code links to the kept copy, and the other copy is in the Trash (not deleted).',
-    'The DRIFT flag and the Needs you row are gone.',
+    'The DRIFT flag is gone.',
   ],
   checks: [
     'Drift only (under More) lists only drifted skills.',
@@ -45,13 +45,12 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const installRow = (dest) => detail.locator(`[data-testid="install-row"][data-dest="${dest}"]`);
 
   await step();
-  const need = page.getByRole('region', { name: 'Needs you' }).getByTestId('need-row').filter({ hasText: 'code-review' });
-  await assert.visible(need.getByText('2 versions on disk'), 'Needs you: code-review, 2 versions on disk', 30000);
-  await shot('needs-you');
-  await need.getByRole('button', { name: 'Diff' }).click();
+  await assert.visible(row('code-review').getByText('DRIFT'), 'code-review shows DRIFT', 30000);
+  await shot('drift-flag');
+  await row('code-review').click();
+  await detail.getByRole('tab', { name: 'Installs' }).click();
 
   await step();
-  await assert.visible(row('code-review').getByText('DRIFT'), 'code-review shows DRIFT');
   await assert.visible(page.getByLabel('Drift diff').getByText(/^[-+] Read the diff twice\.$/), 'the diff shows one version');
   await assert.visible(page.getByLabel('Drift diff').getByText(/^[-+] Read the diff once\.$/), 'and the other');
   await shot('drift-diff');
@@ -78,6 +77,6 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await page.locator('summary', { hasText: /^More/ }).click();
   await page.getByLabel('Drift only').check();
   await assert.visible(page.getByTestId('skills-empty'), 'Drift only: nothing drifted any more');
-  await say('Claude Code now links to the kept copy; the other is in the Trash, and Undo can bring it back.');
+  await say('One copy now. The other is in the Trash.');
   await shot('resolved');
 });

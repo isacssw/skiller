@@ -1,25 +1,27 @@
 import { reseedDemo } from './demo-home.mjs';
-import { flow, nav } from './lib.mjs';
+import { flow } from './lib.mjs';
+import { back, openMap } from '../journeys/nav.mjs';
 
 const BUG_FIX = 'doc:bald-mode/playbooks/bug-fix.md';
 const OPENING = 'doc:bald-mode/playbooks/opening-a-pr.md';
 const BABYSIT = 'doc:bald-mode/playbooks/babysit.md';
 
 export const useCase = {
-  id: '14',
+  id: '15',
   title: 'Explore a workflow map',
   who: 'A developer whose skills call each other: a router skill runs playbooks, which call other skills.',
   goal: 'See the whole chain a playbook runs, and exactly where and how each step is called.',
   preconditions: 'The sample home: the bald-mode router skill with its bug-fix playbook, which runs opening-a-pr, which hands off to babysit. One referenced skill, unslop, is not on disk.',
   steps: [
-    'Open Workflows: bug-fix opens, with its stages in order and the skills it calls.',
+    'On Skills, open bald-mode, its Map tab, then Open the map: its whole map.',
+    'Pick bug-fix in the Map picker: its stages in order and the skills it calls.',
     'Click the opening-a-pr stage: its detail shows the file and line that run it.',
     'Click unslop, marked MISSING.',
     'Click the arrow from opening-a-pr to babysit: every line that makes that call.',
     'Click Find, type "slop" and press Enter.',
     'Select opening-a-pr and click Focus: only one hop around it stays.',
     'Click Fit, then switch to List.',
-    'Pick the whole bald-mode map in the Workflow picker.',
+    'Click back to return to Skills.',
   ],
   expected: [
     'The map reads left to right: Entry, Stages (in the order they run), Called skills, Docs.',
@@ -30,7 +32,7 @@ export const useCase = {
   checks: [
     'Nothing is selected when the map opens.',
     'Escape closes Find; clicking Focus again shows everything.',
-    'The picker lists bug-fix first, then each skill\'s whole map.',
+    'The picker lists bald-mode\'s playbooks and its whole map.',
   ],
 };
 
@@ -43,8 +45,14 @@ export default flow(useCase, async ({ page, raw, assert, shot, step, say }) => {
   const callPanel = page.getByRole('complementary', { name: 'Call detail' });
 
   await step();
-  await nav(page, 'Workflows').click();
-  await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'bug-fix opens first', 30000);
+  await openMap(page);
+  await assert.visible(page.getByRole('heading', { name: 'bald-mode', level: 1 }), 'bald-mode\'s whole map opens', 30000);
+  await assert.visible(summary.getByText(/\d+ skills · \d+ docs? · \d+ calls/), 'the summary counts skills, docs and calls');
+  await shot('router-map');
+
+  await step();
+  await page.getByRole('combobox', { name: 'Map' }).selectOption('bald-mode/playbooks/bug-fix.md');
+  await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'bug-fix opens');
   await assert.visible(summary.getByText(/bug-fix → opening-a-pr → babysit/), 'the summary names the stages in order');
   for (const title of ['ENTRY', 'STAGES', 'CALLED SKILLS', 'DOCS']) await assert.visible(page.locator('svg text', { hasText: title }).first(), `column ${title}`);
   await shot('map');
@@ -81,12 +89,12 @@ export default flow(useCase, async ({ page, raw, assert, shot, step, say }) => {
 
   await step();
   await page.getByRole('button', { name: 'Find' }).click();
-  await page.getByLabel('Find in workflow').fill('slop');
+  await page.getByLabel('Find in map').fill('slop');
   await assert.visible(page.getByTestId('find-count').getByText('2 found'), 'Find: 2 found (deslop, unslop)');
   await shot('find');
-  await page.getByLabel('Find in workflow').press('Enter');
+  await page.getByLabel('Find in map').press('Enter');
   await assert.visible(nodePanel.getByRole('heading', { name: 'deslop' }), 'Enter selects the first');
-  await page.getByLabel('Find in workflow').press('Escape');
+  await page.getByLabel('Find in map').press('Escape');
 
   await step();
   await node(OPENING).click();
@@ -105,8 +113,7 @@ export default flow(useCase, async ({ page, raw, assert, shot, step, say }) => {
   await page.getByRole('radio', { name: 'Map' }).click();
 
   await step();
-  await page.getByRole('combobox', { name: 'Workflow' }).selectOption('bald-mode');
-  await assert.visible(summary.getByText(/\d+ skills · \d+ docs · \d+ calls/), 'the whole bald-mode map opens');
-  await say('A skill\'s whole map: every skill and doc it references, grouped.');
-  await shot('router-map');
+  await back(page);
+  await assert.visible(page.getByTestId('skills-strip'), 'back on Skills');
+  await say('bug-fix runs opening-a-pr, then babysit. unslop is missing.');
 });

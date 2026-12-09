@@ -1,15 +1,16 @@
 import { reseedDemo } from './demo-home.mjs';
-import { flow, nav } from './lib.mjs';
+import { flow } from './lib.mjs';
+import { openMap } from '../journeys/nav.mjs';
 
 export const useCase = {
   id: '16',
-  title: 'Draft an eval with the agent, test it and approve it',
+  title: 'Set up a deep check with the agent, test it and approve it',
   who: 'A developer who wants proof that their bug-fix workflow works.',
-  goal: 'Have the built-in agent draft an eval suite for the workflow, adjust it, test the draft, and approve it.',
+  goal: 'Have the built-in agent draft a deep check for the workflow, adjust it, test the draft, and approve it.',
   preconditions: 'The sample home with the bug-fix workflow. The built-in agent is the scripted demo agent, so drafting needs no model or network.',
   steps: [
-    'Open Workflows (bug-fix) and click Draft eval › Full draft.',
-    'Eval Studio opens: the agent reads the skills, then asks a question only you can answer.',
+    'Open bald-mode\'s map, pick bug-fix, and click Deep check › Full draft.',
+    'The deep check opens: the agent reads the skills, then asks a question only you can answer.',
     'Answer Yes and click Answer: the agent drafts v1 with its tasks.',
     'Read the draft: tasks that should and should not happen, the rubric, and the trials a run takes.',
     'Edit a task\'s title inline and save it.',
@@ -41,13 +42,13 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const task = (id) => page.locator(`[data-task="${id}"]`);
 
   await step();
-  await nav(page, 'Workflows').click();
+  await openMap(page, 'bald-mode/playbooks/bug-fix.md');
   await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'bug-fix opens', 30000);
-  await page.getByRole('button', { name: 'Draft eval' }).click();
+  await page.getByRole('button', { name: 'Deep check' }).click();
   await page.getByRole('menu', { name: 'Draft size' }).getByRole('menuitem', { name: 'Full draft (6–8 tasks)' }).click();
 
   await step();
-  await assert.visible(page.getByRole('heading', { name: 'Eval Studio · bug-fix' }), 'Eval Studio opens on bug-fix');
+  await assert.visible(page.getByRole('heading', { name: 'Deep check · bug-fix' }), 'the deep check opens on bug-fix');
   await assert.visible(agent.getByText('Drafting agent · read-only'), 'the agent is read-only');
   const question = page.getByRole('group', { name: 'The agent asks' });
   await assert.visible(question.getByText(/Should QA have to attach proof/), 'the agent asks', 30000);
@@ -62,7 +63,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await assert.visible(task('off-by-one').getByText('should do it', { exact: true }), 'tasks the agent should do');
   await assert.visible(task('never-weaken-test').getByText(/should not do it/), 'and should not');
   await shot('draft');
-  await say('Each task runs on a small test repository with hidden tests the agent never sees; your own code is never touched.');
+  await say('Trials run on a test repository. Your code is never touched.');
 
   await step();
   await task('off-by-one').getByRole('button', { name: 'Edit' }).click();
@@ -108,5 +109,6 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await approve.getByTestId('approve-footer').getByRole('button', { name: 'Approve v1' }).click();
   await assert.visible(summary.getByText(/^v1 · approved by /), 'v1 is approved');
   await assert.visible(page.getByRole('button', { name: /^Run all \d+ trials?$/ }), 'and can be run');
+  await say('v1 approved. Nothing has run yet.');
   await shot('approved');
 });

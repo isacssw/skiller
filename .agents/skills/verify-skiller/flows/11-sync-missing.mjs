@@ -2,21 +2,21 @@ import { reseedDemo } from './demo-home.mjs';
 import { flow } from './lib.mjs';
 
 export const useCase = {
-  id: '10',
+  id: '11',
   title: 'Make every agent load your skills (Sync missing)',
   who: 'A developer whose skills are spread across agents, so each agent loads only some of them.',
   goal: 'Link the missing skills into each agent\'s folder in one go, after seeing exactly what will change.',
   preconditions: 'The sample home: Claude Code and Codex load 9 of 14 skills, Cursor 12, Antigravity 2.',
   steps: [
-    'On the Overview, read the Agents bars and click Sync N missing links.',
+    'On Skills, click Sync N missing links in the header.',
     'Read the plan: one link per missing skill and agent, and why any are skipped.',
     'Click Sync and read the result per agent.',
-    'Click Done and read Loaded by your agents again.',
+    'Click Done: the button is gone, or only the skipped links are left.',
   ],
   expected: [
     'The plan lists each link as "Link <agent folder>/<skill> → <where the skill lives>", grouped by agent.',
     'A skill whose name clashes (handoff) is skipped, with the reason.',
-    'After Sync, every agent loads every skill it can: Loaded by your agents goes up (here to 14 / 14), and the Agents bars fold away once nothing is missing.',
+    'After Sync, every agent loads every skill it can; the Sync button hides once nothing it can link is missing.',
   ],
   checks: [
     'Nothing is written before Sync is clicked.',
@@ -29,19 +29,21 @@ export const seed = ({ home }) => { reseedDemo(home); };
 
 export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const dialog = page.getByRole('dialog');
-  const coverage = page.getByRole('region', { name: 'Agent coverage' });
+  const sync = page.getByRole('button', { name: /^Sync \d+ missing links?$/ });
+  const missing = async () => ((await sync.count()) ? Number((await sync.innerText()).match(/\d+/)[0]) : 0);
 
   await step();
-  await assert.visible(coverage.getByTestId('coverage-antigravity').getByText('2/14'), 'Antigravity loads 2/14', 30000);
-  const before = Number((await page.getByTestId('tile-reach-number').innerText()).trim());
-  await page.getByRole('button', { name: /^Sync \d+ missing links?$/ }).click();
+  await assert.visible(sync, 'Skills offers Sync N missing links', 30000);
+  const before = await missing();
+  await shot('sync-button');
+  await sync.click();
 
   await step();
   await assert.visible(dialog.locator('[data-testid="plan-target"]').first(), 'the plan lists targets');
   await assert.visible(dialog.getByText(/Link ~\/\.gemini\/config\/skills\/architect/).first(), 'e.g. a link into Antigravity\'s folder');
   await assert.visible(dialog.getByText(/handoff/).first(), 'handoff is mentioned (skipped: two skills share the name)');
   await shot('plan');
-  await say('Scroll the plan: each agent lists the links it would get; handoff is skipped until its clash is resolved.');
+  await say('handoff is skipped until its clash is resolved.');
 
   await step();
   await dialog.getByRole('button', { name: 'Sync', exact: true }).click();
@@ -51,9 +53,9 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await page.waitForFunction((n) => Number(document.querySelector('[data-testid="tile-reach-number"]')?.textContent?.trim()) > n, before, { timeout: 20000 }).catch(() => {});
-  const after = Number((await page.getByTestId('tile-reach-number').innerText()).trim());
-  assert.ok(after > before, `Loaded by your agents went up: ${before} → ${after}`);
-  await page.getByTestId('tile-reach').scrollIntoViewIfNeeded().catch(() => {});
+  await page.waitForFunction((n) => { const b = [...document.querySelectorAll('button')].find((x) => /^Sync \d+ missing links?$/.test(x.textContent.trim())); return !b || Number(b.textContent.match(/\d+/)[0]) < n; }, before, { timeout: 20000 }).catch(() => {});
+  const after = await missing();
+  assert.ok(after < before, `missing links went down: ${before} → ${after}`);
+  await say(after === 0 ? `All ${before} links made. Nothing missing.` : `${before - after} links made. ${after} skipped on purpose.`);
   await shot('after');
 });

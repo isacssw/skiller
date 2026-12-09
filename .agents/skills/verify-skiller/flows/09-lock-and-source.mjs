@@ -2,7 +2,7 @@ import { reseedDemo } from './demo-home.mjs';
 import { flow, nav } from './lib.mjs';
 
 export const useCase = {
-  id: '08',
+  id: '09',
   title: 'Spot a lock out of date and a skill with no source',
   who: 'A developer who installed some skills with an installer (which writes a lock file) and later replaced one by hand.',
   goal: 'See which skills their installer\'s lock no longer describes, and which skills have no recorded source.',

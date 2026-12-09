@@ -2,7 +2,7 @@ import { reseedDemo } from './demo-home.mjs';
 import { flow, nav } from './lib.mjs';
 
 export const useCase = {
-  id: '12',
+  id: '13',
   title: 'Show the skills that came with your tools',
   who: 'A developer who wants to see the built-in and plugin skills their agents ship with, next to their own.',
   goal: 'Turn on tool and system skills in Settings and browse them, read-only, grouped by tool.',

@@ -52,10 +52,12 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await page.getByRole('tab', { name: 'Team' }).click();
-  await assert.visible(page.getByRole('region', { name: 'Team' }).getByText(/Not connected\. Connect from Team in the sidebar/), 'Team: not connected, and how to connect');
+  await assert.visible(page.getByRole('region', { name: 'Team' }).getByText(/Not connected\. Connecting shares nothing\./), 'Team: not connected; connecting shares nothing');
+  await assert.visible(page.getByRole('region', { name: 'Team' }).getByRole('button', { name: 'Connect to a team…' }), 'and Connect to a team… is right there');
   const docs = page.getByTestId('server-docs-link');
   await assert.visible(docs, 'a link to set up a server with skiller server');
   const href = await docs.getAttribute('href');
   assert.ok(href === 'https://github.com/isacssw/skiller/blob/main/docs/server.md', `it opens the server docs on GitHub, not a path in a checkout (${href})`);
+  await say('Not connected. Connect to a team… is one click away.');
   await shot('team-not-connected');
 });

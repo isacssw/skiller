@@ -1,14 +1,15 @@
 import { fixture, reseedDemo } from './demo-home.mjs';
-import { flow, nav } from './lib.mjs';
+import { flow } from './lib.mjs';
+import { openDeepChecks } from '../journeys/nav.mjs';
 
 export const useCase = {
   id: '17',
-  title: 'Run an eval and read a trial\'s transcript',
-  who: 'A developer with an approved eval suite for their tdd skill.',
+  title: 'Run a deep check and read a trial\'s transcript',
+  who: 'A developer with an approved deep check for their tdd skill.',
   goal: 'Run it, watch the trials, read what the agent did in one trial, and stop a run early without losing what finished.',
-  preconditions: 'The sample home with eval history: an approved suite for tdd (1 task × 3 trials). The scripted demo agent runs the trials inside Skiller\'s sandbox.',
+  preconditions: 'The sample home with deep check history: an approved suite for tdd (1 task × 3 trials). The scripted demo agent runs the trials inside Skiller\'s sandbox.',
   steps: [
-    'Open Evals: the suites and the runs so far.',
+    'From tdd\'s Check tab, open its suite, then ← Deep check: the suites and the runs so far.',
     'Open the tdd suite and click Run one trial.',
     'Watch the run: the verdict, the counts and the task × trial grid.',
     'Click the trial\'s ✓ to open its transcript.',
@@ -22,7 +23,7 @@ export const useCase = {
   ],
   checks: [
     'The run names the suite version, the agent and the sandbox it ran in (What ran).',
-    'The Evals list shows the new runs.',
+    'The list of deep checks shows the new runs.',
     'Nothing outside the sandbox is touched by a trial.',
   ],
 };
@@ -33,7 +34,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const status = page.getByTestId('run-status');
 
   await step();
-  await nav(page, 'Evals').click();
+  await openDeepChecks(page, 'tdd');
   const suites = page.getByRole('region', { name: 'Suites' });
   await assert.visible(suites.locator('[data-suite="skill-tdd"]'), 'the tdd suite is listed', 30000);
   await assert.visible(page.getByRole('region', { name: 'Runs' }), 'and the runs so far');
@@ -60,7 +61,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await assert.visible(timeline.locator('[data-event="check"]').first(), 'the code checks');
   await assert.visible(timeline.locator('[data-event="grade"]').first(), 'and the grades');
   await shot('transcript');
-  await say('Each grade has the judge\'s reason; you can Agree or Disagree with it (flow 18).');
+  await say('Each grade has its reason.');
 
   await step();
   await page.getByRole('button', { name: 'Open suite' }).click();
@@ -71,5 +72,6 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await page.getByRole('button', { name: 'Cancel (keep finished trials)' }).click();
   await assert.visible(status.getByText('Interrupted · partial'), 'cancelled: interrupted, partial', 60000);
   await assert.visible(page.getByTestId('run-note').getByText(/Kept as a partial run, which never counts as a pass\./), 'it says the partial run never counts as a pass');
+  await say('Cancelled. The finished trial is kept; it never counts as a pass.');
   await shot('cancelled');
 });

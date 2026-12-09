@@ -2,14 +2,14 @@ import { reseedDemo } from './demo-home.mjs';
 import { flow } from './lib.mjs';
 
 export const useCase = {
-  id: '13',
-  title: 'Choose the agent that drafts evals and runs trials',
-  who: 'A developer setting up evals for the first time.',
+  id: '14',
+  title: 'Choose the agent that runs your checks',
+  who: 'A developer about to check a skill for the first time.',
   goal: 'See which agent Skiller uses for drafting, trials and grading, which agents are installed, and what the sandbox covers.',
   preconditions: 'The sample home. Skiller is set to the scripted demo agent ("Scripted agent"), so nothing real runs; no other agent is installed in the sandbox.',
   steps: [
     'Open Settings › Agent.',
-    'Read the Built-in agent card: who drafts evals and runs trials, the backend, and the agents on this Mac.',
+    'Read the Built-in agent card: the agent in use, the backend, and the agents on this Mac.',
     'Pick Codex in the Agent list: it is marked not installed, with what is missing beside it.',
     'Pick Scripted agent again and set the model field.',
     'Click Save.',

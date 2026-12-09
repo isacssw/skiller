@@ -48,12 +48,17 @@ function polish(file, name) {
   fs.writeFileSync(file, text);
 }
 
-/** The fixture home, polished, plus skills in each agent's own folder. `home` must exist and be empty. */
-export function demoHome(home) {
+/**
+ * The fixture home, polished, plus skills in each agent's own folder and a month of Claude Code and Codex sessions (so
+ * Skills ranks by use: bald-mode 4×, architect 3×, tdd 2×, grill-me 1×). `home` must exist and be empty. `tour: true`
+ * leaves the first-launch tour on.
+ */
+export function demoHome(home, { tour = false } = {}) {
   fixture.makeFixtureHome(home);
   polished = new Set();
   fixture.withFakeAgent(home, ['--delay-ms', '120']);
-  pastTour(home);
+  fixture.withSessionLogs(home);
+  if (!tour) pastTour(home);
   const stack = path.join(home, 'src/stack/skills');
   for (const name of Object.keys(DESCRIPTIONS)) {
     polish(path.join(stack, name, 'SKILL.md'), name);
@@ -94,9 +99,9 @@ export function emptyHome(home) {
 }
 
 /** Replaces the fixture seed with the demo home. Use as a flow's `seed`. */
-export function reseedDemo(home) {
+export function reseedDemo(home, options) {
   for (const entry of fs.readdirSync(home)) fs.rmSync(path.join(home, entry), { recursive: true, force: true });
-  return demoHome(home);
+  return demoHome(home, options);
 }
 
 export { fixture };

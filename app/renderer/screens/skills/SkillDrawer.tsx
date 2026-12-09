@@ -415,7 +415,7 @@ function ClashDialog({ detail, home, onClose, onPlan }: { detail: SkillDetail; h
         </label>
         <label className="flex items-start gap-2">
           <input type="radio" className="mt-1 accent-bone" checked={choice === 'keep'} onChange={() => setChoice('keep')} aria-label="Keep both" />
-          <span><span className="font-medium text-bone">Keep both.</span> <span className="text-fog">Nothing on disk changes. Skiller remembers your choice and stops listing it in Needs you; the "same name ×2" mark stays so you can see it.</span></span>
+          <span><span className="font-medium text-bone">Keep both.</span> <span className="text-fog">Nothing on disk changes. Skiller remembers your choice; the row reads "same name ×2 · kept".</span></span>
         </label>
       </div>
       <div className="mt-5 flex justify-end gap-3">

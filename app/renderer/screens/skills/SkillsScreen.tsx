@@ -23,6 +23,10 @@ const HARNESS_ORDER: Agent[] = ['claude-code', 'codex', 'cursor', 'antigravity']
 /** The strip's filters: every skill, the ones your agents used, the quiet ones, the checked ones. */
 type Show = 'all' | 'used' | 'quiet' | 'checked';
 
+const scrollToRow = (name: string) => {
+  document.querySelector(`table[aria-label="Skills"] tr[data-skill="${CSS.escape(name)}"]`)?.scrollIntoView({ block: 'center' });
+};
+
 /**
  * Home: your skills ranked by how often your agents loaded them, with a strip (Used · Quiet · Checked) that filters,
  * and each skill's check score. `focus` narrows the list to a few names (from ⌘K) until cleared; `select` opens one.
@@ -92,11 +96,19 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
       setNoSourceOnly(false);
     }
     setSelected(select.name);
-    const id = requestAnimationFrame(() => {
-      document.querySelector(`table[aria-label="Skills"] tr[data-skill="${CSS.escape(select.name)}"]`)?.scrollIntoView({ block: 'center' });
-    });
+    scrollTo.current = select.name;
+    const id = requestAnimationFrame(() => scrollToRow(select.name));
     return () => cancelAnimationFrame(id);
   }, [select]);
+  // The rows re-sort by use once the session logs are read: scroll to the requested row again then, once.
+  const scrollTo = useRef<string>(undefined);
+  useEffect(() => {
+    const name = scrollTo.current;
+    if (!usage || !name) return;
+    scrollTo.current = undefined;
+    const id = requestAnimationFrame(() => scrollToRow(name));
+    return () => cancelAnimationFrame(id);
+  }, [usage]);
 
   const lib = useMemo(() => new Map(library.map((l) => [l.name, l])), [library]);
   const sourceless = (s: Skill) => isYours(s) && !s.source && !lib.get(s.name)?.sourceLabel;
