@@ -27,7 +27,7 @@ export const useCase = {
     'The suite reads "v1 · approved by …".',
   ],
   checks: [
-    'Every task says whether the agent should or should not do it.',
+    'A task the agent should not do says shouldn\'t; the rest are should.',
     'The estimate says "= 5 trials" with 1 trial a task, with a cost after Test draft.',
     'The Approve dialog keeps Approve and Cancel in view.',
     'The Inbox lists the draft while it waits for approval.',
@@ -60,8 +60,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await assert.visible(summary.getByText(/^v1 · 5 tasks/), 'v1 drafted: 5 tasks', 30000);
 
   await step();
-  await assert.visible(task('off-by-one').getByText('should do it', { exact: true }), 'tasks the agent should do');
-  await assert.visible(task('never-weaken-test').getByText(/should not do it/), 'and should not');
+  await assert.visible(page.getByRole('region', { name: 'Tasks' }).getByText(/^3 should, 2 shouldn't ·$/), 'the count says how many should and shouldn\'t');
+  await assert.visible(task('never-weaken-test').getByTestId('task-meta').getByText("shouldn't", { exact: true }), 'a task the agent should not do says shouldn\'t');
   await shot('draft');
   await say('Trials run on a test repository. Your code is never touched.');
 

@@ -123,8 +123,8 @@ export function approvalCheckLines(checks: { check: CodeCheck; tasks: number }[]
 /** Whether a trial must prove it QA'd its fix, said before approving. */
 export function qaProofLine(checks: { check: CodeCheck; tasks: number }[]): { text: string; required: boolean } {
   return checks.some((c) => c.check === 'qa-proof' && c.tasks > 0)
-    ? { text: 'QA proof is required: the agent must put the real test output in its PR, matching the end state, or the trial fails.', required: true }
-    : { text: 'QA proof isn\'t checked: no task asks the agent to prove it QA\'d its fix.', required: false };
+    ? { text: 'QA proof required: the PR must hold the real test output, or the trial fails.', required: true }
+    : { text: 'QA proof isn\'t checked.', required: false };
 }
 
 /**
@@ -220,9 +220,6 @@ export function conversationText(e: { role: 'user' | 'assistant' | 'tool'; text:
   return { who: 'Tool', text: e.text };
 }
 
-/** A fraction as a percentage, or "—" when nothing measured it. */
-export const percent = (v: number | null): string => (v === null ? '—' : `${Math.round(v * 100)}%`);
-
 /** The status glyphs every eval screen uses: ✓ pass, ✗ fail, ● live, ○ waiting or no verdict, ▲ ▼ ◆ = a move. */
 export type Mark = { glyph: '✓' | '✗' | '●' | '○' | '▲' | '▼' | '◆' | '='; tone: 'bone' | 'blood' | 'fog' | 'grave' };
 
@@ -231,8 +228,8 @@ export type Mark = { glyph: '✓' | '✗' | '●' | '○' | '▲' | '▼' | '◆
  * verdict (a partial or incomplete run, never a pass). `why` says what the word stands for, for a tip.
  */
 export function runVerdict(p: Pick<ScorePoint, 'verdict' | 'why' | 'smoke'>): Mark & { word: 'Pass' | 'Fail' | 'Smoke test' | 'No verdict'; why: string } {
-  if (p.verdict === 'pass') return { glyph: '✓', tone: 'bone', word: 'Pass', why: 'Against the suite\'s pass policy. A trial passes when every code check passes, QA proof included.' };
-  if (p.verdict === 'fail') return { glyph: '✗', tone: 'blood', word: 'Fail', why: 'Against the suite\'s pass policy. A trial passes when every code check passes, QA proof included.' };
+  if (p.verdict === 'pass') return { glyph: '✓', tone: 'bone', word: 'Pass', why: 'Per the pass policy: a trial passes when every code check passes.' };
+  if (p.verdict === 'fail') return { glyph: '✗', tone: 'blood', word: 'Fail', why: 'Per the pass policy: a trial passes when every code check passes.' };
   // "No verdict" beside "1 of 1 trial passed" read as a contradiction: a one-trial run says what it is.
   if (p.smoke) return { glyph: '○', tone: 'fog', word: 'Smoke test', why: p.why ?? 'A one-trial run: a smoke test, not evidence.' };
   return { glyph: '○', tone: 'fog', word: 'No verdict', why: p.why ?? 'This run has no verdict.' };
@@ -297,7 +294,7 @@ export function runRowStatus(r: Pick<RunRow, 'status' | 'partial' | 'counts'> & 
 /** A notice as a short label, with the rest of it for a tip: "Not tried yet: Test draft runs…" → "Not tried yet". */
 export function noticeLabel(text: string): { label: string; tip: string | null } {
   const changed = /^Changed since [^:]+: (.+?)\.?$/.exec(text);
-  if (changed?.[1]) return { label: `${changed[1]} changed`, tip: 'It changed after these tasks were drafted: check they still fit it.' };
+  if (changed?.[1]) return { label: `${changed[1]} changed`, tip: 'Check the tasks still fit it.' };
   const colon = text.indexOf(': ');
   if (colon > 0 && colon <= 40) return { label: text.slice(0, colon), tip: text.slice(colon + 2) };
   const stop = text.indexOf('. ');
@@ -385,12 +382,9 @@ export function taskWhyLine(why: TaskWhy | null): string | null {
   return `Lowest grade ${why.score}/4: ${why.criterion}`;
 }
 
-/** pass@3 and pass^3 mean something only with 3 trials of a task; with fewer, the plain count says it. */
-export const showPassK = (p: Pick<ScorePoint, 'passAt3' | 'passHat3'>): boolean => p.passAt3 !== null || p.passHat3 !== null;
-
 /** The one phrase for a trial with a criterion the judge couldn't score, and what it means. */
 const NOT_FULLY_SCORED = 'not fully scored';
-export const NOT_FULLY_SCORED_HELP = 'Not fully scored: the judge answered "can\'t tell" on at least one criterion. Those criteria are left out of the score.';
+export const NOT_FULLY_SCORED_HELP = 'Not fully scored: the judge answered "can\'t tell" on a criterion, left out of the score.';
 
 /** How many trials the judge scored: "trials: 1 fully scored · 2 not fully scored". Zero parts left out. */
 export function rubricCountsLine(r: ScorePoint['rubric']): string {
@@ -463,7 +457,7 @@ export function trialsEstimate(tasks: number, k: number, perTrial: StudioView['p
   const usd = perTrial?.usd ?? null;
   const seconds = perTrial?.seconds ?? null;
   const parts = [...(usd !== null ? [money(Math.round(usd * n * 100) / 100)] : []), ...(seconds !== null ? [`~${duration(seconds * n)}`] : [])];
-  if (!parts.length) return `${head} · cost and time known after a Test draft or a run`;
+  if (!parts.length) return `${head} · cost known after a Test draft or a run`;
   return `${head} ≈ ${parts.join(', ')}`;
 }
 
@@ -494,7 +488,8 @@ export function latestRunLine(runs: Pick<RunRow, 'number' | 'status' | 'partial'
 /** A task card's status line in plain words: should or should not, a regression task, and its reference fix. */
 export function taskMeta(task: Pick<EvalTask, 'kind' | 'class' | 'reference'>, ref: 'ok' | 'failed' | 'untested'): { text: string; bad: boolean }[] {
   return [
-    { text: task.kind === 'should' ? 'should do it' : 'should not do it', bad: false },
+    // "should" is the default, so only "shouldn't" is said.
+    ...(task.kind === 'should-not' ? [{ text: "shouldn't", bad: false }] : []),
     ...(task.class === 'regression' ? [{ text: 'regression: must keep passing', bad: false }] : []),
     // Only what needs you: a reference fix that fails. "No reference fix" is said once above the tasks, not on every card.
     ...(task.reference && ref === 'failed' ? [{ text: 'reference fix fails its checks', bad: true }] : []),
@@ -528,8 +523,8 @@ export function fixtureLine(tasks: Pick<EvalTask, 'fixture'>[]): string {
   const names = [...new Set(tasks.map((t) => t.fixture.repo))];
   if (!names.length) return '';
   return names.length === 1
-    ? `Trials run on ${names[0]}, a small test repository that comes with Skiller, copied fresh for each trial. Your own repositories aren't touched.`
-    : `Trials run on ${names.join(', ')}: small test repositories that come with Skiller, copied fresh for each trial. Your own repositories aren't touched.`;
+    ? `Trials run on ${names[0]}, copied fresh each time.`
+    : `Trials run on ${names.join(', ')}, copied fresh each time.`;
 }
 
 /**
@@ -538,11 +533,9 @@ export function fixtureLine(tasks: Pick<EvalTask, 'fixture'>[]): string {
  */
 export function testRepoLines(tasks: Pick<EvalTask, 'fixture'>[]): [string, string] {
   const names = [...new Set(tasks.map((t) => t.fixture.repo))];
-  const what = names.length === 0 ? 'a small test repository that comes with Skiller'
-    : `${names.join(', ')}, ${names.length === 1 ? 'a small test repository' : 'small test repositories'} that come${names.length === 1 ? 's' : ''} with Skiller`;
   return [
-    `Trials run on ${what}, with hidden tests the agent never sees.`,
-    'Each trial gets a fresh copy, so every run is graded the same way and your own code is never touched.',
+    names.length > 1 ? 'Small test repos with hidden tests.' : 'A small test repo with hidden tests.',
+    'Each trial gets a fresh copy; your code is never touched.',
   ];
 }
 
@@ -586,18 +579,6 @@ export function draftMilestones(agent: Pick<StudioView['agent'], 'entries' | 'li
   return all.map((s, i) => ({ label: s.label, state: s.done ? 'done' : i === now ? 'now' : 'next', ...(s.log ? { log: true } : {}) }));
 }
 
-/**
- * Eval Studio's one line on what a pass takes, above the tasks: "6 rubric criteria · 3 required · passes at 75%". The
- * limits are edited further down (Rubric and limits ↓) and shown again when approving, so they aren't said here.
- */
-export function suiteGlanceLine(s: Pick<SuiteContent, 'rubric' | 'passPolicy'>): string {
-  const required = s.rubric.filter((c) => c.required).length;
-  return [
-    s.rubric.length ? `${s.rubric.length} rubric criteri${s.rubric.length === 1 ? 'on' : 'a'}` : 'no rubric',
-    ...(required ? [`${required} required`] : []),
-    `passes at ${Math.round(s.passPolicy.completionAtLeast * 100)}%`,
-  ].join(' · ');
-}
 
 /** The approve dialog's rubric in a phrase: "6 criteria, 3 required". */
 export function rubricCount(rubric: { required: boolean }[]): string {
@@ -607,7 +588,7 @@ export function rubricCount(rubric: { required: boolean }[]): string {
 }
 
 /** What Test draft does, said where its button is. */
-export const TEST_DRAFT_HELP = 'Test draft: runs each task\'s reference fix (a correct answer the task comes with) once, and one real trial, so you see cost and time before approving. Optional.';
+export const TEST_DRAFT_HELP = 'Test draft: runs each reference fix and one trial, to see cost and time. Optional.';
 
 /** A list of skill names kept short: the first few, then how many more. */
 export function namesLine(names: string[], keep = 6): string {

@@ -107,7 +107,7 @@ export default async ({ page, assert, shot, run }) => {
   await assert.visible(installRow('codex').getByTestId('install-state').getByText('loads it'), 'Installs: Codex loads it, from ~/.agents');
   const sourceLine = detail.getByTestId('drawer-source').locator('p').first();
   await assert.visible(sourceLine, 'the source shows');
-  assert.ok(/^Source · /.test(await sourceLine.innerText()), 'as one quiet line', await sourceLine.innerText());
+  assert.ok(/^[\w.-]+\/[\w.-]+$/.test(await sourceLine.innerText()), 'as one quiet line: owner/repo, no label', await sourceLine.innerText());
   assert.ok((await sourceLine.getAttribute('title'))?.includes(`at ${commit.slice(0, 10)}`), 'the pinned commit is one hover away, on the source line');
   await shot('added-selected');
 
@@ -237,8 +237,9 @@ export default async ({ page, assert, shot, run }) => {
   fs.writeFileSync(at('.claude/skills/access/SKILL.md'), '---\nname: access\ndescription: Grant access to the staging box.\n---\n\nAsk ops.\n');
   await rescan();
   await openSkill('access');
-  await detail.getByRole('button', { name: 'Resolve clash…' }).click();
-  const clash = page.getByRole('dialog', { name: 'Resolve clash' });
+  await assert.visible(detail.getByRole('region', { name: 'Same name' }).getByText('Same name ×2'), 'one name: same name, as on the badge');
+  await detail.getByRole('button', { name: 'Resolve…', exact: true }).click();
+  const clash = page.getByRole('dialog', { name: 'Same name' });
   await clash.getByRole('radio', { name: 'Rename your copy' }).check();
   await clash.getByLabel('Copy to rename').selectOption({ label: '~/.codex/skills/access' });
   await clash.getByLabel('New name').fill('repo-access');
@@ -249,7 +250,7 @@ export default async ({ page, assert, shot, run }) => {
   await dialog.getByRole('button', { name: 'Done' }).click();
   assert.ok(/name: repo-access/.test(fs.readFileSync(at('.codex/skills/repo-access/SKILL.md'), 'utf8')), 'your copy is repo-access, folder and frontmatter');
   await openSkill('handoff');
-  await detail.getByRole('button', { name: 'Resolve clash…' }).click();
+  await detail.getByRole('button', { name: 'Resolve…', exact: true }).click();
   await clash.getByRole('radio', { name: 'Keep both' }).check();
   await clash.getByRole('button', { name: 'Preview' }).click();
   await dialog.getByRole('button', { name: 'Keep both' }).click();

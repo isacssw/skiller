@@ -22,7 +22,7 @@ export function chooseAgent(home: string, pick?: { backend?: 't3' | 'acp'; agent
   if (backend === 't3') return { backend: 't3', model: pick?.model ?? settings.models.t3 ?? null, key: 't3', label: 'T3 Code' };
   const id = pick?.agent ?? settings.agent;
   const agent = acpAgents(settings).find((a) => a.id === id);
-  if (!agent) throw new Error(`Skiller has no ACP agent "${String(id)}". Pick one in Settings.`);
+  if (!agent) throw new Error(`No agent "${String(id)}". Pick one in Settings.`);
   return { backend: 'acp', agent, model: pick?.model ?? settings.models[agent.id] ?? null, key: `acp:${agent.id}`, label: agent.name };
 }
 
@@ -42,7 +42,7 @@ export function chooseTrialAgent(home: string): Extract<AgentChoice, { backend: 
 }
 
 /** What to do when no agent can run a trial here. */
-export const NO_TRIAL_AGENT = `Trials run on Claude Code, Codex, Gemini CLI or OpenCode on ${HERE}, and none is installed. Install Claude Code and sign in once with \`claude\`, then try again.`;
+export const NO_TRIAL_AGENT = `No agent to run on ${HERE}. Install Claude Code and sign in once with \`claude\`.`;
 
 /**
  * A backend for `choice`. An ACP agent starts with `env` (the session's own, never Skiller's) through `spawn`, which
@@ -57,7 +57,7 @@ export function backendFor(choice: AgentChoice, { env, spawn, log, t3Bin }: {
 }): AgentBackend {
   if (choice.backend === 't3') {
     const bin = t3Bin ?? findT3();
-    if (!bin) throw new Error('Skiller can\'t find T3 Code\'s `t3` command. Install T3 Code, or pick an ACP agent in Settings.');
+    if (!bin) throw new Error('No `t3` command. Install T3 Code, or pick another agent in Settings.');
     return createT3Backend({ bin, model: choice.model });
   }
   const launch = launchFor(choice.agent, env);

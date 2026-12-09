@@ -58,7 +58,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await card.getByRole('button', { name: 'Save' }).click();
-  await assert.visible(card.getByRole('status').getByText('Saved. The next session uses it.'), 'Saved; the next session uses it');
+  await assert.visible(card.getByRole('status').getByText('Saved.', { exact: true }), 'Saved');
 
   await step();
   await card.getByRole('group', { name: 'Sandbox' }).locator('summary').click();

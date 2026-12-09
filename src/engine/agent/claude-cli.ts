@@ -171,7 +171,7 @@ export function createClaudeCliBackend({ agent, launch, model = null, spawn = de
 
   const get = (id: string): Session => {
     const s = sessions.get(id);
-    if (!s) throw new Error(`${agent.name} has no session ${id}: it ended when Skiller restarted or the agent stopped.`);
+    if (!s) throw new Error(`${agent.name}'s session ${id} ended. Ask again.`);
     return s;
   };
 
@@ -229,7 +229,7 @@ export function createClaudeCliBackend({ agent, launch, model = null, spawn = de
         endTurn(s, why);
         changed();
       };
-      child.once('error', (error: NodeJS.ErrnoException) => gone(error.code === 'ENOENT' ? `Skiller can't find \`${launch.command}\`. Install ${agent.name}, or pick another agent in Settings.` : `${agent.name} couldn't start: ${error.message}`));
+      child.once('error', (error: NodeJS.ErrnoException) => gone(error.code === 'ENOENT' ? `No \`${launch.command}\`. Install ${agent.name}, or pick another agent in Settings.` : `${agent.name} couldn't start: ${error.message}`));
       // stdout can still hold the last lines when the process exits: let them land first.
       child.once('close', (code, signal) => gone(s.stderr && /log ?in|auth/i.test(s.stderr) ? failure(s.stderr, agent.name) : `${agent.name} stopped (${signal ?? `exit ${code ?? '?'}`}).`));
       turn(s, input.brief);

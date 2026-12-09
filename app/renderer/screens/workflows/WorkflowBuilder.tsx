@@ -65,7 +65,7 @@ export function WorkflowBuilder({ editing, yours, taken, onSaved, onClose }: {
         {/* The title, + Add step and Cancel / Save stay in view while the steps scroll (the dialog's p-6 is undone here). */}
         <div className="sticky -top-6 z-10 -mx-6 -mt-6 border-b border-line bg-panel px-6 pt-6 pb-4">
           <h2 className="truncate text-lg font-semibold" data-testid="builder-title">{draft.title.trim() || (editing ? editing.title : 'New workflow')}</h2>
-          <p className="mt-1 text-[13px] text-grave">A skill that starts it, and the skills it calls. Your skill files stay as they are.</p>
+          <p className="mt-1 text-[13px] text-grave">A skill that starts it, and the skills it calls.</p>
         </div>
         <datalist id="your-skills">{yours.map((n) => <option key={n} value={n} />)}</datalist>
         <div className="grid grid-cols-2 gap-4">

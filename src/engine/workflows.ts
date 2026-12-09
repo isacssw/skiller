@@ -101,7 +101,7 @@ export function createWorkflows({ home, scan, now = () => new Date() }: { home: 
     /** Undo a delete: writes the workflow back as it was, unless another took its id since. */
     restore: async (w: BuiltWorkflow): Promise<BuiltWorkflow> => {
       if (!isBuilt(w)) throw new Error('That is not a workflow Skiller can restore.');
-      if (existsSync(fileOf(home, w.id))) throw new Error(`A workflow called ${w.id} exists again, so this one can't come back under that name.`);
+      if (existsSync(fileOf(home, w.id))) throw new Error(`A workflow called ${w.id} exists again.`);
       return write(w);
     },
 

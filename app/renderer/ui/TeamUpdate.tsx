@@ -21,7 +21,7 @@ export function TeamUpdate({ name, offline, refresh, onPlan }: { name: string; o
       <div>
         <Eyebrow>{view.team} v{view.version} · here v{view.installed}</Eyebrow>
         <h2 className="text-lg font-semibold">Update {view.name}</h2>
-        {view.edits ? <p className="mt-1 text-sm font-medium text-blood-hot" data-testid="local-edits">Your copy has local edits: Apply moves it to the Trash. Keep as a private fork keeps it, and it stops following the team.</p> : null}
+        {view.edits ? <p className="mt-1 text-sm font-medium text-blood-hot" data-testid="local-edits">Your copy has local edits. Apply trashes them; a private fork keeps them.</p> : null}
       </div>
       <FileDiffs diffs={view.diff} label="From your copy to the team version" />
       <div className="flex gap-3">

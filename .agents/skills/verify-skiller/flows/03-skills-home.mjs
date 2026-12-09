@@ -36,7 +36,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const text = async (id) => (await page.getByTestId(id).innerText()).trim();
 
   await step();
-  await assert.visible(page.getByTestId('skill-summary').getByText(/^14 of yours · last 30 days/), 'Skills: 14 of yours, last 30 days', 30000);
+  await assert.visible(page.getByTestId('skill-summary').getByText(/^14 of yours$/), 'Skills: 14 of yours', 30000);
   assert.equal(await text('strip-used-number'), '4', 'Used: 4');
   assert.equal(await text('strip-quiet-number'), '10', 'Quiet: 10');
   assert.equal(await text('strip-checked-number'), '0', 'Checked: none yet');

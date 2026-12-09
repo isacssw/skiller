@@ -15,7 +15,7 @@ export const useCase = {
     'Click Review the edit: only the changed lines, with the goal on top.',
     'Click Approve and apply.',
     'Click Run the deep check again and wait for the run to finish.',
-    'Open bald-mode\'s map, pick bug-fix, and click Show metrics.',
+    'Open bald-mode\'s map, pick bug-fix, and click Metrics.',
     'Read the verdict and the metrics table.',
   ],
   expected: [
@@ -78,7 +78,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await openMap(page, 'bald-mode/playbooks/bug-fix.md');
-  const toggle = page.getByRole('button', { name: /^Show metrics · #\d+ → #10$/ });
+  const toggle = page.getByRole('button', { name: /^Metrics · #\d+ → #10$/ });
   await assert.visible(toggle, 'Before / after compares with run #10', 20000);
   await toggle.click();
 

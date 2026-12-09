@@ -163,7 +163,7 @@ describe('a suite from draft to one trial', NEEDS_SANDBOX, () => {
     assert.ok(summary.rubric.every((c) => typeof c.criterion === 'string' && typeof c.weight === 'number' && typeof c.required === 'boolean'), 'the rubric comes as items, one a criterion');
     assert.deepEqual(summary.checks, ['hidden-tests', 'other-tests', 'no-weakened-test', 'pr-green', 'threads-answered', 'qa-proof'].map((check) => ({ check, tasks: 5 })),
       'every code check a trial is judged on, QA proof among them, with how many tasks run it');
-    await assert.rejects(engine.approveSuite({ suiteId: 'bug-fix', version: 1, digest: 'f'.repeat(64) }), /changed since you read its summary/);
+    await assert.rejects(engine.approveSuite({ suiteId: 'bug-fix', version: 1, digest: 'f'.repeat(64) }), /v1 changed since you read it\. Read the summary again\./);
     const s = await engine.approveSuite({ suiteId: 'bug-fix', version: 1, digest: summary.digest });
     assert.equal(s.suite?.status, 'approved');
     assert.equal(s.suite?.approval?.digest, summary.digest);
@@ -187,7 +187,7 @@ describe('a suite from draft to one trial', NEEDS_SANDBOX, () => {
     const original = readFileSync(file, 'utf8');
     writeFileSync(file, original.replace('"trialsPerTask": 2', '"trialsPerTask": 9'));
     try {
-      await assert.rejects(engine.startRun({ suiteId: 'bug-fix', version: 1, scope: 'one' }), /doesn't match its approval/);
+      await assert.rejects(engine.startRun({ suiteId: 'bug-fix', version: 1, scope: 'one' }), /changed after approval\. Approve it again before a run\./);
     } finally { writeFileSync(file, original); }
   });
 
@@ -391,7 +391,7 @@ setInterval(() => {}, 1000);
     const before = await createEngine({ home }).run(runId);
     assert.equal(before.status, 'interrupted');
     assert.equal(before.partial, true);
-    assert.match(before.note ?? '', /Skiller stopped while this run was going/);
+    assert.match(before.note ?? '', /^Skiller stopped mid-run\. \d+ of \d+ trials finished and are kept/);
     const cells = before.grid.flatMap((g) => g.cells);
     assert.ok(cells.some((c) => c.outcome === 'pass'), 'the finished trial is kept');
     assert.ok(cells.some((c) => c.outcome === 'errored'), 'the trial in flight is marked errored, not running');
@@ -419,7 +419,7 @@ describe('an eval on a workflow you built', NEEDS_SANDBOX, () => {
     // Approval and the score strip work on it as on any workflow.
     const summary = await engine.approvalSummary({ suiteId: s.suiteId, version: 1 });
     assert.deepEqual(summary.target.revisions.map((r) => r.name), ['architect', 'tdd', 'deslop']);
-    assert.match(summary.notes.join(' '), /^Not tried yet: Test draft runs each task's reference fix once/, 'before a Test draft, approving says plainly what is unchecked');
+    assert.match(summary.notes.join(' '), /^Not tried yet: Test draft checks each task's reference fix and times one trial\. Optional\./, 'before a Test draft, approving says plainly what is unchecked');
     assert.equal((await engine.scores({ kind: 'workflow', id: built.id })).suite?.id, 'ship-a-feature');
   });
 });

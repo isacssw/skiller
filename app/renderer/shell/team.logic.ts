@@ -32,7 +32,7 @@ export function teamTile(status: TeamStatus, now: Date): TeamTileView {
 
 /** What Connect checks before it asks the server anything: an address and a 6-character code. */
 export function connectProblem(address: string, code: string): string | null {
-  if (!address.trim()) return 'Type the server\'s address, as skiller server pair printed it.';
+  if (!address.trim()) return 'Type the server\'s address.';
   if (code.replace(/[\s-]/g, '').length !== 6) return 'The code is the 6 characters skiller server pair printed, like K7Q-4MX.';
   return null;
 }

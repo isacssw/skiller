@@ -37,41 +37,43 @@ export default async ({ page, assert, shot, eventually, run }) => {
   const milestones = page.getByTestId('draft-milestones');
   await assert.visible(milestones.locator('[data-state="done"]').getByText('Agent started'), 'drafting shows what Skiller saw: the agent started');
   await assert.visible(milestones.getByText(/Reading the skills and the test repository · \d+ steps?/), 'then the steps it read, counted');
-  await assert.visible(page.getByTestId('draft-progress').getByText(/It is waiting on your answer, on the left\./), 'the box says once that it waits on you, and where');
-  assert.equal(await milestones.getByText(/waiting on your answer/).count(), 0, 'the step it is on does not say it again');
+  await assert.visible(page.getByTestId('draft-progress').getByText(/It's waiting for your answer, on the left\./), 'the box says once that it waits on you, and where');
+  assert.equal(await milestones.getByText(/waiting for your answer/).count(), 0, 'the step it is on does not say it again');
   assert.equal(await agent.getByText(/Asked: Should QA/).count(), 0, 'the question is shown once, in its card, not as a tool line or in the live bubble too');
   await assert.visible(milestones.locator('[data-state="next"]').getByText('Suite received'), 'and what comes next');
   const draftRepo = page.getByTestId('draft-progress').getByTestId('test-repo');
   await assert.visible(draftRepo.getByTestId('test-repo-name').getByText('on a test repository', { exact: true }), 'while it drafts, Eval Studio says where trials run, in a few words');
-  assert.equal(await draftRepo.getByTestId('test-repo-what').textContent(), 'Trials run on a small test repository that comes with Skiller, with hidden tests the agent never sees.', 'its ⓘ says what the repository is');
-  assert.equal(await draftRepo.getByTestId('test-repo-why').textContent(), 'Each trial gets a fresh copy, so every run is graded the same way and your own code is never touched.', 'and why there, not on your code');
+  assert.equal(await draftRepo.getByTestId('test-repo-what').textContent(), 'A small test repo with hidden tests.', 'its ⓘ says what the repository is');
+  assert.equal(await draftRepo.getByTestId('test-repo-why').textContent(), 'Each trial gets a fresh copy; your code is never touched.', 'and why there, not on your code');
   await shot('agent-asks');
   await question.getByRole('button', { name: 'Yes' }).click();
   await question.getByRole('button', { name: 'Answer' }).click();
   await assert.visible(summary.getByText(/^v1 · 5 tasks$/), 'the agent\'s answer is parsed into v1, a draft of 5 tasks', 20000);
   assert.equal(await page.getByLabel('Trials per task').inputValue(), '3', 'with 3 trials per task, said once, in its field');
-  await assert.visible(task('off-by-one').getByText('should do it', { exact: true }), 'tasks carry should');
-  await assert.visible(task('never-weaken-test').getByText(/should not do it/), 'and should not');
+  assert.equal(await task('off-by-one').getByTestId('task-meta').getByText(/should/).count(), 0, 'should is the default, so a should task says nothing');
+  await assert.visible(task('never-weaken-test').getByTestId('task-meta').getByText("shouldn't", { exact: true }), 'a should-not task says shouldn\'t');
+  await assert.visible(page.getByRole('region', { name: 'Tasks' }).getByText(/^3 should, 2 shouldn't ·$/), 'with both kinds, the count above the tasks says how many of each');
   await assert.visible(page.getByTestId('no-reference-line').getByText('1 without a reference fix'), 'a task without a reference is said once above the tasks, in words');
   assert.equal(await task('qa-without-proof').getByText(/no reference fix/).count(), 0, 'not again on its card');
   assert.equal(await task('off-by-one').getByTestId('task-meta').getByText(/reference fix/).count(), 0, 'a reference fix nothing has checked yet isn\'t narrated on its card');
   const tasksRepo = page.getByRole('region', { name: 'Tasks' }).getByTestId('test-repo');
   await assert.visible(tasksRepo.getByTestId('test-repo-name').getByText('on bug-fix-eval', { exact: true }), 'above the tasks: the test repository by name');
-  assert.equal(await tasksRepo.getByTestId('test-repo-what').textContent(), 'Trials run on bug-fix-eval, a small test repository that comes with Skiller, with hidden tests the agent never sees.', 'its ⓘ says what it is, in plain words');
+  assert.equal(await tasksRepo.getByTestId('test-repo-what').textContent(), 'A small test repo with hidden tests.', 'its ⓘ says what it is, in plain words, without naming it twice');
   await assert.visible(page.getByTestId('trials-estimate').getByText(/^= 15 trials$/), 'beside Approve: the trials a run takes');
-  assert.equal(await page.getByTestId('trials-estimate-full').textContent(), '5 tasks × 3 trials = 15 trials · cost and time known after a Test draft or a run.', 'its ⓘ: tasks × trials, cost unknown until measured');
-  assert.equal(await page.getByTestId('trials-help').textContent(), 'Start with 1 trial per task for a quick baseline; use 3 to measure flakiness.', 'and start with 1, use 3 for flakiness');
+  assert.equal(await page.getByTestId('trials-estimate-full').count(), 0, 'its ⓘ doesn\'t repeat the sum beside it');
+  assert.equal(await page.getByTestId('trials-help').textContent(), '1 per task for a quick baseline; 3 to measure flakiness.', 'its ⓘ: start with 1, use 3 for flakiness');
   await page.getByRole('button', { name: 'What a run takes' }).hover();
   await assert.visible(page.getByTestId('trials-help'), 'hovering the ⓘ shows it');
   await shot('trials-tip');
   await page.mouse.move(0, 0);
   const glance = page.getByTestId('studio-glance');
-  await assert.visible(glance.getByTestId('glance-line').getByText(/^\d+ rubric criteri(on|a)( · \d+ required)? · passes at \d+%$/), 'what a pass takes sums up in one line at the top');
+  assert.equal(await glance.getByTestId('glance-line').count(), 0, 'no summary line at the top: Rubric and limits says it once');
+  await assert.visible(page.getByRole('region', { name: 'Rubric and limits' }).locator('summary').getByText(/^· passes at \d+% · \d+ min a trial · \$[\d.]+ a run$/), 'its summary: the pass bar and the limits, in one line');
   assert.equal(await glance.getByTestId('rubric-item').count(), 0, 'the rubric shows once, further down, not again at the top');
   const firstTask = await page.locator('[data-task]').first().boundingBox();
   const viewportHeight = await page.evaluate(() => window.innerHeight);
   assert.ok(firstTask && firstTask.y < viewportHeight, 'the first task is above the fold', JSON.stringify({ firstTask, viewportHeight }));
-  assert.ok(/^Test draft: runs each task's reference fix \(a correct answer the task comes with\) once, and one real trial, so you see cost and time before approving\. Optional\.$/.test((await page.getByTestId('test-draft-help').textContent()) ?? ''), 'the ⓘ beside Test draft says what it does');
+  assert.ok(/^Test draft: runs each reference fix and one trial, to see cost and time\. Optional\.$/.test((await page.getByTestId('test-draft-help').textContent()) ?? ''), 'the ⓘ beside Test draft says what it does');
   await page.getByRole('button', { name: 'What Test draft does' }).focus();
   await assert.visible(page.getByTestId('test-draft-help'), 'and shows it on keyboard focus');
   await page.keyboard.press('Escape');
@@ -91,12 +93,12 @@ export default async ({ page, assert, shot, eventually, run }) => {
   assert.ok(landed && landed.y >= under && landed.y < under + 60, 'Rubric and limits ↓ scrolls to the editable rubric and limits, just under the header', JSON.stringify({ landed, under }));
   await assert.visible(rubricAndLimits.getByLabel('Minutes a trial'), 'where the limits are edited');
   await assert.visible(rubricAndLimits.getByLabel('Pass at least'), 'and the pass policy');
-  await assert.visible(rubricAndLimits.getByTestId('glance-fixture').getByText(/^Trials run on bug-fix-eval, a small test repository that comes with Skiller/), 'with the repository trials run on, in plain words');
+  await assert.visible(rubricAndLimits.getByTestId('glance-fixture').getByText(/^Trials run on bug-fix-eval, copied fresh each time\.$/), 'with the repository trials run on, in plain words');
   await shot('rubric-and-limits');
-  await task('off-by-one').getByText('Setup and checks').click();
+  await task('off-by-one').locator('summary', { hasText: /Details$/ }).click();
   await assert.visible(task('off-by-one').getByText(/QA proof attached/), 'the answer (QA needs proof) became a code check');
   await assert.visible(page.getByRole('region', { name: 'Rubric' }).getByText('Root cause and a minimal diff'), 'the rubric shows its criteria');
-  await assert.visible(page.getByRole('region', { name: 'Rubric' }).getByText(/or unknown when it can't tell/), 'and says a judge may answer unknown');
+  await assert.visible(page.getByRole('region', { name: 'Rubric' }).getByText('Rubric · 0–4 per criterion', { exact: true }), 'and its scale, once');
   assert.equal(await page.getByRole('button', { name: /^Approve v1/ }).count(), 1, 'the person approves: the agent never does');
   await shot('draft-v1');
 
@@ -150,7 +152,6 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await assert.visible(test.getByTestId('test-trial').getByText(/^One trial of off-by-one: pass in \d+s, cost \$\d/), 'one trial measured its time and cost');
   assert.equal(await task('off-by-one').getByTestId('task-meta').getByText(/reference fix/).count(), 0, 'a passing reference fix needs nothing from you, so its card stays quiet');
   await assert.visible(page.getByTestId('trials-estimate').getByText(/^= 15 trials ≈ \$/), 'and the estimate has a cost from the measured trial');
-  assert.ok(/^5 tasks × 3 trials = 15 trials ≈ \$/.test((await page.getByTestId('trials-estimate-full').textContent()) ?? ''), 'its ⓘ shows the sum behind it');
   await shot('test-done');
 
   // --- Approve: the summary first, bound to the digest.
@@ -169,7 +170,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   assert.equal(await approve.getByTestId('approval-checks-help').textContent(), 'A trial fails if any one fails.', 'and its ⓘ says a trial fails on any one');
   await assert.visible(checks.locator('[data-check="hidden-tests"]').getByText('hidden tests pass', { exact: true }), 'in the run page\'s words');
   await assert.visible(checks.locator('[data-check="qa-proof"]').getByText(/^QA proof attached( · \d+ of \d+ tasks)? · required$/), 'QA proof among them, marked required');
-  assert.ok(/^QA proof is required: the agent must put the real test output in its PR/.test((await approve.getByTestId('approval-qa-proof').textContent()) ?? ''), 'and its ⓘ says what QA proof asks before a baseline runs');
+  assert.ok(/^QA proof required: the PR must hold the real test output, or the trial fails\.$/.test((await approve.getByTestId('approval-qa-proof').textContent()) ?? ''), 'and its ⓘ says what QA proof asks before a baseline runs');
   await assert.visible(approve.getByTestId('approve-does').getByText(/^Locks v1 for runs; nothing runs yet/), 'beside Approve: it locks the tasks and runs nothing yet');
   await assert.visible(approve.getByTestId('approve-does').getByTestId('skills-untouched'), 'and your skills aren\'t touched');
   await shot('approve-checks');
@@ -328,7 +329,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   fs.writeFileSync(v1Path, JSON.stringify(tampered, null, 2));
   await page.getByRole('button', { name: 'Open suite' }).click();
   await page.getByRole('button', { name: 'Run one trial' }).click();
-  await assert.visible(page.getByRole('alert').filter({ hasText: /doesn't match its approval: its digest is [0-9a-f]{12}, approved [0-9a-f]{12}\. It changed after approval/ }), 'a run of a suite changed after approval is refused, naming both digests');
+  await assert.visible(page.getByRole('alert').filter({ hasText: /changed after approval\. Approve it again before a run\./ }), 'a run of a suite changed after approval is refused, naming both digests');
   await assert.visible(summary.getByText(/^v1 · approved by /), 'and Eval Studio stays on the suite: no run started');
   await shot('digest-mismatch');
   fs.writeFileSync(v1Path, v1Text);
@@ -374,7 +375,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   // A quick draft: 3 tasks, asked of the agent and drafted.
   await page.getByText('Set up a deep check', { exact: true }).click();
   await draftMenu.getByRole('radio', { name: 'Quick draft (3 tasks)' }).click();
-  await assert.visible(draftMenu.getByText('A quick draft is a fast first deep check; add tasks later.'), 'beside it, why to pick a quick draft');
+  await assert.visible(draftMenu.getByText('Add tasks later.'), 'beside it, that a quick draft grows later');
   await shot('draft-menu-quick');
   const quickTarget = draftMenu.getByRole('button').filter({ hasNotText: /^bald-mode$/ }).first();
   const quickName = ((await quickTarget.textContent()) ?? '').trim();

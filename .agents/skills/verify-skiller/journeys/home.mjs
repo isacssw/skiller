@@ -30,7 +30,7 @@ export default async ({ page, assert, shot, run }) => {
   await assert.visible(places.getByRole('button', { name: 'Skills' }).and(page.locator('[aria-current="page"]')), 'and marks it');
   await assert.visible(page.getByRole('button', { name: 'Settings' }), 'Settings sits in the footer');
   assert.equal(await page.getByTestId('team-tile').count(), 0, 'no Team tile until a team is connected');
-  assert.equal(await text('skill-summary'), '8 of yours · last 30 days of Claude Code and Codex logs', 'one line: how many, and the window and logs the uses come from');
+  assert.equal(await text('skill-summary'), '8 of yours', 'one line: how many (the Used tile\'s ⓘ names the logs)');
   assert.equal(await text('strip-used-number'), '4', 'Used: 4 skills loaded in the last 30 days');
   assert.equal(await text('strip-quiet-number'), '4', 'Quiet: 4 none of your agents loaded');
   assert.equal(await text('strip-checked-number'), '0', 'Checked: none yet');
@@ -51,7 +51,7 @@ export default async ({ page, assert, shot, run }) => {
   await assert.visible(detail.getByRole('tab', { name: 'Map' }), 'bald-mode calls other skills: it has a Map tab');
   await detail.getByRole('tab', { name: 'Map' }).click();
   await shot('map-tab');
-  await detail.getByRole('button', { name: 'Open the map' }).click();
+  await detail.getByRole('button', { name: 'Open map', exact: true }).click();
   await assert.visible(page.getByTestId('view-bar'), 'the map opens with a back bar');
   await assert.visible(page.getByTestId('workflow-summary').getByText(/\d+ skills · \d+ docs · \d+ calls/), 'bald-mode\'s map');
   await assert.visible(places.getByRole('button', { name: 'Skills' }).and(page.locator('[aria-current="page"]')), 'the sidebar still marks Skills: the map is part of a skill');
@@ -91,7 +91,7 @@ export default async ({ page, assert, shot, run }) => {
 
   // --- An empty home.
   await reseed();
-  await assert.visible(page.getByTestId('skills-empty').getByText('No skills yet. + Add skill brings one from GitHub, or makes a new one.'), 'empty home: one line on what to do', 30000);
+  await assert.visible(page.getByTestId('skills-empty').getByText('No skills yet.', { exact: true }), 'empty home: one line on what to do', 30000);
   assert.equal(await page.getByTestId('skills-strip').count(), 0, 'and no strip of zeros');
   await shot('home-empty');
 };

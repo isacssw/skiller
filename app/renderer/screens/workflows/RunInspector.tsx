@@ -122,13 +122,13 @@ export function RunInspector({ runId, team, onClose, onOpenRun, baseline, onBase
                           </button>
                         ))}
                       </div>
-                      {failed ? <p className="mt-1 text-grave">Task failed; stage unknown: the trial's artifacts don't name the stage.</p> : null}
+                      {failed ? <p className="mt-1 text-grave">Task failed; stage unknown.</p> : null}
                     </li>
                   );
                 })}
               </ul>
             </div>
-            {onSkill && failedTasks(run.grid).length > 0 ? <Button onClick={() => setFixing(true)}>Ask the agent to propose a fix…</Button> : null}
+            {onSkill && failedTasks(run.grid).length > 0 ? <Button onClick={() => setFixing(true)}>Propose a fix…</Button> : null}
             {onOpenRun ? <Button tone="handle" onClick={() => onOpenRun(runId)}>Open transcripts</Button> : <p className="text-xs text-fog">Ran on {team}: its transcripts are under Team deep checks.</p>}
             {fixing && onSkill ? <ProposeDialog skills={Object.keys(m.revisions)} runId={runId} goal={fixGoal(m.number, run.grid)} onClose={() => setFixing(false)} onStarted={(p) => onSkill(p.skill)} /> : null}
           </>

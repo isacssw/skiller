@@ -85,7 +85,7 @@ export default async ({ page, assert, shot, run, log }) => {
       await page.getByTestId('check-run').waitFor({ timeout: 30000 }); await snap('check-drafted');
       await page.getByTestId('check-run').click();
       await page.getByTestId('check-score').waitFor({ timeout: 60000 }); await snap('check-score');
-      await detail.getByRole('button', { name: /^Compare answers/ }).first().click();
+      await detail.getByTestId('compare-open').first().click();
       await page.waitForTimeout(4000); await snap('check-compare');
       await page.keyboard.press('Escape');
     });

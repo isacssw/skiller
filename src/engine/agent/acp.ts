@@ -217,7 +217,7 @@ export function createAcpBackend({ agent, launch, model = null, spawn = defaultS
     started.stderr?.on('data', (chunk: Buffer) => { stderr = `${stderr}${chunk.toString()}`.slice(-4000); });
     const gone = new Promise<never>((_resolve, reject) => {
       started.once('error', (error: NodeJS.ErrnoException) => {
-        const why = error.code === 'ENOENT' ? `Skiller can't find \`${launch.command}\`. Install ${agent.name}, or pick another agent in Settings.` : `${agent.name} couldn't start: ${error.message}`;
+        const why = error.code === 'ENOENT' ? `No \`${launch.command}\`. Install ${agent.name}, or pick another agent in Settings.` : `${agent.name} couldn't start: ${error.message}`;
         if (child === started) agentGone(why);
         reject(new Error(why));
       });
@@ -251,7 +251,7 @@ export function createAcpBackend({ agent, launch, model = null, spawn = defaultS
       const available = Array.isArray(modes.availableModes) ? modes.availableModes.filter(isRecord).map((m) => str(m.id)) : [];
       const readOnly = access === 'read-only' ? available.find((id) => /^read-?only$/i.test(id)) : undefined;
       const asking = readOnly ?? (PERMISSIVE.test(current) ? available.find((id) => /^(default|manual|ask)$/i.test(id)) : current);
-      if (!asking) throw new Error(`${agent.name} runs in "${current}" mode and has none that asks before using tools, so Skiller can't run it safely.`);
+      if (!asking) throw new Error(`${agent.name} has no mode that asks before using tools, so it can't run safely.`);
       if (asking !== current) await conn.request('session/set_mode', { sessionId, modeId: asking });
     }
     if (model) {
@@ -294,7 +294,7 @@ export function createAcpBackend({ agent, launch, model = null, spawn = defaultS
   const cwds = new Map<string, string>();
   const get = (id: string): Session => {
     const s = sessions.get(id);
-    if (!s) throw new Error(`${agent.name} has no session ${id}: it ended when Skiller restarted or the agent stopped.`);
+    if (!s) throw new Error(`${agent.name}'s session ${id} ended. Ask again.`);
     return s;
   };
 

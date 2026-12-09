@@ -138,9 +138,9 @@ export function primaryAction(view: Pick<ScoreView, 'suite' | 'running'> | undef
 
 /** With no run yet, the next step in words, naming the header's button: Draft eval, Review draft, Run eval, View run. */
 export function emptyNext(view: Pick<ScoreView, 'suite' | 'running'> | undefined, noSuite?: string): string {
-  if (view?.running) return 'A run is going: View run to follow it.';
+  if (view?.running) return 'A run is going.';
   if (!view?.suite) return noSuite ?? 'Deep check to score it.';
-  return view.suite.approved !== null ? 'Run deep check to score it.' : `Review draft to approve suite v${view.suite.version}, then run it.`;
+  return view.suite.approved !== null ? 'Run deep check to score it.' : `Review draft v${view.suite.version}, then run it.`;
 }
 
 /**

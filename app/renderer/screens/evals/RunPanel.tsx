@@ -3,10 +3,10 @@ import type { Workflow } from '../../../../src/core/types.ts';
 import type { Grade } from '../../../../src/engine/model.ts';
 import type { RunView, TrialView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Badge, Button, EditMenu, SkillsTouch, StateMark, Eyebrow, InfoTip, Input, PageHeader, ProposeDialog, Tile, cx, failedTasks, fixGoal, runSkills, when, arrowFocus } from '../../ui/index.ts';
+import { Badge, Button, EditMenu, StateMark, Eyebrow, InfoTip, Input, PageHeader, ProposeDialog, Tile, cx, failedTasks, fixGoal, runSkills, when, arrowFocus } from '../../ui/index.ts';
 import {
-  CELL, CHECK_LABEL, CRITERION_MET_HELP, checkSummary, changedLabel, criterionCells, criterionName, limitsLine, NOT_FULLY_SCORED_HELP, compareTarget, duration, eventBadge, failuresFirst, money, percent, rowTrial,
-  rubricCountsLine, runGoing, runMove, runPrimary, runStatusWord, runSubtitle, runVerdict, showPassK, taskWhyLine, trialsPassed, type Mark,
+  CELL, CHECK_LABEL, CRITERION_MET_HELP, checkSummary, changedLabel, criterionCells, criterionName, limitsLine, NOT_FULLY_SCORED_HELP, compareTarget, duration, eventBadge, failuresFirst, money, rowTrial,
+  rubricCountsLine, runGoing, runMove, runPrimary, runStatusWord, runSubtitle, runVerdict, taskWhyLine, trialsPassed, type Mark,
 } from './evals.logic.ts';
 import { usePoll } from './usePoll.ts';
 
@@ -30,7 +30,7 @@ export function RunPanel({ runId, initialTrial, onBack, onSuite, onSkill, onComp
   const markTask = (task: string, action: 'validate' | 'regression') => {
     setFailed(undefined);
     bridge().api.markTask({ suiteId: runSuite, task, action }).then((v) => {
-      setGrown(`${action === 'validate' ? `Marked ${task} as a fair test` : `Moved ${task} to regression`} in v${v.suite?.version ?? '?'}, a draft: approve it in the deep check before it runs.`);
+      setGrown(`${action === 'validate' ? `Marked ${task} as a fair test` : `Moved ${task} to regression`} in v${v.suite?.version ?? '?'}, a draft: approve it to run.`);
       reload();
     }, (e: unknown) => setFailed(errorText(e)));
   };
@@ -64,13 +64,13 @@ export function RunPanel({ runId, initialTrial, onBack, onSuite, onSkill, onComp
           title={`Run #${m.number} · ${m.suite.title} v${m.suite.version}`}
           back={{ label: 'All deep checks', onClick: onBack }}
           wrap
-          summary={<p className="mt-1"><SkillsTouch writes={false} /></p>}
+          summary={null}
         >
           <>
             <Button tone="ghost" size="sm" onClick={() => onSuite(m.suite.id)}>Open suite</Button>
             {going ? <Button tone="handle" onClick={cancel} disabled={cancelling}>{cancelling ? 'Cancelling…' : 'Cancel (keep finished trials)'}</Button> : null}
             {!going && onSkill && failedCount > 0 && skills.length ? <EditMenu skills={skills} onSkill={onSkill} /> : null}
-            {!going && onSkill && failedCount > 0 ? <Button tone={primary === 'fix' ? 'primary' : 'handle'} onClick={() => setFixing(true)}>Ask the agent to propose a fix…</Button> : null}
+            {!going && onSkill && failedCount > 0 ? <Button tone={primary === 'fix' ? 'primary' : 'handle'} onClick={() => setFixing(true)}>Propose a fix…</Button> : null}
             {comparing && onCompare && !going ? <Button tone="primary" onClick={() => onCompare(comparing)}>Compare before / after</Button> : null}
           </>
         </PageHeader>
@@ -84,7 +84,7 @@ export function RunPanel({ runId, initialTrial, onBack, onSuite, onSkill, onComp
             {run.changed.length ? (
               <p className="flex items-center gap-1.5 text-xs text-fog" data-testid="run-changed">
                 <span aria-hidden className="text-grave">●</span>{changedLabel(run.changed)}
-                <InfoTip label="What changed">Changed between the suite's approval and this run: {run.changed.join(', ')}.</InfoTip>
+                <InfoTip label="What changed">Changed since approval: {run.changed.join(', ')}.</InfoTip>
               </p>
             ) : null}
           </div>
@@ -199,7 +199,7 @@ function VerdictLine({ run, going }: { run: RunView; going: boolean }) {
     parts.push({ key: 'status', node: <span className="inline-flex items-center gap-1"><Glyph mark={v} /><span className={cx('font-semibold', TONE[v.tone])} data-testid="run-status">{v.word}</span><InfoTip label="What the verdict means">{v.why}</InfoTip></span> });
   } else {
     const word = runStatusWord(run.status, run.partial);
-    const why = run.partial ? 'A partial run: kept as evidence of what ran, never counted as a pass.' : s?.why ?? null;
+    const why = run.partial ? 'Partial: it never counts as a pass.' : s?.why ?? null;
     parts.push({ key: 'status', node: <span className="inline-flex items-center gap-1"><Glyph mark={{ glyph: run.status === 'errored' ? '✗' : '○', tone: run.status === 'errored' ? 'blood' : 'grave' }} /><span className={cx('font-medium', run.status === 'errored' ? 'text-blood-hot' : 'text-bone')} data-testid="run-status">{word}</span>{why ? <InfoTip label="What this means">{why}</InfoTip> : null}</span> });
   }
   if (s) {
@@ -210,7 +210,6 @@ function VerdictLine({ run, going }: { run: RunView; going: boolean }) {
         <InfoTip label="About the rubric"><span data-testid="rubric-counts">The judge's score out of 100; {rubricCountsLine(s.rubric)}.</span>{s.rubric.unknown ? <> {NOT_FULLY_SCORED_HELP}</> : null}</InfoTip>
       </span>
     ) });
-    if (showPassK(s)) parts.push({ key: 'passk', node: <span data-testid="result-passk" title="pass@3: the chance at least one of 3 tries passes. pass^3: the chance all 3 pass.">pass@3 {percent(s.passAt3)} · pass^3 {percent(s.passHat3)}</span> });
     const move = runMove(s, run.compare);
     if (move) {
       parts.push({ key: 'move', node: (
@@ -303,7 +302,7 @@ function Transcript({ runId, task, attempt, criteria, onClose, onGrown, info, on
     setFailed(undefined);
     bridge().api.addFailureAsTask({ runId, task, attempt }).then((v) => {
       const added = v.suite?.tasks.at(-1);
-      onGrown(`Added ${added?.id ?? 'the failure'} to v${v.suite?.version ?? '?'}, a draft: approve it in the deep check before it runs.`);
+      onGrown(`Added ${added?.id ?? 'the failure'} to v${v.suite?.version ?? '?'}, a draft: approve it to run.`);
     }, (e: unknown) => setFailed(errorText(e)));
   };
   const start = t?.startedAt ? Date.parse(t.startedAt) : null;
@@ -338,18 +337,18 @@ function Transcript({ runId, task, attempt, criteria, onClose, onGrown, info, on
             {info?.inSuite && !info.validated ? (
               <div className="space-y-1" data-testid="fair-test">
                 <Button size="sm" onClick={() => onMark('validate')}>Mark as fair test</Button>
-                <p className="text-xs text-grave">You read this task and agree it tests the right thing. Saves a new draft of the suite to approve.</p>
+                <p className="text-xs text-grave">It tests the right thing. Saves a draft to approve.</p>
               </div>
             ) : null}
             {info?.inSuite && info.validated && info.reliable && info.class === 'capability' ? (
               <div className="space-y-1">
                 <Button size="sm" onClick={() => onMark('regression')}>Move to regression</Button>
-                <p className="text-xs text-grave">It passes reliably: keep it as a check that must go on passing.</p>
+                <p className="text-xs text-grave">It passes reliably: keep it as a regression check.</p>
               </div>
             ) : null}
             {t.grades.length ? (
               <div>
-                <Eyebrow className="mb-1">Grades · Agree or Disagree on each model grade; the grade itself never changes</Eyebrow>
+                <Eyebrow className="mb-1">Grades · your answer never changes the grade</Eyebrow>
                 <ul className="space-y-2 text-sm" aria-label="Grades">
                   {t.grades.map((g) => (
                     <GradeRow key={`${g.grader}-${g.criterion}`} grade={g} label={criteria[g.criterion] ?? g.criterion}

@@ -79,14 +79,14 @@ const rightOf = (r: Pick<ResultRecord, 'state' | 'should'>): boolean | null =>
 /** Parses the drafting agent's ```skiller-check block: three prompts that should fire, three that shouldn't. */
 export function parseCheckDraft(text: string): CheckPrompt[] {
   const m = /```skiller-check\s*\n([\s\S]*?)\n```/.exec(text);
-  if (!m?.[1]) throw new Error('The agent answered without the six prompts. Draft again, or write them yourself.');
+  if (!m?.[1]) throw new Error('The agent sent no prompts. Draft again, or write your own.');
   let data: unknown;
-  try { data = JSON.parse(m[1]); } catch { throw new Error('The agent\'s prompts weren\'t valid JSON. Draft again, or write them yourself.'); }
+  try { data = JSON.parse(m[1]); } catch { throw new Error('The agent\'s prompts weren\'t valid JSON. Draft again, or write your own.'); }
   if (!isRecord(data)) throw new Error('The agent\'s prompts weren\'t a list. Draft again.');
   const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter(isString).map((s) => s.trim()).filter(Boolean).slice(0, PER_KIND) : []);
   const should = list(data.should);
   const shouldNot = list(data.shouldNot ?? data.should_not);
-  if (should.length === 0 || shouldNot.length === 0) throw new Error('The agent needs to give prompts of both kinds. Draft again, or write them yourself.');
+  if (should.length === 0 || shouldNot.length === 0) throw new Error('The agent sent only one kind of prompt. Draft again, or write your own.');
   return [...should.map((t, i) => ({ id: `s${i + 1}`, text: t, should: true })), ...shouldNot.map((t, i) => ({ id: `n${i + 1}`, text: t, should: false }))];
 }
 
@@ -140,7 +140,7 @@ export function createChecks(ctx: ChecksContext) {
     const scan = ctx.scan();
     const skill = scan.skills.find((s) => s.name === name && !s.builtIn) ?? scan.skills.find((s) => s.name === name);
     const copy = skill ? skill.copies.find(isYourCopy) ?? skill.copies[0] : undefined;
-    if (!skill || !copy) throw new Error(`Skiller found no skill named ${name}.`);
+    if (!skill || !copy) throw new Error(`No skill named ${name}.`);
     return { skill, dir: copy.realPath, hash: copy.hash };
   };
 
@@ -294,9 +294,9 @@ export function createChecks(ctx: ChecksContext) {
         state = await backend.wait(id, 500);
         if (state.status !== 'running') break;
         if (signal.aborted) throw new Error('Stopped.');
-        if (Date.now() > deadline) throw new Error('The agent took longer than 5 minutes to draft. Draft again, or write them yourself.');
+        if (Date.now() > deadline) throw new Error('The agent took over 5 minutes. Draft again, or write your own.');
       }
-      if (state.status === 'waiting') throw new Error('The agent asked a question instead of drafting. Draft again, or write them yourself.');
+      if (state.status === 'waiting') throw new Error('The agent asked a question instead. Draft again, or write your own.');
       const reply = state.entries.filter((e) => e.role === 'assistant').at(-1)?.text ?? state.answer ?? '';
       if (!reply && state.error) throw new Error(`The agent stopped: ${state.error}`);
       return reply;
@@ -327,7 +327,7 @@ export function createChecks(ctx: ChecksContext) {
         const drafted = parseCheckDraft(reply);
         const seen = new Set(had.map((p) => p.text.trim().toLowerCase()));
         const added = drafted.filter((p) => !seen.has(p.text.trim().toLowerCase())).map((p) => ({ ...p, id: `f${p.id}` }));
-        if (fresh && added.length === 0) throw new Error('The agent repeated the prompts you have. Draft again, or write new ones yourself.');
+        if (fresh && added.length === 0) throw new Error('The agent repeated your prompts. Draft again, or write your own.');
         const f = read(skill);
         write({ ...f, prompts: fresh ? [...had, ...added].slice(0, 12) : drafted, draftedBy: choice.label });
         drafting.delete(skill);
@@ -468,7 +468,7 @@ export function createChecks(ctx: ChecksContext) {
   const compare = (skill: string, promptId: string, withOthers: boolean): void => {
     const key = `${skill}\n${promptId}`;
     if (comparing.has(key)) throw new Error('Those answers are being compared.');
-    if (running.has(skill)) throw new Error('Wait for the check to finish, or cancel it, before comparing answers.');
+    if (running.has(skill)) throw new Error('Wait for the check, or cancel it.');
     const why = blocked();
     if (why) throw new Error(why);
     const choice = chooseTrialAgent(home);
@@ -576,13 +576,13 @@ export function createChecks(ctx: ChecksContext) {
   return {
     check: async (skill: string): Promise<CheckView> => view(skill),
     draftCheck: async (skill: string, options?: { fresh?: boolean }): Promise<CheckView> => {
-      if (options?.fresh && running.has(skill)) throw new Error('Wait for the check to finish, or cancel it, before adding prompts.');
+      if (options?.fresh && running.has(skill)) throw new Error('Wait for the check, or cancel it.');
       draft(skill, options?.fresh === true);
       return view(skill);
     },
     saveCheckPrompts: async ({ skill, prompts }: { skill: string; prompts: CheckPrompt[] }): Promise<CheckView> => {
       skillOf(skill);
-      if (running.has(skill)) throw new Error('Wait for the check to finish, or cancel it, before changing its prompts.');
+      if (running.has(skill)) throw new Error('Wait for the check, or cancel it.');
       const f = read(skill);
       write({ ...f, prompts: cleanPrompts(prompts) });
       drafting.delete(skill);
@@ -599,7 +599,7 @@ export function createChecks(ctx: ChecksContext) {
       // A judgment needs two answers: an error or a cancel on either side is nothing to judge.
       if (c.with.state !== 'done' || c.without.state !== 'done') throw new Error('One side has no answer. Compare again.');
       // With the skill installed but never loaded, both answers are without it: nothing about the skill to judge.
-      if (!c.with.loaded) throw new Error(`The agent didn't load ${skill} on the with side, so both answers are without it.`);
+      if (!c.with.loaded) throw new Error(`The agent didn't load ${skill}, so both answers are without it.`);
       c.pick = pick;
       write(f);
       return view(skill);

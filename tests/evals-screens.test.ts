@@ -20,8 +20,8 @@ test('Approve lists the code checks in the run page\'s words, and says when QA p
     { check: 'qa-proof', text: 'QA proof attached · 3 of 5 tasks' },
   ]);
   assert.equal(qaProofLine(checks).required, true);
-  assert.match(qaProofLine(checks).text, /^QA proof is required: .*test output.*or the trial fails\.$/);
-  assert.deepEqual(qaProofLine([{ check: 'hidden-tests', tasks: 5 }]), { text: 'QA proof isn\'t checked: no task asks the agent to prove it QA\'d its fix.', required: false });
+  assert.match(qaProofLine(checks).text, /^QA proof required: .*test output, or the trial fails\.$/);
+  assert.deepEqual(qaProofLine([{ check: 'hidden-tests', tasks: 5 }]), { text: 'QA proof isn\'t checked.', required: false });
 });
 
 test('a run sums up each code check over its trials, so work done shows apart from a failed QA proof', () => {
@@ -40,12 +40,9 @@ test('a run sums up each code check over its trials, so work done shows apart fr
 
 test('Eval Studio says what the test repository is and why trials run there, before and after a draft lands', () => {
   const task = { fixture: { repo: 'bug-fix-eval', commit: 'x', reset: '' } };
-  assert.deepEqual(testRepoLines([task, task]), [
-    'Trials run on bug-fix-eval, a small test repository that comes with Skiller, with hidden tests the agent never sees.',
-    'Each trial gets a fresh copy, so every run is graded the same way and your own code is never touched.',
-  ]);
-  assert.equal(testRepoLines([])[0], 'Trials run on a small test repository that comes with Skiller, with hidden tests the agent never sees.');
-  assert.match(testRepoLines([task, { fixture: { ...task.fixture, repo: 'other' } }])[0], /^Trials run on bug-fix-eval, other, small test repositories that come with Skiller/);
+  assert.deepEqual(testRepoLines([task, task]), ['A small test repo with hidden tests.', 'Each trial gets a fresh copy; your code is never touched.'], 'one repository, named beside the ⓘ, not again in it');
+  assert.equal(testRepoLines([])[0], 'A small test repo with hidden tests.');
+  assert.equal(testRepoLines([task, { fixture: { ...task.fixture, repo: 'other' } }])[0], 'Small test repos with hidden tests.');
 });
 
 test('Draft eval offers a quick draft of 3 tasks beside the full one, which leaves the count to the agent', () => {
@@ -148,7 +145,7 @@ test('status reads as a glyph and a short label: a changed skill, a run row, a n
   assert.deepEqual(latestRunLine([{ number: 2, status: 'complete', partial: false, counts, suite: 's', version: 1 }], new Map([['s', 'Fix a reported bug']])),
     { glyph: '✗', tone: 'blood', text: 'Run #2 · 0 of 2 trials passed · Fix a reported bug' });
   assert.equal(latestRunLine([], new Map()), null);
-  assert.deepEqual(noticeLabel('Changed since drafting: show-me-your-work.'), { label: 'show-me-your-work changed', tip: 'It changed after these tasks were drafted: check they still fit it.' }, 'the tip says what to do, not the label again');
+  assert.deepEqual(noticeLabel('Changed since drafting: show-me-your-work.'), { label: 'show-me-your-work changed', tip: 'Check the tasks still fit it.' }, 'the tip says what to do, not the label again');
   assert.equal(withoutRepeats('This Mac, in the sandbox · Scripted agent · scripted'), 'This Mac, in the sandbox · Scripted agent');
   assert.equal(withoutRepeats('This Mac · Claude Code · opus'), 'This Mac · Claude Code · opus');
   assert.deepEqual(noticeLabel('Not tried yet: Test draft runs each task\'s reference fix once. You can approve without it.'), { label: 'Not tried yet', tip: 'Test draft runs each task\'s reference fix once. You can approve without it.' });

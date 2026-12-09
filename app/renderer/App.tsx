@@ -180,7 +180,7 @@ export function App() {
   const endTour = (state: 'done' | 'skipped', exit: TourExit = { to: 'skills' }) => {
     setTour((t) => (t ? { ...t, state, show: false } : t));
     void bridge().api.setOnboarding({ state }).catch(() => {});
-    if (state === 'skipped') setToast({ text: 'Tour skipped. Settings › General has it.' });
+    if (state === 'skipped') setToast({ text: 'Tour skipped.' });
     if (exit.to === 'agent-settings') { setSettingsTab('agent'); go({ screen: 'settings' }); }
     else go({ screen: 'skills', ...(exit.to === 'skills' && exit.select ? { select: exit.select } : {}) });
     if (exit.to === 'add') setAdding(true);

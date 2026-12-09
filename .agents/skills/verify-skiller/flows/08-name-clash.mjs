@@ -5,12 +5,12 @@ export const useCase = {
   id: '08',
   title: 'Resolve two skills that share a name',
   who: 'A developer who has two different skills both called handoff, one in ~/.agents and one in ~/.claude.',
-  goal: 'Understand the clash and rename one copy so each agent loads the skill they expect.',
+  goal: 'See the two skills named handoff and rename one so each agent loads the skill they expect.',
   preconditions: 'The sample home: ~/.agents/skills/handoff hands a task to another agent; ~/.claude/skills/handoff writes an end-of-day note.',
   steps: [
     'On Skills, handoff is marked "same name ×2". Open it.',
-    'On the Installs tab, read the clash and the two copies.',
-    'Click Resolve clash… and choose Rename your copy.',
+    'On the Installs tab, read Same name ×2 and the two copies.',
+    'Click Resolve… and choose Rename your copy.',
     'Pick ~/.claude/skills/handoff and name it end-of-day-note.',
     'Click Preview and read the exact rename.',
     'Click Rename, then Done.',
@@ -21,7 +21,7 @@ export const useCase = {
     'Skills lists handoff and end-of-day-note; the "same name ×2" flag is gone.',
   ],
   checks: [
-    'Keep both is offered as the other choice (for when the clash is on purpose).',
+    'Keep both is offered as the other choice (for when the same name is on purpose).',
     'The preview shows the exact paths before anything changes.',
     'Undo is offered after the rename.',
   ],
@@ -42,14 +42,14 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await detail.getByRole('tab', { name: 'Installs' }).click();
-  await assert.visible(detail.getByText(/look like different skills/), 'the detail explains the clash');
+  await assert.visible(detail.getByText(/^Two different skills named handoff\. An agent that loads both sees two\.$/), 'the detail says what same name means');
   await assert.visible(detail.getByText('~/.agents/skills/handoff').first(), 'one copy in ~/.agents');
   await assert.visible(detail.getByText('~/.claude/skills/handoff').first(), 'one in ~/.claude');
   await shot('clash');
 
   await step();
-  await detail.getByRole('button', { name: 'Resolve clash…' }).click();
-  const clash = page.getByRole('dialog', { name: 'Resolve clash' });
+  await detail.getByRole('button', { name: 'Resolve…', exact: true }).click();
+  const clash = page.getByRole('dialog', { name: 'Same name' });
   await assert.visible(clash.getByRole('radio', { name: 'Keep both' }), 'Keep both is the other choice');
   await clash.getByRole('radio', { name: 'Rename your copy' }).check();
 

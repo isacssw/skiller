@@ -24,7 +24,7 @@ export const useCase = {
     'The tour ends on the skill\'s Check tab with the same score, in under 10 minutes from launch.',
   ],
   checks: [
-    'Nothing runs before Run; Run says its limits first (6 prompts · ≤ 2 min each · ≤ $1).',
+    'Nothing runs before Run; Run says its limits first (≤ 2 min each · ≤ $1).',
     'The skill folder is not changed by the check.',
     'Each prompt shows what the agent did: fired, missed or quiet.',
   ],
@@ -53,7 +53,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await assert.visible(at('skills'), 'your skills');
-  await assert.visible(page.getByTestId('tour-used-line').getByText(/Your agents loaded/), 'which your agents loaded in the last 30 days');
+  await assert.visible(page.getByTestId('tour-used-line').getByText(/used in the last 30 days/), 'which your agents used in the last 30 days');
   const first = (await page.getByTestId('tour-used').getByRole('listitem').first().innerText()).replace(/\s+/g, ' ').trim();
   assert.ok(/^bald-mode 4×$/.test(first), `most used first: ${first}`);
   await say('From your Claude Code and Codex session logs, read-only.');
@@ -78,7 +78,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await assert.visible(page.getByTestId('tour-prompts'), 'the agent drafts six prompts', 30000);
   assert.equal(await page.getByTestId('tour-prompts').getByRole('listitem').count(), 6, 'six prompts');
-  await assert.visible(page.getByTestId('tour-cap').getByText(/^6 prompts · ≤ 2 min each · ≤ \$1 · on Claude Code$/), 'Run says its limits first');
+  await assert.visible(page.getByTestId('tour-cap').getByText(/^≤ 2 min each · ≤ \$1 · Claude Code$/), 'Run says its limits first');
   await shot('prompts');
   await primary.click();
   await assert.visible(page.getByTestId('tour-score'), 'one Run: a score', 60000);

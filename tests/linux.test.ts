@@ -339,7 +339,7 @@ test('without a sandbox (Linux), Settings claims no coverage and says trials are
   assert.equal(check.blocked, NO_SANDBOX.trial, 'the Check tab says why it can\'t run, and runs nothing');
   await assert.rejects(engine.saveCheckPrompts({ skill: 'architect', prompts: [{ id: 'a', text: 'Shape this change.', should: true }] }).then(() => engine.runCheck('architect')), /sandbox|Linux/i);
   if (process.platform === 'linux') {
-    assert.match(NO_SANDBOX.trial, /doesn't run trials on Linux yet/);
+    assert.equal(NO_SANDBOX.trial, 'No sandbox on Linux yet, so trials don\'t run.');
     assert.doesNotMatch(Object.values(NO_SANDBOX).join(' '), /sandbox-exec/, 'Linux is never told about a macOS tool');
   }
 });

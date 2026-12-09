@@ -143,9 +143,9 @@ export function scorePoint(run: Run, suite: EvalSuite | null, trials: Trial[]): 
   if (status === 'partial') why = run.status === 'interrupted' ? 'A partial run: it never counts as passing evidence.' : 'Still running.';
   else if (status === 'errored') why = 'Every trial errored: nothing ran to an outcome.';
   else if (m.scope === 'one') why = 'A one-trial run: a smoke test, not evidence.';
-  else if (policy === null) why = `Skiller no longer has ${m.suite.id} v${m.suite.version}, so its pass policy is unknown.`;
-  else if (completion.ran * 2 < completion.scheduled) why = `Only ${completion.ran} of ${completion.scheduled} trials ran; the rest errored. Too few to judge.`;
-  else if (rubric.incomplete && meets) why = 'Rubric incomplete: a required criterion is unknown, so it can\'t say the suite passed.';
+  else if (policy === null) why = `${m.suite.id} v${m.suite.version} is gone, so its pass policy is unknown.`;
+  else if (completion.ran * 2 < completion.scheduled) why = `Only ${completion.ran} of ${completion.scheduled} trials ran: too few to judge.`;
+  else if (rubric.incomplete && meets) why = 'Rubric incomplete: a required criterion is unknown.';
   else verdict = meets ? 'pass' : 'fail';
   return {
     run: m.id, number: m.number, date: m.createdAt, status,

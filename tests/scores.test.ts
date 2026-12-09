@@ -165,7 +165,7 @@ describe('growing the suite from results', () => {
     const moved = await engine.markTask({ suiteId: 'bug-fix', task: 'off-by-one', action: 'regression' });
     assert.deepEqual([moved.suite?.version, moved.suite?.tasks.find((t) => t.id === 'off-by-one')?.class], [3, 'regression'], 'a draft changes in place');
     await engine.markTask({ suiteId: 'bug-fix', task: 'review-edge-case', action: 'validate' });
-    await assert.rejects(engine.markTask({ suiteId: 'bug-fix', task: 'review-edge-case', action: 'regression' }), /doesn't pass reliably yet: its last complete run had 1 of 3/);
+    await assert.rejects(engine.markTask({ suiteId: 'bug-fix', task: 'review-edge-case', action: 'regression' }), /doesn't pass reliably yet: 1 of 3 trials passed in its last complete run\./);
 
     const runId = history.runs[5]?.id ?? '';
     const grown = await engine.addFailureAsTask({ runId, task: 'review-edge-case', attempt: 1 });

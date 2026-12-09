@@ -16,7 +16,7 @@ export const useCase = {
     'Skills lists it: 1 of yours.',
   ],
   expected: [
-    'Skills says "No skills yet. + Add skill brings one from GitHub, or makes a new one." with no strip of zeros.',
+    'Skills says "No skills yet." beside Add skill, with no strip of zeros.',
     'After Rescan, Skills counts 1 of yours and lists code-review.',
   ],
   checks: [
@@ -30,7 +30,7 @@ export const seed = ({ home }) => emptyHome(home);
 
 export default flow(useCase, async ({ page, assert, shot, step, run }) => {
   await step();
-  await assert.visible(page.getByTestId('skills-empty').getByText('No skills yet. + Add skill brings one from GitHub, or makes a new one.'), 'Skills: one line on what to do', 30000);
+  await assert.visible(page.getByTestId('skills-empty').getByText('No skills yet.', { exact: true }), 'Skills: one line on what to do', 30000);
   await assert.visible(nav(page, 'Skills').and(page.locator('[aria-current="page"]')), 'the sidebar marks Skills');
   assert.equal(await page.getByTestId('skills-strip').count(), 0, 'no strip of zeros');
   await shot('skills-empty');

@@ -22,6 +22,7 @@ import { JUMP_MAX, jumpItems, rankJump } from '../app/renderer/shell/quickjump.l
 import { updateRow } from '../app/renderer/shell/update.logic.ts';
 import type { ScorePoint, SuiteContent } from '../src/engine/model.ts';
 import { connectProblem, teamTile } from '../app/renderer/shell/team.logic.ts';
+import { missingWords } from '../app/renderer/screens/settings/settings.logic.ts';
 import { inboxCounts, inboxSummary, inFilter, itemText } from '../app/renderer/screens/inbox/inbox.logic.ts';
 import { shareOff, teamActions, teamBadge, teamRowsFor } from '../app/renderer/screens/skills/team.logic.ts';
 import { memberControls, SERVER_DOCS_URL, stoppable, teamStatusLine } from '../app/renderer/screens/settings/team-settings.logic.ts';
@@ -33,7 +34,7 @@ import type { EvalsView, InboxItem, TeamSkillRow, TeamView } from '../src/engine
 import { shownSkill, toolKindsOf } from '../app/renderer/ui/tool-skills.logic.ts';
 import { CELL, applyEdit, type SuiteEdit, conversationText, duration, eventBadge, failureLines, failuresFirst, money, runCounts, runStatusWord, runVerdict, trialsPassed, runMove, versionDiff, draftTargets } from '../app/renderer/screens/evals/evals.logic.ts';
 import {
-  agentName, clock, compareLine, compareTarget, draftMilestones, fixtureLine, gridLegend, rowTrial, rubricCount, rubricCountsLine, runPrimary, runSubtitle, showPassK, suiteGlanceLine, summaryState,
+  agentName, clock, compareLine, compareTarget, draftMilestones, fixtureLine, gridLegend, rowTrial, rubricCount, rubricCountsLine, runPrimary, runSubtitle, summaryState,
   taskMeta, noReferenceLine, refGroups, taskWhyLine, trialsEstimate, turnStartedAt,
 } from '../app/renderer/screens/evals/evals.logic.ts';
 import { markdownBlocks } from '../app/renderer/ui/markdown.logic.ts';
@@ -383,9 +384,10 @@ test('Skills\' Agents column names the agents that load a skill, not the folders
   assert.equal(agentsCell(skill([at('claude-code', 'synced'), at('codex', 'system')]), all), 'Claude Code · Codex', 'a gap: the names (Cursor reads only your user installs elsewhere)');
 });
 
-test('a Deep check suite reads as one line: version, state, trials, rubric, run and agent', () => {
+test('a Deep check suite reads as one line: version, state, trials passed, rubric (its button names the run)', () => {
   const suite = (id: string, state: SkillEvidence['state']) => ({ suiteId: id, title: id, targetKind: 'workflow' as const, version: 2, state, point: point(6, 'd'), agent: 'Scripted agent', tested: 'a', current: 'a' });
-  assert.equal(suiteEvidenceLine(suite('bug-fix', 'stale')), 'bug-fix suite v2 · stale · 7/9 trials · rubric 78 · run #6 · Scripted agent');
+  assert.equal(suiteEvidenceLine(suite('bug-fix', 'stale')), 'bug-fix v2 · Stale · 7/9 · rubric 78');
+  assert.equal(suiteEvidenceLine({ ...suite('tdd', 'pass'), point: null }), 'tdd v2 · Pass · no verdict yet');
 });
 
 test('Skills\' rows: a description is its first sentence; Loaded by and Source show only when a row says something', () => {
@@ -446,7 +448,7 @@ test('the Inbox: filters, and counts that cover only what you can act on', () =>
   assert.equal(itemText(items[1]!).line, 'on v1 · waiting for review');
   assert.deepEqual(itemText(items[3]!), { title: 'Update tdd', line: 'team v3 · here v1 · local edits' });
   assert.equal(itemText({ kind: 'proposal', id: 'p4', act: true, proposal: proposal({ kind: 'share', baseVersion: null, status: 'changes-requested', reviewerName: 'Ana' }), why: 'changes-requested' }).line, 'new to the team · Ana asked for changes');
-  assert.equal(inboxSummary(0), 'Nothing to act on');
+  assert.equal(inboxSummary(0), 'Nothing here.');
   assert.equal(inboxSummary(1), '1 to act on');
 });
 
@@ -600,7 +602,7 @@ test('before / after: the verdict leads with the shared word and glyph and the t
 test('with no run yet, the score strip says the next step and names its button', () => {
   const suite = (approved: number | null) => ({ id: 's', version: 1, status: approved ? 'approved' as const : 'draft' as const, approved, passPolicy: { completionAtLeast: 0.75 }, trials: 1 });
   assert.deepEqual([emptyNext(undefined), emptyNext({ suite: null, running: null }, 'Acme has no team suite.'), emptyNext({ suite: suite(null), running: null }), emptyNext({ suite: suite(1), running: null }), emptyNext({ suite: suite(1), running: 'r' })],
-    ['Deep check to score it.', 'Acme has no team suite.', 'Review draft to approve suite v1, then run it.', 'Run deep check to score it.', 'A run is going: View run to follow it.']);
+    ['Deep check to score it.', 'Acme has no team suite.', 'Review draft v1, then run it.', 'Run deep check to score it.', 'A run is going.']);
   assert.deepEqual(emptyScore(undefined, 'Acme has no team suite.'), { title: 'No deep check runs yet', next: 'Acme has no team suite.' });
   const offline = 'acme is offline (synced 2m ago): team actions wait until it\'s back.';
   assert.deepEqual(emptyScore(undefined, 'Acme has no team suite.', { whose: 'acme\'s', why: offline }), { title: 'Can\'t read acme\'s runs now', next: offline },
@@ -616,9 +618,9 @@ test('before / after: a change is red only when it is worse; a little slower ins
 
 test('before / after: the thresholds line says which bar is the suite\'s pass policy and which are a proposal', () => {
   assert.equal(thresholdsNote({ proposal: true, completion: 0.75 }, 0.75),
-    'Only the pass policy (75% of trials pass every check) decides a run\'s PASS or FAIL. The rest are Skiller\'s proposal for comparing runs: Edit thresholds to set your own.');
-  assert.equal(thresholdsNote({ proposal: true, completion: 0.8 }, null), 'The rest are Skiller\'s proposal for comparing runs: Edit thresholds to set your own.');
-  assert.equal(thresholdsNote({ proposal: false, completion: 0.9 }, 0.75), 'Only the pass policy (75% of trials pass every check) decides a run\'s PASS or FAIL. The rest are yours, for comparing runs.');
+    'Only the pass policy (75% of trials pass every check) decides PASS or FAIL. The rest are Skiller\'s proposal: set your own in Thresholds.');
+  assert.equal(thresholdsNote({ proposal: true, completion: 0.8 }, null), 'The rest are Skiller\'s proposal: set your own in Thresholds.');
+  assert.equal(thresholdsNote({ proposal: false, completion: 0.9 }, 0.75), 'Only the pass policy (75% of trials pass every check) decides PASS or FAIL. The rest are yours.');
 });
 
 test('before / after: Trials passed sits beside the thresholds with the run\'s PASS / FAIL and the pass policy as its bar', () => {
@@ -632,7 +634,7 @@ test('before / after: Trials passed sits beside the thresholds with the run\'s P
 });
 
 test('before / after: the toggle says what it opens, and a changed skill links to what changed', () => {
-  assert.deepEqual([detailsLabel(false, 1, undefined), detailsLabel(false, 1, 2), detailsLabel(true, 1, 2)], ['Show metrics · run #1', 'Show metrics · #1 → #2', 'Hide metrics']);
+  assert.deepEqual([detailsLabel(false, 1, undefined), detailsLabel(false, 1, 2), detailsLabel(true, 1, 2)], ['Metrics · run #1', 'Metrics · #1 → #2', 'Hide metrics']);
   assert.deepEqual([changedLabel({ skill: 'diagnosing-bugs', from: '30d5049', to: 'debb76e' }), changedLabel({ skill: 'tdd', from: null, to: 'a' }), changedLabel({ skill: 'old', from: 'a', to: null })],
     ['diagnosing-bugs · View change', 'tdd · Added', 'old · Removed']);
 });
@@ -807,9 +809,9 @@ test('before / after: what to do next decides the bone button', () => {
 
 test('"not fully scored" says whether it touches the required criteria', () => {
   assert.equal(rubricNote({ graded: 1, unknown: 2, ungraded: 0, incomplete: false }),
-    '2 of 3 trials not fully scored: the judge said "can\'t tell" only on optional criteria, so required criteria can still all be met.');
+    '2 of 3 trials not fully scored: "can\'t tell" only on optional criteria.');
   assert.equal(rubricNote({ graded: 2, unknown: 1, ungraded: 0, incomplete: true }),
-    '1 of 3 trials not fully scored: the judge said "can\'t tell" on a required criterion, which counts as not met.');
+    '1 of 3 trials not fully scored: "can\'t tell" on a required criterion counts as not met.');
   assert.equal(rubricNote({ graded: 3, unknown: 0, ungraded: 0, incomplete: false }), null);
   assert.match(NOT_FULLY_SCORED, /can't tell/);
   const p = (rubric: { graded: number; ungraded: number; unknown: number }) => point(1, 'd', { rubric: { score: 93, incomplete: false, ...rubric } });
@@ -902,7 +904,7 @@ test('Eval Studio names the agent that drafts, the repository trials run on, and
   assert.equal(agentName({ label: 'T3 Code', model: 'claude-opus-4-1' }), 'Claude Code via T3 Code');
   assert.equal(agentName({ label: 'T3 Code', model: 'gpt-5-codex' }), 'Codex via T3 Code');
   assert.equal(agentName({ label: 'T3 Code', model: null }), 'T3 Code\'s agent', 'T3 Code runs an agent; it isn\'t one');
-  assert.match(fixtureLine([{ fixture: { repo: 'bug-fix-eval', commit: 'x', reset: '' } }, { fixture: { repo: 'bug-fix-eval', commit: 'x', reset: '' } }]), /^Trials run on bug-fix-eval, a small test repository that comes with Skiller, copied fresh/);
+  assert.match(fixtureLine([{ fixture: { repo: 'bug-fix-eval', commit: 'x', reset: '' } }, { fixture: { repo: 'bug-fix-eval', commit: 'x', reset: '' } }]), /^Trials run on bug-fix-eval, copied fresh each time\.$/, 'one repository named once');
   const entry = (role: 'user' | 'assistant' | 'tool') => ({ role, runId: '', text: 'x', at: '' });
   const states = (m: { state: string }[]) => m.map((x) => x.state).join(' ');
   const labels = (m: { label: string; state: string }[]) => m.map((x) => `${x.state}:${x.label}`);
@@ -919,10 +921,8 @@ test('Eval Studio names the agent that drafts, the repository trials run on, and
   assert.deepEqual(t3, { label: 'Reading your skills and drafting', state: 'now', log: true }, 'T3 Code reports no steps, so none are made up: its thread is the live log');
 });
 
-test('Eval Studio sums up the rubric and limits in one line, and the approve dialog counts the rubric', () => {
+test('the approve dialog counts the rubric', () => {
   const rubric = [{ required: true }, { required: true }, { required: false }, { required: true }, { required: false }, { required: false }];
-  assert.equal(suiteGlanceLine({ rubric: rubric as never, passPolicy: { completionAtLeast: 0.75 } }), '6 rubric criteria · 3 required · passes at 75%');
-  assert.equal(suiteGlanceLine({ rubric: [], passPolicy: { completionAtLeast: 1 } }), 'no rubric · passes at 100%');
   assert.equal(rubricCount(rubric), '6 criteria, 3 required');
   assert.equal(rubricCount([{ required: false }]), '1 criterion');
   assert.equal(rubricCount([]), 'none: only code checks grade this suite');
@@ -941,9 +941,7 @@ test('each failed task says why in a line: the failed check, the trial\'s reason
   assert.equal(taskWhyLine(null), null);
 });
 
-test('pass@3 shows only when a task ran 3 trials; the rubric counts say what unknown means', () => {
-  assert.equal(showPassK({ passAt3: null, passHat3: null }), false, 'one trial a task: just "N of M passed"');
-  assert.equal(showPassK({ passAt3: 1, passHat3: 0.33 }), true);
+test('the rubric counts say what unknown means', () => {
   assert.equal(rubricCountsLine({ score: 76, graded: 1, ungraded: 0, unknown: 2, incomplete: false }), 'trials: 1 fully scored · 2 not fully scored');
   assert.equal(rubricCountsLine({ score: null, graded: 0, ungraded: 3, unknown: 0, incomplete: false }), 'trials: 3 not scored');
 });
@@ -994,20 +992,20 @@ test('Eval Studio while drafting: a clock from the turn\'s start and the agent\'
 });
 
 test('Eval Studio\'s estimate: tasks × trials, with cost and time once a trial was measured', () => {
-  assert.equal(trialsEstimate(3, 1, null), '3 tasks × 1 trial = 3 trials · cost and time known after a Test draft or a run');
+  assert.equal(trialsEstimate(3, 1, null), '3 tasks × 1 trial = 3 trials · cost known after a Test draft or a run');
   assert.equal(trialsEstimate(3, 2, { seconds: 120, usd: 0.33, from: 'run' }), '3 tasks × 2 trials = 6 trials ≈ $1.98, ~12 min');
   assert.equal(trialsEstimate(1, 1, { seconds: null, usd: 0.5, from: 'test' }), '1 task × 1 trial = 1 trial ≈ $0.50');
 });
 
 test('task cards say what their status means, not "capability · ref untested"', () => {
   const task = { kind: 'should' as const, class: 'capability' as const, reference: 'ref/off-by-one' };
-  assert.deepEqual(taskMeta(task, 'untested').map((m) => m.text), ['should do it'], 'an unchecked reference fix isn\'t said on every card');
-  assert.deepEqual(taskMeta(task, 'ok').map((m) => m.text), ['should do it'], 'nor one that passes: only what needs you');
-  assert.deepEqual(taskMeta({ ...task, kind: 'should-not', reference: null }, 'untested').map((m) => m.text), ['should not do it'], 'no reference fix is said once above the tasks, never on each card');
+  assert.deepEqual(taskMeta(task, 'untested').map((m) => m.text), [], 'should is the default, unsaid; an unchecked reference fix isn\'t said on every card');
+  assert.deepEqual(taskMeta(task, 'ok').map((m) => m.text), [], 'nor one that passes: only what needs you');
+  assert.deepEqual(taskMeta({ ...task, kind: 'should-not', reference: null }, 'untested').map((m) => m.text), ["shouldn't"], 'no reference fix is said once above the tasks, never on each card');
   assert.equal(noReferenceLine([{ reference: null }, { reference: 'ref' }, { reference: null }]), '2 without a reference fix');
   assert.equal(noReferenceLine([{ reference: 'ref' }]), null, 'every task has one: nothing said');
   assert.deepEqual(taskMeta({ ...task, class: 'regression' }, 'failed'), [
-    { text: 'should do it', bad: false }, { text: 'regression: must keep passing', bad: false }, { text: 'reference fix fails its checks', bad: true },
+    { text: 'regression: must keep passing', bad: false }, { text: 'reference fix fails its checks', bad: true },
   ]);
 });
 
@@ -1131,4 +1129,10 @@ test('the drafting pane folds three or more quiet tool calls into one line', asy
 test('the Map tab counts the skills it calls as the map does, missing ones too', () => {
   assert.equal(mapTabLine('bald-mode', 5, 2), 'bald-mode calls 7 skills · 2 missing.');
   assert.equal(mapTabLine('router', 1, 0), 'router calls 1 skill.');
+});
+
+test('Settings › Agent: a missing agent says nothing beside its badge; a missing adapter names the command', () => {
+  assert.equal(missingWords('Skiller can\'t find `gemini`. Install it, or pick another agent.'), null);
+  assert.equal(missingWords('Skiller can\'t find `codex-acp`, Codex\'s ACP adapter. Install it, or pick another agent.'), 'Needs `codex-acp`.');
+  assert.equal(missingWords(null), null);
 });

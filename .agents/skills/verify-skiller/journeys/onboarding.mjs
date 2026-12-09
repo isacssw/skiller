@@ -53,10 +53,10 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   // --- 2 Your skills: the count, and which your agents loaded in the last 30 days (the seeded session logs).
   await at('skills', 'Enter begins: your skills');
   await assert.visible(heading('8 skills of yours'), 'your 8 skills, counted up');
-  await assert.visible(page.getByTestId('tour-used-line').getByText(/Your agents loaded\s*4\s*in the last 30 days\.\s*4\s*stayed quiet\./), 'how many your agents loaded, and how many stayed quiet');
+  await assert.visible(page.getByTestId('tour-used-line').getByText(/^4\s*used in the last 30 days · 4\s*quiet$/), 'how many your agents used, and how many stayed quiet, in one line');
   const used = page.getByTestId('tour-used');
   assert.equal(await used.getByRole('listitem').first().innerText().then((t) => t.replace(/\s+/g, ' ').trim()), 'bald-mode 4×', 'most used first: bald-mode 4×');
-  await assert.visible(page.getByTestId('tour-tools').getByText(/\d+ more came with your tools, hidden · Settings › Folders shows them/), 'the tools\' skills: hidden, and where to show them');
+  assert.ok(/\+\d+ from your tools, hidden$/.test((await page.getByTestId('tour-tools').innerText()).trim()), 'the tools\' skills: counted, and hidden');
   await settle();
   assert.equal(await page.getByTestId('tour-count').textContent(), '8', 'the count lands on 8');
   await shot('02-skills');
@@ -67,11 +67,11 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await assert.visible(heading('Your agent'), 'it asks for your agent');
   const choices = page.getByRole('radiogroup', { name: 'Your agent' });
   const row = (key) => choices.locator(`[data-agent="${key}"]`);
-  await assert.visible(row('acp:claude').getByText('~/.claude/skills'), 'Claude Code, with the folder its skills come from');
+  await assert.visible(row('acp:claude').getByText('8 skills'), 'Claude Code, with its skill count');
+  assert.equal(await choices.getByText(/~\/\./).count(), 0, 'no folder paths on the agent rows');
   assert.equal(await row('acp:claude').getByRole('radio').isChecked(), true, 'Claude Code, here, is picked to start');
   await assert.visible(row('acp:codex').getByTestId('agent-fix').getByText('Install codex-acp to connect Codex.'), 'an agent without its adapter says what to install, on the row');
-  await assert.visible(row('t3').getByText('Runs Claude Code, Codex and more. Your skills are theirs.'), 'T3 Code says it runs other agents, whose skills are yours');
-  await assert.visible(page.getByTestId('tour-agent-note').getByText('Claude Code runs in a sandbox: an empty folder, never your files.'), 'where it runs: a sandbox, never your files');
+  await assert.visible(page.getByTestId('tour-agent-note').getByText(/^Runs in a sandbox, never on your files\.$/), 'where it runs: a sandbox, never your files, in one line');
   await assert.ok(await page.evaluate(() => document.activeElement?.tagName === 'H1'), 'focus moves to the step\'s heading');
   await row('t3').getByRole('radio').check();
   await assert.visible(page.getByTestId('tour-t3').getByText('T3 Code drafts the prompts. Claude Code runs them.'), 'T3 Code picked: it drafts, and Claude Code runs the check');
@@ -94,13 +94,13 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   const picks = page.getByRole('radiogroup', { name: 'Skill to check' });
   await assert.visible(picks.getByRole('radio', { name: /bald-mode/ }), 'skills to check, most used first');
   assert.equal(await picks.getByRole('radio', { name: /bald-mode/ }).isChecked(), true, 'bald-mode picked');
-  await assert.visible(tour().getByText(/Each runs in a sandbox, never on your files\. About a minute\./), 'what happens and how long, in one line');
+  await assert.visible(tour().getByText(/^Three prompts should load it, three shouldn’t\. About a minute\.$/), 'what happens and how long, in one line');
   await settle();
   await shot('04-check-pick');
   await primary().click();
   await assert.visible(page.getByTestId('tour-prompts'), 'the agent drafts six prompts', 30000);
   assert.equal(await page.getByTestId('tour-prompts').getByRole('listitem').count(), 6, 'six');
-  await assert.visible(page.getByTestId('tour-cap').getByText(/^6 prompts · ≤ 2 min each · ≤ \$1 · on Claude Code$/), 'Run says its cap and who runs it, before it runs');
+  await assert.visible(page.getByTestId('tour-cap').getByText(/^≤ 2 min each · ≤ \$1 · Claude Code$/), 'Run says its cap and who runs it, before it runs');
   // Change skill goes back to the list and keeps bald-mode's prompts; picking it again shows them.
   await page.getByTestId('tour-change-skill').click();
   await assert.visible(picks, 'Change skill: the list again');
@@ -113,6 +113,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await assert.visible(page.getByTestId('tour-score'), 'one Run: a score', 60000);
   const scoreText = await page.getByTestId('tour-score').innerText();
   assert.ok(/^\d\/6$/.test(scoreText), `the first real result: ${scoreText}`);
+  await assert.visible(page.getByTestId('tour-split').getByText(/^fired \d\/3 · stayed off \d\/3$/), 'the split, in numbers');
   await assert.visible(primary().getByText('Open bald-mode'), 'the action opens the skill');
   const minutes = (Date.now() - t0) / 60000;
   assert.ok(minutes < 10, `welcome to first result in ${minutes.toFixed(1)} min (under 10)`);
@@ -135,7 +136,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await assert.visible(heading('Skiller'), 'Take the tour opens it at the welcome');
   await page.keyboard.press('Escape');
   await assert.visible(page.getByTestId('skills-strip'), 'Esc skips it, to Skills');
-  await assert.visible(page.getByText('Tour skipped. Settings › General has it.'), 'and says where it is');
+  await assert.visible(page.getByText('Tour skipped.', { exact: true }), 'and says so');
   await shot('08-skipped');
 
   // --- Edge: no agents, no skills.
@@ -145,7 +146,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   t3Here(false);
   writeTour('active', 'agents');
   page = await relaunch();
-  await assert.visible(page.getByTestId('tour-no-folders').getByText('No skill folders yet. Add a skill next.'), 'an empty home: no skill folders yet');
+  await assert.visible(page.getByTestId('tour-no-folders').getByText('No skills yet.', { exact: true }), 'an empty home: no skills yet');
   assert.equal(await page.getByRole('radiogroup', { name: 'Your agent' }).getByRole('radio', { disabled: false }).count(), 0, 'and no agent that can run here');
   await assert.visible(page.getByTestId('tour-install').getByText(/Install Claude Code and sign in once with/), 'so it says what to install');
   await assert.visible(page.getByTestId('tour-install').getByRole('button', { name: 'Open Agent settings' }), 'with Agent settings beside Look again');

@@ -111,7 +111,7 @@ describe('ACP backend', () => {
     const agent: AcpAgent = { id: 'nope', name: 'Nope', command: '/nonexistent/agent', args: [], apiHosts: [] };
     const b = createAcpBackend({ agent, launch: { command: agent.command, args: [], env: {} } });
     backends.push(b);
-    await assert.rejects(b.start({ cwd: newDir(), title: 'x', brief: 'x', access: 'read-only' }), /can't find `\/nonexistent\/agent`/);
+    await assert.rejects(b.start({ cwd: newDir(), title: 'x', brief: 'x', access: 'read-only' }), /No `\/nonexistent\/agent`\. Install /);
   });
 });
 
@@ -132,7 +132,7 @@ describe('the agent choice in Settings', () => {
     const next = await engine.updateAgentSettings({ backend: 'acp', agent: 'fake', model: 'other-model' });
     assert.equal(next.agents.find((a) => a.id === 'fake')?.model, 'other-model');
     assert.throws(() => writeAgentSettings(home, { backend: 'acp', agent: 'fake', model: '--rm' }), /isn't a model name/);
-    await assert.rejects(engine.updateAgentSettings({ backend: 'acp', agent: 'ghost' }), /no ACP agent "ghost"/);
+    await assert.rejects(engine.updateAgentSettings({ backend: 'acp', agent: 'ghost' }), /No agent "ghost"\./);
     assert.equal((await engine.updateAgentSettings({ backend: 't3' })).backend, 't3');
   });
 
@@ -147,7 +147,7 @@ describe('the agent choice in Settings', () => {
     mkdirSync(join(bare, '.skiller'), { recursive: true });
     writeFileSync(join(bare, '.skiller/agent.json'), JSON.stringify({ backend: 't3', agents: [{ id: 'claude', name: 'Claude Code', command: '/nonexistent/claude-agent-acp', apiHosts: [] }, { id: 'codex', name: 'Codex', command: '/nonexistent/codex-acp', apiHosts: [] }, { id: 'gemini', name: 'Gemini CLI', command: '/nonexistent/gemini', apiHosts: [] }, { id: 'opencode', name: 'OpenCode', command: '/nonexistent/opencode', apiHosts: [] }] }));
     assert.equal(chooseTrialAgent(bare), null);
-    assert.match(NO_TRIAL_AGENT, /sign in once with `claude`/);
+    assert.match(NO_TRIAL_AGENT, /^No agent to run on .+\. Install Claude Code and sign in once with `claude`\.$/);
     assert.doesNotMatch(NO_TRIAL_AGENT, /npm|-g /, 'nothing to install globally');
   });
 });

@@ -169,7 +169,7 @@ function ScanFailed({ error, loading, onRescan }: { error: string; loading: bool
 }
 
 // A month of session logs can take a few seconds to read the first time: say what the wait is.
-const READING = 'Reading 30 days of your agents\' sessions…';
+const READING = 'Reading your sessions…';
 
 function Looking({ text = 'Looking…' }: { text?: string }) {
   return <p className="mt-2 flex items-center gap-2.5 text-[13px] text-grave" role="status"><span className="tour-breathe size-1.5 rounded-full bg-fog" />{text}</p>;
@@ -221,7 +221,7 @@ function Agents({ scan, overview, error, loading, onRescan, onNext, onDone }: {
     <>
       <Primary label={label} run={connect} disabled={saving || (!choices && !agent.error)} />
       <H>Your agent</H>
-      <p className="mt-2 text-[14px] text-fog">{picked?.key === 't3' ? 'Pick the agent you use. T3 Code drafts the prompts.' : 'Pick the agent you use. Next, it gets six prompts, to see if it picks your skill.'}</p>
+      <p className="mt-2 text-[14px] text-fog">{picked?.key === 't3' ? 'Pick the agent you use. T3 Code drafts the prompts.' : 'Pick the agent you use.'}</p>
       {!choices ? (
         agent.error ? (
           <>
@@ -265,10 +265,9 @@ function Agents({ scan, overview, error, loading, onRescan, onNext, onDone }: {
           </details>
         </div>
       ) : null}
-      {choices && (trialRunner || !install) ? (
+      {choices && trialRunner ? (
         <p className="mt-4 text-[12px] text-grave" data-testid="tour-agent-note">
-          {trialRunner ? <span className="block">{trialRunner} runs in a sandbox: an empty folder, never your files.</span> : null}
-          {install ? null : <span className="block">Change in Settings › Agent.</span>}
+          {trialRunner ? <span className="block">Runs in a sandbox, never on your files.</span> : null}
         </p>
       ) : null}
       {error && !scan ? (
@@ -276,13 +275,13 @@ function Agents({ scan, overview, error, loading, onRescan, onNext, onDone }: {
       ) : null}
       {others.length > 0 ? (
         <>
-          <p className="mt-6 mb-2 text-[12px] text-grave">Skiller reads these folders too</p>
+          <p className="mt-6 mb-2 text-[12px] text-grave">Also read</p>
           <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel" aria-label="Other skill folders">
             {others.map((r, i) => <AgentLine key={r.agent} row={r} delay={Math.min(200, 120 + i * 60)} />)}
           </ul>
         </>
       ) : null}
-      {none ? <p className="mt-4 text-[13px] text-fog" data-testid="tour-no-folders">No skill folders yet. Add a skill next.</p> : null}
+      {none ? <p className="mt-4 text-[13px] text-fog" data-testid="tour-no-folders">No skills yet.</p> : null}
       {denied.length > 0 ? (
         <p role="alert" className="mt-4 text-[13px] text-blood-hot" data-testid="tour-denied">
           Skiller can’t read {listWords(denied.map((r) => r.folder))}. Check folder permissions in {WORDS.permissions}, then look again.
@@ -308,12 +307,9 @@ function ChoiceLine({ choice: c, picked, onPick, delay }: { choice: AgentChoice;
           : c.connected ? null : <span className="text-grave">on {WORDS.here}</span>}
         {c.connected ? <span className="inline-flex h-[18px] items-center gap-1.5 rounded-full border border-line-strong px-2 text-[11px] font-medium text-bone" data-testid="agent-connected"><span aria-hidden className="size-1.5 rounded-full bg-up" />Connected</span> : null}
       </span>
-      {c.via || c.folder || c.fix ? (
+      {(c.denied && c.folder) || c.fix ? (
         <span className="selectable col-start-2 col-end-4 text-[12px] leading-5 text-grave">
-          {c.via ? <span className="block">Runs {listWords([...c.via, 'more'])}. Your skills are theirs.</span> : null}
-          {c.via && picked && c.ready ? <span className="block font-mono text-[11px]" data-testid="t3-folders">~/.claude/skills · ~/.codex/skills · ~/.agents/skills</span> : null}
-          {c.folder ? <span className={cx('font-mono text-[11px]', c.denied && 'text-blood-hot')}>{c.folder}</span> : null}
-          {c.also.length > 0 ? <span className="text-[11px]"> · also {c.also.join(', ')}</span> : null}
+          {c.denied && c.folder ? <span className="font-mono text-[11px] text-blood-hot">{c.folder}</span> : null}
           {c.fix ? <span className="block text-[11px] text-fog" data-testid="agent-fix">{c.fix}</span> : null}
         </span>
       ) : null}
@@ -330,10 +326,7 @@ function AgentLine({ row: r, delay }: { row: AgentRow; delay: number }) {
       <span className={cx('text-right tabular-nums', r.state === 'found' && r.skills > 0 ? 'text-fog' : r.state === 'denied' ? 'text-blood-hot' : 'text-grave')}>
         {r.state === 'found' ? `${r.skills} ${r.skills === 1 ? 'skill' : 'skills'}` : r.state === 'denied' ? 'can’t read' : 'no folder'}
       </span>
-      <span className="selectable col-start-2 col-end-4 text-[11px] leading-5 text-grave">
-        <span className={cx('font-mono', r.state === 'denied' && 'text-blood-hot')}>{r.folder}</span>
-        {r.also.length > 0 ? <span data-testid="agent-also"> · also {r.also.join(', ')}</span> : null}
-      </span>
+      {r.state === 'denied' ? <span className="selectable col-start-2 col-end-4 font-mono text-[11px] leading-5 text-blood-hot">{r.folder}</span> : null}
     </li>
   );
 }
@@ -358,7 +351,7 @@ function Skills({ scan, overview, error, loading, onRescan, onNext, onDone }: {
       <>
         <Primary label="Add a skill" run={() => onDone({ to: 'add' })} />
         <H>No skills yet</H>
-        <p className="mt-2 text-[14px] text-fog">Add one from GitHub, or write your own. Then check it.</p>
+        <p className="mt-2 text-[14px] text-fog">Add one from GitHub, or write your own.</p>
         {reveal.tools > 0 ? <ToolsLine tools={reveal.tools} /> : null}
       </>
     );
@@ -372,7 +365,7 @@ function Skills({ scan, overview, error, loading, onRescan, onNext, onDone }: {
       </H>
       {ranked && ranked.used.length > 0 ? (
         <p className="mt-3 text-[14px] text-fog" data-testid="tour-used-line">
-          Your agents loaded <span className="text-bone">{ranked.used.length}</span> in the last {usage?.days ?? 30} days. <span className="text-bone">{ranked.quiet}</span> stayed quiet.
+          <span className="text-bone">{ranked.used.length}</span> used in the last {usage?.days ?? 30} days · <span className="text-bone">{ranked.quiet}</span> quiet
         </p>
       ) : !usageRead ? <Looking text={READING} /> : where.length > 0 ? <p className="mt-3 text-[14px] text-fog">Loaded by {listWords(where)}.</p> : null}
       {ranked && ranked.used.length > 0 ? (
@@ -393,7 +386,6 @@ function Skills({ scan, overview, error, loading, onRescan, onNext, onDone }: {
           {n > REVEAL_MAX ? <li className="tour-rise px-2 py-1 text-[12px] text-grave" style={{ animationDelay: '200ms' }}>+ {n - REVEAL_MAX} more</li> : null}
         </ul>
       )}
-      {ranked && ranked.used.length > 0 ? <p className="mt-3 text-[12px] text-grave">From {usage ? usage.sources.map((x) => x.label).join(' and ') : ''} logs on {WORDS.here}. Read-only.</p> : null}
       {reveal.tools > 0 ? <ToolsLine tools={reveal.tools} /> : null}
     </>
   );
@@ -402,7 +394,7 @@ function Skills({ scan, overview, error, loading, onRescan, onNext, onDone }: {
 function ToolsLine({ tools }: { tools: number }) {
   return (
     <p className="tour-rise mt-5 flex items-center gap-2 text-[12px] text-grave" style={{ animationDelay: '200ms' }} data-testid="tour-tools">
-      <StateMark state="tool" />{tools} more came with your tools, hidden · Settings › Folders shows them
+      <StateMark state="tool" />+{tools} from your tools, hidden
     </p>
   );
 }
@@ -486,7 +478,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
     <>
       <Primary label={primary.label} run={primary.run} disabled={primary.disabled ?? false} later={later} />
       <H>Does it fire?</H>
-      <p className="mt-2 text-pretty text-[14px] text-fog">Six prompts: three should make your agent load the skill, three shouldn’t. Each runs in a sandbox, never on your files. About a minute.</p>
+      <p className="mt-2 text-pretty text-[14px] text-fog">Three prompts should load it, three shouldn’t. About a minute.</p>
       {!started ? (
         <div role="radiogroup" aria-label="Skill to check" className="mt-6 space-y-1.5" data-testid="tour-picks">
           {picks.map((name, i) => (
@@ -494,7 +486,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
               chosen === name ? 'border-bone/50 bg-ink text-bone' : 'border-line bg-panel text-fog hover:border-line-strong')} style={{ animationDelay: `${Math.min(80 + i * 50, 200)}ms` }}>
               <input type="radio" name="tour-check" value={name} checked={chosen === name} onChange={() => setPick(name)} onClick={() => setChoosing(false)} className="size-3.5 accent-bone" />
               <span className="font-mono">{name}</span>
-              {usage?.skills[name]?.uses ? <span className="ml-auto text-grave tabular-nums">{usage.skills[name].uses}× used</span> : null}
+              {usage?.skills[name]?.uses ? <span className="ml-auto text-grave tabular-nums">{usage.skills[name].uses}×</span> : null}
             </label>
           ))}
         </div>
@@ -510,7 +502,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
             <span className="text-[14px] text-fog">{headline(result).complete ? 'right · ' : ''}{chosen}</span>
           </div>
           <p className="mt-2 text-[14px] text-bone" data-testid="tour-split">{splitLine(result)}</p>
-          <p className="mt-3 text-[13px] text-fog">{result.right === result.total ? 'Your agent picks it every time it should, and only then.' : result.errors > 0 ? 'Some prompts got no answer: open it and Re-check.' : 'Improve it, then Re-check.'}</p>
+          {result.errors > 0 ? <p className="mt-3 text-[13px] text-fog">Some got no answer.</p> : null}
         </div>
       ) : null}
       {view && view.prompts.length > 0 && !drafting && !choosing ? (
@@ -528,7 +520,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
           })}
         </ul>
       ) : null}
-      {view && view.prompts.length > 0 && !result && !running && !drafting && !choosing ? <p className="mt-3 text-[12px] text-grave" data-testid="tour-cap">{capLine(view.limits)} · on {view.agent ?? 'your agent'}</p> : null}
+      {view && view.prompts.length > 0 && !result && !running && !drafting && !choosing ? <p className="mt-3 text-[12px] text-grave" data-testid="tour-cap">{capLine(view.limits)} · {view.agent ?? 'your agent'}</p> : null}
       {started && !result && !running && !drafting && picks.length > 1 ? <button type="button" className="mt-2 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => setChoosing(true)} data-testid="tour-change-skill">Change skill</button> : null}
       {drafting && chosen ? <button type="button" className="mt-3 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => act(api.cancelCheck(chosen))} data-testid="tour-cancel-draft">Cancel</button> : null}
       {running && chosen ? <button type="button" className="mt-3 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => act(api.cancelCheck(chosen))} data-testid="tour-cancel">Cancel</button> : null}

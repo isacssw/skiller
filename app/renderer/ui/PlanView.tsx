@@ -87,7 +87,7 @@ export function PlanDialog({ load, verb, home, onApplied, onClose, intro }: {
         <div className="mt-3 space-y-4">
           <PlanNotes plan={plan} />
           <div>
-            <Eyebrow>{action ? (action.failed > 0 ? `Result: ${action.failed} failed` : 'Result') : 'What will happen. Nothing is written until you press ' + verb + '.'}</Eyebrow>
+            <Eyebrow>{action ? (action.failed > 0 ? `Result: ${action.failed} failed` : 'Result') : 'Nothing is written until ' + verb + '.'}</Eyebrow>
             <PlanOps ops={action?.ops ?? plan.ops} results={action?.results} home={home} />
           </div>
         </div>

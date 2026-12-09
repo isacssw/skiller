@@ -220,7 +220,7 @@ export function createTeam(ctx: TeamContext) {
 
   const snapshotOrThrow = (): TeamSnapshot => {
     const c = cache();
-    if (!c) throw new Error('Skiller has no copy of the team yet. Connect, or wait for it to sync.');
+    if (!c) throw new Error('No copy of the team yet. Connect, or wait for it to sync.');
     return c.snapshot;
   };
 
@@ -311,7 +311,7 @@ export function createTeam(ctx: TeamContext) {
       reset: resync,
       state: (s, error) => {
         if (s === 'live') { setLive('up'); resync(); }
-        else if (s === 'offline') setLive('offline', error ?? `Lost ${p.team}. Check that skiller server is running there, and Tailscale (or your SSH tunnel) is up.`);
+        else if (s === 'offline') setLive('offline', error ?? `Lost ${p.team}. Is skiller server running there, and Tailscale (or your SSH tunnel) up?`);
       },
       notPaired: () => setLive('not-paired', `${Here} isn't paired with ${p.team} any more: its device was revoked or you left the team. Pair again.`),
     }, { maxRetryMs: 5000 });
@@ -429,7 +429,7 @@ export function createTeam(ctx: TeamContext) {
       const here = localDir(name);
       if (!here) throw new Error(`You have no skill named ${name}.`);
       const { files } = readSkillFiles(here);
-      if (hashEntries(files) !== revision) throw new Error(`${name} changed since the preview. Preview it again: Share sends exactly what it lists.`);
+      if (hashEntries(files) !== revision) throw new Error(`${name} changed since the preview. Preview it again.`);
       const p = await call('propose', { kind: 'share', name, note: note ?? '', files: files.map((f) => ({ path: f.path, data: f.data.toString('base64') })) });
       await afterWrite();
       return proposalOf(isRecord(p) && isString(p.id) ? p.id : '');
@@ -441,7 +441,7 @@ export function createTeam(ctx: TeamContext) {
       const s = snap.skills.find((x) => x.name === name);
       if (!s) throw new Error(`${snap.server.team} has no skill named ${name}.`);
       const here = localDir(name);
-      if (!here) throw new Error(`${name} isn't on ${HERE}: Get a copy first, edit it, then suggest the change.`);
+      if (!here) throw new Error(`${name} isn't on ${HERE}. Get a copy first.`);
       const entry = readLock(home)[name];
       const baseVersion = entry?.provenance.kind === 'team' && entry.provenance.version ? entry.provenance.version : s.version;
       const base = s.versions.find((v) => v.number === baseVersion) ?? s.versions.at(-1);

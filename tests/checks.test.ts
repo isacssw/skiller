@@ -256,8 +256,8 @@ describe('parsing', () => {
   test('a draft needs both kinds; extra prompts are cut to three each', () => {
     const p = parseCheckDraft('ok\n```skiller-check\n{"should":["a","b","c","d"],"shouldNot":["x"]}\n```');
     assert.deepEqual(p.map((x) => [x.id, x.should]), [['s1', true], ['s2', true], ['s3', true], ['n1', false]]);
-    assert.throws(() => parseCheckDraft('no block'), /without the six prompts/);
-    assert.throws(() => parseCheckDraft('```skiller-check\n{"should":["a"]}\n```'), /both kinds/);
+    assert.throws(() => parseCheckDraft('no block'), /The agent sent no prompts\. Draft again, or write your own\.$/);
+    assert.throws(() => parseCheckDraft('```skiller-check\n{"should":["a"]}\n```'), /The agent sent only one kind of prompt\./);
   });
   test('a load is the Skill tool or a read of its SKILL.md, nothing else', () => {
     assert.equal(loadsSkill({ role: 'tool', text: 'Load skill: architect' }, 'architect'), true);

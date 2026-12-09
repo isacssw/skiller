@@ -55,11 +55,11 @@ export class StaleBase extends Error {
 const reachError = (endpoint: Endpoint, error: unknown): Unreachable => {
   const code = isRecord(error) && isString(error.code) ? error.code : '';
   const where = `${endpoint.host}:${endpoint.port}`;
-  const fix = 'Check that skiller server is running there, and Tailscale (or your SSH tunnel) is up.';
+  const fix = 'Is skiller server running there, and Tailscale (or your SSH tunnel) up?';
   if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return new Unreachable(`Can't find ${endpoint.host}. ${fix}`);
   if (code === 'ECONNREFUSED') return new Unreachable(`Nothing answers at ${where}. ${fix}`);
   if (code === 'ETIMEDOUT' || code === 'TIMEOUT') return new Unreachable(`${where} didn't answer. ${fix}`);
-  if (code === 'PIN' || /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ALTNAME/.test(code)) return new Unreachable(`${where} isn't the server ${HERE} paired with. Pair again if it was set up anew.`);
+  if (code === 'PIN' || /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ALTNAME/.test(code)) return new Unreachable(`${where} isn't the server ${HERE} paired with. Pair again.`);
   return new Unreachable(`Can't reach ${where}. ${fix}`);
 };
 

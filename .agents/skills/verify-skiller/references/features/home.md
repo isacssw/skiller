@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-- Summary line under the title: how many of yours, and the window the uses come from (`8 of yours · last 30 days`), drifted in blood.
+- Summary line under the title: how many of yours (`8 of yours`), drifted in blood. The Used tile's ⓘ names the window and the logs.
 - The strip: **Used** (skills your agents loaded in the last 30 days), **Quiet** (none did; blood when > 0), **Checked** (skills with a "Does it fire?" score). Each is a filter. Used and Quiet show only when there are Claude Code or Codex session logs to read; the ⓘ says where the numbers come from. The Inbox button sits on the strip while something waits on you.
 - Rows ranked by use, with a **Used** cell (`3×` or `quiet`) and a **Check** cell (`4/6`, `6/6 ▲`).
 - `Sync N missing links` beside Add skill while an agent misses some of yours.

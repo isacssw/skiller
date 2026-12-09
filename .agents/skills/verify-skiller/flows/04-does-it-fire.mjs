@@ -16,7 +16,7 @@ export const useCase = {
     'Click Re-check.',
   ],
   expected: [
-    'The first run reads 4/6 right: loaded for 1 of 3 it should, stayed off 3 of 3 it shouldn\'t.',
+    'The first run reads 4/6 right: fired 1/3, stayed off 3/3.',
     'Each prompt says fired, missed or quiet, with its transcript.',
     'After the edit, Re-check reads 4/6 → 6/6 ▲ +2, and the row\'s Check cell says 6/6.',
   ],
@@ -45,7 +45,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await assert.visible(check.getByLabel('Should load it'), 'the agent drafts the prompts', 30000);
   assert.equal(await check.getByLabel('Should load it').getByRole('listitem').count(), 3, '3 should load it');
   assert.equal(await check.getByLabel("Shouldn't load it").getByRole('listitem').count(), 3, "3 shouldn't");
-  await assert.visible(check.getByTestId('check-cap').getByText('6 prompts · ≤ 2 min each · ≤ $1'), 'Run shows its limits');
+  await assert.visible(check.getByTestId('check-cap').getByText('≤ 2 min each · ≤ $1'), 'Run shows its limits');
   await shot('prompts');
   await check.getByTestId('check-run').click();
 

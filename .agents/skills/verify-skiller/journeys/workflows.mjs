@@ -34,13 +34,14 @@ export default async ({ page, assert, shot, eventually }) => {
 
   // --- Picker: bald-mode's Map tab opens its whole map; its bug-fix playbook is one pick away.
   await openMap(page);
-  await assert.visible(page.getByRole('heading', { name: 'bald-mode', level: 1 }), 'Open the map opens bald-mode\'s map');
+  await assert.visible(page.getByRole('heading', { name: 'bald-mode', level: 1 }), 'Open map opens bald-mode\'s map');
   const options = await picker.locator('option').allTextContents();
   assert.ok(options.includes('bug-fix · bald-mode') && options.includes('bald-mode'), 'the picker lists its playbooks and the whole map', options.slice(0, 4).join(' | '));
   assert.ok(!options.includes('orphan') && !options.includes('grill-me'), 'and no skill that calls nothing: a skill is not a workflow', options.join(' | '));
   await picker.selectOption('bald-mode/playbooks/bug-fix.md');
   await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'bug-fix opens');
-  await assert.visible(summary.getByText(/bug-fix → opening-a-pr → babysit · 6 skills · 1 doc/), 'the summary names the stages in order');
+  await assert.visible(summary.getByText(/^6 skills · 1 doc/), 'the summary counts; the map itself shows the stages in order');
+  assert.equal(await summary.getByText(/→/).count(), 0, 'no stage path repeated above the map');
 
   // --- Score strip: honest empty state; Deep check is the action (journeys/evals.mjs follows it).
   await assert.visible(page.getByTestId('score-empty').getByText('No deep check runs yet'), 'the score strip says there are no deep check runs yet');
@@ -174,7 +175,7 @@ export default async ({ page, assert, shot, eventually }) => {
     }
     return null;
   };
-  // ⌘K to bald-mode, its Map tab by the arrow keys, Open the map, then the picker to bug-fix.
+  // ⌘K to bald-mode, its Map tab by the arrow keys, Open map, then the picker to bug-fix.
   await page.keyboard.press('Meta+k');
   await page.keyboard.type('bald-mode');
   await page.keyboard.press('Enter');
@@ -185,8 +186,8 @@ export default async ({ page, assert, shot, eventually }) => {
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowLeft');
   await assert.visible(page.getByRole('tab', { name: 'Map', selected: true }), 'the arrow keys pick Map');
-  const open = await tabTo((a) => a.text === 'Open the map');
-  assert.ok(open, 'Tab reaches Open the map');
+  const open = await tabTo((a) => a.text === 'Open map');
+  assert.ok(open, 'Tab reaches Open map');
   await page.keyboard.press('Enter');
   await assert.visible(page.getByRole('heading', { name: 'bald-mode', level: 1 }), 'Enter opens the map');
   const pick = await tabTo((a) => a.tag === 'select' && a.label === 'Map');

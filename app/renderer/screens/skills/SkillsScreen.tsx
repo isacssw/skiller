@@ -6,7 +6,7 @@ import type { SkillSelect, SkillsFocus } from '../../shell/nav.logic.ts';
 import { Badge, Button, Check, Icon, InfoTip, Input, PageHeader, Segmented, Select, StateMark, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { SkillDrawer } from './SkillDrawer.tsx';
-import { checkCell, hasScore, stripCounts, usageSources, usageWindow, usesText } from '../../ui/index.ts';
+import { checkCell, hasScore, stripCounts, usageSources, usesText } from '../../ui/index.ts';
 import { ALL_AGENTS, blurb, agentsCell, quietColumns, type Scope } from './skills.logic.ts';
 import { teamBadge, teamRowsFor } from './team.logic.ts';
 import { TeamDrawer } from './TeamDrawer.tsx';
@@ -194,7 +194,6 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
                 // Yours: "Yours 73" is right below, so the line says how their evals are going, and what needs you.
                 : <>
                   {`${counts.skills} of yours`}
-                  {ranked && usage ? ` · ${usageWindow(usage)}` : ''}
                   {counts.drift > 0 ? <> · <span className="text-blood-hot">{counts.drift} drifted</span></> : null}
                 </>}
             </p>
@@ -208,14 +207,14 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
             {kind === 'yours' && scope !== 'team' && counts.skills > 0 && strip.used !== null && strip.quiet !== null ? (
               <>
                 <StripTile label="Used" value={strip.used} on={show === 'used'} onClick={() => setShow(show === 'used' ? 'all' : 'used')}
-                  tip={usage ? <span data-testid="usage-note">Sessions that loaded each skill in the last {usage.days} days, from {usageSources(usage)} logs on {WORDS.here}. Rough; read-only; nothing leaves {WORDS.here}.</span> : null} />
+                  tip={usage ? <span data-testid="usage-note">Sessions in the last {usage.days} days that loaded each skill: {usageSources(usage)}. Nothing leaves {WORDS.here}.</span> : null} />
                 <StripTile label="Quiet" value={strip.quiet} on={show === 'quiet'} onClick={() => setShow(show === 'quiet' ? 'all' : 'quiet')}
-                  tip={usage ? <span data-testid="quiet-note">No recorded use in those logs. A skill used only in another agent, like Cursor, reads quiet too.</span> : null} />
+                  tip={usage ? <span data-testid="quiet-note">No use in those logs. Agents without logs, like Cursor, read quiet.</span> : null} />
               </>
             ) : null}
             {kind === 'yours' && scope !== 'team' && counts.skills > 0 ? (
               <StripTile label="Checked" value={strip.checked} on={show === 'checked'} onClick={() => setShow(show === 'checked' ? 'all' : 'checked')}
-                tip={<span>Skills with a “Does it fire?” score or a deep check result. Open a skill, then Check.</span>} />
+                tip={<span>Has a check result.</span>} />
             ) : null}
             {inbox.count > 0 ? (
               <button type="button" onClick={onInbox} className="no-drag ml-auto self-center rounded-lg border border-line px-3 py-1.5 text-[13px] text-bone hover:border-line-strong" data-testid="inbox-strip">
@@ -237,8 +236,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
               More{driftOnly || noSourceOnly ? ` · ${Number(driftOnly) + Number(noSourceOnly)}` : ''}
             </summary>
             <div className="absolute top-9 right-0 z-20 w-64 space-y-2 rounded-xl border border-line-strong bg-panel p-3 shadow-2xl shadow-black">
-              <Check checked={driftOnly} onChange={setDriftOnly}>Drift only</Check>
-              <Check checked={noSourceOnly} onChange={setNoSourceOnly}>No source only{counts.orphans > 0 ? ` (${counts.orphans})` : ''}</Check>
+              <Check checked={driftOnly} onChange={setDriftOnly}>Drift</Check>
+              <Check checked={noSourceOnly} onChange={setNoSourceOnly}>No source{counts.orphans > 0 ? ` (${counts.orphans})` : ''}</Check>
             </div>
           </details>
           {focus ? (
@@ -276,8 +275,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
                     badges={<>
                       {s.builtIn ? <StateMark state="tool" title={`Came with ${AGENT_LABEL[s.builtIn]} · read-only`} className="px-1"><span className="sr-only">{`came with ${AGENT_LABEL[s.builtIn]}`}</span></StateMark> : null}
                       {s.drift ? <Badge tone="blood">DRIFT</Badge> : null}
-                      {s.clash ? <Badge tone="handle" title="Two different skills share this name; your agents may load either">{l?.keptClash ? 'same name ×2 · kept' : 'same name ×2'}</Badge> : null}
-                      {s.staleLock ? <Badge tone="handle" title="The lock file records a different version than the one installed">lock out of date</Badge> : null}
+                      {s.clash ? <Badge tone="handle" title="Two skills share this name">{l?.keptClash ? 'same name ×2 · kept' : 'same name ×2'}</Badge> : null}
+                      {s.staleLock ? <Badge tone="handle" title="The lock file names another version">lock out of date</Badge> : null}
                     </>}
                     agents={rowAgents(s)}
                     source={sourceOf(s)}
@@ -301,7 +300,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
           </table>
           {visible.length + extra.length + teamList.length === 0 ? (
             <p className="px-8 py-10 text-[13px] text-grave" data-testid="skills-empty">
-              {scope === 'team' ? (team?.status.state === 'unpaired' || !team ? 'Not connected to a team.' : 'No team skills yet. Share one from its detail.') : counts.skills === 0 && kind === 'yours' && !q ? 'No skills yet. + Add skill brings one from GitHub, or makes a new one.' : 'No skills match.'}
+              {scope === 'team' ? (team?.status.state === 'unpaired' || !team ? 'Not connected to a team.' : 'No team skills yet.') : counts.skills === 0 && kind === 'yours' && !q ? 'No skills yet.' : 'No skills match.'}
             </p>
           ) : null}
         </div>
@@ -334,7 +333,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
   );
 }
 
-const NO_SOURCE = 'No source: Skiller found no git repo, install lock or GitHub import for these. They still work; the source only matters for updates.';
+const NO_SOURCE = 'They work; with no source, they can\'t update.';
 
 /** Where a built-in skill comes from, in words: claude.ai, a plugin, or the agent itself. */
 function builtInSource(s: Skill): string {

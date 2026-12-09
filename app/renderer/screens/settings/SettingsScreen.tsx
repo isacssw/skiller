@@ -4,6 +4,7 @@ import { bridge } from '../../bridge.ts';
 import type { AgentSettingsView, TeamView, ToolSkillKind } from '../../../../src/engine/types.ts';
 import { TeamSettings } from './TeamSettings.tsx';
 import { SERVER_DOCS_URL } from './team-settings.logic.ts';
+import { missingWords } from './settings.logic.ts';
 import { UpdateRow } from '../../shell/UpdateRow.tsx';
 import { Badge, Button, Check, Eyebrow, Input, KIND_WORDS, Markdown, TOOL_KINDS, toolKindsOf, PageHeader, Segmented, Select, StateMark, Tabs, Tile, cx, WORDS } from '../../ui/index.ts';
 
@@ -21,10 +22,7 @@ function TourTile() {
   return (
     <Tile className="space-y-2 px-5 py-4" role="region" aria-label="Tour">
       <div className="flex items-center justify-between gap-4">
-        <div>
-          <Eyebrow className="mb-1">Tour</Eyebrow>
-          <p className="text-[13px] text-grave">Your agents, your skills, a first check.</p>
-        </div>
+        <Eyebrow className="mb-0">Tour</Eyebrow>
         <Button onClick={start}>Take the tour</Button>
       </div>
       {error ? <p role="alert" className="text-xs font-medium text-blood-hot">Couldn’t start the tour: {error}</p> : null}
@@ -61,8 +59,8 @@ export function SettingsScreen({ scan, team, onTeam, onConnect, initialTab = 'ge
           {tab === 'team' ? (team && team.status.state !== 'unpaired' ? <TeamSettings team={team} onTeam={onTeam} /> : (
             <Tile className="px-5 py-4 text-[13px] text-grave" role="region" aria-label="Team">
               <p data-testid="team-not-connected">
-                Not connected. Connecting shares nothing. No server yet?{' '}
-                <a href={SERVER_DOCS_URL} target="_blank" rel="noreferrer" className="font-medium text-bone underline underline-offset-2" data-testid="server-docs-link">Set one up with skiller server ↗</a>
+                Connecting shares nothing. No server?{' '}
+                <a href={SERVER_DOCS_URL} target="_blank" rel="noreferrer" className="font-medium text-bone underline underline-offset-2" data-testid="server-docs-link">skiller server ↗</a>
               </p>
               <Button className="mt-3" onClick={onConnect}>Connect to a team…</Button>
             </Tile>
@@ -93,7 +91,7 @@ function ShownSkills({ scan }: { scan: ScanResult }) {
       <Eyebrow>Skills shown</Eyebrow>
       <Check checked disabled onChange={() => {}}>Yours <span className="font-normal text-grave">· {count('user')}</span></Check>
       <div className="space-y-2 border-t border-line pt-3">
-        <p className="flex items-center gap-2 text-xs text-grave"><StateMark state="tool">Came with a tool</StateMark>hidden unless on; read-only when shown</p>
+        <p className="flex items-center gap-2 text-xs text-grave"><StateMark state="tool">Came with a tool</StateMark>read-only</p>
         {TOOL_KINDS.map((k) => (
           <Check key={k} checked={kinds?.includes(k) ?? false} disabled={kinds === undefined} onChange={(on) => toggle(k, on)}>
             {TOOL_KIND_LABEL[k]} <span className="font-normal text-grave">· {count(k)}</span>
@@ -147,7 +145,7 @@ function NewSkillFolder() {
   return (
     <Tile className="space-y-2 px-5 py-4" role="region" aria-label="New skills">
       <Eyebrow>New skills</Eyebrow>
-      <p className="text-[13px] text-grave" data-testid="new-skill-setting">{folder ? `New skills live in ${folder}.` : 'Not chosen yet. The first new skill asks.'}</p>
+      <p className="text-[13px] text-grave" data-testid="new-skill-setting">{folder ? `New skills live in ${folder}.` : 'Not chosen.'}</p>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <Input aria-label="Folder for new skills" placeholder="~/.skiller/sources" value={draft} onChange={(e) => setDraft(e.target.value)} className="flex-1" />
         <Button type="submit" disabled={draft.trim() === (folder ?? '')}>Save</Button>
@@ -187,9 +185,9 @@ function AgentCard({ home }: { home: (path: string) => string }) {
   return (
     <Tile className="space-y-3 px-5 py-4" role="region" aria-label="Built-in agent">
       <Eyebrow>Built-in agent</Eyebrow>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]" data-testid="agent-setting" title="A change applies to the next session. Each run records the agent and model it used.">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]" data-testid="agent-setting" title="Applies to the next session.">
         <dt className="text-grave">Drafts checks</dt><dd className="text-bone">{view.backend === 't3' ? 'T3 Code' : view.agents.find((a) => a.id === view.agent)?.name ?? view.agent} <span className="text-grave">· read-only</span></dd>
-        <dt className="text-grave">Runs trials</dt><dd data-testid="trial-agent" className={view.trialAgent ? 'text-bone' : 'text-blood-hot'}>{view.trialAgent ? <>{view.trialAgent} <span className="text-grave">· in Skiller's sandbox</span></> : !view.sandbox.available ? 'Nobody: Skiller has no sandbox here, so trials are off' : 'Nobody yet: install Claude Code and sign in once with claude'}</dd>
+        <dt className="text-grave">Runs trials</dt><dd data-testid="trial-agent" className={view.trialAgent ? 'text-bone' : 'text-blood-hot'}>{view.trialAgent ? <>{view.trialAgent} <span className="text-grave">· in Skiller's sandbox</span></> : !view.sandbox.available ? 'Nobody: no sandbox here' : 'Nobody: install Claude Code'}</dd>
       </dl>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <Segmented<'t3' | 'acp'> label="Agent backend" value={backend} options={[{ value: 't3', label: 'T3 Code' }, { value: 'acp', label: `An agent on ${WORDS.here}` }]} onChange={(b) => { setBackend(b); setModel((b === 't3' ? view.t3.model : chosen?.model) ?? ''); setSaved(false); }} />
@@ -206,7 +204,7 @@ function AgentCard({ home }: { home: (path: string) => string }) {
                   <Badge tone={a.installed ? 'handle' : 'outline'}>{a.installed ? `on ${WORDS.here}` : 'not installed'}</Badge>
                   <span className="shrink-0 font-medium text-bone">{a.name}</span>
                   {a.installed ? <span className="min-w-0 truncate text-grave" title={a.command}>{home(a.command)}</span>
-                    : a.missing ? <div className="min-w-0 text-grave" data-testid="agent-missing"><Markdown text={a.missing} /></div> : null}
+                    : missingWords(a.missing) ? <div className="min-w-0 text-grave" data-testid="agent-missing"><Markdown text={missingWords(a.missing) ?? ''} /></div> : null}
                 </li>
               ))}
             </ul>
@@ -218,7 +216,7 @@ function AgentCard({ home }: { home: (path: string) => string }) {
         </label>
         <div className="flex items-center gap-3">
           <Button type="submit">Save</Button>
-          {saved ? <span className="text-xs font-medium text-bone" role="status">Saved. The next session uses it.</span> : null}
+          {saved ? <span className="text-xs font-medium text-bone" role="status">Saved.</span> : null}
         </div>
       </form>
       {error ? <p role="alert" className="text-xs font-medium text-blood-hot">{error}</p> : null}

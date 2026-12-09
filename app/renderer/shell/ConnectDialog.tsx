@@ -56,7 +56,7 @@ export function ConnectDialog({ onClose, onPaired }: { onClose: () => void; onPa
         <div className="mt-4 space-y-3" data-testid="connect-words">
           <Eyebrow>{probe.team} at {probe.address} answered. Do these words match the server's?</Eyebrow>
           <p className="text-2xl font-semibold tracking-wide text-bone" data-testid="pair-words">{probe.words.join(' · ')}</p>
-          <p className="text-xs text-fog">If they don't, another machine answered: Cancel, and nothing was sent.</p>
+          <p className="text-xs text-fog">If not, Cancel: nothing was sent.</p>
           <div className="flex justify-end gap-3">
             <Button tone="ghost" onClick={close}>They don't match</Button>
             <Button tone="primary" disabled={busy} onClick={pair}>{busy ? 'Pairing…' : 'They match'}</Button>

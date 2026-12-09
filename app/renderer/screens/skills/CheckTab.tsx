@@ -86,7 +86,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
       <div className="flex items-center gap-1.5">
         <h3 className="text-sm font-semibold text-bone">Does it fire?</h3>
         <InfoTip label="About the check">
-          <span data-testid="check-about">Each prompt goes to {view.agent ?? 'your agent'} in an empty folder with only this skill installed (or your others too, when ticked), in a sandbox. ✓ when it loads the skill for a prompt that should, or leaves it for one that shouldn't. It measures whether the agent picks the skill, not how good the answer is.</span>
+          <span data-testid="check-about">Each prompt runs on {view.agent ?? 'your agent'} in a sandbox with only this skill (or your others too). ✓ when it fires on a should, or stays off on a shouldn't. It tests the pick, not the answer.</span>
         </InfoTip>
       </div>
 
@@ -102,8 +102,8 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
           </div>
           <p className="mt-1 text-sm text-bone" data-testid="check-split">{splitLine(view.last)}</p>
           <p className="mt-0.5 text-xs text-grave" data-testid="check-run-meta">{runMeta(view.last)}</p>
-          {view.agentChanged ? <p className="mt-2 text-xs text-fog" data-testid="check-agent-changed">New agent or setup since the last run: a fresh baseline, so no before → after.</p> : null}
-          {view.edited ? <p className="mt-2 border-l-4 border-blood pl-2 text-xs text-bone" data-testid="check-edited">Edited since this score. Re-check to see if it helped.</p> : null}
+          {view.agentChanged ? <p className="mt-2 text-xs text-fog" data-testid="check-agent-changed">New agent or setup: a fresh baseline.</p> : null}
+          {view.edited ? <p className="mt-2 border-l-4 border-blood pl-2 text-xs text-bone" data-testid="check-edited">Edited since. Re-check.</p> : null}
           {view.promptsChanged && !view.edited ? <p className="mt-2 text-xs text-fog" data-testid="check-prompts-changed">Prompts changed since this score.</p> : null}
         </div>
       ) : null}
@@ -119,7 +119,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
 
       {none && !drafting ? (
         <div className="space-y-3" data-testid="check-empty">
-          <p className="text-sm text-fog">Six prompts: three that should load {name}, three that shouldn't. Your agent drafts them; edit them, or paste requests you really typed.</p>
+          <p className="text-sm text-fog">Three prompts should load {name}, three shouldn't.</p>
           {view.drafting?.status === 'failed' ? <p role="alert" className="text-xs font-medium text-blood-hot" data-testid="check-draft-error">{view.drafting.error}</p> : null}
           {view.blocked ? <Blocked text={view.blocked} onAgentSettings={onAgentSettings} /> : null}
           <div className="flex flex-wrap gap-2">
@@ -146,7 +146,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
             if (list.length === 0) return null;
             return (
               <div key={String(should)}>
-                <div className="mb-1 text-[11px] font-medium text-grave">{should ? 'Should load it' : 'Shouldn\'t'}</div>
+                <div className="mb-1 text-[11px] font-medium text-grave">{should ? 'Should' : 'Shouldn\'t'}</div>
                 <ul className="divide-y divide-line rounded-xl border border-line" aria-label={should ? 'Should load it' : 'Shouldn\'t load it'}>
                   {list.map((p) => {
                     const r = resultOf(p);
@@ -169,7 +169,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
                           {canCompare ? (
                             <button type="button" className="no-drag shrink-0 border-l border-line px-3 text-[11px] font-medium text-fog hover:bg-ink hover:text-bone" aria-expanded={comparing === p.id}
                               onClick={() => (c && comparing !== p.id ? setComparing(p.id) : comparing === p.id ? setComparing(null) : compare(p.id))} data-testid="compare-open">
-                              {c ? (c.edited ? 'Compare again' : 'Answers') : 'Compare answers'}
+                              {c ? (c.edited ? 'Again' : 'Answers') : 'Compare'}
                             </button>
                           ) : null}
                         </div>
@@ -184,7 +184,6 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
               </div>
             );
           })}
-          {view.draftedBy ? <p className="text-[11px] text-grave">Drafted by {view.draftedBy}.</p> : null}
         </div>
       ) : null}
 
@@ -202,15 +201,15 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
                 {panelRechecks ? null : <Button tone={view.edited || view.promptsChanged ? 'primary' : 'handle'} disabled={busy || view.blocked !== null} onClick={run} data-testid="check-rerun">Re-check</Button>}
               </>
             )}
-            <Button tone="ghost" onClick={() => setEditing(view.prompts)}>Edit prompts</Button>
+            <Button tone="ghost" onClick={() => setEditing(view.prompts)}>Edit</Button>
             {/* After a score, six new prompts beside these: a re-check then tests more than the examples an edit came from. */}
-            {view.last && view.prompts.length <= 6 ? <Button tone="ghost" disabled={busy || view.blocked !== null} onClick={() => act(api.draftCheck(name, { fresh: true }))} title="Six new prompts the agent hasn't seen, beside these. Re-check then tests both." data-testid="check-fresh">Add fresh prompts</Button> : null}
+            {view.last && view.prompts.length <= 6 ? <Button tone="ghost" disabled={busy || view.blocked !== null} onClick={() => act(api.draftCheck(name, { fresh: true }))} title="Six new prompts beside these." data-testid="check-fresh">More prompts</Button> : null}
             <span className="text-[11px] text-grave" data-testid="check-cap">{capLine(view.limits)}</span>
           </div>
           {view.drafting?.status === 'failed' ? <p role="alert" className="text-xs font-medium text-blood-hot" data-testid="check-fresh-error">{view.drafting.error}</p> : null}
           {view.othersAvailable > 0 ? (
             <div data-testid="check-others">
-              <Check checked={withOthers} onChange={setOthers} title={`Installs your ${view.othersAvailable} other skills beside ${name}, so it competes for the agent's pick as in real use.`}>With my other skills installed</Check>
+              <Check checked={withOthers} onChange={setOthers} title={`Your ${view.othersAvailable} other skills compete for the pick, as in real use.`}>With my other skills</Check>
             </div>
           ) : null}
         </div>
@@ -254,7 +253,7 @@ function Compare({ name, compare: c, busy, limits, onPick, onAgain, onCancel }: 
   return (
     <div className="space-y-2 border-t border-line bg-void px-3 py-3 text-xs" data-testid="check-compare" role="region" aria-label="Compare answers">
       <div className="flex items-center gap-2 text-[11px] text-grave">
-        <span data-testid="compare-setup">{compareSetup(c.others, name)} · ≤ {limits.secondsEach / 60} min each · ≤ ${limits.spendUsd}</span>
+        <span data-testid="compare-setup">{compareSetup(c.others)} · ≤ {limits.secondsEach / 60} min · ≤ ${limits.spendUsd}</span>
         {c.status === 'running' ? <Button size="sm" tone="ghost" className="ml-auto" onClick={onCancel} data-testid="compare-cancel">Cancel</Button> : null}
       </div>
       <div className="grid grid-cols-2 gap-2">
@@ -268,7 +267,7 @@ function Compare({ name, compare: c, busy, limits, onPick, onAgain, onCancel }: 
       </div>
       {c.status === 'done' && !judgeable ? (
         <div className="flex items-center gap-2" data-testid="compare-unjudgeable">
-          <span className="text-fog">{answered ? `It didn't load ${name} on the with side, so both answers are without it.` : 'One side has no answer, so there\'s nothing to judge.'}</span>
+          <span className="text-fog">{answered ? `It didn't load ${name}, so both answers are without it.` : 'One side has no answer.'}</span>
           <Button size="sm" tone="ghost" className="ml-auto" disabled={busy} onClick={onAgain}>Again</Button>
         </div>
       ) : null}
@@ -308,7 +307,7 @@ function PromptEditor({ prompts, onChange, onSave, onCancel, busy }: {
     <form className="space-y-3" aria-label="Edit prompts" onSubmit={(e) => { e.preventDefault(); onSave(filled); }}>
       {[true, false].map((should) => (
         <div key={String(should)} className="space-y-1.5">
-          <div className="text-[11px] font-medium text-grave">{should ? 'Should load it' : 'Shouldn\'t'}</div>
+          <div className="text-[11px] font-medium text-grave">{should ? 'Should' : 'Shouldn\'t'}</div>
           {prompts.filter((p) => p.should === should).map((p, i) => (
             <Input key={p.id} aria-label={`${should ? 'Should load it' : 'Shouldn\'t'} ${i + 1}`} className="w-full" value={p.text} placeholder={should ? 'A request you typed that this skill is for' : 'A request that isn\'t its job'} onChange={(e) => set(p.id, e.target.value)} />
           ))}

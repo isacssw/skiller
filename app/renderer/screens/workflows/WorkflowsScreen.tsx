@@ -392,7 +392,7 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
           <div className="mx-8 mb-2 flex flex-wrap items-center gap-3 rounded-xl border border-line-strong bg-panel px-3 py-1.5 text-xs" role="status" data-testid="viewing-run">
             <span className="font-medium text-bone">Viewing run #{viewed.number}</span>
             <span className="text-fog">
-              {changed.size === 0 ? 'The map shows this run\'s revisions: the same as today.' : <>The map shows this run's revisions. Changed since: {[...changed].map((n) => `${n} ${rev(viewed.revisions[n] ?? null)} → ${rev(scores?.current[n] ?? null)}`).join(' · ')}</>}
+              {changed.size === 0 ? 'Same revisions as today.' : <>Changed since: {[...changed].map((n) => `${n} ${rev(viewed.revisions[n] ?? null)} → ${rev(scores?.current[n] ?? null)}`).join(' · ')}</>}
             </span>
             <Button size="sm" tone="ghost" className="ml-auto" onClick={() => setViewing(undefined)}>Back to current</Button>
           </div>
@@ -437,11 +437,10 @@ function WorkflowSummary({ workflow }: { workflow: Workflow }) {
     );
   }
   if (workflow.kind === 'playbook') {
-    const stages = workflow.nodes.filter((n) => n.stage !== undefined).sort((a, b) => (a.stage ?? 0) - (b.stage ?? 0)).map((n) => n.label);
     const docs = workflow.nodes.filter((n) => n.kind === 'doc' && n.stage === undefined).length;
     return (
       <>
-        {stages.join(' → ')} · {skills} skills · {docs} {docs === 1 ? 'doc' : 'docs'}
+        {skills} skills · {docs} {docs === 1 ? 'doc' : 'docs'}
         {gone}
       </>
     );
@@ -468,7 +467,7 @@ function Legend() {
     <details ref={popover} className="relative">
       <summary className={cx(tool(false), 'flex h-7 cursor-pointer list-none items-center [&::-webkit-details-marker]:hidden')}>Legend</summary>
       <div className="absolute top-9 right-0 z-20 w-64 space-y-2 rounded-xl border border-line-strong bg-panel p-3 text-xs text-fog shadow-2xl shadow-black" aria-label="Legend">
-        <p className="text-grave">How each call is written in the file:</p>
+        <p className="text-grave">Written as</p>
         {Object.entries(VIA).map(([k, v]) => (
           <span key={k} className="flex items-center gap-2">
             <svg width="22" height="6" aria-hidden><line x1="1" y1="3" x2="21" y2="3" stroke={v.color} strokeWidth="2" strokeDasharray={v.dash} strokeLinecap="round" /></svg>
@@ -476,7 +475,7 @@ function Legend() {
           </span>
         ))}
         <span className="flex items-center gap-2"><Badge tone="blood">MISSING</Badge> referenced, not on disk</span>
-        <p className="border-t border-line pt-2 text-grave">On the score plots:</p>
+        <p className="border-t border-line pt-2 text-grave">Plots</p>
         <span className="block" data-testid="score-key">○ a partial run · ◇ rubric incomplete</span>
       </div>
     </details>
@@ -758,7 +757,7 @@ function DetailPanel({ workflow, selection, onSkill, onSelect, onClose }: {
             <div className="flex items-center gap-2">
               <button type="button" onClick={() => onSelect({ node: other(e) })} className="font-mono font-medium text-bone hover:underline">{label(other(e))}</button>
               <button type="button" onClick={() => onSelect({ edge: { from: e.from, to: e.to } })} className="ml-auto text-[11px] font-medium text-grave hover:text-bone" aria-label={`The call ${label(e.from)} → ${label(e.to)}`}>
-                Call detail →
+                Detail →
               </button>
             </div>
             <CallLines calls={e.calls} here={node.path} built={workflow.kind === 'built'} />

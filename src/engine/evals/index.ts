@@ -141,14 +141,14 @@ export function createEvals(ctx: EvalsContext) {
       .filter((f) => { try { return !readdirSync(join(s.dir, f)); } catch { return true; } }).map((rel) => ({ skill: s.name, rel }));
     if (target.kind === 'skill') {
       const s = bySkill(target.id);
-      if (!s) throw new Error(`Skiller found no skill named ${target.id}.`);
+      if (!s) throw new Error(`No skill named ${target.id}.`);
       return { kind: 'skill', id: target.id, title: target.id, skills: [{ name: s.name, dir: s.dir }], revisions: { [s.name]: s.hash }, files: filesOf(s) };
     }
     const id = builtId(target.id);
     if (id !== null) {
       // A workflow you built: its entry and steps, each one of yours that is still here (a gone step is left out).
       const w = readBuiltWorkflow(home, id);
-      if (!w) throw new Error(`Skiller found no workflow of yours called ${id}.`);
+      if (!w) throw new Error(`No workflow of yours called ${id}.`);
       const yours = (name: string) => scan.skills.find((s) => s.name === name && isYours(s));
       const skills = [w.entry, ...w.steps.map((st) => st.skill)].filter((n) => yours(n)).map(bySkill).filter((s): s is TrialSkill & { hash: string } => s !== null);
       if (skills.length === 0) throw new Error(`None of ${w.title}'s skills is on ${HERE} any more.`);
@@ -457,7 +457,7 @@ export function createEvals(ctx: EvalsContext) {
   const baselinePath = (suiteId: string): string => join(suiteDir(home, suiteId), 'baseline.json');
 
   const knownSuite = (suiteId: unknown): string => {
-    if (!isSuiteId(suiteId) || !suiteVersions(home, suiteId).length) throw new Error(`Skiller has no suite ${String(suiteId)}.`);
+    if (!isSuiteId(suiteId) || !suiteVersions(home, suiteId).length) throw new Error(`No suite ${String(suiteId)}.`);
     return suiteId;
   };
 
@@ -616,7 +616,7 @@ export function createEvals(ctx: EvalsContext) {
       }
       run.status = 'interrupted';
       run.partial = run.counts.completed > 0;
-      run.note = `Skiller stopped while this run was going. ${run.counts.completed} of ${run.counts.scheduled} trials had finished; they are kept${run.partial ? ' as a partial run, which never counts as a pass' : ''}.`;
+      run.note = `Skiller stopped mid-run. ${run.counts.completed} of ${run.counts.scheduled} trials finished and are kept${run.partial ? '; a partial run never counts as a pass' : ''}.`;
       writeState(run);
       log(`Marked run ${run.manifest.id} interrupted: Skiller stopped while it ran.`);
     }
@@ -709,13 +709,13 @@ export function createEvals(ctx: EvalsContext) {
   const getRun = (id: string): Run => {
     recover();
     const run = readRun(id);
-    if (!run) throw new Error(`Skiller has no run ${String(id)}.`);
+    if (!run) throw new Error(`No run ${String(id)}.`);
     return run;
   };
 
   const getSuite = (id: string, version: number): EvalSuite => {
     const s = isSuiteId(id) ? readSuite(home, id, version) : null;
-    if (!s) throw new Error(`Skiller has no suite ${String(id)} v${String(version)}.`);
+    if (!s) throw new Error(`No suite ${String(id)} v${String(version)}.`);
     return s;
   };
 
@@ -849,7 +849,7 @@ export function createEvals(ctx: EvalsContext) {
       const starting = opening.get(suiteId);
       if (starting) await starting.catch(() => {});
       if (studios.has(suiteId) || latestSuite(home, suiteId) || reattach(suiteId, r)) { await refresh(suiteId); return studioView(suiteId, r); }
-      if (Object.keys(fixtures()).length === 0) throw new Error('Skiller has no test repositories to run evals on.');
+      if (Object.keys(fixtures()).length === 0) throw new Error('No test repositories to run deep checks on.');
       const open = openStudio(suiteId, r, (workdir) => draftBrief(r, workdir, tasks));
       opening.set(suiteId, open);
       try { await open; } finally { opening.delete(suiteId); }
@@ -867,7 +867,7 @@ export function createEvals(ctx: EvalsContext) {
 
     answerAgent: async ({ suiteId, requestId, answers }: { suiteId: string; requestId: string; answers: Answers }): Promise<StudioView> => {
       const live = studios.get(suiteId);
-      if (!live) throw new Error('The agent\'s session has ended. Ask it again to start a new one.');
+      if (!live) throw new Error('The agent\'s session ended. Ask again.');
       await live.backend.answer(live.sessionId, requestId, answers);
       await refresh(suiteId);
       return studioView(suiteId);
@@ -898,7 +898,7 @@ export function createEvals(ctx: EvalsContext) {
         await closeStudio(suiteId);
       }
       const r = targetOf(latest);
-      if (!r) throw new Error(`Skiller can't find ${latest.target.title} any more, so the agent can't read it.`);
+      if (!r) throw new Error(`${latest.target.title} is gone, so the agent can't read it.`);
       await openStudio(suiteId, r, () => reviseBrief(latest, message.trim()));
       await refresh(suiteId);
       return studioView(suiteId);
@@ -942,7 +942,7 @@ export function createEvals(ctx: EvalsContext) {
         steps: [
           `Run the reference solution of ${plural(withRef, 'task')} against its code checks${suite.tasks.length > withRef ? ` (${plural(suite.tasks.length - withRef, 'task')} without one ${suite.tasks.length - withRef === 1 ? 'stays' : 'stay'} unchecked)` : ''}.`,
           `Run one trial of ${suite.tasks[0]?.id ?? 'the first task'} on ${choice.label} to measure time and cost.`,
-          'Never counts towards a score. Unknown estimates say unknown, never zero.',
+          'Never counts towards a score.',
         ],
         blocked: !sandboxAvailable() ? NO_SANDBOX.blocked : choice.backend === 't3' ? `The references run; the trial is skipped. ${NO_TRIAL_AGENT}` : null,
       };
@@ -969,14 +969,14 @@ export function createEvals(ctx: EvalsContext) {
       // Warnings are problems; notes are what hasn't been checked yet, which you may approve without.
       const warnings = [
         ...(suite.status !== 'draft' ? [`v${version} is already ${suite.status}.`] : []),
-        ...(failed ? [`${plural(failed, 'reference fix', 'reference fixes')} failed ${failed === 1 ? 'its' : 'their'} checks: the task or its checks may be wrong. Test draft lists which.`] : []),
+        ...(failed ? [`${plural(failed, 'reference fix', 'reference fixes')} failed ${failed === 1 ? 'its' : 'their'} checks: the task or its checks may be wrong.`] : []),
         ...(changed.length ? [`Changed since drafting: ${changed.join(', ')}.`] : []),
-        ...(!current ? [`Skiller can't find ${suite.target.title} on ${ctx.runsOn === 'server' ? 'the team server' : HERE}.`] : []),
+        ...(!current ? [`Can't find ${suite.target.title} on ${ctx.runsOn === 'server' ? 'the team server' : HERE}.`] : []),
         ...(choice.backend === 't3' ? [NO_TRIAL_AGENT] : []),
         ...(!sandboxAvailable() ? [NO_SANDBOX.notice] : []),
       ];
       const notes = !test?.current
-        ? ['Not tried yet: Test draft runs each task\'s reference fix once to check the task, and one trial to measure time and cost. You can approve without it.']
+        ? ['Not tried yet: Test draft checks each task\'s reference fix and times one trial. Optional.']
         : untested ? [`${plural(untested, 'task')} ${untested === 1 ? 'has' : 'have'} no reference fix to check. You can approve without one.`] : [];
       return {
         suiteId, version, digest: suite.digest,
@@ -994,7 +994,7 @@ export function createEvals(ctx: EvalsContext) {
     approveSuite: async ({ suiteId, version, digest }: { suiteId: string; version: number; digest: string }): Promise<StudioView> => {
       const suite = getSuite(suiteId, version);
       if (suite.status !== 'draft') throw new Error(`v${version} is ${suite.status}, not a draft.`);
-      if (!isString(digest) || digest !== suite.digest) throw new Error(`v${version} changed since you read its summary (digest ${suite.digest.slice(0, 12)}). Read the summary again.`);
+      if (!isString(digest) || digest !== suite.digest) throw new Error(`v${version} changed since you read it. Read the summary again.`);
       const by = userInfo().username || 'you';
       for (const v of suiteVersions(home, suiteId)) {
         const other = readSuite(home, suiteId, v);
@@ -1013,8 +1013,8 @@ export function createEvals(ctx: EvalsContext) {
       if (!choice) throw new Error(NO_TRIAL_AGENT);
       if (!sandboxAvailable()) throw new Error(NO_SANDBOX.trial);
       const target = targetOf(suite);
-      if (!target) throw new Error(`Skiller can't find ${suite.target.title} on ${HERE}.`);
-      if (active.size > 0) throw new Error('A run is already going. Wait for it, or cancel it.');
+      if (!target) throw new Error(`Can't find ${suite.target.title} on ${HERE}.`);
+      if (active.size > 0) throw new Error('A run is going. Wait for it, or cancel it.');
       const first = suite.tasks[0];
       if (!first) throw new Error('The suite has no tasks.');
       const scheduled = scope === 'one' ? [{ task: first.id, attempt: 1 }] : suite.tasks.flatMap((t) => Array.from({ length: suite.trialsPerTask }, (_, i) => ({ task: t.id, attempt: i + 1 })));
@@ -1109,14 +1109,14 @@ export function createEvals(ctx: EvalsContext) {
 
     markTask: async ({ suiteId, task, action }: { suiteId: string; task: string; action: 'validate' | 'regression' }): Promise<StudioView> => {
       const latest = isSuiteId(suiteId) ? latestSuite(home, suiteId) : null;
-      if (!latest) throw new Error(`Skiller has no suite ${String(suiteId)}.`);
+      if (!latest) throw new Error(`No suite ${String(suiteId)}.`);
       const t = latest.tasks.find((x) => x.id === task);
       if (!t) throw new Error(`${suiteId} v${latest.version} has no task ${String(task)}.`);
       if (action === 'regression') {
         if (!t.validated) throw new Error(`Validate ${task} before moving it to regression.`);
         const reliable = [...seriesOf(suiteId)].reverse().find((e) => e.point.status === 'complete' && e.trials.some((x) => x.task === task));
         const tally = reliable ? taskTallies(reliable.trials).find((x) => x.task === task) : undefined;
-        if (!tally || tally.ran < K_RELIABLE || tally.passed !== tally.ran || tally.errored) throw new Error(`${task} doesn't pass reliably yet: its last complete run had ${tally ? `${tally.passed} of ${tally.ran}` : 'no'} trials passing.`);
+        if (!tally || tally.ran < K_RELIABLE || tally.passed !== tally.ran || tally.errored) throw new Error(`${task} doesn't pass reliably yet: ${tally ? `${tally.passed} of ${tally.ran}` : 'no'} trials passed in its last complete run.`);
       } else if (action !== 'validate') throw new Error('Validate, or move to regression.');
       const change = (x: EvalTask): EvalTask => (x.id !== task ? x : action === 'validate' ? { ...x, validated: true } : { ...x, class: 'regression' });
       saveContent(home, latest, { ...latest, tasks: latest.tasks.map(change) }, { now: now().toISOString() });
@@ -1130,7 +1130,7 @@ export function createEvals(ctx: EvalsContext) {
       const suiteId = run.manifest.suite.id;
       const latest = latestSuite(home, suiteId);
       const from = readSuite(home, suiteId, run.manifest.suite.version)?.tasks.find((x) => x.id === task) ?? latest?.tasks.find((x) => x.id === task);
-      if (!latest || !from) throw new Error(`Skiller can't find ${task} in ${suiteId} any more.`);
+      if (!latest || !from) throw new Error(`${task} is gone from ${suiteId}.`);
       const base = `${task}-run-${run.manifest.number}-${attempt}`.slice(0, 60);
       if (latest.tasks.some((x) => x.id === base)) throw new Error(`${base} is already in the suite.`);
       const failed = t.codeChecks.filter((c) => !c.passed).map((c) => `${c.check} (${c.detail})`);

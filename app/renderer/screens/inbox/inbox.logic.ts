@@ -41,5 +41,5 @@ export function itemText(i: InboxItem): { title: string; line: string } {
 
 /** The summary line under the title. */
 export function inboxSummary(count: number): string {
-  return count === 0 ? 'Nothing to act on' : `${count} to act on`;
+  return count === 0 ? 'Nothing here.' : `${count} to act on`;
 }

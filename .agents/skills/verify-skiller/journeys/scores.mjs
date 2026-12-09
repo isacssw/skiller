@@ -91,8 +91,8 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await page.locator('[data-point="completion-6"]').click();
   await assert.visible(inspector.getByText('vs run #4 (same cohort)'), 'run #6 compares with #4, skipping the partial #5');
   await assert.visible(inspector.locator('[data-flipped="review-edge-case"]').getByText(exact('1/3 (was 2/3)')), 'review-edge-case flipped to fail');
-  await assert.visible(inspector.locator('[data-task-row="review-edge-case"]').getByText(/^Task failed; stage unknown/), 'a failed task says the stage is unknown');
-  await assert.visible(page.getByTestId('viewing-run').getByText(/the same as today/), 'run #6 ran today\'s revisions');
+  await assert.visible(inspector.locator('[data-task-row="review-edge-case"]').getByText(/^Task failed; stage unknown\.$/), 'a failed task says the stage is unknown');
+  await assert.visible(page.getByTestId('viewing-run').getByText(/^Same revisions as today\.$/), 'run #6 ran today\'s revisions');
   await shot('inspector-run-6');
   await page.getByRole('button', { name: 'Back to current' }).click();
   await assert.hidden(page.getByTestId('viewing-run'), 'Back to current leaves the run');
@@ -107,7 +107,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await assert.visible(line.getByTestId('result-completion').getByText(/^\d of 9 trials passed$/), 'the verdict line: how many of the trials passed');
   await assert.hidden(line.getByText(/errored/), 'no errored count when none errored');
   assert.ok(/trials: 9 fully scored/.test((await line.getByTestId('rubric-counts').textContent()) ?? ''), 'the rubric\'s ⓘ gives its counts, in words');
-  await assert.visible(line.getByTestId('result-passk'), 'pass@3 shows: each task ran 3 trials');
+  assert.equal(await line.getByTestId('result-passk').count(), 0, 'the verdict line leaves out pass@3: the trials passed say it');
   await assert.visible(page.locator('[data-grid-row="review-edge-case"]').getByTestId('task-why').getByText('Hidden tests fail: 1 pass, 1 fail'), 'a failed task says why in a line');
   const editMenu = page.getByTestId('edit-menu');
   await editMenu.getByText('Edit a skill').click();
@@ -144,7 +144,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   assert.equal(await page.locator('[data-grid-row]').getByRole('button', { name: 'Mark as fair test' }).count(), 0, 'Mark as fair test is not on the task rows');
   await page.locator('[data-grid-row="off-by-one"]').getByRole('button', { name: /^View trial/ }).click();
   await assert.visible(transcript.getByRole('heading', { name: /^off-by-one · trial \d$/ }), 'View trial opens that task\'s trial');
-  await assert.visible(transcript.getByTestId('fair-test').getByText(/agree it tests the right thing/), 'Mark as fair test sits in the trial, with a line of help');
+  await assert.visible(transcript.getByTestId('fair-test').getByText(/^It tests the right thing\. Saves a draft to approve\.$/), 'Mark as fair test sits in the trial, with a line of help');
   await transcript.getByTestId('fair-test').getByRole('button', { name: 'Mark as fair test' }).click();
   await assert.visible(page.getByTestId('suite-grown').getByText(/^Marked off-by-one as a fair test in v3, a draft/), 'Mark as fair test marks the task in the draft');
   await assert.visible(page.locator('[data-grid-row="off-by-one"]').getByText('FAIR TEST'), 'and the task says FAIR TEST');
@@ -155,7 +155,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   const nav2 = (name) => page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name, exact: true });
   await assert.visible(page.getByTestId('skills-strip'), 'Skiller starts again, on Skills');
   const again = await openCheck(page, 'deslop');
-  await again.getByLabel('Suites covering this skill').getByRole('button', { name: 'Open' }).first().click();
+  await again.getByLabel('Suites covering this skill').getByRole('button', { name: 'Suite', exact: true }).first().click();
   await page.getByRole('button', { name: '← All deep checks' }).click();
   await page.getByRole('region', { name: 'Runs' }).locator(`[data-run="${runId(6)}"]`).getByRole('button', { name: 'Run #6' }).click();
   await page.locator('[data-cell="review-edge-case--1"]').click();
@@ -171,7 +171,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   const drawer = await openCheck(page, 'tdd');
   const deep = drawer.getByRole('region', { name: 'Deep check' });
   await assert.visible(deep.getByText('Deep check · Multiple suites (2)'), 'tdd\'s Check tab: its deep check, Multiple suites (2)');
-  await assert.visible(drawer.locator('[data-evidence="skill-tdd"]').getByText(/^tdd suite v1 · pass · 3\/3 trials/), 'tdd\'s own suite: pass 3/3');
+  await assert.visible(drawer.locator('[data-evidence="skill-tdd"]').getByText(/^tdd v1 · Pass · 3\/3 · rubric/), 'tdd\'s own suite: Pass 3/3');
   await shot('skills-evidence');
   await openCheck(page, 'grill-me');
   await assert.visible(deep.getByText('Deep check · fail'), 'grill-me: fail');

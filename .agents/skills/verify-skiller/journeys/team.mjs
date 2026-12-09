@@ -56,7 +56,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await shot('inbox');
     await detail.getByRole('button', { name: 'Approve' }).click();
     await assert.hidden(item, 'approved, #1 leaves the Inbox', 10000);
-    await assert.visible(is('inbox-summary', 'Nothing to act on'), 'the count covers only what you can act on: nothing now');
+    await assert.visible(is('inbox-summary', 'Nothing here.'), 'the count covers only what you can act on: nothing now');
 
     // --- Share from a skill's drawer: exactly which files leave this Mac.
     await nav('Skills').click();

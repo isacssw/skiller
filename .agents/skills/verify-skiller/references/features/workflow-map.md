@@ -13,7 +13,7 @@
 
 ## How to get to it (user POV)
 
-Skills › bald-mode › **Map** tab › **Open the map**, then pick bug-fix in the Map picker (it lists only playbooks, built workflows and skills that call others). Click a node or an edge to see when and how it's called.
+Skills › bald-mode › **Map** tab › **Open map**, then pick bug-fix in the Map picker (it lists only playbooks, built workflows and skills that call others). Click a node or an edge to see when and how it's called.
 
 ## Driving it with control-skiller
 

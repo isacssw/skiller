@@ -13,7 +13,7 @@ export const useCase = {
   goal: 'See the whole chain a playbook runs, and exactly where and how each step is called.',
   preconditions: 'The sample home: the bald-mode router skill with its bug-fix playbook, which runs opening-a-pr, which hands off to babysit. One referenced skill, unslop, is not on disk.',
   steps: [
-    'On Skills, open bald-mode, its Map tab, then Open the map: its whole map.',
+    'On Skills, open bald-mode, its Map tab, then Open map: its whole map.',
     'Pick bug-fix in the Map picker: its stages in order and the skills it calls.',
     'Click the opening-a-pr stage: its detail shows the file and line that run it.',
     'Click unslop, marked MISSING.',
@@ -53,7 +53,8 @@ export default flow(useCase, async ({ page, raw, assert, shot, step, say }) => {
   await step();
   await page.getByRole('combobox', { name: 'Map' }).selectOption('bald-mode/playbooks/bug-fix.md');
   await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'bug-fix opens');
-  await assert.visible(summary.getByText(/bug-fix → opening-a-pr → babysit/), 'the summary names the stages in order');
+  await assert.visible(summary.getByText(/^6 skills · 1 doc/), 'the summary counts what the map shows');
+  for (const id of ['doc:bald-mode/playbooks/opening-a-pr.md', 'doc:bald-mode/playbooks/babysit.md']) await assert.visible(page.locator(`[data-node="${id}"]`), `the stage ${id.split('/').pop()} is on the map`);
   for (const title of ['ENTRY', 'STAGES', 'CALLED SKILLS', 'DOCS']) await assert.visible(page.locator('svg text', { hasText: title }).first(), `column ${title}`);
   await shot('map');
 

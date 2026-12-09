@@ -140,7 +140,7 @@ describe('a run\'s metrics', () => {
     const used = runMetrics({ ...run(), manifest: { ...run().manifest, id: 'run-2-abcd', number: 2 } }, suite, loaded);
     assert.deepEqual([bare.skillsLoaded, used.skillsLoaded], [{ trials: 0, of: 5 }, { trials: 5, of: 5 }]);
     const c = compareSides({ before: { metrics: bare, trials }, after: { metrics: used, trials: loaded }, thresholds: DEFAULT_THRESHOLDS, finished: 2 });
-    assert.match(c.warning ?? '', /^No trial in run #1 loaded any of the suite's skills, so it measured the bare agent/);
+    assert.match(c.warning ?? '', /^No trial in run #1 loaded the suite's skills: it measured the bare agent\./);
     const fine = compareSides({ before: { metrics: used, trials: loaded }, after: { metrics: used, trials: loaded }, thresholds: DEFAULT_THRESHOLDS, finished: 2 });
     assert.equal(fine.warning, null);
   });
@@ -203,7 +203,7 @@ describe('thresholds', () => {
     await assert.rejects(engine.setThresholds({ suiteId: 'bug-fix', completion: 1.5 }), /completion is a share from 0 to 1/);
     await assert.rejects(engine.setThresholds({ suiteId: 'bug-fix', maxMinutesPerTrial: -1 }), /maxMinutesPerTrial is 0.1 to 1440 minutes/);
     await assert.rejects(engine.setThresholds({ suiteId: 'bug-fix', maxCostPerTrialUsd: 'cheap' as unknown as number }), /maxCostPerTrialUsd/);
-    await assert.rejects(engine.thresholds('no-such-suite'), /no suite no-such-suite/);
+    await assert.rejects(engine.thresholds('no-such-suite'), /No suite no-such-suite\./);
     assert.equal((await engine.thresholds('bug-fix')).proposal, true, 'a refused change writes nothing');
 
     const set = await engine.setThresholds({ suiteId: 'bug-fix', completion: 0.7, maxCostPerTrialUsd: 1 });

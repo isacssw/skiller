@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { WorkflowEntry } from '../../../../src/core/types.ts';
 import type { EvalsView, RunRow, SkillEvidence, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { SkillsTouch, StateMark, DRAFT_SIZES, DRAFT_SIZE_HINT, Icon, PageHeader, Segmented, Tile, cx, draftTasks, usePopover, type DraftSize, arrowFocus, LiveDot, WORDS } from '../../ui/index.ts';
+import { StateMark, DRAFT_SIZES, DRAFT_SIZE_HINT, Icon, PageHeader, Segmented, Tile, cx, draftTasks, usePopover, type DraftSize, arrowFocus, LiveDot, WORDS } from '../../ui/index.ts';
 import { countsLine, draftTargets, latestRunLine, money, runCounts, runGoing, runRowStatus, type DraftTarget } from './evals.logic.ts';
 import { RunPanel } from './RunPanel.tsx';
 import { Studio } from './Studio.tsx';
@@ -77,15 +77,15 @@ function EvalsList({ untested, onOpen, team, onTeam }: { untested: number; onOpe
 
   return (
     <div className="h-full overflow-auto pb-10">
-      <PageHeader title="Deep checks" summary={<p className="mt-1 flex flex-wrap items-center gap-3 text-[13px] text-fog"><span data-testid="evals-summary">{summary}</span><span title="Trials run on a copy of your skills in a sandbox, on a small test repository."><SkillsTouch writes={false} /></span></p>}>
+      <PageHeader title="Deep checks" summary={<p className="mt-1 flex flex-wrap items-center gap-3 text-[13px] text-fog"><span data-testid="evals-summary">{summary}</span></p>}>
         {targets.length > 0 ? <DraftMenu targets={targets} onDraft={(target, tasks) => onOpen({ kind: 'draft', target, ...(tasks ? { tasks } : {}) })} /> : null}
       </PageHeader>
       <div className="space-y-5 px-8">
         {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
-        {view && !view.sandbox ? <Tile className="max-w-2xl px-5 py-3 text-sm text-blood-hot" role="alert">{WORDS.mac ? 'This Mac has no macOS sandbox-exec, so Skiller won\'t run trials here. Drafting still works.' : 'Skiller has no sandbox for Linux yet, so it won\'t run trials here. Drafting with T3 Code still works.'}</Tile> : null}
+        {view && !view.sandbox ? <Tile className="max-w-2xl px-5 py-3 text-sm text-blood-hot" role="alert">{WORDS.mac ? 'No sandbox-exec on this Mac: trials can\'t run here. Drafting works.' : 'No sandbox on Linux yet: trials can\'t run here. Drafting with T3 Code works.'}</Tile> : null}
         {view && view.suites.length === 0 ? (
           <Tile className="max-w-2xl px-5 py-4 text-sm text-fog" role="region" aria-label="No deep checks yet">
-            {untested === 1 ? '1 skill has' : `${untested} skills have`} no deep check yet. Your agent drafts its tasks; you approve them; they run in a sandbox.
+            {untested === 1 ? '1 skill has' : `${untested} skills have`} no deep check yet.
           </Tile>
         ) : null}
         {view && view.suites.length > 0 ? (

@@ -7,7 +7,7 @@ import { Badge, Button, Dialog, Eyebrow, InfoTip, Input, Markdown, PageHeader, S
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import {
   CHECK_LABEL, TEST_DRAFT_HELP, agentName, approvalCheckLines, qaProofLine, applyEdit, clock, contentOf, conversationText, draftMilestones, duration, fixtureLine, limitsLine, money, passPolicyLine, rubricCount, testRepoLines,
-  noticeLabel, toolsWords, withoutRepeats, runCounts, runRowStatus, runStatusWord, studioBusy, studioLine, suiteGlanceLine, summaryState, taskMeta, trialsEstimate, trialsTotal, turnStartedAt, versionDiff, type SuiteEdit,
+  noticeLabel, toolsWords, withoutRepeats, runCounts, runRowStatus, runStatusWord, studioBusy, studioLine, summaryState, taskMeta, trialsTotal, turnStartedAt, versionDiff, type SuiteEdit,
   namesLine, noReferenceLine, refGroups, foldToolRuns,
 } from './evals.logic.ts';
 import { usePoll } from './usePoll.ts';
@@ -134,15 +134,15 @@ export function Studio({ open, onBack, onRun, onViewing }: {
           {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
           {view.draftError ? (
             <Tile className="space-y-2 px-5 py-3 text-sm" role="alert" data-testid="draft-error">
-              <p className="font-medium text-blood-hot">The agent answered, but its suite didn't hold, so there is nothing to approve yet.</p>
+              <p className="font-medium text-blood-hot">Its suite didn't hold: nothing to approve.</p>
               <p className="text-fog">{view.draftError}</p>
-              <p className="text-fog">Ask it to fix that in the box on the left (Skiller sends the reason with your words){view.agent.link ? <>, or read its answer in <ThreadLink href={view.agent.link} /></> : null}.</p>
+              <p className="text-fog">Ask it to fix that, on the left{view.agent.link ? <>, or read its answer in <ThreadLink href={view.agent.link} /></> : null}.</p>
             </Tile>
           ) : null}
           {suite ? (
             <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
               <TrialsBar key={`k-${suite.digest}`} suite={suite} perTrial={view.perTrial} onEdit={(k) => edit({ ...contentOf(suite), trialsPerTask: k })} />
-              <Glance suite={suite} />
+              <Glance />
             </div>
           ) : null}
           {!suite && !view.draftError ? <DraftProgress view={view} /> : null}
@@ -169,7 +169,7 @@ export function Studio({ open, onBack, onRun, onViewing }: {
       {dialog === 'discard' && suite ? (
         <Dialog label="Discard draft" onClose={() => setDialog(undefined)}>
           <h2 className="text-lg font-semibold">Discard v{suite.version}?</h2>
-          <p className="mt-2 text-sm text-fog">The draft and its Test draft go. Approved versions and runs stay.</p>
+          <p className="mt-2 text-sm text-fog">Approved versions and runs stay.</p>
           <div className="mt-5 flex justify-end gap-2">
             <Button tone="ghost" onClick={() => setDialog(undefined)}>Keep it</Button>
             <Button tone="danger" onClick={() => act(api.discardDraft({ suiteId: view.suiteId, version: suite.version }), (v) => { setDialog(undefined); if (!v) onBack(); })}>Discard v{suite.version}</Button>
@@ -189,13 +189,13 @@ function ThreadLink({ href }: { href: string }) {
 function DraftProgress({ view }: { view: StudioView }) {
   const a = view.agent;
   const working = a.status === 'running' || a.status === 'waiting';
-  const step = a.status === 'waiting' ? 'It is waiting on your answer, on the left.'
+  const step = a.status === 'waiting' ? 'It\'s waiting for your answer, on the left.'
     : working ? 'This takes a few minutes.'
     : a.status === 'failed' ? `It stopped: ${a.error ?? 'no reason given'}.`
-    : 'Its session has ended without a suite. Ask it again on the left.';
+    : 'It ended without a suite. Ask again on the left.';
   return (
     <Tile className="space-y-2 px-5 py-4 text-sm" role="status" data-testid="draft-progress">
-            <p className="text-bone">{agentName(a)} drafts the tasks, the rubric and the limits. {step}</p>
+            <p className="text-bone">{agentName(a)} drafts the suite. {step}</p>
       {working ? (
         <>
           <ol className="space-y-0.5" aria-label="Drafting progress" data-testid="draft-milestones">
@@ -330,13 +330,13 @@ function SuiteBody({ suite, refs, onEdit }: { suite: EvalSuite; refs: StudioView
       {suite.summary && summaryState(suite) === 'fresh' ? <AgentNote text={suite.summary} /> : null}
       {suite.summary && summaryState(suite) === 'stale' ? (
         <details className="max-w-3xl text-sm" data-testid="suite-summary-stale">
-          <summary className="no-drag cursor-pointer text-xs text-grave hover:text-fog">The agent's note on its first draft (the tasks have changed since)</summary>
+          <summary className="no-drag cursor-pointer text-xs text-grave hover:text-fog">The agent's note, on an earlier draft</summary>
           <p className="selectable mt-1 text-fog">{suite.summary}</p>
         </details>
       ) : null}
       <div className="space-y-3" role="region" aria-label="Tasks">
         <div className="flex flex-wrap items-center gap-x-1.5 text-xs font-medium text-grave">
-          <span>{suite.tasks.filter((t) => t.kind === 'should').length} should, {suite.tasks.filter((t) => t.kind === 'should-not').length} should not ·</span>
+          {suite.tasks.some((t) => t.kind === 'should-not') ? <span>{suite.tasks.filter((t) => t.kind === 'should').length} should, {suite.tasks.filter((t) => t.kind === 'should-not').length} shouldn't ·</span> : null}
           <TestRepo tasks={suite.tasks} />
           {noReferenceLine(suite.tasks) ? <span data-testid="no-reference-line">· {noReferenceLine(suite.tasks)}</span> : null}
         </div>
@@ -344,7 +344,7 @@ function SuiteBody({ suite, refs, onEdit }: { suite: EvalSuite; refs: StudioView
       </div>
       <details id={RUBRIC_AND_LIMITS} className="group/rl" role="region" aria-label="Rubric and limits">
         <summary className="no-drag w-fit cursor-pointer list-none text-sm text-fog hover:text-bone [&::-webkit-details-marker]:hidden">
-          <span aria-hidden className="inline-block w-3 transition-transform group-open/rl:rotate-90">▸</span>Rubric and limits <span className="text-grave">· {suiteGlanceLine(suite)} · {limitsLine(suite.limits)}</span>
+          <span aria-hidden className="inline-block w-3 transition-transform group-open/rl:rotate-90">▸</span>Rubric and limits <span className="text-grave">· passes at {Math.round(suite.passPolicy.completionAtLeast * 100)}% · {limitsLine({ ...suite.limits, tools: [] })}</span>
         </summary>
         <div className="mt-3 space-y-5">
           <Rubric key={`r-${suite.digest}`} rubric={suite.rubric} onWeight={(id, value) => apply([{ kind: 'weight', id, value }])} />
@@ -420,10 +420,10 @@ function TaskCard({ task, ref_, onEdit, onlyOne }: { task: EvalTask; ref_: 'ok' 
       <details className="group pt-1 text-xs" data-testid="task-setup">
         <summary className="no-drag flex cursor-pointer list-none flex-wrap items-baseline gap-x-4 text-grave hover:text-fog [&::-webkit-details-marker]:hidden">
           <span data-testid="task-meta"
-            title="Should: the agent should use the workflow here. Should not: it should hold back. The reference fix is a correct answer the task comes with; Test draft checks it against the task's checks.">
+            title="Shouldn't: the agent should hold back here.">
             {taskMeta(task, ref_).map((m, i) => <span key={m.text} className={cx(m.bad && 'text-blood-hot', i === 0 && task.kind === 'should-not' && 'text-bone')}>{i ? ' · ' : ''}{m.text}</span>)}
           </span>
-          <span><span aria-hidden className="inline-block w-3 group-open:rotate-90">▸</span>{task.expected ? 'Expected, setup and checks' : 'Setup and checks'}</span>
+          <span><span aria-hidden className="inline-block w-3 group-open:rotate-90">▸</span>Details</span>
         </summary>
       {task.expected && !editing ? <p className="selectable mt-2 text-[13px] text-fog" data-testid="task-expected"><span className="font-medium text-grave">Expected</span> {task.expected}</p> : null}
       <dl className="mt-2 grid grid-cols-[120px_1fr] gap-x-3 gap-y-1 text-xs">
@@ -448,7 +448,7 @@ const Row = ({ label, children }: { label: string; children: ReactNode }) => (
 function Rubric({ rubric, onWeight }: { rubric: RubricCriterion[]; onWeight: (id: string, weight: number) => void }) {
   return (
     <Tile className="space-y-3 px-5 py-4" role="region" aria-label="Rubric">
-      <Eyebrow>Rubric · 0–4 per criterion, or unknown when it can't tell</Eyebrow>
+      <Eyebrow>Rubric · 0–4 per criterion</Eyebrow>
       {rubric.length === 0 ? <p className="text-sm text-fog">No rubric: only code checks grade this suite.</p> : null}
       {rubric.map((c) => (
         <div key={c.id} className="space-y-1" data-criterion={c.id}>
@@ -508,19 +508,17 @@ function TrialsBar({ suite, perTrial, onEdit }: { suite: EvalSuite; perTrial: St
       <span className="inline-flex items-center gap-1.5 text-fog">
         <span data-testid="trials-estimate">{trialsTotal(suite.tasks.length, valid ? n : suite.trialsPerTask, perTrial)}</span>
         <InfoTip label="What a run takes">
-          <span className="block" data-testid="trials-estimate-full">{trialsEstimate(suite.tasks.length, valid ? n : suite.trialsPerTask, perTrial)}.</span>
-          <span className="mt-1 block" data-testid="trials-help">Start with 1 trial per task for a quick baseline; use 3 to measure flakiness.</span>
+          <span className="block" data-testid="trials-help">1 per task for a quick baseline; 3 to measure flakiness.</span>
         </InfoTip>
       </span>
     </form>
   );
 }
 
-/** The rubric and limits in one line above the tasks, with a link down to where they're edited. */
-function Glance({ suite }: { suite: EvalSuite }) {
+/** A link down to the rubric and limits, where they're edited. */
+function Glance() {
   return (
     <p className="flex flex-wrap items-baseline gap-x-3 text-sm text-fog" role="region" aria-label="At a glance" data-testid="studio-glance">
-      <span data-testid="glance-line">{suiteGlanceLine(suite)}</span>
       <button type="button" className="no-drag text-xs font-medium text-bone underline underline-offset-2 hover:text-fog"
         onClick={() => {
           // Lands just under the header, which stays at the top while the suite scrolls.
@@ -605,7 +603,7 @@ function TestDialog({ suiteId, version, onClose, onStarted }: { suiteId: string;
   return (
     <Dialog label="Test draft" onClose={onClose} wide>
       <h2 className="text-lg font-semibold">Test draft v{version}</h2>
-      <p className="mt-1 text-sm text-fog">It never counts towards a score. Here is where and how it runs, before anything starts.</p>
+      <p className="mt-1 text-sm text-fog">It never counts towards a score.</p>
       {error ? <p role="alert" className="mt-3 text-sm font-medium text-blood-hot">{error}</p> : null}
       {plan ? (
         <div className="mt-4 space-y-3 text-sm">
@@ -673,7 +671,7 @@ function ApproveDialog({ suiteId, version, onClose, onApproved }: { suiteId: str
           <dl className="grid grid-cols-[120px_1fr] gap-x-3 gap-y-1">
             <Row label="Target"><span className="inline-flex items-center gap-1.5">{s.target.title}{s.target.revisions.length > 1 ? ` · ${s.target.revisions.length} skills` : ''}<InfoTip label="Skills in the target"><span data-testid="approval-target-skills">{namesLine(s.target.revisions.map((r) => r.name), 60)}</span></InfoTip></span></Row>
             <Row label="Where it runs">{withoutRepeats(`${s.where} · ${s.agent}`)}</Row>
-            <Row label="Tasks">{s.tasks.should} should, {s.tasks.shouldNot} should not · {s.trialsPerTask} trial{s.trialsPerTask === 1 ? '' : 's'} each</Row>
+            <Row label="Tasks">{s.tasks.should} should, {s.tasks.shouldNot} shouldn't · {s.trialsPerTask} trial{s.trialsPerTask === 1 ? '' : 's'} each</Row>
             <Row label="Limits">
               <span className="inline-flex items-center gap-1.5" data-testid="approval-limits">
                 <span>{limitsLine({ ...s.limits, tools: [] })}</span>

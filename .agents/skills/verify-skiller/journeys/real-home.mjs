@@ -28,17 +28,17 @@ export default async ({ page, assert, shot }) => {
   await page.getByRole('radiogroup', { name: 'Whose' }).getByRole('radio', { name: /^Yours/ }).click();
   const more = page.locator('summary', { hasText: /^More/ });
   await more.click();
-  await page.getByLabel('Drift only').check();
+  await page.getByLabel('Drift', { exact: true }).check();
   const drifted = await table.locator('tr[aria-label]').count();
   assert.equal(drifted, 0, 'none of your real skills is flagged as drift');
-  await page.getByLabel('Drift only').uncheck();
+  await page.getByLabel('Drift', { exact: true }).uncheck();
   await more.click();
 
   // bald-mode's Map tab, on its bug-fix playbook: bug-fix → opening-a-pr → babysit, read from the real playbooks.
   await openMap(page, 'bald-mode/playbooks/bug-fix.md');
   const summary = page.getByTestId('workflow-summary');
   await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'the real bug-fix playbook opens');
-  await assert.visible(summary.getByText(/bug-fix → opening-a-pr → babysit/), 'the real chain bug-fix → opening-a-pr → babysit is found');
+  await assert.visible(summary.getByText(/^\d+ skills · \d+ docs?/), 'the real bug-fix playbook is counted');
   for (const id of ['doc:bald-mode/playbooks/opening-a-pr.md', 'doc:bald-mode/playbooks/babysit.md', 'skill:tdd', 'skill:architect']) {
     await assert.visible(page.locator(`[data-node="${id}"]`), `real bug-fix map has ${id}`);
   }

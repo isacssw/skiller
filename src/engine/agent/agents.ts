@@ -96,7 +96,7 @@ export function readAgentSettings(home: string): AgentSettings {
 export function writeAgentSettings(home: string, choice: { backend: 't3' | 'acp'; agent?: string | null; model?: string | null }): AgentSettings {
   const current = readAgentSettings(home);
   if (choice.backend === 'acp' && !choice.agent) throw new Error('Pick an ACP agent.');
-  if (choice.backend === 'acp' && !acpAgents(current).some((a) => a.id === choice.agent)) throw new Error(`Skiller has no ACP agent "${String(choice.agent)}".`);
+  if (choice.backend === 'acp' && !acpAgents(current).some((a) => a.id === choice.agent)) throw new Error(`No agent "${String(choice.agent)}".`);
   const model = choice.model?.trim();
   if (model && !isModel(model)) throw new Error('That isn\'t a model name.');
   const models = { ...current.models };
@@ -152,7 +152,7 @@ export function launchFor(agent: AcpAgent, env: Record<string, string>, path = s
     const quiet = { DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
     return { command: needs, args: [], env: { ...env, ...quiet, ...agent.env }, protocol: 'claude-cli', ...(agent.login === 'keychain' ? keychainLogin(env.HOME) : {}) };
   }
-  if (!command) return { missing: `Skiller can't find \`${agent.command}\`${agent.needs ? `, ${agent.name}'s ACP adapter` : ''}. Install it, or pick another agent.` };
+  if (!command) return { missing: `No \`${agent.command}\`${agent.needs ? `, ${agent.name}'s ACP adapter` : ''}. Install it, or pick another agent.` };
   return { command, args: agent.args, env: { ...env, ...agent.env }, ...(agent.login === 'keychain' ? keychainLogin(env.HOME) : {}) };
 }
 

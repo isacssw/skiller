@@ -122,7 +122,7 @@ export function createProposals(ctx: ProposalsContext) {
   const read = (id: string): ProposalRecord | null => (isProposalId(id) ? readJsonOrNull(join(dir(id), 'proposal.json'), isRecordFile) : null);
   const get = (id: string): ProposalRecord => {
     const r = read(id);
-    if (!r) throw new Error(`Skiller has no proposal ${String(id)}.`);
+    if (!r) throw new Error(`No proposal ${String(id)}.`);
     return r;
   };
   const write = (r: ProposalRecord): void => writeJsonAtomic(join(dir(r.id), 'proposal.json'), r);

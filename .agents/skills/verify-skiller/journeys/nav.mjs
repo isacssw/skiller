@@ -4,13 +4,13 @@
 /** Your own row of `skill` in Skills (with a team connected, its team row has the same name). */
 const ownRow = (page, skill) => page.getByRole('table', { name: 'Skills' }).locator(`tbody tr[aria-label="${skill}"]:not([data-testid="team-row"])`).first();
 
-/** Skills › <skill> › Map › Open the map; then, given an entry, picks it in the Map picker. */
+/** Skills › <skill> › Map › Open map; then, given an entry, picks it in the Map picker. */
 export async function openMap(page, entry, skill = 'bald-mode') {
   await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Skills' }).click();
   await ownRow(page, skill).click();
   const detail = page.getByRole('complementary', { name: 'Skill detail' });
   await detail.getByRole('tab', { name: 'Map' }).click();
-  await detail.getByRole('button', { name: 'Open the map' }).click();
+  await detail.getByRole('button', { name: 'Open map', exact: true }).click();
   await page.getByTestId('workflow-summary').waitFor({ timeout: 15000 });
   if (entry && entry !== skill) await page.getByRole('combobox', { name: 'Map' }).selectOption(entry);
 }
@@ -29,10 +29,10 @@ export async function openCheck(page, skill) {
   return detail;
 }
 
-/** The list of deep checks (suites and runs): a covered skill's Check tab › Open its suite › ← All deep checks. */
+/** The list of deep checks (suites and runs): a covered skill's Check tab › Suite › ← All deep checks. */
 export async function openDeepChecks(page, skill = 'deslop') {
   const detail = await openCheck(page, skill);
-  await detail.getByLabel('Suites covering this skill').getByRole('button', { name: 'Open' }).first().click();
+  await detail.getByLabel('Suites covering this skill').getByRole('button', { name: 'Suite', exact: true }).first().click();
   await page.getByRole('button', { name: '← All deep checks' }).click();
   await page.getByRole('region', { name: 'Suites' }).waitFor({ timeout: 15000 });
 }

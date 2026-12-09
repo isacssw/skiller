@@ -44,11 +44,6 @@ export function InboxScreen({ team, onTeam, onPlan, onGo }: {
               </li>
             );
           })}
-          {shown.length === 0 ? (
-            <li className="px-5 py-6 text-sm text-fog" data-testid="inbox-empty">
-              {team?.status.state === 'unpaired' ? 'Deep check drafts land here. Connect a team for its proposals and updates.' : 'Nothing here.'}
-            </li>
-          ) : null}
         </ul>
         <section className="min-w-0 flex-1 overflow-auto px-8 py-6" aria-label="Inbox detail">
           {item && team ? <Detail key={item.id} item={item} team={team} onTeam={onTeam} onPlan={onPlan} onGo={onGo} /> : null}
@@ -86,7 +81,7 @@ function ProposalDetail({ id, team, onTeam }: { id: string; team: TeamView; onTe
   };
   if (!view) return error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : <p className="text-sm text-fog">Reading the proposal…</p>;
   const p = view.proposal;
-  const blocked = view.canReview ?? (view.stale ? 'The team moved on since: refresh, then ask the author to update it.' : null);
+  const blocked = view.canReview ?? (view.stale ? 'The team moved on. Ask the author to update it.' : null);
   return (
     <div className="max-w-4xl space-y-4" data-testid="proposal-detail" data-status={p.status}>
       <div>
@@ -107,7 +102,7 @@ function ProposalDetail({ id, team, onTeam }: { id: string; team: TeamView; onTe
       {view.stale ? (
         <Tile className="space-y-2 border-blood" role="region" aria-label="Stale" data-testid="stale-block">
           <p className="text-sm font-medium text-blood-hot">
-            {view.stale.from === null ? `${team.status.state === 'unpaired' ? 'The team' : team.status.team} already has ${p.name} (v${view.stale.to}).` : `The team moved on from v${view.stale.from} to v${view.stale.to} since this was proposed. Approve is blocked.`}
+            {view.stale.from === null ? `${team.status.state === 'unpaired' ? 'The team' : team.status.team} already has ${p.name} (v${view.stale.to}).` : `The team moved on from v${view.stale.from} to v${view.stale.to}. Approve is blocked.`}
           </p>
           <p className="text-xs text-fog">What changed on the team since:</p>
           <FileDiffs diffs={view.stale.diff} label="Team changes since" empty="No file differs." />
@@ -136,7 +131,7 @@ function ProposalDetail({ id, team, onTeam }: { id: string; team: TeamView; onTe
           </div>
         </div>
       ) : null}
-      {view.isAuthor && p.status === 'open' ? <p className="text-sm text-fog" data-testid="proposal-waiting">Waiting for another owner or admin to review it.</p> : null}
+      {view.isAuthor && p.status === 'open' ? <p className="text-sm text-fog" data-testid="proposal-waiting">Waiting for another owner or admin.</p> : null}
       {p.status === 'approved' && p.published ? <Badge tone="handle">{`PUBLISHED v${p.published}`}</Badge> : null}
     </div>
   );

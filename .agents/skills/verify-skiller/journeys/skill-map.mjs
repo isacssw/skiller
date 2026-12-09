@@ -5,18 +5,18 @@ export default async ({ page, assert, shot }) => {
   const row = (name) => table.getByRole('row').filter({ has: page.getByText(name, { exact: true }) });
 
   await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Skills' }).click();
-  await assert.visible(page.getByTestId('skill-summary').getByText(/^\d+ of yours · /), 'how many of yours, said once');
+  assert.ok(/^\d+ of yours$/.test(await page.getByTestId('skill-summary').innerText()), 'how many of yours, said once and nothing else');
   assert.ok(!/skills of yours/.test(await page.getByTestId('skill-summary').innerText()), 'the summary line does not restate the count');
-  await assert.visible(page.getByTestId('skill-summary').getByText(/ · last 30 days of Claude Code and Codex logs$/), 'and the window its uses come from');
+  assert.ok(/^Sessions in the last 30 days that loaded each skill: Claude Code \(\d+ sessions\), Codex \(\d+\)\. Nothing leaves/.test(await page.getByTestId('usage-note').textContent()), 'the window its uses come from, in the Used tile\'s tip');
   await assert.visible(row('architect'), 'architect is listed');
   await assert.visible(row('tdd').getByText('lock out of date'), 'tdd is flagged lock out of date (lock says mattpocock, disk is a repo link)');
   assert.equal(await table.getByText('NO SOURCE').count(), 0, 'no source is not a pill on every row');
   await page.locator('summary', { hasText: /^More/ }).click();
-  await page.getByLabel(/^No source only/).check();
-  await assert.visible(page.getByTestId('no-source-note'), 'More › No source only filters to skills with no source and says why, once');
+  await page.getByLabel(/^No source/).check();
+  await assert.visible(page.getByTestId('no-source-note'), 'More › No source filters to skills with no source and says why, once');
   await assert.visible(row('orphan'), 'orphan has no source');
   assert.equal(await row('architect').count(), 0, 'architect has one (its git remote)');
-  await page.getByLabel(/^No source only/).uncheck();
+  await page.getByLabel(/^No source/).uncheck();
   await page.locator('summary', { hasText: /^More/ }).click();
   assert.equal(await row('figma-use').count(), 0, 'built-in skills are not listed with yours');
   assert.equal(await row('old-skill').count(), 0, '.trash is never listed');
@@ -25,12 +25,12 @@ export default async ({ page, assert, shot }) => {
   await row('architect').click();
   const detail = page.getByRole('complementary', { name: 'Skill detail' });
   await detail.getByRole('tab', { name: 'Installs' }).click();
-  await assert.visible(detail.getByText('https://github.com/example/stack'), 'architect source is the git remote');
+  await assert.visible(detail.getByTestId('drawer-source').getByText('example/stack', { exact: true }), 'architect source is the git remote, as owner/repo');
   assert.equal(await detail.getByTestId('copy').count(), 1, 'architect is one copy');
   await detail.getByTestId('copy').getByText(/^Changed /).click(); // one copy folds to when it changed
   await assert.visible(detail.getByText(/Claude Code · user · symlink/), 'with a Claude Code install');
   await assert.visible(detail.getByText(/~\/\.agents · user · symlink/), 'and a ~/.agents install');
-  assert.ok(/^Source · /.test(await detail.getByTestId('drawer-source').innerText()), 'a known source is one quiet line');
+  assert.equal(await detail.getByTestId('drawer-source').innerText(), 'example/stack', 'a known source is one quiet line: owner/repo, no label');
   await row('orphan').click();
   await assert.visible(detail.getByRole('heading', { name: 'orphan' }), 'orphan opens');
   assert.equal(await detail.getByTestId('drawer-source').count(), 0, 'no source known: no Source box at all');
@@ -42,13 +42,13 @@ export default async ({ page, assert, shot }) => {
   await assert.visible(row('handoff').getByText('same name ×2'), 'two different handoff skills of yours: same name ×2');
   assert.equal(await row('handoff').getByText('DRIFT').count(), 0, 'and not DRIFT');
 
-  // Drift only: nothing of yours has drifted in the fixture.
+  // Drift: nothing of yours has drifted in the fixture.
   await page.locator('summary', { hasText: /^More/ }).click();
-  await page.getByLabel('Drift only').check();
-  await assert.visible(page.getByTestId('skills-empty'), 'Drift only: none of yours has drifted');
-  await page.getByLabel('Drift only').uncheck();
+  await page.getByLabel('Drift', { exact: true }).check();
+  await assert.visible(page.getByTestId('skills-empty'), 'Drift: none of yours has drifted');
+  await page.getByLabel('Drift', { exact: true }).uncheck();
   await page.locator('summary', { hasText: /^More/ }).click();
-  await assert.hidden(page.getByLabel('Drift only'), 'More closes from its summary');
+  await assert.hidden(page.getByLabel('Drift', { exact: true }), 'More closes from its summary');
 
   // Only your skills by default: the tools' own are hidden, with no Whose switch and none in the list.
   const whose = page.getByRole('radiogroup', { name: 'Whose' });

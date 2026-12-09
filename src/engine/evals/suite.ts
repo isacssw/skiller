@@ -209,7 +209,7 @@ export function saveContent(home: string, base: EvalSuite, content: SuiteContent
 export function runRefusal(suite: EvalSuite): string | null {
   if (suite.status !== 'approved' || !suite.approval) return `${suite.id} v${suite.version} isn't approved. Approve it before a run.`;
   if (suite.approval.digest !== suite.digest) {
-    return `${suite.id} v${suite.version} doesn't match its approval: its digest is ${suite.digest.slice(0, 12)}, approved ${suite.approval.digest.slice(0, 12)}. It changed after approval; approve it again before a run.`;
+    return `${suite.id} v${suite.version} changed after approval. Approve it again before a run.`;
   }
   return null;
 }

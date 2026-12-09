@@ -125,12 +125,12 @@ export const quietColumns = (rows: { agents: string; source: string | null }[]):
   source: rows.some((r) => r.source !== null && r.source !== ''),
 });
 
-/** One suite's line in the drawer: "bug-fix suite v2 · pass · 7/9 · rubric 78 · run #6". */
+/** One suite's line in the drawer: "bug-fix v2 · Pass · 7/9 · rubric 78" (its Run #6 button names the run). */
 export function suiteEvidenceLine(s: SuiteEvidence): string {
   const p = s.point;
-  const head = `${s.title} suite v${s.version} · ${s.state}`;
-  if (!p) return `${head} · no run with a verdict yet`;
-  return `${head} · ${p.completion.passed}/${p.completion.ran} trials · rubric ${p.rubric.score ?? '—'}${p.rubric.incomplete ? ' incomplete' : ''} · run #${p.number}${s.agent ? ` · ${s.agent}` : ''}`;
+  const head = `${s.title} v${s.version} · ${s.state.charAt(0).toUpperCase()}${s.state.slice(1)}`;
+  if (!p) return `${head} · no verdict yet`;
+  return `${head} · ${p.completion.passed}/${p.completion.ran} · rubric ${p.rubric.score ?? '—'}${p.rubric.incomplete ? ' incomplete' : ''}`;
 }
 
 /**

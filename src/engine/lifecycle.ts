@@ -58,7 +58,7 @@ function renameSkillMd(text: string, name: string): string {
 export function skillMdProblem(text: string, name: string): string | null {
   if (!/^---\r?\n[\s\S]*?\r?\n---/.test(text)) return 'SKILL.md needs frontmatter between two --- lines.';
   const fm = parseFrontmatter(text);
-  if (fm.name?.trim() !== name) return `The frontmatter name must stay ${name}. Renaming is Resolve clash › Rename.`;
+  if (fm.name?.trim() !== name) return `The name must stay ${name}.`;
   if (!fm.description?.trim()) return 'The frontmatter needs a description: agents pick skills by it.';
   return null;
 }
@@ -108,8 +108,8 @@ const HARNESS_LABEL: Record<Harness, string> = { 'claude-code': 'Claude Code', c
 /** Why a built-in copy is read-only: who ships it and what would undo an edit. */
 function builtInReason(copy: Copy): string {
   const agent = HARNESS_LABEL[copy.builtIn ?? 'claude-code'];
-  if (copy.installs.some((i) => i.kind === 'synced') || copy.realPath.includes('/.claude/skills/synced/')) return `Built into ${agent}: claude.ai syncs it, so edit it on claude.ai or the next sync undoes your change.`;
-  return `Built into ${agent}: it ships with the agent or one of its plugins, and the next update would undo your change.`;
+  if (copy.installs.some((i) => i.kind === 'synced') || copy.realPath.includes('/.claude/skills/synced/')) return `Built into ${agent}: claude.ai syncs it. Edit it there.`;
+  return `Built into ${agent}: its next update would undo your change.`;
 }
 
 export function createLifecycle(ctx: LifecycleContext) {
@@ -304,7 +304,7 @@ export function createLifecycle(ctx: LifecycleContext) {
     const n = typeof name === 'string' ? name.trim() : '';
     if (!SKILL_NAME.test(n)) throw new Error('A skill name is lowercase letters, digits and dashes, up to 64 characters.');
     const line = typeof description === 'string' ? description.trim() : '';
-    if (!line) throw new Error('Write one line that says when to use it: agents pick skills by it.');
+    if (!line) throw new Error('Say when to use it, in one line.');
     if (line.includes('\n')) throw new Error('Keep the description to one line.');
     const where = folder?.trim() || readSettings(home).newSkillFolder;
     if (!where) throw new Error('Choose where new skills live.');
@@ -355,7 +355,7 @@ export function createLifecycle(ctx: LifecycleContext) {
     return plan('save', title ?? `Save ${name}`, [name], ops, {
       changedFiles,
       workflows: ctx.workflowsUsing(name),
-      notes: [`Writes ${where}. ${loads > 1 ? `All ${loads} installs load this copy, so every agent sees the change at once.` : 'Agents that load it see the change at once.'}`],
+      notes: [`Writes ${where}.${loads > 1 ? ` All ${loads} installs load it.` : ''}`],
       select: name,
     });
   };
@@ -383,7 +383,7 @@ export function createLifecycle(ctx: LifecycleContext) {
     ], {
       changedFiles: [{ path: 'SKILL.md', change: 'modified' }],
       workflows: ctx.workflowsUsing(name),
-      notes: [`Lands in ${tilde(join(source, 'SKILL.md'))}, the copy your agents load.${p?.kind === 'github' ? ` ${name} came from ${sourceLabel(skill, entry)}${p.commit ? ` at ${p.commit.slice(0, 7)}` : ''}: your copy will differ from it. The repository is not changed.` : ''}`],
+      notes: [`Lands in ${tilde(join(source, 'SKILL.md'))}.${p?.kind === 'github' ? ` ${name} came from ${sourceLabel(skill, entry)}${p.commit ? ` at ${p.commit.slice(0, 7)}` : ''}; the repository is not changed.` : ''}`],
       select: name,
     });
   };
@@ -402,7 +402,7 @@ export function createLifecycle(ctx: LifecycleContext) {
         if (skill.copies.some((c) => isYourCopy(c) && c.installs.some(a.loads))) continue;
         const theirs = skill.copies.find((c) => !isYourCopy(c) && c.installs.some(a.loads));
         if (theirs) {
-          ops.push({ kind: 'skip', path: null, reason: `${a.label} has its own ${skill.name} (from ${theirs.lineage}): a name clash. Resolve it first.`, skill: skill.name, target: a.label });
+          ops.push({ kind: 'skip', path: null, reason: `${a.label} has its own ${skill.name} (from ${theirs.lineage}): same name. Resolve it first.`, skill: skill.name, target: a.label });
           continue;
         }
         ops.push(...linkOps(skill.name, source, [a.agent], provenanceOf(skill, entry)));
@@ -413,7 +413,7 @@ export function createLifecycle(ctx: LifecycleContext) {
     }
     const links = ops.filter((o) => o.kind === 'link').length;
     return plan('sync', links === 0 ? 'Nothing to sync' : `Sync missing: ${links} link${links === 1 ? '' : 's'}`, [...new Set(ops.map((o) => o.skill))], ops, {
-      notes: links === 0 && ops.length === 0 ? ['Every agent you use can already load every skill of yours.'] : [],
+      notes: links === 0 && ops.length === 0 ? ['Every agent already loads every skill.'] : [],
       select: skills?.length === 1 ? skills[0] ?? null : null,
     });
   };
@@ -430,25 +430,25 @@ export function createLifecycle(ctx: LifecycleContext) {
     for (const c of losers) {
       for (const i of c.installs) {
         const target = DEST_LABEL[i.agent];
-        if (i.kind === 'synced') { ops.push({ kind: 'skip', path: i.path, reason: 'claude.ai syncs this copy and would bring it back. Change it on claude.ai.', skill: name, target }); continue; }
+        if (i.kind === 'synced') { ops.push({ kind: 'skip', path: i.path, reason: 'claude.ai syncs this copy. Change it there.', skill: name, target }); continue; }
         if (i.kind !== 'user') continue;
         if (i.via === 'symlink') ops.push({ kind: 'unlink', path: i.path, to: readlinkSync(i.path), skill: name, target, effect: { type: 'uninstall', path: i.path } });
         else ops.push({ kind: 'trash', path: i.path, skill: name, target, blocking: true, effect: { type: 'uninstall', path: i.path } });
         ops.push({ kind: 'link', path: i.path, to: win.realPath, skill: name, target, effect: { type: 'install', dest: i.agent, path: i.path, how: 'link', source: win.realPath, provenance } });
       }
-      if (!c.installs.some((i) => i.via === 'folder' && realOrNull(i.path) === c.realPath)) notes.push(`${tilde(c.realPath)} stays where it is: it isn't in an agent folder. Nothing links to it any more.`);
+      if (!c.installs.some((i) => i.via === 'folder' && realOrNull(i.path) === c.realPath)) notes.push(`${tilde(c.realPath)} stays; nothing links to it now.`);
     }
-    notes.unshift(`Keeps ${tilde(win.realPath)}. The other version${losers.length === 1 ? '' : 's'} go${losers.length === 1 ? 'es' : ''} to the Trash and each place that held one links to the kept copy.`);
+    notes.unshift(`Keeps ${tilde(win.realPath)}. The other${losers.length === 1 ? ' goes' : 's go'} to the Trash; their places link to it.`);
     return plan('resolve-drift', `Resolve drift in ${name}`, [name], ops, { notes, select: name });
   };
 
   const planResolveClash = async (input: { name: string; action: 'keep' } | { name: string; action: 'rename'; copy: string; newName: string }): Promise<Plan> => {
     const { skill, lock, scan } = yours(input.name);
     const name = input.name;
-    if (!skill?.clash) throw new Error(`${name} has no name clash.`);
+    if (!skill?.clash) throw new Error(`${name} has no other skill of the same name.`);
     if (input.action === 'keep') {
       return plan('resolve-clash', `Keep both ${name} skills`, [name], [
-        { kind: 'record', text: `Keep both. An agent that loads both sees two skills named ${name} and may pick either. Skiller stops listing it in Needs you.`, skill: name, target: 'Skiller', effect: { type: 'keep-clash' } },
+        { kind: 'record', text: `Keep both. An agent may pick either ${name}.`, skill: name, target: 'Skiller', effect: { type: 'keep-clash' } },
       ], { select: name });
     }
     const newName = input.newName.trim();
@@ -478,7 +478,7 @@ export function createLifecycle(ctx: LifecycleContext) {
     }
     const others = skill.copies.filter((c) => c !== copy).map((c) => c.lineage);
     return plan('resolve-clash', `Rename your ${name} to ${newName}`, [name, newName], ops, {
-      notes: [`Your copy becomes ${newName}; ${[...new Set(others)].join(' and ')}'s ${name} keeps its name. Workflows that call ${name} by name now reach theirs, not yours.`],
+      notes: [`Your copy becomes ${newName}; calls to ${name} now reach ${[...new Set(others)].join(' and ')}'s.`],
       workflows: ctx.workflowsUsing(name),
       select: newName,
     });
@@ -498,16 +498,16 @@ export function createLifecycle(ctx: LifecycleContext) {
         if (stat.isSymbolicLink()) {
           const to = readlinkSync(i.path);
           if (realOrNull(i.path) === realOrNull(entry?.source ?? '')) ops.push({ kind: 'unlink', path: i.path, to, skill: name, target, effect: { type: 'uninstall', path: i.path } });
-          else ops.push({ kind: 'skip', path: i.path, reason: `It now links to ${tilde(to)}, not where Skiller left it. Left alone.`, skill: name, target });
+          else ops.push({ kind: 'skip', path: i.path, reason: `Now links to ${tilde(to)}. Left alone.`, skill: name, target });
         } else if (i.how === 'copy') {
           ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: { type: 'uninstall', path: i.path } });
         } else {
-          ops.push({ kind: 'skip', path: i.path, reason: 'It is a folder now, not the link Skiller made. Left alone.', skill: name, target });
+          ops.push({ kind: 'skip', path: i.path, reason: 'Now a folder, not Skiller\'s link. Left alone.', skill: name, target });
         }
       }
       for (const c of skill?.copies ?? []) {
         for (const i of c.installs.filter((x) => (x.kind === 'user' || x.kind === 'synced') && !mine.has(x.path))) {
-          ops.push({ kind: 'skip', path: i.path, reason: `Not Skiller's install: read-only here. To remove it, move ${tilde(i.path)} to the Trash yourself${i.kind === 'synced' ? ', or remove it on claude.ai' : ''}.`, skill: name, target: DEST_LABEL[i.agent] });
+          ops.push({ kind: 'skip', path: i.path, reason: `Not Skiller's install: move ${tilde(i.path)} to the Trash yourself${i.kind === 'synced' ? ', or remove it on claude.ai' : ''}.`, skill: name, target: DEST_LABEL[i.agent] });
         }
       }
     }
@@ -537,7 +537,7 @@ export function createLifecycle(ctx: LifecycleContext) {
     ];
     const v = provenance.kind === 'team' ? provenance.version : undefined;
     return plan('team-install', `Get a copy of ${name}${v ? ` v${v}` : ''} from ${team}`, [name], ops, {
-      notes: [`A copy for ${HERE} only: ${team} can't change it. A newer team version shows as an update you choose to apply.`],
+      notes: [`A copy for ${HERE} only. ${team}'s updates show; you choose to apply them.`],
       select: name,
     });
   };
@@ -564,7 +564,7 @@ export function createLifecycle(ctx: LifecycleContext) {
     if (!entry || entry.provenance.kind !== 'team') throw new Error(`${name} on ${HERE} didn't come from ${team}.`);
     const provenance: Provenance = { kind: 'local', path: entry.source, forkOf: team };
     return plan('fork', `Keep ${name} as a private fork`, [name], [
-      { kind: 'record', text: `${name} stops following ${team}: no more updates from it. Your copy stays as it is.`, skill: name, target: 'Skiller', effect: { type: 'source', source: entry.source, owned: entry.owned, provenance } },
+      { kind: 'record', text: `${name} stops following ${team}. Your copy stays.`, skill: name, target: 'Skiller', effect: { type: 'source', source: entry.source, owned: entry.owned, provenance } },
     ], { select: name });
   };
 

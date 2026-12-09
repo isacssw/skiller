@@ -23,7 +23,7 @@ export const useCase = {
     'The DRIFT flag is gone.',
   ],
   checks: [
-    'Drift only (under More) lists only drifted skills.',
+    'Drift (under More) lists only drifted skills.',
     'The preview says where the losing copy goes before anything moves.',
     'Undo is offered after resolving.',
   ],
@@ -75,8 +75,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await nav(page, 'Skills').click();
   await assert.hidden(row('code-review').getByText('DRIFT'), 'no more DRIFT');
   await page.locator('summary', { hasText: /^More/ }).click();
-  await page.getByLabel('Drift only').check();
-  await assert.visible(page.getByTestId('skills-empty'), 'Drift only: nothing drifted any more');
+  await page.getByLabel('Drift', { exact: true }).check();
+  await assert.visible(page.getByTestId('skills-empty'), 'Drift: nothing drifted any more');
   await say('One copy now. The other is in the Trash.');
   await shot('resolved');
 });

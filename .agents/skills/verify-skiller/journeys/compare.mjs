@@ -1,4 +1,4 @@
-// Before / after on the fixture home's score history (makeScoreHistory): Show metrics with Trials passed,
+// Before / after on the fixture home's score history (makeScoreHistory): Metrics with Trials passed,
 // the rubric row and a failing row's why and run link; Edit a skill lists the workflow's skills; a changed skill opens
 // its History; then, with one complete run left, the banner's Ask the agent as the one bone button, which
 // opens the ask dialog on that run: the skill is picked by clicking its row, each row with its role. Asked from there
@@ -19,23 +19,17 @@ export default async ({ page, assert, shot, run }) => {
   await page.getByRole('button', { name: 'Rescan' }).click();
   await openMap(page, 'bald-mode/playbooks/bug-fix.md');
   await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'bug-fix opens');
-  const toggle = page.getByRole('button', { name: /^Show metrics · #\d+ → #\d+$/ });
+  const toggle = page.getByRole('button', { name: /^Metrics · #\d+ → #\d+$/ });
   await assert.visible(toggle, 'the toggle says what it opens: the metrics of run #N → #M');
   await toggle.click();
-  // The verdict: a bold headline with the shared word and glyph, then one line per group; only Dropped is red.
+  // The verdict: one bold headline with the shared word and glyph; what moved is in Metrics, not repeated under it.
   const head = page.getByTestId('compare-verdict-head');
   await assert.visible(head, 'the verdict has a headline');
   const headline = await head.innerText();
   assert.ok(/^(▲ Better|▼ Worse|◆ Mixed|= Same) · /.test(headline), 'the headline is the shared verdict word and glyph, then what moved', headline);
   assert.ok(!/thresholds met (\d+) → \1 /.test(headline) && !/was \d+/.test(headline), 'it never names a count that did not move beside Better or Worse', headline);
   assert.ok(Number(await head.evaluate((e) => getComputedStyle(e).fontWeight)) >= 600, 'the headline is bold');
-  const lines = page.getByTestId('compare-verdict-line');
-  assert.ok(await lines.count() >= 1, 'what changed sits on its own lines under the headline');
-  const lineTones = await lines.evaluateAll((ls) => ls.map((l) => [l.dataset.word, getComputedStyle(l).color]));
-  for (const [word, color] of lineTones) {
-    assert.ok(['Improved', 'Dropped', 'Still failing'].includes(word), `a line is Improved, Dropped or Still failing, never the verdict's own words (${word})`);
-    assert.equal(color === 'rgb(242, 89, 108)', word === 'Dropped', `only Dropped is red (${word}: ${color})`);
-  }
+  assert.equal(await page.getByTestId('compare-verdict-line').count(), 0, 'no lines under the headline: Metrics says what moved');
   assert.ok(await head.evaluate((e) => getComputedStyle(e).color !== 'rgb(242, 89, 108)'), 'the headline is never red');
   await assert.visible(page.getByRole('table', { name: 'Before / after metrics' }), 'metrics open');
   await assert.visible(page.getByRole('button', { name: 'Hide metrics' }), 'and it says Hide metrics');
@@ -43,7 +37,7 @@ export default async ({ page, assert, shot, run }) => {
   const work = page.locator('[data-metric="completion"]');
   await assert.visible(work.getByText('Work done', { exact: true }), 'Work done, with no parenthesis');
   await work.getByRole('button', { name: 'About Work done' }).focus();
-  await assert.visible(work.getByRole('tooltip').getByText(/every check but QA proof/), 'what it counts is one ⓘ away');
+  await assert.visible(work.getByRole('tooltip').getByText(/^Every check but QA proof\.$/), 'what it counts is one ⓘ away');
   await page.keyboard.press('Escape');
   const all = page.locator('[data-metric="allChecks"]');
   await assert.visible(all.getByText('Trials passed', { exact: true }), 'Trials passed has its own row, one name');
@@ -69,13 +63,13 @@ export default async ({ page, assert, shot, run }) => {
   // Two runs, thresholds still failing, no skill changed since the latest: Ask the agent leads, not Run eval.
   const boneOf = async () => (await page.locator('header button, [aria-label="Before / after"] button').evaluateAll((bs) => bs.map((b) => `${b.textContent?.trim()}:${getComputedStyle(b).backgroundColor}`)))
     .filter((t) => t.endsWith('rgb(236, 236, 239)')).map((t) => t.split(':')[0]);
-  assert.equal(JSON.stringify(await boneOf()), '["Ask the agent to propose a fix…"]', 'still failing after a comparison: Ask the agent to propose a fix is the one bone button');
+  assert.equal(JSON.stringify(await boneOf()), '["Propose a fix…"]', 'still failing after a comparison: Propose a fix is the one bone button');
   await page.getByRole('button', { name: 'Expand' }).click();
   await shot('compare-details');
   // Round 3: a change is red only when it is worse; the thresholds say where they come from; headers never wrap.
   await assert.hidden(page.getByTestId('thresholds-note'), 'the thresholds note is not an inline paragraph');
   await page.getByRole('button', { name: 'About the thresholds' }).focus();
-  await assert.visible(page.getByTestId('thresholds-note').getByText(/^Only the pass policy \(70% of trials pass every check\) decides a run's PASS or FAIL\. The rest are Skiller's proposal/), 'one ⓘ away, it says which bar is the pass policy and which are a proposal');
+  await assert.visible(page.getByTestId('thresholds-note').getByText(/^Only the pass policy \(70% of trials pass every check\) decides PASS or FAIL\. The rest are Skiller's proposal: set your own in Thresholds\.$/), 'one ⓘ away, it says which bar is the pass policy and which are a proposal');
   await page.keyboard.press('Escape');
   const headers = await page.locator('table[aria-label="Before / after metrics"] th').evaluateAll((ths) => ths.map((t) => `${t.textContent}:${Math.round(t.getBoundingClientRect().height)}`));
   assert.ok(headers.every((h) => Number(h.split(':').at(-1)) < 34), 'column headers sit on one line', headers.join(' | '));
@@ -126,11 +120,11 @@ export default async ({ page, assert, shot, run }) => {
   for (const n of [1, 2, 3, 5, 6]) rmSync(path.join(home, '.skiller/evals/runs', h.runs[n - 1].id), { recursive: true, force: true });
   await page.getByRole('button', { name: 'Rescan' }).click();
   await openMap(page, 'bald-mode/playbooks/bug-fix.md');
-  await assert.visible(page.getByTestId('compare-ask'), 'one run: Ask the agent to propose a fix shows');
-  await assert.visible(page.getByRole('button', { name: /^Show metrics · run #\d+$/ }), 'one run: the toggle names the run it shows');
+  await assert.visible(page.getByTestId('compare-ask'), 'one run: Propose a fix shows');
+  await assert.visible(page.getByRole('button', { name: /^Metrics · run #\d+$/ }), 'one run: the toggle names the run it shows');
   const tones = await page.locator('header button, [aria-label="Before / after"] button').evaluateAll((bs) => bs.map((b) => `${b.textContent?.trim()}:${getComputedStyle(b).backgroundColor}`));
   const bone = tones.filter((t) => t.endsWith('rgb(236, 236, 239)')).map((t) => t.split(':')[0]);
-  assert.equal(JSON.stringify(bone), '["Ask the agent to propose a fix…"]', 'the banner action is the one bone button', tones.join(' | '));
+  assert.equal(JSON.stringify(bone), '["Propose a fix…"]', 'the banner action is the one bone button', tones.join(' | '));
   await shot('after-baseline');
   await page.getByTestId('compare-ask').click();
   const dialog = page.getByRole('dialog', { name: 'Ask the agent' });
@@ -179,7 +173,7 @@ export default async ({ page, assert, shot, run }) => {
   await shot('back-on-run');
 
   // And from the run page: pick bald-mode by its row, ask, and back to the same run.
-  await page.getByRole('button', { name: 'Ask the agent to propose a fix…' }).click();
+  await page.getByRole('button', { name: 'Propose a fix…' }).click();
   const again = page.getByRole('dialog', { name: 'Ask the agent' });
   await again.getByRole('radiogroup', { name: 'Skill' }).locator('[data-skill="bald-mode"]').click();
   assert.equal(await again.getByRole('radio', { name: 'bald-mode', exact: true }).isChecked(), true, 'clicking the bald-mode row picks it');

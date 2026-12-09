@@ -10,12 +10,12 @@ export const useCase = {
   steps: [
     'Open Skills: tdd is flagged "lock out of date".',
     'Click tdd and read the note under its source.',
-    'Open More and tick No source only.',
+    'Open More and tick No source.',
     'Click orphan: no source line at all.',
   ],
   expected: [
     'The note names what the lock says and why it no longer matches what is on disk.',
-    'No source only lists skills Skiller can\'t trace to a repo or installer, and says why once.',
+    'No source lists skills Skiller can\'t trace to a repo or installer, and says why once.',
   ],
   checks: [
     'The flag is a short word, not an error.',
@@ -44,7 +44,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await page.locator('summary', { hasText: /^More/ }).click();
-  await page.getByLabel(/^No source only/).check();
+  await page.getByLabel(/^No source/).check();
   await assert.visible(page.getByTestId('no-source-note'), 'it says why a skill has no source');
   await assert.visible(row('orphan'), 'orphan is listed');
   await shot('no-source');
