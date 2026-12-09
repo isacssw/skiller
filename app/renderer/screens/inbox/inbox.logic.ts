@@ -28,7 +28,7 @@ export function itemText(i: InboxItem): { title: string; line: string } {
   switch (i.kind) {
     case 'proposal': {
       const p = i.proposal;
-      const base = p.kind === 'share' ? 'new to the team' : p.kind === 'eval-suite' ? 'eval suite' : `on v${p.baseVersion ?? '?'}`;
+      const base = p.kind === 'share' ? 'new to the team' : p.kind === 'eval-suite' ? 'deep check' : `on v${p.baseVersion ?? '?'}`;
       const why = i.why === 'review' ? `by ${p.authorName}`
         : i.why === 'changes-requested' ? `${p.reviewerName ?? 'A reviewer'} asked for changes`
           : 'waiting for review';

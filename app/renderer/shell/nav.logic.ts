@@ -8,7 +8,7 @@ export type Screen = 'skills' | 'workflows' | 'evals' | 'inbox' | 'settings';
 export type SkillsFocus = { label: string; names: string[]; select?: string };
 
 /** A skill to select once Skills shows, and the tab to open (Content in edit mode right after a create). */
-export type SkillSelect = { name: string; tab?: 'content' | 'check' | 'installs' | 'history'; edit?: boolean };
+export type SkillSelect = { name: string; tab?: 'content' | 'check' | 'map' | 'installs' | 'history'; edit?: boolean };
 
 /** What Evals opens on: Eval Studio drafting for a target, a suite in Eval Studio, or a run. */
 export type EvalOpen =

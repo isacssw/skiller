@@ -58,6 +58,7 @@ export default async ({ page, assert, shot, run }) => {
   await shot('map-view');
   await page.getByTestId('view-back').click();
   await assert.visible(detail.getByRole('heading', { name: 'bald-mode' }), 'back returns to bald-mode');
+  await assert.visible(detail.getByRole('tab', { name: 'Map', selected: true }), 'on its Map tab, where you left');
   await table.getByRole('row', { name: 'orphan' }).click();
   assert.equal(await detail.getByRole('tab', { name: 'Map' }).count(), 0, 'orphan calls nothing: no Map tab');
   await page.keyboard.press('Escape');

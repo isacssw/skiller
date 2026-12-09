@@ -57,7 +57,7 @@ export function buildOverview(scan: ScanResult, team: TeamOverview | null, keptC
     ...yours.filter((s) => s.clash && !s.drift && !keptClashes.includes(s.name)).map((s): NeedRow => ({ kind: 'clash', skill: s.name, text: `${lineages(s)} different skills share this name` })),
     ...(team && team.inbox > 0 ? [{ kind: 'inbox', count: team.inbox, text: `${team.inbox} waiting in the Inbox` } satisfies NeedRow] : []),
     ...(team?.updates ?? []),
-    ...(untested > 0 ? [{ kind: 'untested', count: untested, text: `${plural(untested, 'skill has', 'skills have')} no eval yet` } satisfies NeedRow] : []),
+    ...(untested > 0 ? [{ kind: 'untested', count: untested, text: `${plural(untested, 'skill has', 'skills have')} no deep check yet` } satisfies NeedRow] : []),
   ];
 
   return {

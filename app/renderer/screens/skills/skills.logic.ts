@@ -142,3 +142,9 @@ export const drawerWide = (wide: boolean, status: 'drafting' | 'ready' | 'failed
 
 /** The links Sync missing makes: each agent's gaps, counted once per agent. Clashes are explained in its preview. */
 export const missingLinks = (agents: readonly AgentCoverage[]): number => agents.reduce((n, a) => n + a.missing.length, 0);
+
+/** The Map tab's line, in the map's own counts: "bald-mode calls 7 skills · 2 missing". */
+export function mapTabLine(name: string, installed: number, missing: number): string {
+  const n = installed + missing;
+  return `${name} calls ${n === 1 ? '1 skill' : `${n} skills`}${missing ? ` · ${missing} missing` : ''}.`;
+}

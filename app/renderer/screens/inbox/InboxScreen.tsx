@@ -5,7 +5,7 @@ import type { Target } from '../../shell/nav.logic.ts';
 import { Badge, Button, Eyebrow, FileDiffs, PageHeader, Segmented, TeamUpdate, TextArea, Tile, cx, errorText, when, type PlanRequest } from '../../ui/index.ts';
 import { KIND_WORD, inFilter, inboxCounts, inboxSummary, itemText, type InboxFilter } from './inbox.logic.ts';
 
-/** What you can act on: eval drafts to approve, team proposals to review, team updates to apply. */
+/** What you can act on: deep check drafts to approve, team proposals to review, team updates to apply. */
 export function InboxScreen({ team, onTeam, onPlan, onGo }: {
   team: TeamView | undefined; onTeam: () => void; onPlan: (request: PlanRequest) => void; onGo: (target: Target) => void;
 }) {

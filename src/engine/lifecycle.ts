@@ -751,6 +751,7 @@ export function createLifecycle(ctx: LifecycleContext) {
         installs: theirs ? [] : installRows(scan, skill, entry, source),
         workflows: theirs ? [] : ctx.workflowsUsing(name),
         calls: [],
+        missingCalls: [],
         history: theirs ? [] : historyFor(name),
         clash: clashOf(skill, readSettings(home)),
       };

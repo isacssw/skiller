@@ -101,6 +101,12 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await assert.visible(page.getByTestId('tour-prompts'), 'the agent drafts six prompts', 30000);
   assert.equal(await page.getByTestId('tour-prompts').getByRole('listitem').count(), 6, 'six');
   await assert.visible(page.getByTestId('tour-cap').getByText(/^6 prompts · ≤ 2 min each · ≤ \$1 · on Claude Code$/), 'Run says its cap and who runs it, before it runs');
+  // Change skill goes back to the list and keeps bald-mode's prompts; picking it again shows them.
+  await page.getByTestId('tour-change-skill').click();
+  await assert.visible(picks, 'Change skill: the list again');
+  await assert.hidden(page.getByTestId('tour-prompts'), 'without the prompts under it');
+  await picks.getByRole('radio', { name: /bald-mode/ }).click();
+  await assert.visible(page.getByTestId('tour-prompts'), 'picked again: its six prompts are kept');
   await settle();
   await shot('05-check-drafted');
   await primary().click();

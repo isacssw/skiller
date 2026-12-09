@@ -50,6 +50,7 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
   let last: ScanResult | undefined;
   let usedBy: Map<string, string[]> | undefined;
   let calls: Map<string, string[]> | undefined;
+  let missingCalls: Map<string, string[]> | undefined;
   const readable = new Set<string>();
 
   const rescan = (): ScanResult => {
@@ -70,23 +71,32 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
   };
 
   /** Which skills call each skill, and which each calls: every skill of yours parsed as an entry, once per scan. */
-  const callMaps = (): { usedBy: Map<string, string[]>; calls: Map<string, string[]> } => {
+  const callMaps = (): { usedBy: Map<string, string[]>; calls: Map<string, string[]>; missing: Map<string, string[]> } => {
     // Scan first: a rescan forgets the maps, so they are built from the scan they belong to.
     const scan = current();
     if (!usedBy || !calls) {
       const by = new Map<string, string[]>();
       const out = new Map<string, string[]>();
+      const lost = new Map<string, string[]>();
       for (const entry of scan.skills.filter(isYours)) {
         let nodes: string[];
-        try { nodes = parseWorkflow(scan, entry.name).nodes.filter((n) => n.kind === 'skill' && !n.missing).map((n) => n.label); } catch { continue; }
+        let gone: string[];
+        try {
+          const all = parseWorkflow(scan, entry.name).nodes.filter((n) => n.kind === 'skill');
+          nodes = all.filter((n) => !n.missing).map((n) => n.label);
+          gone = all.filter((n) => n.missing).map((n) => n.label);
+        } catch { continue; }
         const called = [...new Set(nodes.filter((n) => n !== entry.name))];
         if (called.length) out.set(entry.name, called);
+        const absent = [...new Set(gone.filter((n) => n !== entry.name))];
+        if (absent.length) lost.set(entry.name, absent);
         for (const n of called) by.set(n, [...(by.get(n) ?? []), entry.name]);
       }
       usedBy = by;
       calls = out;
+      missingCalls = lost;
     }
-    return { usedBy, calls };
+    return { usedBy, calls, missing: missingCalls ?? new Map() };
   };
   const workflowsUsing = (name: string): string[] => [...(callMaps().usedBy.get(name) ?? []), ...built.using(name)];
 
@@ -129,7 +139,7 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     overview: async () => buildOverview(current(), team.overview(), readSettings(home).keptClashes, evals.summary()),
     skills: async () => allRecords(current(), team.overview().records, readLock(home)),
     library: life.library,
-    skillDetail: async (name) => ({ ...await life.skillDetail(name), calls: callMaps().calls.get(name) ?? [] }),
+    skillDetail: async (name) => { const m = callMaps(); return { ...await life.skillDetail(name), calls: m.calls.get(name) ?? [], missingCalls: m.missing.get(name) ?? [] }; },
     settings: life.settings,
     updateSettings: life.updateSettings,
     onboarding: async () => readOnboarding(home),

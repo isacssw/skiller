@@ -444,6 +444,8 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
   useEffect(() => { bridge().api.usage().then(setUsage, () => {}).finally(() => setUsageRead(true)); }, [scan]);
   const picks = useMemo(() => checkPicks(yours, usage), [yours, usage]);
   const [pick, setPick] = useState<string>();
+  // Change skill: back to the list, even with prompts drafted for this one.
+  const [choosing, setChoosing] = useState(false);
   const chosen = pick && picks.includes(pick) ? pick : picks[0];
   const [view, setView] = useState<CheckView>();
   const [failed, setFailed] = useState<string>();
@@ -472,7 +474,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
   const running = view?.latest?.status === 'running';
   const drafting = view?.drafting?.status === 'drafting';
   const result = view?.last && !running ? view.last : null;
-  const started = drafting || running || (view?.prompts.length ?? 0) > 0;
+  const started = !choosing && (drafting || running || (view?.prompts.length ?? 0) > 0);
   const primary: PrimaryAction = !view || !chosen ? { label: 'Draft 6 prompts', run: () => {}, disabled: true }
     : view.blocked && !result ? { label: 'Open Agent settings', run: () => onDone({ to: 'agent-settings' }) }
     : result ? { label: `Open ${chosen}`, run: () => onDone({ to: 'skills', select: { name: chosen, tab: 'check' } }) }
@@ -490,7 +492,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
           {picks.map((name, i) => (
             <label key={name} className={cx('tour-rise flex h-11 cursor-pointer items-center gap-3 rounded-lg border px-3.5 text-[13px] transition-colors',
               chosen === name ? 'border-bone/50 bg-ink text-bone' : 'border-line bg-panel text-fog hover:border-line-strong')} style={{ animationDelay: `${Math.min(80 + i * 50, 200)}ms` }}>
-              <input type="radio" name="tour-check" value={name} checked={chosen === name} onChange={() => setPick(name)} className="size-3.5 accent-bone" />
+              <input type="radio" name="tour-check" value={name} checked={chosen === name} onChange={() => setPick(name)} onClick={() => setChoosing(false)} className="size-3.5 accent-bone" />
               <span className="font-mono">{name}</span>
               {usage?.skills[name]?.uses ? <span className="ml-auto text-grave tabular-nums">{usage.skills[name].uses}× used</span> : null}
             </label>
@@ -511,7 +513,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
           <p className="mt-3 text-[13px] text-fog">{result.right === result.total ? 'Your agent picks it every time it should, and only then.' : 'Improve it, then Re-check.'}</p>
         </div>
       ) : null}
-      {view && view.prompts.length > 0 && !drafting ? (
+      {view && view.prompts.length > 0 && !drafting && !choosing ? (
         <ul className="mt-6 divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel" aria-label="Prompts" data-testid="tour-prompts">
           {view.prompts.map((p) => {
             const r = (running ? view.latest : view.last)?.results.find((x) => x.prompt === p.id && x.text === p.text);
@@ -526,7 +528,9 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
           })}
         </ul>
       ) : null}
-      {view && view.prompts.length > 0 && !result && !running && !drafting ? <p className="mt-3 text-[12px] text-grave" data-testid="tour-cap">{capLine(view.limits)} · on {view.agent ?? 'your agent'}</p> : null}
+      {view && view.prompts.length > 0 && !result && !running && !drafting && !choosing ? <p className="mt-3 text-[12px] text-grave" data-testid="tour-cap">{capLine(view.limits)} · on {view.agent ?? 'your agent'}</p> : null}
+      {started && !result && !running && !drafting && picks.length > 1 ? <button type="button" className="mt-2 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => setChoosing(true)} data-testid="tour-change-skill">Change skill</button> : null}
+      {running && chosen ? <button type="button" className="mt-3 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => act(api.cancelCheck(chosen))} data-testid="tour-cancel">Cancel</button> : null}
     </>
   );
 }

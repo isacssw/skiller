@@ -334,7 +334,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   fs.writeFileSync(v1Path, v1Text);
 
   // --- Editing an approved version makes v2, a draft, with the v1 → v2 diff.
-  await page.getByRole('button', { name: '← Deep check' }).click();
+  await page.getByRole('button', { name: '← All deep checks' }).click();
   await page.getByRole('region', { name: 'Suites' }).locator('[data-suite="bug-fix"]').getByRole('button').first().click();
   await assert.visible(summary.getByText(/^v1 · approved by /), 'restored, v1 opens again in Eval Studio');
   await page.getByLabel('Trials per task').fill('2');
@@ -349,7 +349,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await shot('v2-diff');
 
   // --- Back from the studio, the list of deep checks shows the suite and both runs; files are under the scratch home's .skiller.
-  await page.getByRole('button', { name: '← Deep check' }).click();
+  await page.getByRole('button', { name: '← All deep checks' }).click();
   await assert.visible(page.getByTestId('evals-counts').getByText('1 suite · 2 runs'), 'with no run going, the line under Evals counts; the runs are listed below');
   const runs = page.getByRole('region', { name: 'Runs' });
   assert.equal(await runs.locator('tbody tr').count(), 2, 'Evals lists both runs');
@@ -365,7 +365,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await shot('evals-list');
   // Draft eval on Evals offers what has no suite yet; Escape closes it.
   await page.getByText('Set up a deep check', { exact: true }).click();
-  const draftMenu = page.getByRole('group', { name: 'Draft an eval for' });
+  const draftMenu = page.getByRole('group', { name: 'Draft a deep check for' });
   await assert.visible(draftMenu, 'Draft eval on Evals opens a menu of targets');
   assert.ok(await draftMenu.getByRole('button').count() > 0, 'with at least one workflow or skill to draft for');
   await assert.visible(draftMenu.getByRole('radio', { name: 'Full draft (6–8 tasks)', checked: true }), 'a full draft is the default');

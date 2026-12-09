@@ -29,10 +29,10 @@ export async function openCheck(page, skill) {
   return detail;
 }
 
-/** The list of deep checks (suites and runs): a covered skill's Check tab › Open its suite › ← Deep check. */
+/** The list of deep checks (suites and runs): a covered skill's Check tab › Open its suite › ← All deep checks. */
 export async function openDeepChecks(page, skill = 'deslop') {
   const detail = await openCheck(page, skill);
   await detail.getByLabel('Suites covering this skill').getByRole('button', { name: 'Open' }).first().click();
-  await page.getByRole('button', { name: '← Deep check' }).click();
+  await page.getByRole('button', { name: '← All deep checks' }).click();
   await page.getByRole('region', { name: 'Suites' }).waitFor({ timeout: 15000 });
 }

@@ -150,7 +150,7 @@ export function App() {
     switch (screen) {
       case 'skills': return (
         <SkillsScreen key={focus ? JSON.stringify(focus) : 'all'} scan={scan} focus={focus} select={select} onClearFocus={() => setFocus(undefined)} onAdd={() => setAdding(true)} onPlan={setRequest} onApplied={announce} onUndo={undo} onChanged={() => rescan(true)}
-          onEvals={(open) => from(open.kind === 'draft' && open.target.kind === 'skill' ? open.target.id : select?.name, { screen: 'evals', open })}
+          onEvals={(open, skill) => from(skill ?? (open.kind === 'draft' && open.target.kind === 'skill' ? open.target.id : select?.name), { screen: 'evals', open })}
           onMap={(name) => from(name, { screen: 'workflows', entry: name })}
           onAgentSettings={() => { setSettingsTab('agent'); go({ screen: 'settings' }); }}
           inbox={{ count: inbox.count, words: inboxWords(inbox.items, inbox.count) }} onInbox={() => go({ screen: 'inbox' })}
@@ -221,7 +221,7 @@ export function App() {
         {screen === 'workflows' || screen === 'evals' || screen === 'inbox' ? (
           <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-6 text-[13px]" data-testid="view-bar">
             <button type="button" className="no-drag flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-medium text-fog hover:bg-ink hover:text-bone" data-testid="view-back"
-              onClick={() => go({ screen: 'skills', ...(back ? { select: { name: back, tab: screen === 'workflows' ? 'content' : 'check' } } : {}) })}>
+              onClick={() => go({ screen: 'skills', ...(back ? { select: { name: back, tab: screen === 'workflows' ? 'map' : 'check' } } : {}) })}>
               <Icon name="back" />{back ?? 'Skills'}
             </button>
             <span className="text-grave">/</span>

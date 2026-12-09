@@ -10,7 +10,7 @@ import { approveBlock, canApprove, elapsed, failedTasks, fixGoal, isLong, latest
 import { inboxNow, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
-import { agentsCell, blurb, loadedBy, quietColumns, failedTargets, drawerWide, skillChecks, suiteEvidenceLine } from '../app/renderer/screens/skills/skills.logic.ts';
+import { agentsCell, blurb, loadedBy, quietColumns, failedTargets, drawerWide, mapTabLine, skillChecks, suiteEvidenceLine } from '../app/renderer/screens/skills/skills.logic.ts';
 import { ALL_CHECKS, allChecksRow, baselineOff, changedLabel, changeFirst, detailsLabel, checkGlyph, checkWord, deltaBetter, deltaText, deltaTone, fixSkills, fromForm, metricText, nextStep, NOT_FULLY_SCORED, rowWhy, rubricNote, rubricRow, shownDelta, thresholdsNote, thresholdText, toForm, verdictLines, verdictText } from '../app/renderer/screens/workflows/compare.logic.ts';
 import { changedSince, completionText, emptyNext, emptyScore, gradedText, headline, layoutPlot, policyLine, primaryAction, rubricEyebrow, rubricText, tickLabel, verdictWord, whereRan } from '../app/renderer/screens/workflows/scores.logic.ts';
 import { addPicks, defaultTicks, isSkillName } from '../app/renderer/shell/add.logic.ts';
@@ -173,6 +173,9 @@ test('⌘K: screens with no query; then exact, prefix, word start, anywhere; cap
   assert.deepEqual(rankJump(items, 'tdd').map((i) => i.id), ['skill:tdd', 'skill:tdd-helper', 'skill:make-tdd']);
   assert.deepEqual(rankJump(items, 'sett').map((i) => i.target), [{ screen: 'settings' }]);
   assert.deepEqual(rankJump(items, 'grill')[0]?.target, { screen: 'skills', focus: { label: 'grill-me', names: ['grill-me'], select: 'grill-me' } });
+  assert.deepEqual(rankJump(items, 'deep').map((i) => i.target), [{ screen: 'evals' }], 'Deep checks, Maps and the Inbox are a typed name away');
+  assert.deepEqual(rankJump(items, 'inb').map((i) => i.target), [{ screen: 'inbox' }]);
+  assert.deepEqual(rankJump(items, 'map').map((i) => i.id), ['view:workflows']);
   assert.equal(rankJump(items, 'zzz').length, 0);
   const many = jumpItems({ ...scan, skills: Array.from({ length: 50 }, (_, i) => ({ ...scan.skills[0]!, name: `lib-${i}` })) });
   assert.equal(rankJump(many, 'lib').length, JUMP_MAX);
@@ -193,9 +196,9 @@ test('a long diff shows its changes with a few lines around them; the rest folds
 test('the Inbox count in words: what waits, by kind, counting only what needs you', () => {
   const draft = (id: string): InboxItem => ({ kind: 'eval-draft', id, act: true, suiteId: id, title: id, version: 1, createdAt: '' });
   const proposal = (why: 'review' | 'changes-requested' | 'waiting', act: boolean): InboxItem => ({ kind: 'proposal', id: why, act, proposal: {} as Proposal, why });
-  assert.equal(inboxWords([draft('a'), draft('b')], 2), '2 eval drafts to review');
+  assert.equal(inboxWords([draft('a'), draft('b')], 2), '2 deep check drafts to review');
   assert.equal(inboxWords([draft('a'), proposal('review', true), proposal('waiting', false), { kind: 'update', id: 'u', act: true, skill: 'tdd', from: 1, to: 2, edits: false }], 3),
-    '1 eval draft to review, 1 team proposal to review, 1 team update', 'yours waiting on someone else is not counted');
+    '1 deep check draft to review, 1 team proposal to review, 1 team update', 'yours waiting on someone else is not counted');
   assert.equal(inboxWords([proposal('changes-requested', true)], 1), '1 of yours sent back with changes');
   assert.equal(inboxWords(undefined, 2), '2 waiting in the Inbox', 'before the Inbox is read: the number');
 
@@ -204,7 +207,7 @@ test('the Inbox count in words: what waits, by kind, counting only what needs yo
   assert.deepEqual(inboxNow(items, 2, null), { items, count: 2 }, 'nothing open: as the Inbox has it');
   const now = inboxNow(items, 2, 'fix-a-bug');
   assert.equal(now.count, 1, 'the draft you are looking at does not count');
-  assert.equal(inboxWords(now.items, now.count), '1 eval draft to review');
+  assert.equal(inboxWords(now.items, now.count), '1 deep check draft to review');
   assert.equal(inboxNow(items, 2, 'approved-suite').count, 2, 'a suite that is no draft changes nothing');
   assert.deepEqual(inboxNow(undefined, 3, 'fix-a-bug'), { items: undefined, count: 3 }, 'before the Inbox is read: the number');
 });
@@ -1122,4 +1125,9 @@ test('the drafting pane folds three or more quiet tool calls into one line', asy
   const ask = { role: 'tool' as const, kind: 'other', ask: 'question', text: 'Asked' };
   const folded = foldToolRuns([said, read, read, read, ask, read, read]);
   assert.deepEqual(folded.map((g) => ('run' in g ? g.label : 'one')), ['one', 'Read 3 files', 'one', 'one', 'one'], 'a question and short runs stay in view');
+});
+
+test('the Map tab counts the skills it calls as the map does, missing ones too', () => {
+  assert.equal(mapTabLine('bald-mode', 5, 2), 'bald-mode calls 7 skills · 2 missing.');
+  assert.equal(mapTabLine('router', 1, 0), 'router calls 1 skill.');
 });

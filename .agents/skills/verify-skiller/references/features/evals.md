@@ -12,7 +12,7 @@
 
 ## How to get to it (user POV)
 
-Skills › bald-mode › Map › Open the map › bug-fix › **Deep check**. Or Skills › a coding skill › Check › **Set up a deep check**. The studio's **← Deep check** lists every suite and run.
+Skills › bald-mode › Map › Open the map › bug-fix › **Deep check**. Or Skills › a coding skill › Check › **Set up a deep check**. The studio's **← All deep checks** lists every suite and run.
 
 ## Driving it with control-skiller
 

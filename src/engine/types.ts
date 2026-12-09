@@ -395,6 +395,8 @@ export type SkillDetail = {
   workflows: string[];
   /** Skills this one calls (a router), from its map: its Map tab. The engine fills it; the lifecycle leaves it empty. */
   calls: string[];
+  /** Skills it calls that aren't installed here: the map counts them as missing. */
+  missingCalls: string[];
   history: ActionView[];
   clash: { kept: boolean; copies: ClashCopy[] } | null;
 };
@@ -637,6 +639,10 @@ export type RunRow = {
   agent: string;
   model: string | null;
   host: string;
+  /** Pass or fail against the suite's pass policy, as the run page says; null with none (partial, smoke, errored). */
+  verdict: 'pass' | 'fail' | null;
+  /** A one-trial run: a smoke test, not evidence. */
+  smoke: boolean;
 };
 
 type SuiteRow = {

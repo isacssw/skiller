@@ -278,12 +278,16 @@ export function criterionCells(c: Pick<CriterionScore, 'scored' | 'met' | 'avera
 }
 
 /** A row of Evals' Runs table: how it ended, as a glyph and a short label. A partial run is never a pass. */
-export function runRowStatus(r: Pick<RunRow, 'status' | 'partial' | 'counts'>): Mark & { text: string } {
+export function runRowStatus(r: Pick<RunRow, 'status' | 'partial' | 'counts'> & Partial<Pick<RunRow, 'verdict' | 'smoke'>>): Mark & { text: string } {
   const c = r.counts;
   if (runGoing(r.status)) return { glyph: '●', tone: 'fog', text: `${c.completed + c.infraErrors} of ${c.scheduled} done` };
   if (r.status === 'errored') return { glyph: '✗', tone: 'blood', text: 'Errored' };
   // A stopped run says how much of it ran: "1/1" would read as a full pass.
   if (r.status === 'interrupted') return { glyph: '○', tone: 'grave', text: `Stopped · ${c.completed} of ${c.scheduled} ran` };
+  // The run page's verdict leads: 7/9 against a 70% policy is a pass, not a ✗.
+  if (r.verdict === 'pass') return { glyph: '✓', tone: 'bone', text: `Pass · ${c.passed}/${c.completed}` };
+  if (r.verdict === 'fail') return { glyph: '✗', tone: 'blood', text: `Fail · ${c.passed}/${c.completed}` };
+  if (r.smoke) return { glyph: '○', tone: 'fog', text: `Smoke test · ${c.passed}/${c.completed}` };
   const all = c.completed > 0 && c.passed === c.completed && c.infraErrors === 0;
   return { glyph: all ? '✓' : '✗', tone: all ? 'bone' : 'blood', text: `${c.passed}/${c.completed}` };
 }

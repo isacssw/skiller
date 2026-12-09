@@ -69,7 +69,7 @@ export function RunInspector({ runId, team, onClose, onOpenRun, baseline, onBase
                 })() : null}
                 <p className="text-fog" data-testid="inspector-all-checks">{ALL_CHECKS}: {completionText(p)}</p>
                 <p className="text-fog" data-testid="inspector-rubric">Rubric: {gradedText(p)}</p>
-                <p className="text-fog" data-testid="inspector-passk">pass@3 {pct(p.passAt3)} · pass^3 {pct(p.passHat3)}</p>
+                {p.passAt3 !== null || p.passHat3 !== null ? <p className="text-fog" data-testid="inspector-passk">pass@3 {pct(p.passAt3)} · pass^3 {pct(p.passHat3)}</p> : null}
               </Tile>
             ) : null}
             {c ? (

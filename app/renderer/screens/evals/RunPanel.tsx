@@ -62,7 +62,7 @@ export function RunPanel({ runId, initialTrial, onBack, onSuite, onSkill, onComp
       <section className="min-w-0 flex-1 overflow-auto pb-10" aria-label="Run">
         <PageHeader
           title={`Run #${m.number} · ${m.suite.title} v${m.suite.version}`}
-          back={{ label: 'Deep check', onClick: onBack }}
+          back={{ label: 'All deep checks', onClick: onBack }}
           wrap
           summary={<p className="mt-1"><SkillsTouch writes={false} /></p>}
         >

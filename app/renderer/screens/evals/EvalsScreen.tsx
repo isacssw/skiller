@@ -31,7 +31,7 @@ function DraftMenu({ targets, onDraft }: { targets: DraftTarget[]; onDraft: (tar
   return (
     <details ref={popover} className="relative">
       <summary className="no-drag flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg bg-bone px-3 text-[13px] font-medium text-void hover:bg-white [&::-webkit-details-marker]:hidden">Set up a deep check<Icon name="chevron-down" /></summary>
-      <div className="absolute top-9 right-0 z-20 max-h-96 w-[22rem] overflow-auto rounded-xl border border-line-strong bg-panel p-1.5 shadow-2xl shadow-black" role="group" aria-label="Draft an eval for">
+      <div className="absolute top-9 right-0 z-20 max-h-96 w-[22rem] overflow-auto rounded-xl border border-line-strong bg-panel p-1.5 shadow-2xl shadow-black" role="group" aria-label="Draft a deep check for">
         <div className="space-y-1 px-2 pt-1 pb-2" data-testid="draft-size">
           <Segmented label="Draft size" value={size} options={DRAFT_SIZES.map((d) => ({ value: d.value, label: d.label }))} onChange={setSize} />
           <p className="text-[11px] text-grave">{DRAFT_SIZE_HINT}</p>
@@ -65,7 +65,7 @@ function EvalsList({ untested, onOpen, team, onTeam }: { untested: number; onOpe
   const wheres = [...new Set(view?.suites.map((s) => s.where))];
   const oneWhere = wheres.length === 1 ? wheres[0] : undefined;
   const summary = !view ? <span>Reading suites and runs…</span>
-    : view.suites.length === 0 ? <span>No eval suites yet.</span>
+    : view.suites.length === 0 ? <span>No deep checks yet.</span>
     // The latest run leads only while it runs: once done, it is the first row of Runs below.
     : latest && view.runs[0] && runGoing(view.runs[0].status) ? (
       <button type="button" className="no-drag -ml-1 inline-flex items-center gap-1.5 rounded-md px-1 hover:text-bone" onClick={() => { const r = view.runs[0]; if (r) onOpen({ kind: 'run', id: r.id }); }}
@@ -84,8 +84,8 @@ function EvalsList({ untested, onOpen, team, onTeam }: { untested: number; onOpe
         {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
         {view && !view.sandbox ? <Tile className="max-w-2xl px-5 py-3 text-sm text-blood-hot" role="alert">{WORDS.mac ? 'This Mac has no macOS sandbox-exec, so Skiller won\'t run trials here. Drafting still works.' : 'Skiller has no sandbox for Linux yet, so it won\'t run trials here. Drafting with T3 Code still works.'}</Tile> : null}
         {view && view.suites.length === 0 ? (
-          <Tile className="max-w-2xl px-5 py-4 text-sm text-fog" role="region" aria-label="No evals yet">
-            {untested === 1 ? '1 skill has' : `${untested} skills have`} no eval yet. The built-in agent drafts a suite; you approve it; it runs in a sandbox.
+          <Tile className="max-w-2xl px-5 py-4 text-sm text-fog" role="region" aria-label="No deep checks yet">
+            {untested === 1 ? '1 skill has' : `${untested} skills have`} no deep check yet. Your agent drafts its tasks; you approve them; they run in a sandbox.
           </Tile>
         ) : null}
         {view && view.suites.length > 0 ? (

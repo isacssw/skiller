@@ -10,7 +10,7 @@
 
 ## How to get to it (user POV)
 
-Skills › bald-mode › Map › Open the map › bug-fix (the strip and the inspector). Skills › a skill › Check › Deep check › Open, then ← Deep check for the runs.
+Skills › bald-mode › Map › Open the map › bug-fix (the strip and the inspector). Skills › a skill › Check › Deep check › Open, then ← All deep checks for the runs.
 
 ## Driving it with control-skiller
 

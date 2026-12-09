@@ -7,7 +7,7 @@ import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { CheckTab } from './CheckTab.tsx';
 import { isCoding } from '../../ui/index.ts';
 import { ShareDialog } from './ShareDialog.tsx';
-import { blurb, body, failedTargets, isForeign, drawerWide, skillChecks, stateWord, suiteEvidenceLine } from './skills.logic.ts';
+import { blurb, body, failedTargets, isForeign, drawerWide, mapTabLine, skillChecks, stateWord, suiteEvidenceLine } from './skills.logic.ts';
 import { shareOff } from './team.logic.ts';
 
 const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
@@ -16,7 +16,7 @@ const TABS: { id: Tab; label: string }[] = [{ id: 'content', label: 'Content' },
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 type Props = {
-  name: string; skill: Skill | undefined; scan: ScanResult; initialTab?: 'content' | 'check' | 'installs' | 'history'; initialEdit?: boolean;
+  name: string; skill: Skill | undefined; scan: ScanResult; initialTab?: 'content' | 'check' | 'map' | 'installs' | 'history'; initialEdit?: boolean;
   onClose: () => void; onPlan: (request: PlanRequest) => void; onChanged: () => void; onEvals: (open: EvalOpen) => void;
   /** The whole map of a skill that calls others. */
   onMap: (name: string) => void;
@@ -116,9 +116,10 @@ export function SkillDrawer({ name, skill, scan, initialTab, initialEdit, onClos
 function MapTab({ detail, onMap }: { detail: SkillDetail; onMap: () => void }) {
   return (
     <div className="space-y-3" data-testid="map-tab">
-      <p className="text-sm text-fog">{detail.name} calls {detail.calls.length === 1 ? '1 skill' : `${detail.calls.length} skills`}.</p>
+      <p className="text-sm text-fog" data-testid="map-tab-count">{mapTabLine(detail.name, detail.calls.length, detail.missingCalls.length)}</p>
       <ul className="flex flex-wrap gap-1.5" aria-label="Skills it calls">
         {detail.calls.map((c) => <li key={c} className="rounded-md border border-line px-2 py-0.5 text-xs text-bone">{c}</li>)}
+        {detail.missingCalls.map((c) => <li key={c} className="rounded-md border border-dashed border-blood px-2 py-0.5 text-xs text-fog" title="Not installed here">{c}</li>)}
       </ul>
       <Button tone="primary" onClick={onMap}>Open the map</Button>
     </div>
@@ -135,56 +136,47 @@ function DeepCheck({ name, coding, evidence, onEvals }: { name: string; coding: 
   useEffect(() => { bridge().api.evals().then(setView, (e: unknown) => setError(errorText(e))); }, [name]);
   const suites = view?.suites.filter((s) => s.skills.includes(name)) ?? [];
   const own = suites.find((s) => s.targetKind === 'skill' && s.title === name);
+  const [starting, setStarting] = useState<string>();
+  const rerun = (suiteId: string, version: number) => {
+    setStarting(suiteId);
+    bridge().api.startRun({ suiteId, version, scope: 'all' }).then((r) => onEvals({ kind: 'run', id: r.manifest.id }), (e: unknown) => setError(errorText(e))).finally(() => setStarting(undefined));
+  };
   if (!view || (!coding && suites.length === 0)) return null;
   return (
     <div className="space-y-3 border-t border-line pt-4" role="region" aria-label="Deep check" data-testid="deep-check">
       <div className="flex items-center gap-1.5">
-        <h3 className="text-sm font-semibold text-bone">Deep check</h3>
+        <h3 className="text-sm font-semibold text-bone">{deepHeading(evidence)}</h3>
         <InfoTip label="About the deep check"><span>Your agent fixes a bug in a small sample repository with this skill installed, then tests and a judge grade the work. Slower: minutes per trial.</span></InfoTip>
       </div>
       {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
-      {evidence && evidence.suites.length > 0 ? <EvidenceTile name={name} evidence={evidence} onEvals={onEvals} onError={setError} /> : null}
+      {/* One row per suite: its result when it has one, else what it is. Never a second card for the same suite. */}
       {suites.length ? (
         <ul className="space-y-1.5" aria-label="Suites covering this skill">
-          {suites.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 text-sm">
-              <span><span className="font-medium text-bone">{s.title}</span> <span className="text-fog">· {s.targetKind} · v{s.version} {s.status}{s.lastRun ? ` · run #${s.lastRun.number}: ${s.lastRun.counts.passed} of ${s.lastRun.counts.completed} passed` : ' · never run'}</span></span>
-              <Button size="sm" tone="ghost" onClick={() => onEvals({ kind: 'suite', id: s.id })}>Open</Button>
-            </li>
-          ))}
+          {suites.map((s) => {
+            const ev = evidence?.suites.find((e) => e.suiteId === s.id);
+            return (
+              <li key={s.id} className="rounded-xl border border-line px-3 py-2 text-sm" {...(ev ? { 'data-evidence': s.id } : {})}>
+                <div className="flex items-center justify-between gap-2">
+                  {ev ? <span className={cx('font-medium', ev.state === 'fail' ? 'text-blood-hot' : 'text-bone')}>{suiteEvidenceLine(ev)}</span>
+                    : <span><span className="font-medium text-bone">{s.title}</span> <span className="text-fog">· {s.targetKind} · v{s.version} {s.status}{s.lastRun ? ` · run #${s.lastRun.number}: ${s.lastRun.counts.passed} of ${s.lastRun.counts.completed} passed` : ' · never run'}</span></span>}
+                  <span className="flex shrink-0 gap-1.5">
+                    {ev?.point ? <Button size="sm" tone="ghost" onClick={() => onEvals({ kind: 'run', id: ev.point?.run ?? '' })}>Open run #{ev.point.number}</Button> : null}
+                    <Button size="sm" tone="ghost" onClick={() => onEvals({ kind: 'suite', id: s.id })}>Open</Button>
+                  </span>
+                </div>
+                {ev?.state === 'stale' ? (
+                  <div className="mt-1 flex items-center gap-2 text-xs">
+                    <span className="text-fog">Stale: tested on {ev.tested?.slice(0, 7) ?? '?'}, now {ev.current?.slice(0, 7) ?? 'gone'}.</span>
+                    <Button size="sm" tone="primary" disabled={starting === s.id} onClick={() => rerun(s.id, ev.version)}>Re-run {ev.title}</Button>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       ) : null}
       {own ? null : <Button size="sm" onClick={() => onEvals({ kind: 'draft', target: { kind: 'skill', id: name }, tasks: 3 })}>Set up a deep check</Button>}
     </div>
-  );
-}
-
-/** What the evals say about this skill: one line per approved suite, Re-run when stale, "Multiple suites" when several apply. */
-function EvidenceTile({ name, evidence, onEvals, onError }: { name: string; evidence: SkillEvidence | undefined; onEvals: (open: EvalOpen) => void; onError: (e: string) => void }) {
-  const [starting, setStarting] = useState<string>();
-  if (!evidence || evidence.suites.length === 0) return <p className="text-sm text-fog" data-testid="evidence-none">Untested: no approved suite covers {name} yet.</p>;
-  const rerun = (suiteId: string, version: number) => {
-    setStarting(suiteId);
-    bridge().api.startRun({ suiteId, version, scope: 'all' }).then((r) => onEvals({ kind: 'run', id: r.manifest.id }), (e: unknown) => onError(errorText(e))).finally(() => setStarting(undefined));
-  };
-  return (
-    <Tile className="space-y-2 text-xs" role="region" aria-label="Deep check results">
-      <Eyebrow className="mb-0">Deep check · {evidence.suites.length > 1 ? `Multiple suites (${evidence.suites.length})` : evidence.state}</Eyebrow>
-      <ul className="space-y-2">
-        {evidence.suites.map((s) => (
-          <li key={s.suiteId} data-evidence={s.suiteId}>
-            <div className={cx('font-semibold', s.state === 'fail' ? 'text-blood-hot' : 'text-bone')}>{suiteEvidenceLine(s)}</div>
-            {s.state === 'stale' ? (
-              <div className="mt-1 flex items-center gap-2">
-                <span className="text-fog">Stale: tested on {s.tested?.slice(0, 7) ?? '?'}, now {s.current?.slice(0, 7) ?? 'gone'}.</span>
-                <Button size="sm" tone="primary" disabled={starting === s.suiteId} onClick={() => rerun(s.suiteId, s.version)}>Re-run {s.title}</Button>
-              </div>
-            ) : null}
-            {s.point ? <Button size="sm" tone="ghost" className="mt-1" onClick={() => onEvals({ kind: 'run', id: s.point?.run ?? '' })}>Open run #{s.point.number}</Button> : null}
-          </li>
-        ))}
-      </ul>
-    </Tile>
   );
 }
 
@@ -572,7 +564,7 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onCheck, onP
               className="selectable h-80 w-full rounded-xl border border-line bg-void p-3 font-mono text-[11px] leading-5 text-bone focus:border-fog focus:outline-none" />
           )}
           {evidence?.suites.some((s) => s.state === 'pass' || s.state === 'fail') ? (
-            <p className="text-xs text-fog" data-testid="save-makes-stale">Tested by {evidence.suites.filter((s) => s.state === 'pass' || s.state === 'fail').map((s) => s.title).join(', ')}: saving makes that eval stale until it runs again.</p>
+            <p className="text-xs text-fog" data-testid="save-makes-stale">Tested by {evidence.suites.filter((s) => s.state === 'pass' || s.state === 'fail').map((s) => s.title).join(', ')}: saving makes that deep check stale until it runs again.</p>
           ) : null}
           <ul aria-label="Frontmatter checks" className="space-y-0.5 text-xs">
             {checks.map((c) => <li key={c.label} className={c.ok ? 'text-fog' : 'font-medium text-blood-hot'} data-testid="fm-check" data-ok={c.ok}>{c.ok ? '✓' : '✕'} {c.label}</li>)}
@@ -629,4 +621,10 @@ function HistoryTab({ detail }: { detail: SkillDetail }) {
       })}
     </ul>
   );
+}
+
+/** The deep check's heading, with what its results say: "Deep check · pass", "Deep check · Multiple suites (2)". */
+function deepHeading(evidence: SkillEvidence | undefined): string {
+  if (!evidence || evidence.suites.length === 0) return 'Deep check';
+  return `Deep check · ${evidence.suites.length > 1 ? `Multiple suites (${evidence.suites.length})` : evidence.state}`;
 }

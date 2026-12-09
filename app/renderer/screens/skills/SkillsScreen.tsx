@@ -34,7 +34,7 @@ const scrollToRow = (name: string) => {
 export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan, onApplied, onUndo, onChanged, onEvals, onMap, onAgentSettings, inbox, onInbox, missing, team, onTeam }: {
   scan: ScanResult; focus?: SkillsFocus; select?: SkillSelect & { n: number }; onClearFocus: () => void;
   onAdd: () => void; onPlan: (request: PlanRequest) => void; onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void;
-  onChanged: () => void; onEvals: (open: EvalOpen) => void; onMap: (name: string) => void; onAgentSettings: () => void;
+  onChanged: () => void; onEvals: (open: EvalOpen, from?: string) => void; onMap: (name: string) => void; onAgentSettings: () => void;
   /** The team's Inbox: a line over the list while something waits on you, and where it goes. */
   inbox: { count: number; words: string }; onInbox: () => void;
   /** Installs missing across your agents, for Sync N missing. */
@@ -206,7 +206,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
               <>
                 <StripTile label="Used" value={strip.used} on={show === 'used'} onClick={() => setShow(show === 'used' ? 'all' : 'used')}
                   tip={usage ? <span data-testid="usage-note">Sessions that loaded each skill in the last {usage.days} days, from {usageSources(usage)} logs on {WORDS.here}. Rough; read-only; nothing leaves {WORDS.here}.</span> : null} />
-                <StripTile label="Quiet" value={strip.quiet} on={show === 'quiet'} onClick={() => setShow(show === 'quiet' ? 'all' : 'quiet')} alarm={strip.quiet > 0} />
+                <StripTile label="Quiet" value={strip.quiet} on={show === 'quiet'} onClick={() => setShow(show === 'quiet' ? 'all' : 'quiet')}
+                  tip={usage ? <span data-testid="quiet-note">No recorded use in those logs. A skill used only in another agent, like Cursor, reads quiet too.</span> : null} />
               </>
             ) : null}
             {kind === 'yours' && scope !== 'team' && counts.skills > 0 ? (
@@ -315,7 +316,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
           onApplied={onApplied}
           onUndo={onUndo}
           onChanged={onChanged}
-          onEvals={onEvals}
+          onEvals={(open) => onEvals(open, drawerName)}
           onMap={onMap}
           onAgentSettings={onAgentSettings}
           evidence={evidenceOf.get(drawerName)}
@@ -345,12 +346,12 @@ const MID = '@max-[46rem]:hidden';
 const NARROW = '@max-[30rem]:hidden';
 
 /** One count in the strip over Skills, which filters the list to it. */
-function StripTile({ label, value, on, onClick, tip, alarm = false }: { label: string; value: number; on: boolean; onClick: () => void; tip?: ReactNode; alarm?: boolean }) {
+function StripTile({ label, value, on, onClick, tip }: { label: string; value: number; on: boolean; onClick: () => void; tip?: ReactNode }) {
   return (
     <div className={cx('flex min-w-32 items-start rounded-xl border bg-panel', on ? 'border-bone' : 'border-line')}>
       <button type="button" onClick={onClick} aria-pressed={on} className="no-drag flex-1 px-4 py-2.5 text-left" data-testid={`strip-${label.toLowerCase()}`}>
         <span className="block text-[11px] text-grave">{label}</span>
-        <span className={cx('block text-2xl font-semibold tabular-nums', alarm ? 'text-blood-hot' : 'text-bone')} data-testid={`strip-${label.toLowerCase()}-number`}>{value}</span>
+        <span className="block text-2xl font-semibold tabular-nums text-bone" data-testid={`strip-${label.toLowerCase()}-number`}>{value}</span>
       </button>
       {tip ? <span className="pt-2 pr-2"><InfoTip label={`About ${label}`}>{tip}</InfoTip></span> : null}
     </div>

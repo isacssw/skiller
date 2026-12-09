@@ -589,7 +589,14 @@ export function createEvals(ctx: EvalsContext) {
   const rowOf = (r: Run): RunRow => ({
     id: r.manifest.id, number: r.manifest.number, suite: r.manifest.suite.id, version: r.manifest.suite.version, status: r.status, partial: r.partial,
     createdAt: r.manifest.createdAt, counts: r.counts, spendUsd: r.spendUsd, agent: r.manifest.agent, model: r.manifest.model, host: r.manifest.host === 'mac' ? 'This Mac' : 'Team server',
+    // The verdict the run page gives, so a list row never reads ✗ for a run that passed its policy.
+    ...verdictOf(r),
   });
+  const verdictOf = (r: Run): Pick<RunRow, 'verdict' | 'smoke'> => {
+    if (r.status === 'running' || r.status === 'queued' || r.status === 'waiting') return { verdict: null, smoke: r.manifest.scope === 'one' };
+    const p = scorePoint(r, readSuite(home, r.manifest.suite.id, r.manifest.suite.version), trialsOf(r));
+    return { verdict: p.verdict, smoke: p.smoke === true };
+  };
 
   const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
 

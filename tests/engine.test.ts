@@ -57,7 +57,7 @@ describe('Overview on the fixture home', () => {
   test('needs you: the clash, then one grouped untested row; only the clash is urgent', () => {
     assert.deepEqual(overview.needsYou.rows.map((r) => [r.kind, 'skill' in r ? r.skill : r.text]), [
       ['clash', 'handoff'],
-      ['untested', '8 skills have no eval yet'],
+      ['untested', '8 skills have no deep check yet'],
     ]);
     assert.equal(overview.needsYou.urgent, 1);
     assert.equal(overview.inbox, 0);

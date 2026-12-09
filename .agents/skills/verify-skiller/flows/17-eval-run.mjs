@@ -9,7 +9,7 @@ export const useCase = {
   goal: 'Run it, watch the trials, read what the agent did in one trial, and stop a run early without losing what finished.',
   preconditions: 'The sample home with deep check history: an approved suite for tdd (1 task × 3 trials). The scripted demo agent runs the trials inside Skiller\'s sandbox.',
   steps: [
-    'From tdd\'s Check tab, open its suite, then ← Deep check: the suites and the runs so far.',
+    'From tdd\'s Check tab, open its suite, then ← All deep checks: the suites and the runs so far.',
     'Open the tdd suite and click Run one trial.',
     'Watch the run: the verdict, the counts and the task × trial grid.',
     'Click the trial\'s ✓ to open its transcript.',

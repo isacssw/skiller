@@ -229,7 +229,7 @@ function AgentCard({ home }: { home: (path: string) => string }) {
           <ul className="list-disc space-y-0.5 pl-5 text-fog">{view.sandbox.covers.map((l) => <li key={l}>{l}</li>)}</ul>
           <p className="mt-2 font-medium text-bone">Does not cover</p>
           <ul className="list-disc space-y-0.5 pl-5 text-fog">{view.sandbox.doesNotCover.map((l) => <li key={l}>{l}</li>)}</ul>
-        </> : <p className="mt-2 text-fog">Skiller runs an agent for an eval only inside a sandbox, and never without one. {WORDS.mac ? 'This Mac has no sandbox-exec' : 'It has no sandbox for Linux yet'}, so trials, reference checks and drafting with an ACP agent are off here. Drafting with T3 Code still works.</p>}
+        </> : <p className="mt-2 text-fog">Skiller runs an agent for a check only inside a sandbox, and never without one. {WORDS.mac ? 'This Mac has no sandbox-exec' : 'It has no sandbox for Linux yet'}, so trials, reference checks and drafting with an ACP agent are off here. Drafting with T3 Code still works.</p>}
       </details>
     </Tile>
   );

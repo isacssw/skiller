@@ -73,7 +73,7 @@ export function Studio({ open, onBack, onRun, onViewing }: {
   if (!view) {
     return (
       <div className="h-full p-10">
-        <Button tone="ghost" size="sm" onClick={onBack}>← Deep check</Button>
+        <Button tone="ghost" size="sm" onClick={onBack}>← All deep checks</Button>
         <p className="mt-6 font-semibold text-fog" role={loadError ? 'alert' : undefined}>{loadError ?? 'Opening the deep check…'}</p>
       </div>
     );
@@ -103,7 +103,7 @@ export function Studio({ open, onBack, onRun, onViewing }: {
         <div className="sticky top-0 z-10 border-b border-line bg-void" data-testid="studio-header">
         <PageHeader
           title={`Deep check · ${view.target.title}`}
-          back={{ label: 'Deep check', onClick: onBack }}
+          back={{ label: 'All deep checks', onClick: onBack }}
           wrap
           summary={
             <>
