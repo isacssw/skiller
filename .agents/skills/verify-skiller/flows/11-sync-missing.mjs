@@ -9,13 +9,13 @@ export const useCase = {
   preconditions: 'The sample home: Claude Code and Codex load 9 of 14 skills, Cursor 12, Antigravity 2.',
   steps: [
     'On Skills, click Sync N missing links in the header.',
-    'Read the plan: one link per missing skill and agent, and why any are skipped.',
+    'Read the plan: one link per missing skill and agent, grouped by agent.',
     'Click Sync and read the result per agent.',
-    'Click Done: the button is gone, or only the skipped links are left.',
+    'Click Done: the button is gone, or shows fewer missing links.',
   ],
   expected: [
     'The plan lists each link as "Link <agent folder>/<skill> → <where the skill lives>", grouped by agent.',
-    'A skill whose name clashes (handoff) is skipped, with the reason.',
+    'Each link says where it goes from and to; nothing is written until Sync.',
     'After Sync, every agent loads every skill it can; the Sync button hides once nothing it can link is missing.',
   ],
   checks: [
@@ -41,9 +41,9 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await assert.visible(dialog.locator('[data-testid="plan-target"]').first(), 'the plan lists targets');
   await assert.visible(dialog.getByText(/Link ~\/\.gemini\/config\/skills\/architect/).first(), 'e.g. a link into Antigravity\'s folder');
-  await assert.visible(dialog.getByText(/handoff/).first(), 'handoff is mentioned (skipped: two skills share the name)');
+  await assert.visible(dialog.getByText(/Nothing is written until you press Sync\./), 'nothing is written until Sync');
   await shot('plan');
-  await say('handoff is skipped until its clash is resolved.');
+  await say('Each line is one link. Nothing is written until you press Sync.');
 
   await step();
   await dialog.getByRole('button', { name: 'Sync', exact: true }).click();
@@ -56,6 +56,6 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await page.waitForFunction((n) => { const b = [...document.querySelectorAll('button')].find((x) => /^Sync \d+ missing links?$/.test(x.textContent.trim())); return !b || Number(b.textContent.match(/\d+/)[0]) < n; }, before, { timeout: 20000 }).catch(() => {});
   const after = await missing();
   assert.ok(after < before, `missing links went down: ${before} → ${after}`);
-  await say(after === 0 ? `All ${before} links made. Nothing missing.` : `${before - after} links made. ${after} skipped on purpose.`);
+  await say(after === 0 ? `All ${before} links made. Nothing missing.` : `${before - after} links made. ${after} still missing.`);
   await shot('after');
 });

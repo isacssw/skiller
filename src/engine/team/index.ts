@@ -85,7 +85,7 @@ export function createTeam(ctx: TeamContext) {
   const cachePath = join(dir, 'cache.json');
   const revisionsDir = join(dir, 'revisions');
   const probes = new Map<string, { probe: Probe; code: string; until: number }>();
-  let live: { state: 'up' | 'offline' | 'connecting' | 'not-paired'; error: string | null } = { state: 'connecting', error: null };
+  let live: { state: 'up' | 'offline' | 'connecting' | 'not-paired'; error: string | null; mismatch?: boolean } = { state: 'connecting', error: null };
   let follower: { stop: () => void } | null = null;
   let onChange: (() => void) | null = null;
 
@@ -109,9 +109,11 @@ export function createTeam(ctx: TeamContext) {
     return { state: live.state, team: p.team, address: p.address, member: c?.snapshot.me ?? p.member, syncedAt: c?.syncedAt ?? null, error: live.error };
   };
 
-  const setLive = (state: typeof live.state, error: string | null = null): void => {
+  const setLive = (state: typeof live.state, error: string | null = null, mismatch = false): void => {
+    // A version mismatch stays the reason until the server answers again: a dropped stream while it lasts says nothing new.
+    if (state === 'offline' && !mismatch && live.mismatch) return;
     const changed = live.state !== state || live.error !== error;
-    live = { state, error };
+    live = { state, error, mismatch };
     if (changed) onChange?.();
   };
 
@@ -120,6 +122,7 @@ export function createTeam(ctx: TeamContext) {
     const p = paired();
     if (!p) return 'Not connected to a team. Connect from the Team tile.';
     if (live.state === 'not-paired') return live.error ?? `${Here} isn't paired with ${p.team} any more. Pair again.`;
+    if (live.state === 'offline' && live.mismatch && live.error) return `${live.error} Team actions wait until both run the same version.`;
     if (live.state === 'offline') {
       const c = cache();
       return `${p.team} is offline${c ? ` (synced ${ago(c.syncedAt, now())})` : ''}: team actions wait until it's back. ${live.error ?? ''}`.trim();
@@ -141,7 +144,7 @@ export function createTeam(ctx: TeamContext) {
         throw new Error(offlineReason() ?? error.message);
       }
       if (error instanceof NotPaired) setLive('not-paired', error.message);
-      if (error instanceof VersionMismatch) setLive('offline', error.message);
+      if (error instanceof VersionMismatch) setLive('offline', error.message, true);
       throw error;
     }
   };

@@ -327,6 +327,8 @@ describe('the team server, two Macs and a member', () => {
     const v = await newer.teamSync();
     assert.ok(v.status.state === 'offline', 'a mismatch keeps the team read-only, from the cache');
     assert.match(v.status.error ?? '', /acme runs an older Skiller server \(team protocol 1; this app speaks 2\)\. Update Skiller on the server/);
+    assert.match(v.offline ?? '', /^acme runs an older Skiller server .* Team actions wait until both run the same version\.$/, 'the reason is the mismatch alone, not "offline until it\'s back"');
+    assert.doesNotMatch(v.offline ?? '', /is offline/);
     const fresh = createEngine({ home: newHome('fresh'), teamProtocol: 2 });
     engines.push(fresh);
     await assert.rejects(fresh.teamProbe({ address: `127.0.0.1:${port}`, code: 'ABC-DEF' }), /runs an older Skiller server/);

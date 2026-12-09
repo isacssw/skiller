@@ -14,7 +14,7 @@ export const useCase = {
     'Watch the run: the verdict, the counts and the task × trial grid.',
     'Click the trial\'s ✓ to open its transcript.',
     'Read the timeline: setup, skills loaded, the PR, code checks and grades.',
-    'Back on the suite, click Run all 3 trials, then Cancel (keep finished trials) after the first finishes.',
+    'Back on the suite, click Run all 3 trials, then Cancel (keep finished trials) once a trial finishes.',
   ],
   expected: [
     'A run opens at once and fills its grid: ✓ pass, ✗ fail, … running, ○ queued.',
@@ -72,6 +72,6 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await page.getByRole('button', { name: 'Cancel (keep finished trials)' }).click();
   await assert.visible(status.getByText('Interrupted · partial'), 'cancelled: interrupted, partial', 60000);
   await assert.visible(page.getByTestId('run-note').getByText(/Kept as a partial run, which never counts as a pass\./), 'it says the partial run never counts as a pass');
-  await say('Cancelled. The finished trial is kept; it never counts as a pass.');
+  await say('Cancelled. Finished trials are kept; a partial run never counts as a pass.');
   await shot('cancelled');
 });
