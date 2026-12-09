@@ -64,6 +64,7 @@ test('Skills: the Used and Check cells, and the strip counts used, quiet and che
   const usage: UsageView = { days: 30, sources: [{ source: 'claude-code', label: 'Claude Code', sessions: 312 }, { source: 'codex', label: 'Codex', sessions: 40 }], skills: { a: { uses: 3, last: '' } } };
   assert.deepEqual(stripCounts(['a', 'b', 'b'], usage, [{ skill: 'b', last: { right: 1, total: 2, at }, before: null, running: false, edited: false }]), { used: 1, quiet: 1, checked: 1 });
   assert.deepEqual(stripCounts(['a'], undefined, []), { used: null, quiet: null, checked: 0 }, 'no logs: no used or quiet, never 0');
+  assert.deepEqual(stripCounts(['a', 'b'], undefined, [], ['a']), { used: null, quiet: null, checked: 1 }, 'a deep check result counts as checked');
   assert.equal(usageSources(usage), 'Claude Code (312 sessions), Codex (40)');
 });
 

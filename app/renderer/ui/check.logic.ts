@@ -84,9 +84,10 @@ export function checkCell(c: CheckSummary | undefined): { text: string; delta: R
 export const usesText = (n: number | undefined): string => (n ? `${n}×` : '');
 
 /** The strip over Skills: used and quiet (only with logs to read), and checked. */
-export function stripCounts(names: string[], usage: UsageView | undefined, checks: CheckSummary[]): { used: number | null; quiet: number | null; checked: number } {
+export function stripCounts(names: string[], usage: UsageView | undefined, checks: CheckSummary[], deep: readonly string[] = []): { used: number | null; quiet: number | null; checked: number } {
   const unique = [...new Set(names)];
-  const checked = new Set(checks.filter((c) => c.last).map((c) => c.skill));
+  // Checked: a "Does it fire?" score, or a deep check with a verdict. Either is proof the row can show.
+  const checked = new Set([...checks.filter((c) => c.last).map((c) => c.skill), ...deep]);
   if (!usage || usage.sources.length === 0) return { used: null, quiet: null, checked: unique.filter((n) => checked.has(n)).length };
   const used = unique.filter((n) => (usage.skills[n]?.uses ?? 0) > 0).length;
   return { used, quiet: unique.length - used, checked: unique.filter((n) => checked.has(n)).length };

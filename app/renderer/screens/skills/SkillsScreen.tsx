@@ -81,6 +81,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
   const checkOf = useMemo(() => new Map(checks.map((c) => [c.skill, c])), [checks]);
   const usesOf = (name: string): number => usage?.skills[name]?.uses ?? 0;
   const ranked = (usage?.sources.length ?? 0) > 0;
+  // Skills with a deep check verdict: counted as checked, as the Check tab shows them.
+  const deepChecked = useMemo(() => evidence.filter((e) => e.state !== 'untested').map((e) => e.skill), [evidence]);
   const evidenceOf = useMemo(() => new Map(evidence.map((e) => [e.skill, e])), [evidence]);
   // Opened from another screen: show the row (built-in in its own list, no search hiding it), select it, scroll to it.
   // A rescan keeps what you picked since: only a new request selects.
@@ -122,7 +124,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
     (!driftOnly || s.drift) &&
     (!noSourceOnly || sourceless(s)) &&
     (agent === 'all' || agentsOf(s).includes(agent)) &&
-    (show === 'all' || (show === 'used' ? usesOf(s.name) > 0 : show === 'quiet' ? usesOf(s.name) === 0 : !!checkOf.get(s.name)?.last)) &&
+    (show === 'all' || (show === 'used' ? usesOf(s.name) > 0 : show === 'quiet' ? usesOf(s.name) === 0 : (!!checkOf.get(s.name)?.last || deepChecked.includes(s.name)))) &&
     matches(s.name, s.description))
     // Most used first: the skills that earn their place lead; then by name.
     .sort((a, b) => HARNESS_ORDER.indexOf(a.builtIn ?? 'shared') - HARNESS_ORDER.indexOf(b.builtIn ?? 'shared') || usesOf(b.name) - usesOf(a.name) || a.name.localeCompare(b.name));
@@ -135,7 +137,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
     const builtIn = toolSkills.length;
     return { skills: pool.length, builtIn, drift: pool.filter((s) => s.drift).length, orphans: pool.filter((s) => !s.source && !lib.get(s.name)?.sourceLabel).length };
   }, [scan, lib, toolSkills]);
-  const strip = useMemo(() => stripCounts(scan.skills.filter(isYours).map((s) => s.name), usage, checks), [scan, usage, checks]);
+  const strip = useMemo(() => stripCounts(scan.skills.filter(isYours).map((s) => s.name), usage, checks, deepChecked), [scan, usage, checks, deepChecked]);
 
   const sourceOf = (s: Skill): string | null => {
     const label = (isYours(s) ? lib.get(s.name)?.sourceLabel : undefined) ?? s.source?.url?.replace(/^https:\/\//, '') ?? (s.builtIn ? builtInSource(s) : null);
@@ -212,7 +214,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
             ) : null}
             {kind === 'yours' && scope !== 'team' && counts.skills > 0 ? (
               <StripTile label="Checked" value={strip.checked} on={show === 'checked'} onClick={() => setShow(show === 'checked' ? 'all' : 'checked')}
-                tip={<span>Skills with a “Does it fire?” check. Open a skill, then Check.</span>} />
+                tip={<span>Skills with a “Does it fire?” score or a deep check result. Open a skill, then Check.</span>} />
             ) : null}
             {inbox.count > 0 ? (
               <button type="button" onClick={onInbox} className="no-drag ml-auto self-center rounded-lg border border-line px-3 py-1.5 text-[13px] text-bone hover:border-line-strong" data-testid="inbox-strip">
