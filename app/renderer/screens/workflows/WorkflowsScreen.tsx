@@ -415,7 +415,7 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
           onClose={() => setBuilding(undefined)}
         />
       ) : null}
-      {deleted ? <Toast action={{ label: 'Undo', run: undoDelete }} onClose={() => setDeleted(undefined)}>Deleted {deleted.title}. Its evals stay.</Toast> : null}
+      {deleted ? <Toast action={{ label: 'Undo', run: undoDelete }} onClose={() => setDeleted(undefined)}>Deleted {deleted.title}. Its deep checks stay.</Toast> : null}
       {workflow && selection && !viewing ? <DetailPanel workflow={workflow} selection={selection} onSkill={onTeam ? undefined : onSkill} onSelect={(s) => { setSelection(s); setCursor('node' in s ? s.node : s.edge.from); }} onClose={() => setSelection(undefined)} /> : null}
     </div>
   );

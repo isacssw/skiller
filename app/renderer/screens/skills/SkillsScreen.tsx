@@ -74,9 +74,10 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
   useEffect(() => {
     const read = () => { void bridge().api.checks().then(setChecks, () => {}); };
     read();
-    if (!selected) return;
-    const t = setInterval(read, 3000);
-    return () => clearInterval(t);
+    // The Check tab says when its score changed: the row follows at once, not on the next poll.
+    window.addEventListener('skiller-check', read);
+    const t = selected ? setInterval(read, 3000) : undefined;
+    return () => { clearInterval(t); window.removeEventListener('skiller-check', read); };
   }, [scan, selected]);
   const checkOf = useMemo(() => new Map(checks.map((c) => [c.skill, c])), [checks]);
   const usesOf = (name: string): number => usage?.skills[name]?.uses ?? 0;
@@ -280,7 +281,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
                     </>}
                     agents={rowAgents(s)}
                     source={sourceOf(s)}
-                    uses={s.builtIn ? undefined : usesOf(s.name)} check={s.builtIn ? undefined : checkOf.get(s.name)} columns={columns}
+                    uses={s.builtIn ? undefined : usesOf(s.name)} check={s.builtIn ? undefined : checkOf.get(s.name)} deep={s.builtIn ? undefined : evidenceOf.get(s.name)?.state} columns={columns}
                   />
                   </Fragment>
                 );
@@ -360,12 +361,12 @@ function StripTile({ label, value, on, onClick, tip }: { label: string; value: n
   );
 }
 
-function Row({ id, name, description, selected, onSelect, badges, agents, source, uses, check, testid, columns }: {
+function Row({ id, name, description, selected, onSelect, badges, agents, source, uses, check, deep, testid, columns }: {
   id?: string; name: string; description: string; selected: boolean; onSelect: () => void; badges: ReactNode; agents: string; source: string | null;
-  uses?: number | undefined; check?: CheckSummary | undefined; testid?: string;
+  uses?: number | undefined; check?: CheckSummary | undefined; deep?: SkillEvidence['state'] | undefined; testid?: string;
   columns: { agents: boolean; source: boolean; used?: boolean; check?: boolean };
 }) {
-  const c = checkCell(check);
+  const c = checkCell(check, deep);
   return (
     <tr onClick={onSelect} onKeyDown={(e) => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); }
@@ -385,7 +386,7 @@ function Row({ id, name, description, selected, onSelect, badges, agents, source
         {uses ? <span className="font-medium text-bone tabular-nums">{usesText(uses)}</span> : uses === 0 ? <span className="text-grave">quiet</span> : null}
       </td> : null}
       {columns.check ? <td className={cx('py-2.5 pl-4 text-xs', columns.agents || columns.source ? 'pr-4' : 'pr-8', NARROW)} data-testid="check-cell" aria-label={c.label} title={c.label}>
-        {c.text ? <span className="font-medium text-bone tabular-nums">{c.text}</span> : null}
+        {c.text ? <span className={cx('font-medium tabular-nums', c.text === 'deep fail' ? 'text-blood-hot' : 'text-bone')}>{c.text}</span> : null}
         {c.delta ? <span className={cx('ml-1.5 font-semibold', c.delta.tone === 'up' ? 'text-bone' : c.delta.tone === 'down' ? 'text-blood-hot' : 'text-grave')}>{c.delta.text.split(' ')[0]}</span> : null}
         {check?.edited ? <span className="ml-1.5 text-grave">· edited</span> : null}
       </td> : null}

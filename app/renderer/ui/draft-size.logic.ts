@@ -7,4 +7,4 @@ export type DraftSize = (typeof DRAFT_SIZES)[number]['value'];
 export const draftTasks = (size: DraftSize): number | null => DRAFT_SIZES.find((d) => d.value === size)?.tasks ?? null;
 
 /** Said under the choice, wherever it is offered. */
-export const DRAFT_SIZE_HINT = 'A quick draft is a fast first eval; add tasks later.';
+export const DRAFT_SIZE_HINT = 'A quick draft is a fast first deep check; add tasks later.';

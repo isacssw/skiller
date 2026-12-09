@@ -288,6 +288,8 @@ export function runRowStatus(r: Pick<RunRow, 'status' | 'partial' | 'counts'> & 
   if (r.verdict === 'pass') return { glyph: '✓', tone: 'bone', text: `Pass · ${c.passed}/${c.completed}` };
   if (r.verdict === 'fail') return { glyph: '✗', tone: 'blood', text: `Fail · ${c.passed}/${c.completed}` };
   if (r.smoke) return { glyph: '○', tone: 'fog', text: `Smoke test · ${c.passed}/${c.completed}` };
+  // Ran, but judged by nothing (too few trials, an incomplete rubric): as the run page says, never a red ✗.
+  if (r.verdict === null) return { glyph: '○', tone: 'fog', text: `No verdict · ${c.passed}/${c.completed}` };
   const all = c.completed > 0 && c.passed === c.completed && c.infraErrors === 0;
   return { glyph: all ? '✓' : '✗', tone: all ? 'bone' : 'blood', text: `${c.passed}/${c.completed}` };
 }

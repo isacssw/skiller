@@ -374,7 +374,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   // A quick draft: 3 tasks, asked of the agent and drafted.
   await page.getByText('Set up a deep check', { exact: true }).click();
   await draftMenu.getByRole('radio', { name: 'Quick draft (3 tasks)' }).click();
-  await assert.visible(draftMenu.getByText('A quick draft is a fast first eval; add tasks later.'), 'beside it, why to pick a quick draft');
+  await assert.visible(draftMenu.getByText('A quick draft is a fast first deep check; add tasks later.'), 'beside it, why to pick a quick draft');
   await shot('draft-menu-quick');
   const quickTarget = draftMenu.getByRole('button').filter({ hasNotText: /^bald-mode$/ }).first();
   const quickName = ((await quickTarget.textContent()) ?? '').trim();

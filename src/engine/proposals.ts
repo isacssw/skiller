@@ -37,7 +37,8 @@ type Status = EditProposalView['status'];
 type ProposedFile = { path: string; content: string };
 type SavedSession = { backend: 't3' | 'acp'; id: string; link: string | null };
 
-type CheckMisses = { number: number; missed: string[]; extra: string[] };
+/** A check's misses, and the compared answers where the skill didn't help (you judged without better, or the same). */
+type CheckMisses = { number: number; missed: string[]; extra: string[]; unhelpful?: { prompt: string; with: string; without: string; pick: 'without' | 'same' }[] };
 
 type ProposalRecord = {
   id: string;
@@ -170,6 +171,10 @@ export function createProposals(ctx: ProposalsContext) {
       lines.push('', `Check #${r.check.number} gave an agent prompts in an empty folder with only this skill installed. Agents decide whether to load a skill mostly from its name and description (the frontmatter), so start there.`);
       if (r.check.missed.length) lines.push('It should have loaded the skill for these and didn\'t:', ...r.check.missed.map((t) => `- "${t}"`));
       if (r.check.extra.length) lines.push('It loaded the skill for these, which aren\'t its job:', ...r.check.extra.map((t) => `- "${t}"`));
+      for (const u of r.check.unhelpful ?? []) {
+        lines.push('', `For "${u.prompt}" it loaded the skill, but the person judged the answer ${u.pick === 'without' ? 'worse than without it' : 'no better than without it'}. Make the skill's guidance earn its place for requests like this.`,
+          'With the skill:', u.with.slice(0, 1500), 'Without it:', u.without.slice(0, 1500));
+      }
       lines.push('Describe the kind of request the skill is for, in the words people use, and what it is not for. Don\'t paste these prompts in.');
     }
     if (previous?.files) {

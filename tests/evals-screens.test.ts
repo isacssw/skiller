@@ -143,6 +143,7 @@ test('status reads as a glyph and a short label: a changed skill, a run row, a n
   const nine = { scheduled: 9, completed: 9, passed: 7, failed: 2, infraErrors: 0 };
   assert.deepEqual(runRowStatus({ status: 'complete', partial: false, counts: nine, verdict: 'pass', smoke: false }), { glyph: '✓', tone: 'bone', text: 'Pass · 7/9' }, '7/9 against a 70% policy reads as the run page does: a pass');
   assert.deepEqual(runRowStatus({ status: 'complete', partial: false, counts: { ...counts, passed: 1, completed: 1 }, verdict: null, smoke: true }), { glyph: '○', tone: 'fog', text: 'Smoke test · 1/1' });
+  assert.deepEqual(runRowStatus({ status: 'complete', partial: false, counts: { ...nine, passed: 8, failed: 1 }, verdict: null, smoke: false }), { glyph: '○', tone: 'fog', text: 'No verdict · 8/9' }, 'unjudged: never a red ✗');
   assert.deepEqual(runRowStatus({ status: 'interrupted', partial: true, counts: { ...counts, completed: 1, passed: 1 } }), { glyph: '○', tone: 'grave', text: 'Stopped · 1 of 2 ran' }, 'a partial run is never a ✓, and never reads as 1/1');
   assert.deepEqual(latestRunLine([{ number: 2, status: 'complete', partial: false, counts, suite: 's', version: 1 }], new Map([['s', 'Fix a reported bug']])),
     { glyph: '✗', tone: 'blood', text: 'Run #2 · 0 of 2 trials passed · Fix a reported bug' });

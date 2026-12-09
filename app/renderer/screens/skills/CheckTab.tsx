@@ -40,6 +40,9 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   const live = view?.drafting?.status === 'drafting' || view?.latest?.status === 'running' || (view?.compares.some((c) => c.status === 'running') ?? false);
   const read = useCallback(() => { api.check(name).then((v) => { setView(v); setError(undefined); }, (e: unknown) => setError(errorText(e))); }, [api, name, setView]);
   useEffect(read, [read, revision]);
+  // A new score, or a run starting: tell the Skills list, so its row matches this tab at once.
+  const scoreKey = `${view?.last?.id ?? ''}|${view?.latest?.status ?? ''}`;
+  useEffect(() => { window.dispatchEvent(new Event('skiller-check')); }, [scoreKey]);
   useEffect(() => {
     if (!live) return;
     const t = setInterval(read, 700);
@@ -243,7 +246,9 @@ function Compare({ name, compare: c, busy, limits, onPick, onAgain, onCancel }: 
   name: string; compare: CheckCompareView; busy: boolean; limits: CheckView['limits']; onPick: (p: CheckPick) => void; onAgain: () => void; onCancel: () => void;
 }) {
   // Only two finished answers can be judged: an error or a cancel on either side is nothing to compare.
-  const judgeable = c.with.state === 'done' && c.without.state === 'done';
+  const answered = c.with.state === 'done' && c.without.state === 'done';
+  // Loaded on the with side, or there is no "with" to judge: both answers ran without it.
+  const judgeable = answered && c.with.loaded;
   const sides = [{ key: 'with', label: `With ${name}`, a: c.with }, { key: 'without', label: 'Without', a: c.without }] as const;
   return (
     <div className="space-y-2 border-t border-line bg-void px-3 py-3 text-xs" data-testid="check-compare" role="region" aria-label="Compare answers">
@@ -262,7 +267,7 @@ function Compare({ name, compare: c, busy, limits, onPick, onAgain, onCancel }: 
       </div>
       {c.status === 'done' && !judgeable ? (
         <div className="flex items-center gap-2" data-testid="compare-unjudgeable">
-          <span className="text-fog">One side has no answer, so there's nothing to judge.</span>
+          <span className="text-fog">{answered ? `It didn't load ${name} on the with side, so both answers are without it.` : 'One side has no answer, so there\'s nothing to judge.'}</span>
           <Button size="sm" tone="ghost" className="ml-auto" disabled={busy} onClick={onAgain}>Again</Button>
         </div>
       ) : null}

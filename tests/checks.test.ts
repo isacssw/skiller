@@ -188,6 +188,12 @@ describe('does it fire?', () => {
     assert.equal(picked.compares[0]?.pick, 'with');
     await assert.rejects(engine.pickAnswer({ skill: 'architect', prompt: 'a', pick: 'better' as never }), /Pick with, without or same/);
     assert.equal((await engine.check('architect')).compares.length, 1, 'one comparison a prompt');
+    // A prompt it doesn't load the skill for: both answers ran without it, so there's nothing to judge.
+    await engine.saveCheckPrompts({ skill: 'architect', prompts: [...done.prompts, { id: 'c', text: 'Walk me through this, step by step.', should: true }] });
+    await engine.compareAnswers({ skill: 'architect', prompt: 'c' });
+    const unloaded = await until(() => engine.check('architect'), (v) => v.compares.find((x) => x.prompt === 'c')?.status === 'done', 'answers without a load');
+    assert.equal(unloaded.compares.find((x) => x.prompt === 'c')?.with.loaded, false);
+    await assert.rejects(engine.pickAnswer({ skill: 'architect', prompt: 'c', pick: 'same' }), /didn't load architect/);
     assert.equal(readFileSync(skillMd, 'utf8'), original, 'comparing never writes to the skill');
   });
 

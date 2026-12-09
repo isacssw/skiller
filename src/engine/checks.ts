@@ -555,12 +555,15 @@ export function createChecks(ctx: ChecksContext) {
 
   /** The misses of the last finished run, for the agent asked to improve the skill. */
   const misses = (skill: string): { number: number; missed: string[]; extra: string[] } | null => {
-    const last = view(skill).last;
+    const v = view(skill);
+    const last = v.last;
     if (!last) return null;
+    const unhelpful = v.compares.flatMap((c) => (c.pick === 'without' || c.pick === 'same' ? [{ prompt: c.text, with: c.with.text, without: c.without.text, pick: c.pick }] : []));
     return {
       number: last.number,
       missed: last.results.filter((r) => r.should && r.right === false).map((r) => r.text),
       extra: last.results.filter((r) => !r.should && r.right === false).map((r) => r.text),
+      ...(unhelpful.length ? { unhelpful } : {}),
     };
   };
 
@@ -589,6 +592,8 @@ export function createChecks(ctx: ChecksContext) {
       if (c.with.state === 'running' || c.without.state === 'running') throw new Error('Wait for both answers.');
       // A judgment needs two answers: an error or a cancel on either side is nothing to judge.
       if (c.with.state !== 'done' || c.without.state !== 'done') throw new Error('One side has no answer. Compare again.');
+      // With the skill installed but never loaded, both answers are without it: nothing about the skill to judge.
+      if (!c.with.loaded) throw new Error(`The agent didn't load ${skill} on the with side, so both answers are without it.`);
       c.pick = pick;
       write(f);
       return view(skill);

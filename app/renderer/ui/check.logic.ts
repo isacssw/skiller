@@ -72,10 +72,12 @@ export const progress = (r: Pick<CheckRunView, 'results'>): string =>
   `${r.results.filter((x) => x.state !== 'queued' && x.state !== 'running').length} of ${r.results.length}`;
 
 /** The Skills list's Check cell: the last score, its change, or that it runs; "" with no check. */
-export function checkCell(c: CheckSummary | undefined): { text: string; delta: ReturnType<typeof delta>; label: string } {
-  if (!c) return { text: '', delta: null, label: 'not checked' };
+export function checkCell(c: CheckSummary | undefined, deep: 'untested' | 'pass' | 'fail' | 'stale' = 'untested'): { text: string; delta: ReturnType<typeof delta>; label: string } {
+  // No fire score but a deep check result: the cell says that, so Checked never counts a blank row.
+  const deepCell = deep === 'untested' ? null : { text: `deep ${deep}`, delta: null, label: `deep check: ${deep}` };
+  if (!c) return deepCell ?? { text: '', delta: null, label: 'not checked' };
   if (c.running && !c.last) return { text: 'checking…', delta: null, label: 'checking' };
-  if (!c.last) return { text: '', delta: null, label: 'not checked' };
+  if (!c.last) return deepCell ?? { text: '', delta: null, label: 'not checked' };
   // A run with errors has no score to show: some prompts never got an answer.
   if (c.last.errors > 0) return { text: 'incomplete', delta: null, label: `incomplete: ${c.last.errors} error${c.last.errors === 1 ? '' : 's'}` };
   const d = delta(c.before, c.last);
@@ -114,7 +116,8 @@ export const isCoding = (name: string, description: string): boolean =>
 export const IMPROVE_GOAL = 'Load it for the requests it missed, and not for the ones that aren\'t its job.';
 
 /** Whether to offer Improve: some prompt went wrong, and the skill is yours to edit. */
-export const canImprove = (v: Pick<CheckView, 'last'>, editable: boolean): boolean => editable && (v.last?.results.some((r) => r.right === false) ?? false);
+export const canImprove = (v: Pick<CheckView, 'last' | 'compares'>, editable: boolean): boolean =>
+  editable && ((v.last?.results.some((r) => r.right === false) ?? false) || v.compares.some((c) => c.pick === 'without' || c.pick === 'same'));
 
 /** Blank prompts to write by hand: three of each kind. */
 export const blankPrompts = (): { id: string; text: string; should: boolean }[] =>

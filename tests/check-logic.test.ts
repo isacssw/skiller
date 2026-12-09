@@ -30,9 +30,10 @@ test('each prompt: ✓ or ✗ with what the agent did; a should-load prompt left
   assert.deepEqual(outcome(result('quiet', false, true)), { glyph: '✓', word: 'stayed off', tone: 'right' });
   assert.equal(outcome(result('running', true, null)).word, 'checking');
   assert.equal(progress({ results: [{ state: 'fired' }, { state: 'running' }, { state: 'queued' }] as CheckResultView[] }), '1 of 3');
-  assert.equal(canImprove({ last: { results: [{ right: false }] } as never }, true), true);
-  assert.equal(canImprove({ last: { results: [{ right: false }] } as never }, false), false, 'not a skill you can edit');
-  assert.equal(canImprove({ last: { results: [{ right: true }] } as never }, true), false, 'nothing missed');
+  assert.equal(canImprove({ last: { results: [{ right: false }] }, compares: [] } as never, true), true);
+  assert.equal(canImprove({ last: { results: [{ right: false }] }, compares: [] } as never, false), false, 'not a skill you can edit');
+  assert.equal(canImprove({ last: { results: [{ right: true }] }, compares: [] } as never, true), false, 'nothing missed');
+  assert.equal(canImprove({ last: { results: [{ right: true }] }, compares: [{ pick: 'same' }] } as never, true), true, 'a 6/6 skill whose answer was no better: Improve');
 });
 
 test('a run says where it ran: the agent, alone or with your other skills, time and cost', () => {
@@ -58,6 +59,7 @@ test('Skills: the Used and Check cells, and the strip counts used, quiet and che
   assert.equal(usesText(30), '30×');
   assert.equal(usesText(0), '');
   assert.deepEqual(checkCell(undefined), { text: '', delta: null, label: 'not checked' });
+  assert.deepEqual(checkCell(undefined, 'pass'), { text: 'deep pass', delta: null, label: 'deep check: pass' }, 'no fire score: the deep check result');
   const at = '';
   assert.equal(checkCell({ skill: 'a', last: { right: 6, total: 6, errors: 0, at }, before: { right: 4, total: 6 }, running: false, edited: false }).label, '6/6 right, ▲ +2 from 4/6');
   assert.equal(checkCell({ skill: 'a', last: null, before: null, running: true, edited: false }).text, 'checking…');

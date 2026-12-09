@@ -4,7 +4,7 @@ import type { AgentSettingsView, CheckView, OnboardingStep, Overview, UsageView 
 import type { SkillSelect } from '../../shell/nav.logic.ts';
 import { bridge } from '../../bridge.ts';
 import { BrandMark, Button, Icon, StateMark, cx, errorText, WORDS } from '../../ui/index.ts';
-import { capLine, outcome, progress, score, splitLine } from '../../ui/index.ts';
+import { capLine, headline, outcome, progress, splitLine } from '../../ui/index.ts';
 import {
   REVEAL_MAX, STEPS, STEP_LABEL, USED_MAX, agentChoices, agentRows, agentsFound, checkPicks, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, listWords, nextStep, prevStep,
   rankByUse, skillReveal, stepAnnouncement, stepIndex, type AgentChoice, type AgentRow,
@@ -372,7 +372,7 @@ function Skills({ scan, overview, error, loading, onRescan, onNext, onDone }: {
       </H>
       {ranked && ranked.used.length > 0 ? (
         <p className="mt-3 text-[14px] text-fog" data-testid="tour-used-line">
-          Your agents loaded <span className="text-bone">{ranked.used.length}</span> in the last {usage?.days ?? 30} days. <span className="text-blood-hot">{ranked.quiet}</span> stayed quiet.
+          Your agents loaded <span className="text-bone">{ranked.used.length}</span> in the last {usage?.days ?? 30} days. <span className="text-bone">{ranked.quiet}</span> stayed quiet.
         </p>
       ) : !usageRead ? <Looking text={READING} /> : where.length > 0 ? <p className="mt-3 text-[14px] text-fog">Loaded by {listWords(where)}.</p> : null}
       {ranked && ranked.used.length > 0 ? (
@@ -506,11 +506,11 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
       {result ? (
         <div className="tour-rise mt-6" data-testid="tour-result">
           <div className="flex items-baseline gap-3">
-            <span className="text-[56px] leading-none font-semibold tracking-[-0.04em] tabular-nums" data-testid="tour-score">{score(result)}</span>
+            <span className="text-[56px] leading-none font-semibold tracking-[-0.04em] tabular-nums" data-testid="tour-score">{headline(result).text}</span>
             <span className="text-[14px] text-fog">right · {chosen}</span>
           </div>
           <p className="mt-2 text-[14px] text-bone" data-testid="tour-split">{splitLine(result)}</p>
-          <p className="mt-3 text-[13px] text-fog">{result.right === result.total ? 'Your agent picks it every time it should, and only then.' : 'Improve it, then Re-check.'}</p>
+          <p className="mt-3 text-[13px] text-fog">{result.right === result.total ? 'Your agent picks it every time it should, and only then.' : result.errors > 0 ? 'Some prompts got no answer: open it and Re-check.' : 'Improve it, then Re-check.'}</p>
         </div>
       ) : null}
       {view && view.prompts.length > 0 && !drafting && !choosing ? (
@@ -530,6 +530,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
       ) : null}
       {view && view.prompts.length > 0 && !result && !running && !drafting && !choosing ? <p className="mt-3 text-[12px] text-grave" data-testid="tour-cap">{capLine(view.limits)} · on {view.agent ?? 'your agent'}</p> : null}
       {started && !result && !running && !drafting && picks.length > 1 ? <button type="button" className="mt-2 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => setChoosing(true)} data-testid="tour-change-skill">Change skill</button> : null}
+      {drafting && chosen ? <button type="button" className="mt-3 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => act(api.cancelCheck(chosen))} data-testid="tour-cancel-draft">Cancel</button> : null}
       {running && chosen ? <button type="button" className="mt-3 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => act(api.cancelCheck(chosen))} data-testid="tour-cancel">Cancel</button> : null}
     </>
   );
