@@ -23,7 +23,7 @@ export const splitLine = (r: Pick<CheckRunView, 'fires' | 'quiet'>): string =>
 
 /** How long and what it cost: "48 s · $0.18"; cost left out when the agent reports none. */
 export function runCost(r: Pick<CheckRunView, 'seconds' | 'costUsd'>): string {
-  const time = r.seconds === null ? null : r.seconds < 90 ? `${r.seconds} s` : `${Math.round(r.seconds / 60)} min`;
+  const time = r.seconds === null ? null : r.seconds < 1 ? '< 1 s' : r.seconds < 90 ? `${r.seconds} s` : `${Math.round(r.seconds / 60)} min`;
   const cost = r.costUsd === null ? null : `$${r.costUsd.toFixed(2)}`;
   return [time, cost].filter(Boolean).join(' · ');
 }

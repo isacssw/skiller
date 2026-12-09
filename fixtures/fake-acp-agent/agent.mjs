@@ -208,6 +208,8 @@ async function revise(text, t) {
 async function edit(session, text, t) {
   const context = contextOf(text);
   const original = (await t.tool('Read skill/SKILL.md', 'read', () => readFileSync(join(session.cwd, 'skill/SKILL.md'), 'utf8'), { path: 'skill/SKILL.md' })).text;
+  // Hold on the step a moment, as a real agent would think: a drive can read it before the edit lands.
+  if (delayMs) await sleep(delayMs);
   t.charge(0.02);
   if (opts['bad-edit']) { t.say('I would tighten the steps and add a check before the PR.'); return; }
   const lines = [`- ${context.goal}`, ...(context.request ? [`- ${context.request}`] : [])];

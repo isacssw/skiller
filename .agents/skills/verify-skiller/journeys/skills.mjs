@@ -52,15 +52,15 @@ export default async ({ page, assert, shot, run }) => {
   mirrorRepo(home, 'https://github.com/example/skills', repo);
   const before = snapshot(home);
 
-  // --- Cursor: its folder is known now, so the Overview counts it. Every agent loads all 8 of yours.
-  await assert.visible(page.getByTestId('tile-reach-line').getByText('Claude Code, Codex and Cursor load every skill'), 'Cursor is counted, not "not checked": ~/.cursor/skills is supported, and every agent loads all 8');
+  // --- Every agent (Cursor too: ~/.cursor/skills is supported) loads all 8 of yours, so there is nothing to sync.
+  await assert.visible(page.getByTestId('skills-strip'), 'Skills is open');
+  assert.equal(await page.getByRole('button', { name: /^Sync \d+ missing/ }).count(), 0, 'every agent loads all 8: no Sync button');
 
-  // --- Sync missing from the Overview: a skill only Claude Code loads is a gap in Codex. Preview, then the result.
+  // --- Sync missing from Skills: a skill only Claude Code loads is a gap in Codex. Preview, then the result.
   fs.mkdirSync(at('.claude/skills/notes'), { recursive: true });
   fs.writeFileSync(at('.claude/skills/notes/SKILL.md'), '---\nname: notes\ndescription: Keep notes as you go.\n---\n\nWrite it down.\n');
   await rescan();
-  await assert.visible(page.getByTestId('coverage-codex').getByText('8/9'), 'a skill in ~/.claude/skills alone: Codex loads 8/9');
-  await assert.visible(page.getByTestId('coverage-cursor').getByText('9/9'), 'Cursor reads ~/.claude/skills: 9/9');
+  await assert.visible(page.getByRole('button', { name: 'Sync 1 missing link' }), 'a skill in ~/.claude/skills alone: one link missing (Codex); Cursor reads ~/.claude/skills');
   await page.getByRole('button', { name: 'Sync 1 missing link' }).click();
   await assert.visible(target('Codex').getByText(/Link ~\/\.(codex|agents)\/skills\/notes → ~\/\.claude\/skills\/notes/), 'Sync previews the Codex link');
   assert.ok(!isLink('.codex/skills/notes') && !isLink('.agents/skills/notes'), 'the preview wrote nothing');
@@ -70,8 +70,7 @@ export default async ({ page, assert, shot, run }) => {
   assert.ok(isLink('.codex/skills/notes') || isLink('.agents/skills/notes'), 'the link is on disk');
   await shot('sync-result');
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await assert.visible(page.getByTestId('tile-reach-number').getByText(/^9$/), 'Codex now loads it: Reach is 9 of 9');
-  assert.equal(await page.getByTestId('coverage-codex').count(), 0, 'and with no gap left, the per-agent bars go');
+  await assert.hidden(page.getByRole('button', { name: /^Sync \d+ missing/ }), 'Codex now loads it: no gap left, the Sync button goes');
 
   // --- Add from GitHub (the mirror): fetch at a pinned commit, preview, install, result per agent.
   await page.getByRole('button', { name: 'Add skill' }).click();
@@ -81,7 +80,9 @@ export default async ({ page, assert, shot, run }) => {
   await assert.visible(add.getByTestId('fetched-at').getByText(`Fetched example/skills at ${commit.slice(0, 7)}. Nothing in the repo was run.`), 'fetched at the pinned commit; nothing ran');
   const found = (name) => add.locator(`[data-testid="found-skill"][data-name="${name}"]`);
   assert.equal(await add.getByTestId('found-skill').count(), 3, 'three skills found');
-  assert.ok(await found('write-a-prd').getByRole('checkbox').isChecked(), 'write-a-prd starts ticked');
+  assert.ok(!(await found('write-a-prd').getByRole('checkbox').isChecked()), 'a repository of many: nothing starts ticked, write-a-prd included');
+  await assert.visible(add.getByRole('button', { name: 'Pick a skill' }), 'the button asks you to pick one');
+  await found('write-a-prd').getByRole('checkbox').check();
   assert.ok(!(await found('tdd').getByRole('checkbox').isChecked()), 'tdd (a clash) starts unticked');
   await assert.visible(found('tdd').getByText('same name ×2'), 'tdd is marked same name ×2');
   await assert.visible(found('grill-me').getByText(/You already have grill-me from mattpocock\/skills/), 'the clash says where yours came from');
@@ -101,6 +102,7 @@ export default async ({ page, assert, shot, run }) => {
   await shot('add-result');
   await add.getByRole('button', { name: 'Done' }).click();
   await assert.visible(detail.getByRole('heading', { name: 'write-a-prd' }), 'then the new skill is selected');
+  await tab('Installs').click();
   await assert.visible(installRow('claude-code').getByTestId('install-state').getByText('linked'), 'Installs: Claude Code linked');
   await assert.visible(installRow('codex').getByTestId('install-state').getByText('loads it'), 'Installs: Codex loads it, from ~/.agents');
   const sourceLine = detail.getByTestId('drawer-source').locator('p').first();
@@ -212,6 +214,7 @@ export default async ({ page, assert, shot, run }) => {
   await rescan();
   await openSkill('review');
   await assert.visible(row('review').getByText('DRIFT'), 'review shows DRIFT');
+  await assert.visible(tab('Installs').and(page.locator('[aria-selected="true"]')), 'a drifted skill opens on Installs, where its fix is');
   await assert.visible(page.getByLabel('Drift diff').getByText(/^[-+] Read the diff twice\.$/), 'the drift diff shows one version');
   await assert.visible(page.getByLabel('Drift diff').getByText(/^[-+] Read the diff once\.$/), 'and the other');
   await assert.visible(installRow('claude-code').getByTestId('install-state').getByText('drifted'), 'Installs: Claude Code drifted');
@@ -251,11 +254,12 @@ export default async ({ page, assert, shot, run }) => {
   await clash.getByRole('button', { name: 'Preview' }).click();
   await dialog.getByRole('button', { name: 'Keep both' }).click();
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await nav('Overview').click();
-  await assert.visible(page.getByTestId('answer-needs-big').getByText('All clear'), 'a kept clash no longer needs you');
+  await nav('Skills').click();
+  await assert.visible(row('handoff').getByText('same name ×2 · kept'), 'a kept clash says it was kept');
 
   // --- Delete: installs versus source, then Undo; History keeps it.
   await openSkill('write-a-prd');
+  await tab('Installs').click();
   await detail.getByRole('button', { name: 'Delete…' }).click();
   const del = page.getByRole('dialog', { name: 'Delete' });
   await del.getByLabel('Move the source to the Trash').check();
@@ -280,6 +284,7 @@ export default async ({ page, assert, shot, run }) => {
 
   // Remove installs only: the source stays and the skill is listed as not installed.
   await openSkill('grill-harder');
+  await tab('Installs').click();
   await detail.getByRole('button', { name: 'Delete…' }).click();
   await del.getByRole('button', { name: 'Preview' }).click();
   await dialog.getByRole('button', { name: 'Remove installs' }).click();
@@ -289,6 +294,7 @@ export default async ({ page, assert, shot, run }) => {
 
   // A foreign skill: read-only installs, no way to trash its source.
   await openSkill('architect');
+  await tab('Installs').click();
   await assert.visible(installRow('claude-code').getByTestId('install-readonly'), 'architect’s installs are marked read-only');
   const foreign = page.getByRole('complementary', { name: 'Skill detail' });
   await assert.hidden(foreign.getByTestId('foreign-note'), 'the read-only note is not an inline paragraph');

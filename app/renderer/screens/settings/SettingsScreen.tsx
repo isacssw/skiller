@@ -33,7 +33,7 @@ function TourTile() {
 }
 
 /** Settings, one topic at a time: General (home, new skills, updates), the built-in agent, the agent folders, the team. */
-export function SettingsScreen({ scan, team, onTeam, initialTab = 'general' }: { scan: ScanResult; team: TeamView | undefined; onTeam: () => void; initialTab?: SettingsTab }) {
+export function SettingsScreen({ scan, team, onTeam, onConnect, initialTab = 'general' }: { scan: ScanResult; team: TeamView | undefined; onTeam: () => void; onConnect: () => void; initialTab?: SettingsTab }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const home = (path: string) => (path.startsWith(scan.home) ? `~${path.slice(scan.home.length)}` : path);
   return (
@@ -61,9 +61,10 @@ export function SettingsScreen({ scan, team, onTeam, initialTab = 'general' }: {
           {tab === 'team' ? (team && team.status.state !== 'unpaired' ? <TeamSettings team={team} onTeam={onTeam} /> : (
             <Tile className="px-5 py-4 text-[13px] text-grave" role="region" aria-label="Team">
               <p data-testid="team-not-connected">
-                Not connected. Connect from Team in the sidebar; connecting shares nothing. No server yet?{' '}
+                Not connected. Connecting shares nothing. No server yet?{' '}
                 <a href={SERVER_DOCS_URL} target="_blank" rel="noreferrer" className="font-medium text-bone underline underline-offset-2" data-testid="server-docs-link">Set one up with skiller server ↗</a>
               </p>
+              <Button className="mt-3" onClick={onConnect}>Connect to a team…</Button>
             </Tile>
           )) : null}
         </div>

@@ -3,7 +3,7 @@
 // raises it, and the next run shows before → after. Nothing is written to the skill until you approve the edit.
 // Also: the session-log reader that ranks skills by use.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -105,6 +105,13 @@ describe('does it fire?', () => {
     await engine.runCheck('tdd');
     const next = await until(() => engine.check('tdd'), (v) => finished(v) && v.latest?.number === 2, 'the second run');
     assert.equal(next.before, null, 'different prompts: no before → after');
+  });
+
+  test('a picked agent that is not on this computer blocks Draft and Run, saying what is missing', NEEDS_SANDBOX, async () => {
+    const { home, engine } = newHome();
+    writeFileSync(join(home, '.skiller/agent.json'), JSON.stringify({ backend: 'acp', agent: 'codex', agents: [{ id: 'codex', name: 'Codex', command: '/nonexistent/codex-acp', needs: '/nonexistent/codex', apiHosts: [] }] }));
+    const v = await engine.check('architect');
+    assert.match(v.blocked ?? '', /Codex needs the `\/nonexistent\/codex` command/);
   });
 
   test('cancel keeps the prompts that finished', NEEDS_SANDBOX, async () => {

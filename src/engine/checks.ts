@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import type { ScanResult, Skill } from '../core/types.ts';
 import { isRecord, isString, readJsonOrNull } from '../lib/guards.ts';
 import type { AgentBackend, SessionState, TranscriptEntry } from './agent/backend.ts';
+import { launchFor } from './agent/agents.ts';
 import { backendFor, chooseAgent, chooseTrialAgent, NO_TRIAL_AGENT, type AgentChoice } from './agent/select.ts';
 import { egressProxy, NO_SANDBOX, programDirs, sandboxAvailable, sandboxEnv, spawnSandboxed } from './evals/sandbox.ts';
 import { trialFolder } from './evals/trial.ts';
@@ -158,7 +159,13 @@ export function createChecks(ctx: ChecksContext) {
   /** Why Run can't start here, in a sentence; null when it can. */
   const blocked = (): string | null => {
     if (!sandboxAvailable()) return NO_SANDBOX.trial;
-    try { return chooseTrialAgent(home) ? null : NO_TRIAL_AGENT; } catch (e) { return errorText(e); }
+    try {
+      const choice = chooseTrialAgent(home);
+      if (!choice) return NO_TRIAL_AGENT;
+      // The picked agent must be on this computer: say what's missing before Draft or Run, not after.
+      const launch = launchFor(choice.agent, {});
+      return 'missing' in launch ? launch.missing : null;
+    } catch (e) { return errorText(e); }
   };
 
   const view = (skill: string): CheckView => {

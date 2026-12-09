@@ -7,6 +7,7 @@ import { InboxScreen } from './screens/inbox/InboxScreen.tsx';
 import { Onboarding, type TourExit } from './screens/onboarding/Onboarding.tsx';
 import { SettingsScreen, type SettingsTab } from './screens/settings/SettingsScreen.tsx';
 import { SkillsScreen } from './screens/skills/SkillsScreen.tsx';
+import { missingLinks } from './screens/skills/skills.logic.ts';
 import { WorkflowsScreen } from './screens/workflows/WorkflowsScreen.tsx';
 import { AddSheet } from './shell/AddSheet.tsx';
 import { ConnectDialog } from './shell/ConnectDialog.tsx';
@@ -124,7 +125,8 @@ export function App() {
     setBack(undefined);
     setFocus(target.screen === 'skills' ? target.focus : undefined);
     const pick = target.screen === 'skills' ? target.select : undefined;
-    if (pick) setSelect((s) => ({ ...pick, n: (s?.n ?? 0) + 1 }));
+    // A new target drops the last pick: a jump's focus must not reopen the skill you came back to.
+    setSelect((s) => (pick ? { ...pick, n: (s?.n ?? 0) + 1 } : undefined));
     setEntry(target.screen === 'workflows' ? target.entry : undefined);
     setCompareOpen(target.screen === 'workflows' ? target.compare : undefined);
     const opening = target.screen === 'evals' ? target.open : undefined;
@@ -152,7 +154,7 @@ export function App() {
           onMap={(name) => from(name, { screen: 'workflows', entry: name })}
           onAgentSettings={() => { setSettingsTab('agent'); go({ screen: 'settings' }); }}
           inbox={{ count: inbox.count, words: inboxWords(inbox.items, inbox.count) }} onInbox={() => go({ screen: 'inbox' })}
-          team={team} onTeam={refreshTeam} />
+          missing={missingLinks(overview.reach.agents)} team={team} onTeam={refreshTeam} />
       );
       case 'workflows': return (
         <WorkflowsScreen
@@ -171,7 +173,7 @@ export function App() {
       case 'evals': return <EvalsScreen key={evalsVisit} untested={overview.evidence.untested} {...(evalOpen ? { open: evalOpen } : {})} team={team} onTeam={refreshTeam} onSkill={(name) => go({ screen: 'skills', select: { name, tab: 'content' } })} onViewing={onViewing}
         onCompare={(c) => go({ screen: 'workflows', entry: c.entry, compare: { before: c.before, after: c.after } })} />;
       case 'inbox': return <InboxScreen team={team} onTeam={refreshTeam} onPlan={setRequest} onGo={go} />;
-      case 'settings': return <SettingsScreen key={settingsTab} scan={scan} team={team} onTeam={refreshTeam} initialTab={settingsTab} />;
+      case 'settings': return <SettingsScreen key={settingsTab} scan={scan} team={team} onTeam={refreshTeam} onConnect={() => setConnecting(true)} initialTab={settingsTab} />;
     }
   };
 

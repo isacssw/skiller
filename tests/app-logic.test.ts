@@ -595,7 +595,7 @@ test('with no run yet, the score strip says the next step and names its button',
   const suite = (approved: number | null) => ({ id: 's', version: 1, status: approved ? 'approved' as const : 'draft' as const, approved, passPolicy: { completionAtLeast: 0.75 }, trials: 1 });
   assert.deepEqual([emptyNext(undefined), emptyNext({ suite: null, running: null }, 'Acme has no team suite.'), emptyNext({ suite: suite(null), running: null }), emptyNext({ suite: suite(1), running: null }), emptyNext({ suite: suite(1), running: 'r' })],
     ['Deep check to score it.', 'Acme has no team suite.', 'Review draft to approve suite v1, then run it.', 'Run deep check to score it.', 'A run is going: View run to follow it.']);
-  assert.deepEqual(emptyScore(undefined, 'Acme has no team suite.'), { title: 'No eval runs yet', next: 'Acme has no team suite.' });
+  assert.deepEqual(emptyScore(undefined, 'Acme has no team suite.'), { title: 'No deep check runs yet', next: 'Acme has no team suite.' });
   const offline = 'acme is offline (synced 2m ago): team actions wait until it\'s back.';
   assert.deepEqual(emptyScore(undefined, 'Acme has no team suite.', { whose: 'acme\'s', why: offline }), { title: 'Can\'t read acme\'s runs now', next: offline },
     'the team server offline: the strip says the runs can\'t be read, and why, never "No eval runs yet"');

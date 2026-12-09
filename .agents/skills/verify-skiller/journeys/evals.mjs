@@ -6,25 +6,26 @@
 // and the Skills drawer's Evals tab. No real agent, no model, no network beyond loopback.
 import fs from 'node:fs';
 import path from 'node:path';
+import { openCheck, openMap } from './nav.mjs';
 
 export default async ({ page, assert, shot, eventually, run }) => {
   if (process.env.VERIFY_REAL_HOME === '1') return assert.inconclusive('runs on the fixture home only: it writes suites and runs to the scratch home');
   const nav = (name) => page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name, exact: true });
-  const studio = page.getByRole('region', { name: 'Eval Studio' });
+  const studio = page.getByRole('region', { name: 'Deep check' });
   const summary = page.getByTestId('studio-summary');
   const agent = page.getByRole('complementary', { name: 'Drafting agent' });
   const task = (id) => page.locator(`[data-task="${id}"]`);
 
   // --- Draft eval from the bug-fix workflow opens Eval Studio; the agent reads read-only and asks before drafting.
-  await nav('Workflows').click();
-  await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'Workflows opens on bug-fix');
-  await page.getByRole('button', { name: 'Draft eval' }).click();
+  await openMap(page, 'bald-mode/playbooks/bug-fix.md');
+  await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'bald-mode\'s map, on its bug-fix playbook');
+  await page.getByRole('button', { name: 'Deep check' }).click();
   const sizes = page.getByRole('menu', { name: 'Draft size' });
-  await assert.visible(sizes.getByRole('menuitem', { name: 'Quick draft (3 tasks)' }), 'Draft eval on the map offers a quick draft');
+  await assert.visible(sizes.getByRole('menuitem', { name: 'Quick draft (3 tasks)' }), 'Deep check on the map offers a quick draft');
   await assert.visible(sizes.getByRole('menuitem', { name: 'Full draft (6–8 tasks)' }), 'next to the full one');
   await sizes.getByRole('menuitem', { name: 'Full draft (6–8 tasks)' }).click();
-  await assert.visible(studio, 'Draft eval opens Eval Studio');
-  await assert.visible(page.getByRole('heading', { name: 'Eval Studio · bug-fix' }), 'on the bug-fix workflow');
+  await assert.visible(studio, 'it opens the deep check\'s studio');
+  await assert.visible(page.getByRole('heading', { name: 'Deep check · bug-fix' }), 'on the bug-fix workflow');
   await assert.visible(agent.getByText('Drafting agent · read-only'), 'the agent pane says the agent is read-only');
   const question = page.getByRole('group', { name: 'The agent asks' });
   await assert.visible(question.getByText('Should QA have to attach proof (test output or a screenshot) to pass?'), 'the agent asks a question only the person can answer', 20000);
@@ -333,7 +334,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   fs.writeFileSync(v1Path, v1Text);
 
   // --- Editing an approved version makes v2, a draft, with the v1 → v2 diff.
-  await nav('Evals').click();
+  await page.getByRole('button', { name: '← Deep check' }).click();
   await page.getByRole('region', { name: 'Suites' }).locator('[data-suite="bug-fix"]').getByRole('button').first().click();
   await assert.visible(summary.getByText(/^v1 · approved by /), 'restored, v1 opens again in Eval Studio');
   await page.getByLabel('Trials per task').fill('2');
@@ -347,8 +348,8 @@ export default async ({ page, assert, shot, eventually, run }) => {
   assert.equal(await page.getByRole('button', { name: 'Run one trial' }).count(), 0, 'v2 can\'t run until it is approved');
   await shot('v2-diff');
 
-  // --- The Evals screen lists the suite and both runs; files are under the scratch home's .skiller.
-  await nav('Evals').click();
+  // --- Back from the studio, the list of deep checks shows the suite and both runs; files are under the scratch home's .skiller.
+  await page.getByRole('button', { name: '← Deep check' }).click();
   await assert.visible(page.getByTestId('evals-counts').getByText('1 suite · 2 runs'), 'with no run going, the line under Evals counts; the runs are listed below');
   const runs = page.getByRole('region', { name: 'Runs' });
   assert.equal(await runs.locator('tbody tr').count(), 2, 'Evals lists both runs');
@@ -363,7 +364,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await assert.visible(page.getByRole('region', { name: 'Suites' }).getByTestId('approved-version').getByText(/^v1/), 'the Evals list shows the approved v1 next to the v2 draft');
   await shot('evals-list');
   // Draft eval on Evals offers what has no suite yet; Escape closes it.
-  await page.getByText('Draft eval', { exact: true }).click();
+  await page.getByText('Set up a deep check', { exact: true }).click();
   const draftMenu = page.getByRole('group', { name: 'Draft an eval for' });
   await assert.visible(draftMenu, 'Draft eval on Evals opens a menu of targets');
   assert.ok(await draftMenu.getByRole('button').count() > 0, 'with at least one workflow or skill to draft for');
@@ -371,14 +372,14 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await page.keyboard.press('Escape');
   await assert.hidden(draftMenu, 'Escape closes it');
   // A quick draft: 3 tasks, asked of the agent and drafted.
-  await page.getByText('Draft eval', { exact: true }).click();
+  await page.getByText('Set up a deep check', { exact: true }).click();
   await draftMenu.getByRole('radio', { name: 'Quick draft (3 tasks)' }).click();
   await assert.visible(draftMenu.getByText('A quick draft is a fast first eval; add tasks later.'), 'beside it, why to pick a quick draft');
   await shot('draft-menu-quick');
   const quickTarget = draftMenu.getByRole('button').filter({ hasNotText: /^bald-mode$/ }).first();
   const quickName = ((await quickTarget.textContent()) ?? '').trim();
   await quickTarget.click();
-  await assert.visible(page.getByRole('heading', { name: `Eval Studio · ${quickName}` }), `the quick draft opens Eval Studio on ${quickName}`);
+  await assert.visible(page.getByRole('heading', { name: `Deep check · ${quickName}` }), `the quick draft opens Eval Studio on ${quickName}`);
   const quickQuestion = page.getByRole('group', { name: 'The agent asks' });
   await quickQuestion.getByRole('button', { name: 'Yes' }).click({ timeout: 20000 });
   await quickQuestion.getByRole('button', { name: 'Answer' }).click();
@@ -398,12 +399,9 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await assert.visible(card.getByText('Does not cover'), 'and says what the sandbox does not cover');
   await shot('settings-agent');
 
-  // --- The Skills drawer's Evals tab lists the suite covering the skill.
-  await nav('Skills').click();
-  await page.getByRole('table', { name: 'Skills' }).getByRole('row', { name: /^bald-mode\b/ }).first().click();
-  const drawer = page.getByRole('complementary', { name: 'Skill detail' });
-  await drawer.getByRole('tab', { name: 'Evals' }).click();
-  await assert.visible(drawer.getByLabel('Suites covering this skill').getByText('bug-fix'), 'the skill\'s Evals tab lists the bug-fix suite');
-  await assert.visible(drawer.getByRole('button', { name: 'Draft eval for bald-mode' }), 'and offers a suite of its own');
-  await shot('skill-evals-tab');
+  // --- The skill's Check tab: its Deep check section lists the suite covering it.
+  const drawer = await openCheck(page, 'bald-mode');
+  await assert.visible(drawer.getByLabel('Suites covering this skill').getByText('bug-fix'), 'bald-mode\'s Check tab lists the bug-fix deep check');
+  await assert.visible(drawer.getByRole('region', { name: 'Deep check' }).getByRole('button', { name: 'Set up a deep check' }), 'and offers one of its own');
+  await shot('skill-deep-check');
 };

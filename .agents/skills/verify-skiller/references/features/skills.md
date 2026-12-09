@@ -2,15 +2,15 @@
 
 ## Sub-features
 
-- **+ Add skill** (Overview header, Skills header): From GitHub (fetch at a pinned commit, skills found with a SKILL.md preview, a clash unticked with Compare and a new name, Install for ~/.agents · Claude Code · Codex · Cursor, a live preview of every operation, result per agent with Retry failed, then the new skill is selected) and New skill (name, one line, where it lives: asked once, then a Settings value; opens the in-app editor).
-- **Sync missing** (Overview, Agent coverage): previews each link, says why a clash is skipped, result per target.
-- **Detail drawer**: Source, then Content (SKILL.md, Edit with live frontmatter checks and Preview, Save… with changed files and workflows; Save draft and Apply locally for an imported skill; Open in editor and Show changes), Installs (state per agent: linked, copied, source here, via another folder, missing with Install, drifted with Resolve, FOREIGN with instructions; copies; drift diff and Resolve drift; Name clash and Resolve clash; Delete…), Evals (empty until slice 5), History.
+- **+ Add skill** (Skills header): From GitHub (fetch at a pinned commit, skills found with a SKILL.md preview, a clash unticked with Compare and a new name, Install for ~/.agents · Claude Code · Codex · Cursor, a live preview of every operation, result per agent with Retry failed, then the new skill is selected) and New skill (name, one line, where it lives: asked once, then a Settings value; opens the in-app editor).
+- **Sync N missing** (Skills header, while an agent misses some): previews each link, says why a clash is skipped, result per target.
+- **Detail drawer**: Source, then Content (SKILL.md, Edit with live frontmatter checks and Preview, Save… with changed files and workflows; Save draft and Apply locally for an imported skill; Open in editor and Show changes), Installs (state per agent: linked, copied, source here, via another folder, missing with Install, drifted with Resolve, FOREIGN with instructions; copies; drift diff and Resolve drift; Name clash and Resolve clash; Delete…), Check (Does it fire?, then Deep check), Map (a skill that calls others), History.
 - **Delete**: Remove Skiller's installs versus Move the source to the Trash (only a source Skiller made), every path and the workflows that use it, then a toast with Undo.
 - **Settings**: New skills (the folder).
 
 ## How to get to it (user POV)
 
-Overview › **+ Add skill** or **Sync missing N**; Skills › **+ Add skill**; Skills › a row › the drawer's tabs and buttons. Undo is on the toast after an action (12 s).
+Skills › **+ Add skill** or **Sync N missing**; Skills › a row › the drawer's tabs and buttons. Undo is on the toast after an action (12 s).
 
 ## Driving it with control-skiller
 

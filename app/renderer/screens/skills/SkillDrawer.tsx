@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Agent, Copy, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, EditProposalView, EvalsView, FileChange, InstallRow, SkillDetail, SkillEvidence, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
@@ -44,12 +44,18 @@ export function SkillDrawer({ name, skill, scan, initialTab, initialEdit, onClos
   // The agent's proposal is the work in front of you: the drawer widens for it and keeps that width until it closes.
   const [proposalOpen, setProposalOpen] = useState(false);
   const onProposal = useCallback((status: EditProposalView['status']) => setProposalOpen((wide) => drawerWide(wide, status)), []);
+  // Only the first read of a skill picks its tab: a rescan never moves you off the tab you chose.
+  const opened = useRef<string>(undefined);
   const reload = useCallback(() => {
     bridge().api.skillDetail(name).then((d) => {
       setDetail(d);
       setError(undefined);
-      // A built-in skill whose SKILL.md can't be read has nothing to show under Content: it opens on Installs.
-      if (d.builtIn && d.content === '') setTab((t) => (t === 'content' && !initialTab ? 'installs' : t));
+      const first = opened.current !== name;
+      opened.current = name;
+      // A built-in skill whose SKILL.md can't be read has nothing to show under Content, and a drifted or clashing
+      // skill's fix is under Installs: those open there.
+      const toFix = d.installs.some((r) => r.state === 'drifted') || (d.clash !== null && !d.clash.kept);
+      if ((d.builtIn && d.content === '') || (first && toFix)) setTab((t) => (t === 'content' && !initialTab ? 'installs' : t));
     }, (e: unknown) => setError(errorText(e)));
   }, [name, initialTab]);
   useEffect(reload, [reload, scan]);
@@ -162,7 +168,7 @@ function EvidenceTile({ name, evidence, onEvals, onError }: { name: string; evid
     bridge().api.startRun({ suiteId, version, scope: 'all' }).then((r) => onEvals({ kind: 'run', id: r.manifest.id }), (e: unknown) => onError(errorText(e))).finally(() => setStarting(undefined));
   };
   return (
-    <Tile className="space-y-2 text-xs" role="region" aria-label="Eval results">
+    <Tile className="space-y-2 text-xs" role="region" aria-label="Deep check results">
       <Eyebrow className="mb-0">Deep check · {evidence.suites.length > 1 ? `Multiple suites (${evidence.suites.length})` : evidence.state}</Eyebrow>
       <ul className="space-y-2">
         {evidence.suites.map((s) => (

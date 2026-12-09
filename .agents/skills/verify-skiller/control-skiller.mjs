@@ -90,8 +90,10 @@ const APP = {
     // points the app at the real home instead (read-only).
     seedHome: async (_run, home) => {
       if (USE_REAL_HOME || GIVEN_HOME) return;
-      const { makeFixtureHome, withFakeAgent } = await import(pathToFileURL(path.join(REPO, 'tests/fixture-home.ts')).href);
+      const { makeFixtureHome, withFakeAgent, withSessionLogs } = await import(pathToFileURL(path.join(REPO, 'tests/fixture-home.ts')).href);
       makeFixtureHome(home);
+      // A month of Claude Code and Codex sessions, so Skills' Used column and strip have numbers (SESSION_USES).
+      withSessionLogs(home);
       // The built-in agent is the scripted ACP agent (fixtures/fake-acp-agent): no real agent, no model, no network.
       // A short delay between its steps lets a drive see a run going, and cancel it.
       withFakeAgent(home, ['--delay-ms', '120']);

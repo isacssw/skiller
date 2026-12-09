@@ -35,7 +35,7 @@ export function itemText(i: InboxItem): { title: string; line: string } {
       return { title: `#${p.number} ${KIND_WORD[p.kind]} · ${p.name}`, line: `${base} · ${why}` };
     }
     case 'update': return { title: `Update ${i.skill}`, line: `team v${i.to} · here v${i.from}${i.edits ? ' · local edits' : ''}` };
-    case 'eval-draft': return { title: `Eval draft · ${i.title}`, line: `v${i.version} · waiting for your approval` };
+    case 'eval-draft': return { title: `Deep check draft · ${i.title}`, line: `v${i.version} · waiting for your approval` };
   }
 }
 

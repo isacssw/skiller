@@ -26,6 +26,8 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   const [open, setOpen] = useState<string | null>(null);
   const [proposal, setProposal] = useState<EditProposalView>();
   const [busy, setBusy] = useState(false);
+  // An applied edit's panel stays until the check after it has a score: then that score says whether it helped.
+  const [checkedAfter, setCheckedAfter] = useState<number | null>(null);
 
   const live = view?.drafting?.status === 'drafting' || view?.latest?.status === 'running';
   const read = useCallback(() => { api.check(name).then((v) => { setView(v); setError(undefined); }, (e: unknown) => setError(errorText(e))); }, [api, name]);
@@ -35,9 +37,9 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
     const t = setInterval(read, 700);
     return () => clearInterval(t);
   }, [live, read]);
-  // An edit asked from this check that is still open shows again when the tab opens.
+  // An edit asked from this check that is still open shows again when the tab opens; an applied one is in History.
   useEffect(() => {
-    api.skillProposals(name).then((list) => { const p = list.find((x) => x.goal === IMPROVE_GOAL); if (p) setProposal(p); }, () => {});
+    api.skillProposals(name).then((list) => { const p = list.find((x) => x.goal === IMPROVE_GOAL && x.status !== 'applied'); if (p) setProposal(p); }, () => {});
   }, [api, name]);
 
   const act = (p: Promise<CheckView>, after?: () => void) => {
@@ -73,11 +75,10 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
       {view.last && !running ? (
         <div data-testid="check-result">
           <div className="flex items-baseline gap-3">
+            {d && view.before ? <span className="text-2xl font-semibold tabular-nums text-grave" data-testid="check-before">{score(view.before)} →</span> : null}
             <span className="text-4xl font-semibold tabular-nums text-bone" data-testid="check-score">{score(view.last)}</span>
             {d && view.before ? (
-              <span className="text-sm text-fog" data-testid="check-delta" data-tone={d.tone}>
-                from {score(view.before)} <span className={cx('font-semibold', d.tone === 'up' ? 'text-up' : d.tone === 'down' ? 'text-blood-hot' : 'text-fog')}>{d.text}</span>
-              </span>
+              <span className={cx('text-sm font-semibold', d.tone === 'up' ? 'text-bone' : d.tone === 'down' ? 'text-blood-hot' : 'text-fog')} data-testid="check-delta" data-tone={d.tone}>{d.text}</span>
             ) : null}
           </div>
           <p className="mt-1 text-xs text-grave" data-testid="check-split">{splitLine(view.last)}{runCost(view.last) ? ` · ${runCost(view.last)}` : ''}</p>
@@ -169,7 +170,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
         </div>
       ) : null}
 
-      {proposal ? (
+      {proposal && !(checkedAfter !== null && (view.last?.number ?? 0) > checkedAfter && !view.edited) ? (
         <ProposalPanel
           key={proposal.id}
           initial={proposal}
@@ -177,7 +178,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
           rerunLabel="Re-check"
           rerun={[{ title: 'the check', start: run }]}
           onStatus={onProposal}
-          onApplied={(a) => { onApplied(a, true); read(); }}
+          onApplied={(a) => { setCheckedAfter(view.last?.number ?? 0); onApplied(a, true); read(); }}
           onUndo={onUndo}
           onGone={() => { setProposal(undefined); onProposal('discarded'); }}
         />

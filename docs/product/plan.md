@@ -1,5 +1,7 @@
 # Skiller build plan
 
+> **Superseded in part (Dec 2026).** The app was rebuilt around the skill workbench (council option B): Skills is home, a skill's Check tab answers "Does it fire?", the Overview and the loop stepper are gone, Workflows became a skill's Map tab, and Evals became the optional Deep check. The screens below are the earlier plan; the engine, the team and the sandbox still hold.
+
 > Planning only: the council's proposal for the maintainer (Claude Opus 5.5 leading, Gemini 4 Neon, GPT-6.1 Sol), built from the maintainer's locked product definition. Only that definition is decided. Everything else here is a proposal; the maintainer's answers to the open questions are in section 7; anything else not decided is marked **(default, the maintainer can change)**.
 
 **Skiller:** know what skills you have, see how they work together, and prove with evals that they get the job done.

@@ -6,20 +6,21 @@ differs from the Mac, and why.
 
 ## What works
 
-The skill map and everything on it work as on a Mac: Overview, Skills (add, create, edit, sync, drift, clashes, Undo),
-Workflows and their scores, the Inbox, Team (pairing, sharing, suggesting changes), Settings and ⌘K, which is **Ctrl+K**
-here. Drafting an eval with **T3 Code** works. Skiller calls the computer "this computer" instead of "this Mac".
+The skill map and everything on it work as on a Mac: Skills (how often your agents used each one; add, create, edit,
+sync, drift, clashes, Undo), a skill's map and its scores, the Inbox, Team (pairing, sharing, suggesting changes),
+Settings and ⌘K, which is **Ctrl+K** here. Drafting a check's prompts or a deep check with **T3 Code** works. Skiller calls the computer "this computer" instead of "this Mac".
 
-## Evals: no trials on Linux yet
+## Checks and deep checks: no trials on Linux yet
 
-Every agent Skiller runs for an eval (a trial, a reference check, or drafting and proposing with an ACP agent such as
+Every agent Skiller runs for a check (each of "Does it fire?"'s six prompts) or a deep check (a trial, a reference
+check, or drafting and proposing with an ACP agent such as
 Claude Code or Codex) runs inside macOS `sandbox-exec`, with a profile that holds it to the trial's folder and to the
 model API through Skiller's proxy (`src/engine/evals/sandbox.ts`). Linux has no `sandbox-exec`, and Skiller never runs
 one of those agents without a sandbox. So on Linux:
 
-- Evals says that Skiller has no sandbox for Linux yet and won't run trials here; Settings › Agent says the same under
-  Sandbox, and claims nothing it would cover.
-- Run, Test draft, a reference check and drafting with an ACP agent are refused with that reason. Drafting with T3 Code
+- A skill's Check tab and the deep check say that Skiller has no sandbox for Linux yet and won't run trials here;
+  Settings › Agent says the same under Sandbox, and claims nothing it would cover.
+- Run, Re-check, Test draft, a reference check and drafting with an ACP agent are refused with that reason. Drafting with T3 Code
   still works, and runs made on a Mac or on the team server still show.
 
 A Linux sandbox is the next step: bubblewrap (`bwrap`) can hold the files as `sandbox-exec` does, but the network rule

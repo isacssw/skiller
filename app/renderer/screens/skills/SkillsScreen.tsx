@@ -27,12 +27,14 @@ type Show = 'all' | 'used' | 'quiet' | 'checked';
  * Home: your skills ranked by how often your agents loaded them, with a strip (Used · Quiet · Checked) that filters,
  * and each skill's check score. `focus` narrows the list to a few names (from ⌘K) until cleared; `select` opens one.
  */
-export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan, onApplied, onUndo, onChanged, onEvals, onMap, onAgentSettings, inbox, onInbox, team, onTeam }: {
+export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan, onApplied, onUndo, onChanged, onEvals, onMap, onAgentSettings, inbox, onInbox, missing, team, onTeam }: {
   scan: ScanResult; focus?: SkillsFocus; select?: SkillSelect & { n: number }; onClearFocus: () => void;
   onAdd: () => void; onPlan: (request: PlanRequest) => void; onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void;
   onChanged: () => void; onEvals: (open: EvalOpen) => void; onMap: (name: string) => void; onAgentSettings: () => void;
   /** The team's Inbox: a line over the list while something waits on you, and where it goes. */
   inbox: { count: number; words: string }; onInbox: () => void;
+  /** Installs missing across your agents, for Sync N missing. */
+  missing: number;
   team: TeamView | undefined; onTeam: () => void;
 }) {
   const [query, setQuery] = useState('');
@@ -183,19 +185,22 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
             </p>
           }
         >
+          {missing > 0 ? <Button onClick={() => onPlan({ verb: 'Sync', load: () => bridge().api.planSync({}) })}>Sync {missing} missing {missing === 1 ? 'link' : 'links'}</Button> : null}
           <Button tone="primary" onClick={onAdd}><Icon name="plus" />Add skill</Button>
         </PageHeader>
-        {kind === 'yours' && scope !== 'team' && counts.skills > 0 ? (
+        {(kind === 'yours' && scope !== 'team' && counts.skills > 0) || inbox.count > 0 ? (
           <div className="flex flex-wrap items-stretch gap-3 px-8 pb-4" role="group" aria-label="Show" data-testid="skills-strip">
-            {strip.used !== null && strip.quiet !== null ? (
+            {kind === 'yours' && scope !== 'team' && counts.skills > 0 && strip.used !== null && strip.quiet !== null ? (
               <>
                 <StripTile label="Used" value={strip.used} on={show === 'used'} onClick={() => setShow(show === 'used' ? 'all' : 'used')}
                   tip={usage ? <span data-testid="usage-note">Sessions that loaded each skill in the last {usage.days} days, from {usageSources(usage)} logs on {WORDS.here}. Rough; read-only; nothing leaves {WORDS.here}.</span> : null} />
                 <StripTile label="Quiet" value={strip.quiet} on={show === 'quiet'} onClick={() => setShow(show === 'quiet' ? 'all' : 'quiet')} alarm={strip.quiet > 0} />
               </>
             ) : null}
-            <StripTile label="Checked" value={strip.checked} on={show === 'checked'} onClick={() => setShow(show === 'checked' ? 'all' : 'checked')}
-              tip={<span>Skills with a “Does it fire?” check. Open a skill, then Check.</span>} />
+            {kind === 'yours' && scope !== 'team' && counts.skills > 0 ? (
+              <StripTile label="Checked" value={strip.checked} on={show === 'checked'} onClick={() => setShow(show === 'checked' ? 'all' : 'checked')}
+                tip={<span>Skills with a “Does it fire?” check. Open a skill, then Check.</span>} />
+            ) : null}
             {inbox.count > 0 ? (
               <button type="button" onClick={onInbox} className="no-drag ml-auto self-center rounded-lg border border-line px-3 py-1.5 text-[13px] text-bone hover:border-line-strong" data-testid="inbox-strip">
                 <span className="mr-2 inline-block min-w-5 rounded-full bg-blood px-1.5 text-center text-[11px] leading-[18px] font-semibold text-white" data-testid="inbox-count">{inbox.count}</span>{inbox.words}
@@ -366,7 +371,7 @@ function Row({ id, name, description, selected, onSelect, badges, agents, source
       </td> : null}
       {columns.check ? <td className={cx('py-2.5 pl-4 text-xs', columns.agents || columns.source ? 'pr-4' : 'pr-8', NARROW)} data-testid="check-cell" aria-label={c.label} title={c.label}>
         {c.text ? <span className="font-medium text-bone tabular-nums">{c.text}</span> : null}
-        {c.delta ? <span className={cx('ml-1.5 font-semibold', c.delta.tone === 'up' ? 'text-up' : c.delta.tone === 'down' ? 'text-blood-hot' : 'text-grave')}>{c.delta.text.split(' ')[0]}</span> : null}
+        {c.delta ? <span className={cx('ml-1.5 font-semibold', c.delta.tone === 'up' ? 'text-bone' : c.delta.tone === 'down' ? 'text-blood-hot' : 'text-grave')}>{c.delta.text.split(' ')[0]}</span> : null}
         {check?.edited ? <span className="ml-1.5 text-grave">· edited</span> : null}
       </td> : null}
       {/* Every agent loading it is the usual case, so that cell is empty; a gap names the agents. */}

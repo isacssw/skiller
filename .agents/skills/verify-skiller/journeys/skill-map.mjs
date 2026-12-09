@@ -7,7 +7,7 @@ export default async ({ page, assert, shot }) => {
   await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Skills' }).click();
   await assert.visible(page.getByTestId('skill-summary').getByText(/^\d+ of yours · /), 'how many of yours, said once');
   assert.ok(!/skills of yours/.test(await page.getByTestId('skill-summary').innerText()), 'the summary line does not restate the count');
-  await assert.visible(page.getByTestId('skill-summary').getByText(/No evals yet$|with an eval/), 'it says how your skills\' evals are going');
+  await assert.visible(page.getByTestId('skill-summary').getByText(/ · last 30 days$/), 'and the window its uses come from');
   await assert.visible(row('architect'), 'architect is listed');
   await assert.visible(row('tdd').getByText('lock out of date'), 'tdd is flagged lock out of date (lock says mattpocock, disk is a repo link)');
   assert.equal(await table.getByText('NO SOURCE').count(), 0, 'no source is not a pill on every row');
@@ -24,6 +24,7 @@ export default async ({ page, assert, shot }) => {
 
   await row('architect').click();
   const detail = page.getByRole('complementary', { name: 'Skill detail' });
+  await detail.getByRole('tab', { name: 'Installs' }).click();
   await assert.visible(detail.getByText('https://github.com/example/stack'), 'architect source is the git remote');
   assert.equal(await detail.getByTestId('copy').count(), 1, 'architect is one copy');
   await detail.getByTestId('copy').getByText(/^Changed /).click(); // one copy folds to when it changed

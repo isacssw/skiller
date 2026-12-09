@@ -1,8 +1,8 @@
-# Evals
+# Deep check
 
 ## Sub-features
 
-- Draft eval: from a workflow (Workflows' primary action), a skill (the Skills drawer's Evals tab) or the Evals screen. Opens Eval Studio: the drafting agent's conversation on the left (read-only, collapsible, its questions as cards, "Ask the agent"), the suite on the right. The agent drafts; it never approves.
+- Deep check, optional, for coding skills (or ones a suite already covers); the quick check is "Does it fire?" ([check.md](check.md)). Set up from a map (its Deep check button), a skill (Check tab › Set up a deep check) or the list of deep checks. Opens its studio: the drafting agent's conversation on the left (read-only, collapsible, its questions as cards, "Ask the agent"), the suite on the right. The agent drafts; it never approves.
 - The suite: tasks with SHOULD / SHOULD-NOT, REF OK / REF UNTESTED / REF FAILED, CAPABILITY / REGRESSION, prompt, expected outcome, fixture and reset, the mock PR script, code checks and reference; a rubric with weights, REQUIRED, five anchors and an unknown exit; trials per task, limits (minutes a trial, dollars a run, tools) and the pass policy. Edit a task inline, change trials and limits, remove a task, or ask the agent to revise.
 - Test draft: a dialog shows the host, agent, model, sandbox, tools, limits and steps before anything starts; then each reference against its code checks and one trial to measure time and cost. Never counts; unknown says unknown.
 - Approve: a summary first (target revisions, where it runs, tools, limits, pass policy, task counts, rubric, warnings, the full digest), then Approve binds that digest. An edit after approval makes the next version, a draft, with the v1 → v2 diff. A run refuses content that no longer matches its approval.
@@ -12,7 +12,7 @@
 
 ## How to get to it (user POV)
 
-Workflows → bug-fix → **Draft eval**. Or Skills → a skill → Evals tab → **Draft eval for <name>**. Or **Evals** in the sidebar.
+Skills › bald-mode › Map › Open the map › bug-fix › **Deep check**. Or Skills › a coding skill › Check › **Set up a deep check**. The studio's **← Deep check** lists every suite and run.
 
 ## Driving it with control-skiller
 

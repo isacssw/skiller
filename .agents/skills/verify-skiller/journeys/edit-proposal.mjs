@@ -5,6 +5,18 @@
 // drafting through ready to applied. Once applied, the note in
 // place says so with the one Undo (no toast repeats it), the proposal folds behind "Show what the agent changed", and
 // Undo puts the skill back.
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+
+// The scripted agent at 600 ms a step, so the drive always reads a step while it works (B5: at 120 ms it could finish
+// before the first read, and the journey came back INCONCLUSIVE).
+export const seed = async ({ home }) => {
+  const { withFakeAgent } = await import(pathToFileURL(path.join(REPO, 'tests/fixture-home.ts')).href);
+  withFakeAgent(home, ['--delay-ms', '600']);
+};
+
 export default async ({ page, assert, shot }) => {
   await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Skills' }).click();
   const table = page.getByRole('table', { name: 'Skills' });

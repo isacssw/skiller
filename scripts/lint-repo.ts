@@ -62,7 +62,10 @@ const checks: [string, () => void][] = [
       [/\b[Pp]assed every check\b/, 'Trials passed'],
       [/Trials passed \(all checks\)/, 'Trials passed'],
       [/\b(Helped|Hurt):/, 'Better / Worse (ui/verdict.logic.ts)'],
-      [/(label=|>|['"`])Evidence\b/, 'Evals'],
+      [/(label=|>|['"`])Evidence\b/, 'Deep check'],
+      [/(label=|>|['"`])Evals?\b/, 'Deep check'],
+      [/\b(Eval Studio|Draft eval|Run eval)\b/, 'Deep check'],
+      [/(label=|>|['"`])Overview\b/, 'Skills (its strip)'],
     ];
     for (const file of filesUnder('app/renderer', (f) => /\.tsx?$/.test(f))) {
       const code = read(file).split('\n').filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).map((line) => line.replace(/\s\/\/ .*$/, ''));

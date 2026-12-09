@@ -148,7 +148,7 @@ export function emptyNext(view: Pick<ScoreView, 'suite' | 'running'> | undefined
  */
 export function emptyScore(view: Pick<ScoreView, 'suite' | 'running'> | undefined, noSuite?: string, unread?: { whose: string; why: string }): { title: string; next: string } {
   if (unread) return { title: `Can't read ${unread.whose} runs now`, next: unread.why };
-  return { title: 'No eval runs yet', next: emptyNext(view, noSuite) };
+  return { title: 'No deep check runs yet', next: emptyNext(view, noSuite) };
 }
 
 /** Skills whose revision in a run differs from the one on disk now: what the map marks while viewing that run. */

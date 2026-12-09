@@ -1,12 +1,12 @@
 // Real data, read-only: run with VERIFY_REAL_HOME=1. The app scans your real home; the journey only reads.
 // Checks what holds on any Mac with bald-mode (from the public isacstack skills) installed; a missing bald-mode is INCONCLUSIVE, not a failure.
+import { openMap } from './nav.mjs';
+
 export default async ({ page, assert, shot }) => {
   if (process.env.VERIFY_REAL_HOME !== '1') return assert.inconclusive('needs VERIFY_REAL_HOME=1');
   const table = page.getByRole('table', { name: 'Skills' });
-  await assert.visible(page.getByTestId('overview-summary'), 'Overview shows for the real home');
-  await shot('real-overview');
-  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Skills' }).click();
-  await assert.visible(table, 'the Skills table shows');
+  await assert.visible(table, 'the Skills table shows for the real home');
+  await shot('real-skills');
   if ((await table.getByText('bald-mode', { exact: true }).count()) === 0) return assert.inconclusive('bald-mode is not installed in this home');
   await shot('real-skill-map');
 
@@ -34,10 +34,10 @@ export default async ({ page, assert, shot }) => {
   await page.getByLabel('Drift only').uncheck();
   await more.click();
 
-  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Workflows', exact: true }).click();
-  // The first workflow: bug-fix → opening-a-pr → babysit, read from the real playbooks.
+  // bald-mode's Map tab, on its bug-fix playbook: bug-fix → opening-a-pr → babysit, read from the real playbooks.
+  await openMap(page, 'bald-mode/playbooks/bug-fix.md');
   const summary = page.getByTestId('workflow-summary');
-  await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'the real bug-fix playbook opens first');
+  await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'the real bug-fix playbook opens');
   await assert.visible(summary.getByText(/bug-fix → opening-a-pr → babysit/), 'the real chain bug-fix → opening-a-pr → babysit is found');
   for (const id of ['doc:bald-mode/playbooks/opening-a-pr.md', 'doc:bald-mode/playbooks/babysit.md', 'skill:tdd', 'skill:architect']) {
     await assert.visible(page.locator(`[data-node="${id}"]`), `real bug-fix map has ${id}`);
@@ -46,7 +46,7 @@ export default async ({ page, assert, shot }) => {
   const panel = page.getByRole('complementary', { name: 'Node detail' });
   await assert.visible(panel.getByText(/bald-mode\/playbooks\/bug-fix\.md:\d+/).first(), 'opening-a-pr shows the bug-fix line that runs it');
   await shot('real-bug-fix');
-  await page.getByRole('combobox', { name: 'Workflow' }).selectOption('bald-mode');
+  await page.getByRole('combobox', { name: 'Map' }).selectOption('bald-mode');
   await assert.visible(summary.getByText(/\d+ skills · \d+ docs · \d+ calls/), 'bald-mode workflow is parsed');
   // A map this big (over 40 nodes) opens in List: a wall of names otherwise.
   await assert.visible(page.locator('[data-row="skill:architect"]'), 'bald-mode, a big map, opens in List');

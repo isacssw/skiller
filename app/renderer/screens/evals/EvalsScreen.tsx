@@ -77,7 +77,7 @@ function EvalsList({ untested, onOpen, team, onTeam }: { untested: number; onOpe
 
   return (
     <div className="h-full overflow-auto pb-10">
-      <PageHeader title="Evals" summary={<p className="mt-1 flex flex-wrap items-center gap-3 text-[13px] text-fog"><span data-testid="evals-summary">{summary}</span><span title="Trials run on a copy of your skills in a sandbox, on a small test repository."><SkillsTouch writes={false} /></span></p>}>
+      <PageHeader title="Deep checks" summary={<p className="mt-1 flex flex-wrap items-center gap-3 text-[13px] text-fog"><span data-testid="evals-summary">{summary}</span><span title="Trials run on a copy of your skills in a sandbox, on a small test repository."><SkillsTouch writes={false} /></span></p>}>
         {targets.length > 0 ? <DraftMenu targets={targets} onDraft={(target, tasks) => onOpen({ kind: 'draft', target, ...(tasks ? { tasks } : {}) })} /> : null}
       </PageHeader>
       <div className="space-y-5 px-8">

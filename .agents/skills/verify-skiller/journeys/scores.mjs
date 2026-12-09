@@ -1,11 +1,12 @@
 // Runs and the score over time (slice 6) on the fixture home seeded with nine runs whose outcomes are known
-// (makeScoreHistory in tests/fixture-home.ts): the Overview's evidence, Needs you and workflows strip; the bug-fix
+// (makeScoreHistory in tests/fixture-home.ts): the bug-fix
 // score strip (two plots on one date axis, the suite v2 gap, the tdd tick, a hollow partial run, Expand, the table);
 // the run inspector with compare and the map showing that run's revisions; the transcript viewer with Agree /
-// Disagree kept across a restart; Add failure as task and Validate; Skills' Evidence column, the drawer's evidence,
+// Disagree kept across a restart; Add failure as task and Validate; a skill's Deep check section on its Check tab,
 // and a save making the evidence stale with Re-run. The scripted agent only; nothing leaves loopback.
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { openCheck, openMap } from './nav.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const { makeScoreHistory } = await import(pathToFileURL(path.join(REPO, 'tests/fixture-home.ts')).href);
@@ -21,27 +22,10 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   const nav = (name) => page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name, exact: true });
   await page.getByRole('button', { name: 'Rescan' }).click();
 
-  // --- Overview: evidence, what needs you, the workflows strip.
-  await assert.visible(page.getByTestId('tile-evidence-number').getByText(exact('5')), 'Evidence tile: 5 tested');
-  await assert.visible(page.getByTestId('tile-evidence-line').getByText(exact('4 pass · 1 fail')), 'Evidence tile: 4 pass · 1 fail');
-  await assert.visible(page.getByRole('region', { name: 'Evals' }).getByText('3 suites · Scripted agent · scripted'), 'it names the suites and the agent it sums up');
-  const needs = page.getByRole('region', { name: 'Needs you' }).getByTestId('need-row');
-  await assert.visible(needs.nth(0).getByTestId('need-text').getByText(/^failed · 1\/3 trials passed · \d+[hd] ago$/), 'Needs you: grill-me failed its eval, 1/3');
-  await assert.visible(needs.nth(1).getByTestId('need-text').getByText('run #8 errored · not a failure'), 'Needs you: the errored run, never shown as a failure');
-  await assert.visible(page.getByTestId('answer-needs-big').getByText(/^3$/), 'Needs you counts the failing and errored rows');
-  await assert.visible(page.getByTestId('answer-needs-line').getByText(/^1 failed run · 1 errored run/), 'and says what they are');
-  const strip = page.getByTestId('workflow-row');
-  await assert.visible(strip.getByTestId('workflow-completion').getByText(exact('passed 7/9')), 'Workflows strip: bug-fix passed 7/9');
-  await assert.visible(strip.getByTestId('workflow-rubric').getByText(exact('rubric 78')), 'and rubric 78');
-  // Only workflows that ran are listed: one with no run has nothing to show yet (its draft waits in Needs you).
-  assert.equal(await strip.getByText('no runs yet').count(), 0, 'every row is a workflow that ran');
-  assert.equal(await strip.getByText('STALE').count(), 0, 'not stale: no skill changed since run #6');
-  await shot('overview-evidence');
-
-  // --- Workflows: the score strip.
-  await strip.getByRole('button', { name: 'bug-fix', exact: true }).click();
-  await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'the workflow\'s name opens the bug-fix workflow');
-  await assert.visible(page.getByRole('button', { name: 'Run eval' }), 'an approved suite: the primary action is Run eval');
+  // --- bald-mode's map, on its bug-fix playbook: the score strip.
+  await openMap(page, 'bald-mode/playbooks/bug-fix.md');
+  await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'the map opens on bug-fix');
+  await assert.visible(page.getByRole('button', { name: 'Run deep check' }), 'an approved suite: the action is Run deep check');
   const completion = page.getByRole('region', { name: 'Trials passed' });
   const rubric = page.getByRole('region', { name: 'Rubric' });
   await assert.visible(completion.getByTestId('score-completion').getByText(exact('7/9')), 'Trials passed plot: latest 7/9 trials');
@@ -169,8 +153,10 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   // --- Restart: the review is on disk, beside the grade.
   page = await relaunch();
   const nav2 = (name) => page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name, exact: true });
-  await assert.visible(page.getByTestId('overview-summary'), 'Skiller starts again');
-  await nav2('Evals').click();
+  await assert.visible(page.getByTestId('skills-strip'), 'Skiller starts again, on Skills');
+  const again = await openCheck(page, 'deslop');
+  await again.getByLabel('Suites covering this skill').getByRole('button', { name: 'Open' }).first().click();
+  await page.getByRole('button', { name: '← Deep check' }).click();
   await page.getByRole('region', { name: 'Runs' }).locator(`[data-run="${runId(6)}"]`).getByRole('button', { name: 'Run #6' }).click();
   await page.locator('[data-cell="review-edge-case--1"]').click();
   const grade2 = page.getByRole('complementary', { name: 'Transcript' }).locator('[data-grade="root-cause"]');
@@ -179,27 +165,16 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await assert.visible(grade2.getByText('Root cause and a minimal diff: 1 / 4'), 'beside the original grade');
   await shot('after-restart');
 
-  // --- Skills: the Eval column, the drawer's eval results, and a save making them stale.
-  await nav2('Skills').click();
+  // --- Skills: a skill's Check tab carries its deep check results; a save makes them stale.
   const skills = page.getByRole('table', { name: 'Skills' });
-  const evidence = (name) => skills.getByRole('row', { name: new RegExp(`^${name}\\b`) }).getByTestId('evidence-cell');
-  await assert.visible(evidence('tdd').getByText('Multiple suites (2)'), 'tdd: Multiple suites (2)');
-  await assert.visible(evidence('deslop').getByText('7/9 · bug-fix'), 'deslop: pass, 7/9 · bug-fix');
-  await assert.visible(evidence('grill-me').getByText(exact('fail')), 'grill-me: fail');
-  assert.equal(await evidence('grill-me').locator('.text-blood-hot').count(), 1, 'a fail stays in blood');
-  assert.equal((await evidence('orphan').innerText()).trim(), '—', 'orphan: untested is a muted dash, not a word on every row');
-  assert.equal(await evidence('orphan').getAttribute('aria-label'), 'No eval yet', 'a screen reader hears No eval yet');
-  await assert.visible(skills.getByRole('columnheader', { name: 'Eval', exact: true }), 'the column is called Eval');
-  await page.getByLabel('Eval', { exact: true }).selectOption('fail');
-  assert.equal(await skills.locator('tbody tr').count(), 1, 'the Eval filter narrows to the failing skill');
-  await page.getByLabel('Eval', { exact: true }).selectOption('all');
-  assert.equal(await page.getByLabel('Eval', { exact: true }).locator('option').first().innerText(), 'Any eval', 'its first choice is Any eval');
-  await skills.getByRole('row', { name: /^tdd\b/ }).click();
-  const drawer = page.getByRole('complementary', { name: 'Skill detail' });
-  await drawer.getByRole('tab', { name: 'Evals' }).click();
-  await assert.visible(drawer.getByRole('region', { name: 'Eval results' }).getByText('Eval · Multiple suites (2)'), 'the drawer breaks down Multiple suites');
+  assert.equal(await skills.getByRole('columnheader', { name: 'Eval', exact: true }).count(), 0, 'no Eval column on Skills: a deep check lives in the skill');
+  const drawer = await openCheck(page, 'tdd');
+  const deep = drawer.getByRole('region', { name: 'Deep check' });
+  await assert.visible(deep.getByText('Deep check · Multiple suites (2)'), 'tdd\'s Check tab: its deep check, Multiple suites (2)');
   await assert.visible(drawer.locator('[data-evidence="skill-tdd"]').getByText(/^tdd suite v1 · pass · 3\/3 trials/), 'tdd\'s own suite: pass 3/3');
   await shot('skills-evidence');
+  await openCheck(page, 'grill-me');
+  await assert.visible(deep.getByText('Deep check · fail'), 'grill-me: fail');
 
   await skills.getByRole('row', { name: /^deslop\b/ }).click();
   await drawer.getByRole('tab', { name: 'Content' }).click();
@@ -210,15 +185,12 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await assert.visible(evidence('deslop').getByText(exact('stale')), 'after the save, deslop\'s evidence is stale');
   await skills.getByRole('row', { name: /^deslop\b/ }).click();
   await drawer.getByRole('tab', { name: 'Content' }).click();
-  await assert.visible(drawer.getByTestId('evidence-stale').getByRole('button', { name: 'Re-run bug-fix' }), 'and it offers Re-run');
+  await assert.visible(drawer.getByTestId('evidence-stale').getByRole('button', { name: 'Re-run bug-fix' }), 'after the save, deslop\'s deep check is stale, with Re-run');
+  await drawer.getByRole('tab', { name: 'Check' }).click();
+  await assert.visible(deep.getByText('Deep check · stale'), 'its Check tab says stale too');
   await shot('stale-rerun');
-  await nav2('Overview').click();
-  await assert.visible(page.getByTestId('tile-evidence-line').getByText(exact('3 pass · 1 fail · 1 stale')), 'the Overview counts it stale');
-  await assert.visible(page.getByTestId('workflow-row').getByText('STALE'), 'and the workflows strip flags bug-fix stale');
-  await shot('overview-stale');
 
   // Re-run starts a run of the approved suite; cancel it to keep the drive short.
   await nav2('Skills').click();

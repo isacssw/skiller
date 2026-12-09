@@ -7,6 +7,7 @@
 import { appendFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { openDeepChecks, openMap } from './nav.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const { makeScoreHistory } = await import(pathToFileURL(path.join(REPO, 'tests/fixture-home.ts')).href);
@@ -16,7 +17,7 @@ export default async ({ page, assert, shot, run }) => {
   if (!home.startsWith(run.dir)) throw new Error(`refusing to seed ${home}`);
   const h = makeScoreHistory(home);
   await page.getByRole('button', { name: 'Rescan' }).click();
-  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Workflows', exact: true }).click();
+  await openMap(page, 'bald-mode/playbooks/bug-fix.md');
   await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'bug-fix opens');
   const toggle = page.getByRole('button', { name: /^Show metrics · #\d+ → #\d+$/ });
   await assert.visible(toggle, 'the toggle says what it opens: the metrics of run #N → #M');
@@ -105,10 +106,9 @@ export default async ({ page, assert, shot, run }) => {
   const drawer = page.getByRole('complementary', { name: 'Skill detail' });
   await assert.visible(drawer.getByRole('tab', { name: 'History', selected: true }), `View change opens ${name} on History`);
   await shot('view-change');
-  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Workflows', exact: true }).click();
 
   // --- From a run's Compare before / after: Before / after first, under the header, with no drawer over it.
-  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Evals', exact: true }).click();
+  await openDeepChecks(page);
   await page.getByRole('region', { name: 'Runs' }).locator(`[data-run="${h.runs[5].id}"]`).getByRole('button', { name: 'Run #6' }).click();
   await page.getByRole('button', { name: 'Compare before / after' }).click();
   await assert.visible(page.getByRole('table', { name: 'Before / after metrics' }), 'Compare before / after opens Before / after with its metrics');
@@ -125,8 +125,7 @@ export default async ({ page, assert, shot, run }) => {
   // One complete run left: bug-fix after its baseline.
   for (const n of [1, 2, 3, 5, 6]) rmSync(path.join(home, '.skiller/evals/runs', h.runs[n - 1].id), { recursive: true, force: true });
   await page.getByRole('button', { name: 'Rescan' }).click();
-  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Overview', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Workflows', exact: true }).click();
+  await openMap(page, 'bald-mode/playbooks/bug-fix.md');
   await assert.visible(page.getByTestId('compare-ask'), 'one run: Ask the agent to propose a fix shows');
   await assert.visible(page.getByRole('button', { name: /^Show metrics · run #\d+$/ }), 'one run: the toggle names the run it shows');
   const tones = await page.locator('header button, [aria-label="Before / after"] button').evaluateAll((bs) => bs.map((b) => `${b.textContent?.trim()}:${getComputedStyle(b).backgroundColor}`));
@@ -145,14 +144,13 @@ export default async ({ page, assert, shot, run }) => {
   assert.equal(await picker.locator('[data-chosen]').count(), 1, 'one row is chosen');
   await shot('ask-dialog');
   await page.keyboard.press('Escape');
-  // A skill changed since the latest run: running again is the next step, so Run eval leads.
+  // A skill changed since the latest run: running again is the next step, so Run deep check leads.
   appendFileSync(path.join(home, '.agents/skills/tdd/SKILL.md'), '\nWrite the failing test before the fix.\n');
   await page.getByRole('button', { name: 'Rescan' }).click();
-  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Overview', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Workflows', exact: true }).click();
+  await openMap(page, 'bald-mode/playbooks/bug-fix.md');
   await assert.visible(page.getByTestId('compare-ask'), 'Ask the agent still shows');
   await page.waitForTimeout(500);
-  assert.equal(JSON.stringify(await boneOf()), '["Run eval"]', 'a skill changed since the latest run: Run eval is the one bone button');
+  assert.equal(JSON.stringify(await boneOf()), '["Run deep check"]', 'a skill changed since the latest run: Run deep check is the one bone button');
   await shot('skill-changed');
 
   // Ask the agent from Before / after, picking tdd by clicking its row: the proposal links back to the run.

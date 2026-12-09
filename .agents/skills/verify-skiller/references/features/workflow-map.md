@@ -4,7 +4,7 @@
 
 - Workflow picker: playbooks that run other playbooks (bald-mode's bug-fix first, the first workflow), then each skill's whole map. Opens on bug-fix; ⌘K opens a skill's map.
 - Summary: for a playbook, the entry, the stages in order (bug-fix → opening-a-pr → babysit), skills, docs and missing files; for a skill's map, skills, docs, connections and missing files.
-- Score strip: "No eval runs yet" until slice 6. Primary action **Draft eval** opens Eval Studio on the workflow ([evals.md](evals.md)).
+- Score strip: "No deep check runs yet" until one runs. **Deep check** opens its studio on the workflow ([evals.md](evals.md)).
 - Map: a playbook workflow has columns Entry, Stages (in the order they run), Called skills, Docs; a skill's map has the entry, its docs, called skills and prefix groups. Edges are styled by how the reference is written. A reference to a file that is not on disk stays on the map, marked MISSING.
 - Find (button or ⌘F): dims what doesn't match, counts matches, Enter selects the first, Escape closes. Focus: one hop around the selected node. Fit: the whole map in the window.
 - List: the same nodes as sections, Entry → playbooks (in order) → skills → docs, with MISSING and call counts.
@@ -13,7 +13,7 @@
 
 ## How to get to it (user POV)
 
-Click **Workflows** in the sidebar. bug-fix opens. Click a node or an edge to see when and how it's called.
+Skills › bald-mode › **Map** tab › **Open the map**, then pick bug-fix in the Map picker (it lists only playbooks, built workflows and skills that call others). Click a node or an edge to see when and how it's called.
 
 ## Driving it with control-skiller
 

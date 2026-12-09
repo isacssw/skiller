@@ -1,0 +1,61 @@
+// The Check tab as a user reads it: the cap before Run, the score and its before → after, each prompt's outcome, the
+// Skills list's Used and Check cells, and the strip's counts.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { canImprove, capLine, checkCell, delta, isCoding, outcome, progress, runCost, score, splitLine, stripCounts, usageSources, usesText } from '../app/renderer/ui/check.logic.ts';
+import type { CheckResultView, UsageView } from '../src/engine/types.ts';
+
+const result = (state: CheckResultView['state'], should: boolean, right: boolean | null): Pick<CheckResultView, 'state' | 'right' | 'should'> => ({ state, should, right });
+
+test('Run says its cap first; the score reads right of total, and before → after says how it moved', () => {
+  assert.equal(capLine({ trials: 6, secondsEach: 120, spendUsd: 1, atOnce: 3 }), '6 prompts · ≤ 2 min each · ≤ $1');
+  assert.equal(capLine({ trials: 1, secondsEach: 45, spendUsd: 1, atOnce: 3 }), '1 prompt · ≤ 45 s each · ≤ $1');
+  assert.equal(score({ right: 4, total: 6 }), '4/6');
+  assert.deepEqual(delta({ right: 4 }, { right: 6 }), { text: '▲ +2', tone: 'up' });
+  assert.deepEqual(delta({ right: 6 }, { right: 5 }), { text: '▼ −1', tone: 'down' });
+  assert.deepEqual(delta({ right: 5 }, { right: 5 }), { text: '= same', tone: 'same' });
+  assert.equal(delta(null, { right: 5 }), null, 'one run: nothing to compare');
+  assert.equal(splitLine({ fires: { right: 1, of: 3 }, quiet: { right: 3, of: 3 } }), 'fires 1 of 3 · quiet 3 of 3');
+  assert.equal(splitLine({ fires: { right: 2, of: 2 }, quiet: { right: 0, of: 0 } }), 'fires 2 of 2', 'no half with no prompts');
+  assert.equal(runCost({ seconds: 48, costUsd: 0.18 }), '48 s · $0.18');
+  assert.equal(runCost({ seconds: 0, costUsd: null }), '< 1 s', 'never "0 s"; no cost when the agent reports none');
+  assert.equal(runCost({ seconds: 300, costUsd: null }), '5 min');
+});
+
+test('each prompt: ✓ or ✗ with what the agent did; a should-load prompt left alone says missed', () => {
+  assert.deepEqual(outcome(result('fired', true, true)), { glyph: '✓', word: 'fired', tone: 'right' });
+  assert.deepEqual(outcome(result('fired', false, false)), { glyph: '✗', word: 'fired', tone: 'wrong' });
+  assert.deepEqual(outcome(result('quiet', true, false)), { glyph: '✗', word: 'missed', tone: 'wrong' });
+  assert.deepEqual(outcome(result('quiet', false, true)), { glyph: '✓', word: 'quiet', tone: 'right' });
+  assert.equal(outcome(result('running', true, null)).word, 'checking');
+  assert.equal(progress({ results: [{ state: 'fired' }, { state: 'running' }, { state: 'queued' }] as CheckResultView[] }), '1 of 3');
+  assert.equal(canImprove({ last: { results: [{ right: false }] } as never }, true), true);
+  assert.equal(canImprove({ last: { results: [{ right: false }] } as never }, false), false, 'not a skill you can edit');
+  assert.equal(canImprove({ last: { results: [{ right: true }] } as never }, true), false, 'nothing missed');
+});
+
+test('Skills: the Used and Check cells, and the strip counts used, quiet and checked', () => {
+  assert.equal(usesText(30), '30×');
+  assert.equal(usesText(0), '');
+  assert.deepEqual(checkCell(undefined), { text: '', delta: null, label: 'not checked' });
+  const at = '';
+  assert.equal(checkCell({ skill: 'a', last: { right: 6, total: 6, at }, before: { right: 4, total: 6 }, running: false, edited: false }).label, '6/6 right, ▲ +2 from 4/6');
+  assert.equal(checkCell({ skill: 'a', last: null, before: null, running: true, edited: false }).text, 'checking…');
+  const usage: UsageView = { days: 30, sources: [{ source: 'claude-code', label: 'Claude Code', sessions: 312 }, { source: 'codex', label: 'Codex', sessions: 40 }], skills: { a: { uses: 3, last: '' } } };
+  assert.deepEqual(stripCounts(['a', 'b', 'b'], usage, [{ skill: 'b', last: { right: 1, total: 2, at }, before: null, running: false, edited: false }]), { used: 1, quiet: 1, checked: 1 });
+  assert.deepEqual(stripCounts(['a'], undefined, []), { used: null, quiet: null, checked: 0 }, 'no logs: no used or quiet, never 0');
+  assert.equal(usageSources(usage), 'Claude Code (312 sessions), Codex (40)');
+});
+
+test('the deep check is offered for skills about code', () => {
+  assert.equal(isCoding('tdd', 'Test first.'), true);
+  assert.equal(isCoding('fix-bugs', ''), true);
+  assert.equal(isCoding('grill-me', 'Interview the user about a plan.'), false);
+});
+
+test('Sync N missing counts each agent\'s gaps', async () => {
+  const { missingLinks } = await import('../app/renderer/screens/skills/skills.logic.ts');
+  const gap = (missing: string[]) => ({ missing }) as unknown as Parameters<typeof missingLinks>[0][number];
+  assert.equal(missingLinks([gap(['notes']), gap([]), gap(['a', 'b'])]), 3);
+  assert.equal(missingLinks([]), 0);
+});

@@ -23,29 +23,29 @@ const ACTIVE = () => {
   };
 };
 
+import { openMap } from './nav.mjs';
+
 export default async ({ page, assert, shot, eventually }) => {
   const node = (id) => page.locator(`[data-node="${id}"]`);
   const summary = page.getByTestId('workflow-summary');
   const nodePanel = page.getByRole('complementary', { name: 'Node detail' });
   const callPanel = page.getByRole('complementary', { name: 'Call detail' });
-  const picker = page.getByRole('combobox', { name: 'Workflow' });
+  const picker = page.getByRole('combobox', { name: 'Map' });
 
-  // --- Picker: bug-fix opens first; the whole router map is still there.
-  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Workflows' }).click();
-  // Straight after the click: only the place you picked is highlighted (no fade leaves Overview grey beside it).
-  const lit = await page.getByRole('navigation', { name: 'Places' }).getByRole('button').evaluateAll((bs) => bs
-    .filter((b) => getComputedStyle(b).backgroundColor !== 'rgba(0, 0, 0, 0)').map((b) => b.textContent?.trim()));
-  assert.equal(JSON.stringify(lit), '["Workflows"]', 'the sidebar highlights only Workflows right after the click');
-  await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'bug-fix, the first workflow, opens by default');
-  await assert.visible(summary.getByText(/bug-fix → opening-a-pr → babysit · 6 skills · 1 doc/), 'the summary names the stages in order');
-  assert.equal(await picker.inputValue(), 'bald-mode/playbooks/bug-fix.md', 'the picker shows bug-fix');
+  // --- Picker: bald-mode's Map tab opens its whole map; its bug-fix playbook is one pick away.
+  await openMap(page);
+  await assert.visible(page.getByRole('heading', { name: 'bald-mode', level: 1 }), 'Open the map opens bald-mode\'s map');
   const options = await picker.locator('option').allTextContents();
-  assert.ok(options[0] === 'bug-fix · bald-mode' && options.includes('bald-mode'), 'the picker lists bug-fix first and the whole bald-mode map', options.slice(0, 4).join(' | '));
+  assert.ok(options.includes('bug-fix · bald-mode') && options.includes('bald-mode'), 'the picker lists its playbooks and the whole map', options.slice(0, 4).join(' | '));
+  assert.ok(!options.includes('orphan') && !options.includes('grill-me'), 'and no skill that calls nothing: a skill is not a workflow', options.join(' | '));
+  await picker.selectOption('bald-mode/playbooks/bug-fix.md');
+  await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'bug-fix opens');
+  await assert.visible(summary.getByText(/bug-fix → opening-a-pr → babysit · 6 skills · 1 doc/), 'the summary names the stages in order');
 
-  // --- Score strip: honest empty state; Draft eval is the primary action (journeys/evals.mjs follows it).
-  await assert.visible(page.getByTestId('score-empty').getByText('No eval runs yet'), 'the score strip says there are no eval runs yet');
-  const draft = page.getByRole('button', { name: 'Draft eval' });
-  assert.ok(await draft.isEnabled(), 'Draft eval is the primary action, enabled');
+  // --- Score strip: honest empty state; Deep check is the action (journeys/evals.mjs follows it).
+  await assert.visible(page.getByTestId('score-empty').getByText('No deep check runs yet'), 'the score strip says there are no deep check runs yet');
+  const draft = page.getByRole('button', { name: 'Deep check' });
+  assert.ok(await draft.isEnabled(), 'Deep check is the action, enabled');
 
   // --- Map: stages left to right, called skills, the doc, and the missing unslop.
   for (const id of [BUG_FIX, OPENING, BABYSIT, 'skill:architect', 'skill:tdd', 'skill:why', 'skill:deslop', 'skill:bald-mode', 'doc:bald-mode/references/triage.md']) {
@@ -113,14 +113,14 @@ export default async ({ page, assert, shot, eventually }) => {
 
   // --- Find.
   await page.getByRole('button', { name: 'Find' }).click();
-  await page.getByLabel('Find in workflow').fill('slop');
+  await page.getByLabel('Find in map').fill('slop');
   await assert.visible(page.getByTestId('find-count').getByText('2 found'), 'Find counts deslop and unslop');
   assert.equal(await node('skill:tdd').getAttribute('data-dim'), 'true', 'and dims what does not match');
   await shot('find-slop');
-  await page.getByLabel('Find in workflow').press('Enter');
+  await page.getByLabel('Find in map').press('Enter');
   await assert.visible(nodePanel.getByRole('heading', { name: 'deslop' }), 'Enter selects the first match');
-  await page.getByLabel('Find in workflow').press('Escape');
-  await assert.hidden(page.getByLabel('Find in workflow'), 'Escape closes Find');
+  await page.getByLabel('Find in map').press('Escape');
+  await assert.hidden(page.getByLabel('Find in map'), 'Escape closes Find');
 
   // --- Focus: one hop around opening-a-pr.
   await node(OPENING).click();
@@ -156,9 +156,9 @@ export default async ({ page, assert, shot, eventually }) => {
   await assert.visible(summary.getByText(/\d+ skills · \d+ docs · \d+ calls/), 'the whole bald-mode map still opens');
   await shot('router-map');
 
-  // --- Keyboard only from here: no mouse. Reload to start on the Overview.
+  // --- Keyboard only from here: no mouse. Reload to start on Skills.
   await page.reload();
-  await assert.visible(page.getByTestId('overview-summary'), 'reloaded on the Overview');
+  await assert.visible(page.getByTestId('skills-strip'), 'reloaded on Skills');
   const active = () => page.evaluate(ACTIVE);
   const seen = [];
   const invisible = [];
@@ -174,16 +174,30 @@ export default async ({ page, assert, shot, eventually }) => {
     }
     return null;
   };
-  const nav = await tabTo((a) => a.tag === 'button' && a.text === 'Workflows');
-  assert.ok(nav, 'Tab reaches Workflows in the sidebar');
+  // ⌘K to bald-mode, its Map tab by the arrow keys, Open the map, then the picker to bug-fix.
+  await page.keyboard.press('Meta+k');
+  await page.keyboard.type('bald-mode');
   await page.keyboard.press('Enter');
-  await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'Enter opens Workflows on bug-fix');
+  await assert.visible(page.getByRole('complementary', { name: 'Skill detail' }).getByRole('heading', { name: 'bald-mode' }), '⌘K and Enter open bald-mode');
+  const tabs = await tabTo((a) => a.role === 'tab');
+  assert.ok(tabs, 'Tab reaches the skill\'s tabs');
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await assert.visible(page.getByRole('tab', { name: 'Map', selected: true }), 'the arrow keys pick Map');
+  const open = await tabTo((a) => a.text === 'Open the map');
+  assert.ok(open, 'Tab reaches Open the map');
+  await page.keyboard.press('Enter');
+  await assert.visible(page.getByRole('heading', { name: 'bald-mode', level: 1 }), 'Enter opens the map');
+  const pick = await tabTo((a) => a.tag === 'select' && a.label === 'Map');
+  assert.ok(pick, 'Tab reaches the Map picker');
+  await picker.selectOption('bald-mode/playbooks/bug-fix.md');
+  await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'and it picks bug-fix');
 
   const first = await tabTo((a) => a.node !== null);
   assert.equal(first?.node, BUG_FIX, 'Tab lands on the map at the entry');
   for (const [name, test] of [
-    ['Draft eval', (a) => a.text === 'Draft eval'],
-    ['the Workflow picker', (a) => a.tag === 'select' && a.label === 'Workflow'],
+    ['Deep check', (a) => a.text === 'Deep check'],
     ['Map', (a) => a.role === 'radio' && a.text === 'Map'],
     ['Find', (a) => a.text === 'Find'],
     ['Focus', (a) => a.text === 'Focus'],
@@ -218,12 +232,12 @@ export default async ({ page, assert, shot, eventually }) => {
 
   // Find by keyboard: ⌘F, type, Enter, Escape.
   await page.keyboard.press('Meta+f');
-  await assert.visible(page.getByLabel('Find in workflow'), '⌘F opens Find');
+  await assert.visible(page.getByLabel('Find in map'), '⌘F opens Find');
   await page.keyboard.type('tdd');
   await page.keyboard.press('Enter');
   await assert.visible(nodePanel.getByRole('heading', { name: 'tdd' }), 'Enter in Find selects tdd');
   await page.keyboard.press('Escape');
-  await assert.hidden(page.getByLabel('Find in workflow'), 'Escape closes Find');
+  await assert.hidden(page.getByLabel('Find in map'), 'Escape closes Find');
 
   // Focus and the List by keyboard.
   await page.keyboard.press('Shift+Tab');

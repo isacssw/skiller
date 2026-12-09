@@ -1,7 +1,7 @@
 // The Skills screen's words and checks. Pure: live frontmatter checks for the editor, install states in words, the
 // scope filter, and which target failed in the latest action.
 import type { Agent, ScanResult, Skill } from '../../../../src/core/types.ts';
-import type { ActionView, InstallRow, SuiteEvidence } from '../../../../src/engine/types.ts';
+import type { ActionView, AgentCoverage, InstallRow, SuiteEvidence } from '../../../../src/engine/types.ts';
 
 export type Scope = 'all' | 'private' | 'team';
 
@@ -139,3 +139,6 @@ export function suiteEvidenceLine(s: SuiteEvidence): string {
  */
 export const drawerWide = (wide: boolean, status: 'drafting' | 'ready' | 'failed' | 'applied' | 'discarded'): boolean =>
   wide || status !== 'discarded';
+
+/** The links Sync missing makes: each agent's gaps, counted once per agent. Clashes are explained in its preview. */
+export const missingLinks = (agents: readonly AgentCoverage[]): number => agents.reduce((n, a) => n + a.missing.length, 0);
