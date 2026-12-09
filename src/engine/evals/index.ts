@@ -323,7 +323,7 @@ export function createEvals(ctx: EvalsContext) {
         saveContent(home, latest, content, { summary, draftedBy, now: now().toISOString() });
       }
     } catch (error) {
-      draftErrors.set(studio.suiteId, error instanceof DraftError ? `The agent's draft didn't hold: ${error.message}` : String(error));
+      draftErrors.set(studio.suiteId, error instanceof DraftError ? `Draft rejected: ${error.message}` : String(error));
     }
   };
 

@@ -134,7 +134,7 @@ export function Studio({ open, onBack, onRun, onViewing }: {
           {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
           {view.draftError ? (
             <Tile className="space-y-2 px-5 py-3 text-sm" role="alert" data-testid="draft-error">
-              <p className="font-medium text-blood-hot">Its suite didn't hold: nothing to approve.</p>
+              <p className="font-medium text-blood-hot">Nothing to approve.</p>
               <p className="text-fog">{view.draftError}</p>
               <p className="text-fog">Ask it to fix that, on the left{view.agent.link ? <>, or read its answer in <ThreadLink href={view.agent.link} /></> : null}.</p>
             </Tile>
@@ -420,7 +420,7 @@ function TaskCard({ task, ref_, onEdit, onlyOne }: { task: EvalTask; ref_: 'ok' 
       <details className="group pt-1 text-xs" data-testid="task-setup">
         <summary className="no-drag flex cursor-pointer list-none flex-wrap items-baseline gap-x-4 text-grave hover:text-fog [&::-webkit-details-marker]:hidden">
           <span data-testid="task-meta"
-            title="Shouldn't: the agent should hold back here.">
+            title={task.kind === 'should-not' ? "Shouldn't: the agent should hold back here." : undefined}>
             {taskMeta(task, ref_).map((m, i) => <span key={m.text} className={cx(m.bad && 'text-blood-hot', i === 0 && task.kind === 'should-not' && 'text-bone')}>{i ? ' · ' : ''}{m.text}</span>)}
           </span>
           <span><span aria-hidden className="inline-block w-3 group-open:rotate-90">▸</span>Details</span>

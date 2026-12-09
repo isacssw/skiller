@@ -86,7 +86,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
       <div className="flex items-center gap-1.5">
         <h3 className="text-sm font-semibold text-bone">Does it fire?</h3>
         <InfoTip label="About the check">
-          <span data-testid="check-about">Each prompt runs on {view.agent ?? 'your agent'} in a sandbox with only this skill (or your others too). ✓ when it fires on a should, or stays off on a shouldn't. It tests the pick, not the answer.</span>
+          <span data-testid="check-about">Each prompt runs on {view.agent ?? 'your agent'} in a sandbox with only this skill (or your others too). ✓ when it fires on a should, or stays off on a shouldn't. It tests whether it fires, not the answer.</span>
         </InfoTip>
       </div>
 
@@ -119,7 +119,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
 
       {none && !drafting ? (
         <div className="space-y-3" data-testid="check-empty">
-          <p className="text-sm text-fog">Three prompts should load {name}, three shouldn't.</p>
+          <p className="text-sm text-fog">Three prompts should fire {name}, three shouldn't.</p>
           {view.drafting?.status === 'failed' ? <p role="alert" className="text-xs font-medium text-blood-hot" data-testid="check-draft-error">{view.drafting.error}</p> : null}
           {view.blocked ? <Blocked text={view.blocked} onAgentSettings={onAgentSettings} /> : null}
           <div className="flex flex-wrap gap-2">

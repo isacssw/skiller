@@ -19,7 +19,7 @@ export const useCase = {
   ],
   expected: [
     'Search and the filters narrow the list as you type or pick.',
-    'architect\'s source is its git remote, shown as one line.',
+    'architect\'s source is its git remote, as owner/repo.',
     'Installs shows Claude Code and ~/.agents linking to the one copy.',
     'History says Skiller hasn\'t changed architect yet.',
   ],
@@ -70,7 +70,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await page.locator('summary', { hasText: /^More/ }).click();
   await row('architect').click();
   await assert.visible(detail.getByRole('heading', { name: 'architect' }), 'architect opens');
-  await assert.visible(detail.getByText('https://github.com/example/stack'), 'its source is the git remote');
+  await assert.visible(detail.getByTestId('drawer-source').getByText('example/stack', { exact: true }), 'its source is the git remote, as owner/repo');
 
   await step();
   await detail.getByRole('tab', { name: 'Content' }).click();

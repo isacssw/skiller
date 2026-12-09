@@ -213,8 +213,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
               </>
             ) : null}
             {kind === 'yours' && scope !== 'team' && counts.skills > 0 ? (
-              <StripTile label="Checked" value={strip.checked} on={show === 'checked'} onClick={() => setShow(show === 'checked' ? 'all' : 'checked')}
-                tip={<span>Has a check result.</span>} />
+              <StripTile label="Checked" value={strip.checked} on={show === 'checked'} onClick={() => setShow(show === 'checked' ? 'all' : 'checked')} />
             ) : null}
             {inbox.count > 0 ? (
               <button type="button" onClick={onInbox} className="no-drag ml-auto self-center rounded-lg border border-line px-3 py-1.5 text-[13px] text-bone hover:border-line-strong" data-testid="inbox-strip">

@@ -94,7 +94,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   const picks = page.getByRole('radiogroup', { name: 'Skill to check' });
   await assert.visible(picks.getByRole('radio', { name: /bald-mode/ }), 'skills to check, most used first');
   assert.equal(await picks.getByRole('radio', { name: /bald-mode/ }).isChecked(), true, 'bald-mode picked');
-  await assert.visible(tour().getByText(/^Three prompts should load it, three shouldn’t\. About a minute\.$/), 'what happens and how long, in one line');
+  await assert.visible(tour().getByText(/^Three should fire it, three shouldn’t\. About a minute\.$/), 'what happens and how long, in one line');
   await settle();
   await shot('04-check-pick');
   await primary().click();
@@ -136,7 +136,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await assert.visible(heading('Skiller'), 'Take the tour opens it at the welcome');
   await page.keyboard.press('Escape');
   await assert.visible(page.getByTestId('skills-strip'), 'Esc skips it, to Skills');
-  await assert.visible(page.getByText('Tour skipped.', { exact: true }), 'and says so');
+  await assert.visible(page.getByText('Tour skipped · Settings › General', { exact: true }), 'and says so');
   await shot('08-skipped');
 
   // --- Edge: no agents, no skills.

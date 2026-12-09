@@ -9,7 +9,7 @@ export const useCase = {
   preconditions: 'The sample home with the scripted agent standing in for Claude Code.',
   steps: [
     'Open architect and its Check tab. Click Draft 6 prompts.',
-    'Three prompts should load it, three shouldn\'t. Run shows its limits. Click Run.',
+    'Three prompts should fire it, three shouldn\'t. Run shows its limits. Click Run.',
     'The score: 4/6. Open a prompt to see what the agent did.',
     'Click Improve…: the agent proposes an edit from the misses. Review the edit.',
     'Approve and apply. The score is now out of date.',

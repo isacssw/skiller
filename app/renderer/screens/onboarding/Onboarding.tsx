@@ -3,7 +3,7 @@ import type { ScanResult } from '../../../../src/core/types.ts';
 import type { AgentSettingsView, CheckView, OnboardingStep, Overview, UsageView } from '../../../../src/engine/types.ts';
 import type { SkillSelect } from '../../shell/nav.logic.ts';
 import { bridge } from '../../bridge.ts';
-import { BrandMark, Button, Icon, StateMark, cx, errorText, WORDS } from '../../ui/index.ts';
+import { BrandMark, Button, Icon, cx, errorText, WORDS } from '../../ui/index.ts';
 import { capLine, headline, outcome, progress, splitLine } from '../../ui/index.ts';
 import {
   REVEAL_MAX, STEPS, STEP_LABEL, USED_MAX, agentChoices, agentRows, agentsFound, checkPicks, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, listWords, nextStep, prevStep,
@@ -394,7 +394,7 @@ function Skills({ scan, overview, error, loading, onRescan, onNext, onDone }: {
 function ToolsLine({ tools }: { tools: number }) {
   return (
     <p className="tour-rise mt-5 flex items-center gap-2 text-[12px] text-grave" style={{ animationDelay: '200ms' }} data-testid="tour-tools">
-      <StateMark state="tool" />+{tools} from your tools, hidden
+      +{tools} from your tools, hidden
     </p>
   );
 }
@@ -478,7 +478,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
     <>
       <Primary label={primary.label} run={primary.run} disabled={primary.disabled ?? false} later={later} />
       <H>Does it fire?</H>
-      <p className="mt-2 text-pretty text-[14px] text-fog">Three prompts should load it, three shouldn’t. About a minute.</p>
+      {result ? null : <p className="mt-2 text-pretty text-[14px] text-fog">Three should fire it, three shouldn’t. About a minute.</p>}
       {!started ? (
         <div role="radiogroup" aria-label="Skill to check" className="mt-6 space-y-1.5" data-testid="tour-picks">
           {picks.map((name, i) => (
@@ -502,7 +502,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
             <span className="text-[14px] text-fog">{headline(result).complete ? 'right · ' : ''}{chosen}</span>
           </div>
           <p className="mt-2 text-[14px] text-bone" data-testid="tour-split">{splitLine(result)}</p>
-          {result.errors > 0 ? <p className="mt-3 text-[13px] text-fog">Some got no answer.</p> : null}
+          {result.errors > 0 ? <p className="mt-3 text-[13px] text-fog">Some got no answer: open it and Re-check.</p> : null}
         </div>
       ) : null}
       {view && view.prompts.length > 0 && !drafting && !choosing ? (
