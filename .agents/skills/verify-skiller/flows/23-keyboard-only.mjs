@@ -6,13 +6,13 @@ export const useCase = {
   title: 'Use Skiller with the keyboard only',
   who: 'A developer who works without the mouse, or relies on the keyboard for accessibility.',
   goal: 'Reach every screen and act on it with ⌘K, Tab, arrows, Enter and Escape, always seeing where the focus is.',
-  preconditions: 'The sample home with eval history and a connected team (set up with the mouse first; the keyboard part starts after).',
+  preconditions: 'The sample home with a connected team (set up with the mouse first; the keyboard part starts after).',
   steps: [
-    'Press ⌘K, type Overview, Enter; Tab through the Overview.',
-    'Go to Skills with ⌘K; Tab to a row, Enter opens its drawer, Escape closes it and focus returns to the row.',
-    'Go to Evals with ⌘K and Tab through suites and runs.',
-    'Go to the Inbox with ⌘K and move through items with the arrows.',
-    'Go to Settings with ⌘K and Tab through its tabs and fields.',
+    'On Skills, Tab to a row: Enter opens its drawer, Escape closes it and focus returns to the row.',
+    'Enter on a row again, then the arrow keys to its Check tab and Tab through its buttons.',
+    'Tab to the Inbox button on Skills, Enter, then Tab to an item and Enter opens it.',
+    'Go to Settings with ⌘K and move through its tabs with the arrows.',
+    'Open Add skill from the keyboard: Tab stays inside, Escape closes it.',
   ],
   expected: [
     'Every Tab stop shows a visible focus ring.',
@@ -30,4 +30,4 @@ export const seed = async ({ home }) => {
   reseedDemo(home);
 };
 
-export default reuse(useCase, journey, ['overview-focus', 'skills-drawer-keyboard', 'evals-focus', 'inbox-keyboard']);
+export default reuse(useCase, journey, ['skills-drawer-keyboard', 'check-tab-keyboard', 'inbox-keyboard', 'settings-keyboard']);

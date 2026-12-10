@@ -1,8 +1,9 @@
 // The whole bald-mode router map on the fixture home: nodes, missing files, and when and how each one is called.
+import { openMap } from './nav.mjs';
+
 export default async ({ page, assert, shot }) => {
-  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Workflows' }).click();
-  // bug-fix opens first (journeys/workflows.mjs); this journey is the whole router map.
-  await page.getByRole('combobox', { name: 'Workflow' }).selectOption('bald-mode');
+  // bald-mode's Map tab opens its whole router map.
+  await openMap(page);
   await assert.visible(page.getByTestId('workflow-summary').getByText(/\d+ skills · \d+ docs · \d+ calls/), 'summary names the bald-mode workflow');
   const node = (id) => page.locator(`[data-node="${id}"]`);
   for (const id of ['skill:bald-mode', 'skill:architect', 'skill:deslop', 'skill:tdd', 'skill:principle-laziness-protocol', 'doc:bald-mode/worker.md', 'doc:bald-mode/playbooks/feature.md']) {

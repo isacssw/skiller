@@ -2,7 +2,7 @@ import { reseedDemo } from './demo-home.mjs';
 import { flow, nav } from './lib.mjs';
 
 export const useCase = {
-  id: '06',
+  id: '07',
   title: 'Create a skill, edit one, and undo an edit',
   who: 'A developer writing their own skills.',
   goal: 'Create a new skill in the app with its frontmatter checked live, edit an existing skill, and undo the edit.',

@@ -199,6 +199,8 @@ export type ScorePoint = {
   cohort: string;
   verdict: 'pass' | 'fail' | null;
   why: string | null;
+  /** A one-trial run: a smoke test, never evidence, so it has no verdict and no move against other runs. */
+  smoke?: true;
   /** Each skill's revision in this run. */
   revisions: Record<string, string>;
 };

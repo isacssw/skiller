@@ -14,8 +14,7 @@ import { appImageInstallPlan, createAppUpdater, installPlan, LINUX_SWAP_SCRIPT, 
 import { appImageEnvFixes } from '../app/main/appimage-env.logic.ts';
 import { updateRow } from '../app/renderer/shell/update.logic.ts';
 import { MAC, platformOf, platformWords } from '../app/renderer/ui/platform.logic.ts';
-import { overviewSummary } from '../app/renderer/screens/overview/overview.logic.ts';
-import { agentChoices, trialSetup } from '../app/renderer/screens/onboarding/onboarding.logic.ts';
+import { agentChoices } from '../app/renderer/screens/onboarding/onboarding.logic.ts';
 import type { AgentSettingsView } from '../src/engine/types.ts';
 import { assetFor, pickUpdate, type AppRelease, type AppUpdateView, type GithubRelease } from '../src/app-updates.ts';
 import { createEngine } from '../src/engine/index.ts';
@@ -323,9 +322,6 @@ test('the window says "this Mac" and ⌘ on a Mac, "this computer" and Ctrl on L
   assert.equal(platformWords('darwin'), MAC);
   const linux = platformWords('linux');
   assert.deepEqual([linux.here, linux.Here, linux.mod, linux.mac], ['this computer', 'This computer', 'Ctrl+', false]);
-  const empty = { skills: { total: 0, private: 0, shared: 0, team: 0 } } as Parameters<typeof overviewSummary>[0];
-  assert.equal(overviewSummary(empty, linux), 'No skills found on this computer yet.');
-  assert.equal(overviewSummary(empty), 'No skills found on this Mac yet.');
   assert.equal(HERE, process.platform === 'darwin' ? 'this Mac' : 'this computer', 'the engine names the computer it runs on');
 });
 
@@ -336,25 +332,26 @@ test('the window says "this Mac" and ⌘ on a Mac, "this computer" and Ctrl on L
 test('without a sandbox (Linux), Settings claims no coverage and says trials are off; nothing runs unsandboxed', { skip: sandboxAvailable() ? 'this Mac has sandbox-exec; the Mac\'s sandbox has its own tests' : false }, async (t) => {
   const home = temp(t);
   makeFixtureHome(home);
-  const settings = await createEngine({ home }).agentSettings();
+  const engine = createEngine({ home });
+  const settings = await engine.agentSettings();
   assert.deepEqual(settings.sandbox, { available: false, covers: [], doesNotCover: [] });
+  const check = await engine.check('architect');
+  assert.equal(check.blocked, NO_SANDBOX.trial, 'the Check tab says why it can\'t run, and runs nothing');
+  await assert.rejects(engine.saveCheckPrompts({ skill: 'architect', prompts: [{ id: 'a', text: 'Shape this change.', should: true }] }).then(() => engine.runCheck('architect')), /sandbox|Linux/i);
   if (process.platform === 'linux') {
-    assert.match(NO_SANDBOX.trial, /doesn't run trials on Linux yet/);
+    assert.equal(NO_SANDBOX.trial, 'No sandbox on Linux yet, so trials don\'t run.');
     assert.doesNotMatch(Object.values(NO_SANDBOX).join(' '), /sandbox-exec/, 'Linux is never told about a macOS tool');
   }
 });
 
-test('without a sandbox the tour never offers an ACP agent to draft or run trials; T3 Code still drafts', () => {
+test('without a sandbox the tour never offers an ACP agent to run the check', () => {
   const linux: AgentSettingsView = {
     backend: 't3', configured: true, agent: null, agents: [{ id: 'claude', name: 'Claude Code', command: 'claude', installed: true, missing: null, custom: false, apiHosts: [], model: null }],
     t3: { installed: false, path: null, model: null }, trialAgent: null, file: '', sandbox: { available: false, covers: [], doesNotCover: [] },
   };
-  assert.deepEqual(trialSetup(linux), { drafts: null, runs: null, offer: null }, 'Claude Code is installed, but drafting with it would be refused');
-  assert.deepEqual(trialSetup({ ...linux, backend: 'acp', agent: 'claude' }), { drafts: null, runs: null, offer: null });
-  assert.deepEqual(trialSetup({ ...linux, t3: { installed: true, path: '/x/t3', model: null } }), { drafts: 'T3 Code', runs: null, offer: null });
   const claude = agentChoices(linux, null, platformWords('linux')).find((c) => c.key === 'acp:claude');
   assert.deepEqual([claude?.ready, claude?.status], [false, 'no sandbox here']);
   // With the sandbox (a Mac) the same view offers Claude Code, as before.
-  assert.deepEqual(trialSetup({ ...linux, trialAgent: 'Claude Code', sandbox: { available: true, covers: [], doesNotCover: [] } }), { drafts: null, runs: 'Claude Code', offer: { id: 'claude', name: 'Claude Code' } });
+  assert.equal(agentChoices({ ...linux, sandbox: { available: true, covers: [], doesNotCover: [] } }, null).find((c) => c.key === 'acp:claude')?.ready, true);
 });
 

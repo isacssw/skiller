@@ -58,7 +58,7 @@ export function ProposeDialog({ skills, runId, goal: initialGoal, roles: given, 
   return (
     <Dialog label="Ask the agent" onClose={onClose}>
       <h2 className="text-lg font-semibold">{skills.length === 1 ? `Ask the agent to improve ${skill}` : 'Ask the agent to propose a fix'}</h2>
-      <p className="mt-1 text-sm text-fog">It reads a copy of the skill{runId ? ' and the run\'s failed trials' : ''}, read-only, and proposes a new version. You see the diff before anything changes.</p>
+      <p className="mt-1 text-sm text-fog">It reads a copy of the skill{runId ? ' and the run\'s failed trials' : ''} and proposes a new version. You see the diff first.</p>
       {skills.length > 1 ? <SkillPicker rows={skillPickerRows(skills, roles, skill)} onPick={(s) => { picked.current = true; setSkill(s); }} /> : null}
       <label className="mt-4 block text-xs text-fog">What should it do better?
         <TextArea aria-label="Goal" rows={3} className="mt-1 w-full" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Say to write the failing test before the fix." />
@@ -104,7 +104,7 @@ function SkillPicker({ rows, onPick }: { rows: { skill: string; role: string; ch
  * The agent's proposal in the skill's drawer: its progress (a clock and its latest step), why, the files it changes,
  * and Review, which opens the diff in a wide view with Approve and apply. Once applied, Undo sits right here.
  */
-export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, onRun, rerun = [], revision }: {
+export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, onRun, rerun = [], rerunLabel, revision }: {
   /** `onApplied` gets the action once it is applied; Undo for it sits in this panel, so no toast repeats it. */
   initial: EditProposalView; onApplied: (a: ActionView) => void; onUndo: (actionId: string) => void; onGone: () => void;
   /** Where the proposal is, each time that changes: the drawer widens while one is open. */
@@ -113,6 +113,8 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
   onRun?: ((runId: string) => void) | undefined;
   /** Once applied, the evals that test the skill, each a button that runs it again: the step that answers "did it help?". */
   rerun?: { title: string; start: () => void }[];
+  /** The one re-run button's label ("Re-check"); else "Run the deep check again". */
+  rerunLabel?: string;
   /** Changes when the skill changes (after Apply or Undo): the panel reads the proposal again. */
   revision?: string;
 }) {
@@ -226,8 +228,8 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
       {/* The mark above says it is in your skills; this row says what's next, with Undo beside it. */}
       {view.status === 'applied' ? (
         <div className="flex items-center gap-2" data-testid="proposal-applied">
-          {rerun.length ? <span className="text-fog" data-testid="proposal-next">See if it helped:</span> : <span className="mr-auto text-fog" data-testid="proposal-next">Next: draft an eval for it to see if it helped.</span>}
-          {rerun.map((r, i) => <Button key={r.title} size="sm" tone="primary" className={i === rerun.length - 1 ? 'mr-auto' : undefined} onClick={r.start} data-testid="proposal-rerun">{rerun.length > 1 ? `Run ${r.title} again` : 'Run the eval again'}</Button>)}
+          {rerun.length ? <span className="text-fog" data-testid="proposal-next">See if it helped:</span> : <span className="mr-auto text-fog" data-testid="proposal-next">Next: Re-check.</span>}
+          {rerun.map((r, i) => <Button key={r.title} size="sm" tone="primary" className={i === rerun.length - 1 ? 'mr-auto' : undefined} onClick={r.start} data-testid="proposal-rerun">{rerun.length > 1 ? `Run ${r.title} again` : rerunLabel ?? 'Run the deep check again'}</Button>)}
           {undoId ? <Button size="sm" onClick={() => { setApplied(undefined); onUndo(undoId); }}>Undo</Button> : null}
         </div>
       ) : null}

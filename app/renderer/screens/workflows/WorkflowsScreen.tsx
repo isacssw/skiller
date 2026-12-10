@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import type { BuiltWorkflow, Call, ScanResult, Workflow, WorkflowEdge, WorkflowEntry, WorkflowNode } from '../../../../src/core/types.ts';
 import { bridge } from '../../bridge.ts';
 import type { RunCompare, ScoreView, TeamView } from '../../../../src/engine/types.ts';
-import { Badge, Button, DraftEvalMenu, LoopStepper, loopSteps, DrawerClose, behindDrawer, cx, drawerClass, errorText, Eyebrow, Input, PageHeader, Segmented, Select, Toast, useDrawerFocus, usePopover, Popover, WORDS } from '../../ui/index.ts';
+import { Badge, Button, DraftEvalMenu, DrawerClose, behindDrawer, cx, drawerClass, errorText, Eyebrow, Input, PageHeader, Segmented, Select, Toast, useDrawerFocus, usePopover, Popover, WORDS } from '../../ui/index.ts';
 // Not in ui/index.ts yet (another change owns that file): imported from its own module.
 import { arrowHead, edgePath, layout, NODE_H, sectionsOf, sequenceOf, shortLabel, type Placed } from './layout.logic.ts';
 import { nextStep } from './compare.logic.ts';
@@ -271,7 +271,7 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
     return (
       <div className="space-y-4 p-10">
         {scopeSwitch}
-        <p className="text-[13px] text-grave" data-testid="workflows-none">{onTeam ? `${teamName} shares no skills yet, so it has no workflows.` : 'No skills to start a workflow from.'}</p>
+        <p className="text-[13px] text-grave" data-testid="workflows-none">{onTeam ? `${teamName} shares no skills that call others yet.` : 'None of your skills calls another yet.'}</p>
       </div>
     );
   }
@@ -287,7 +287,7 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
   const latest = scores ? headline(scores.points) : null;
   const skillChanged = !!latest && !!scores && changedSince(latest.revisions, scores.current).length > 0;
   const next = onSkill ? nextStep(comparing, skillChanged) : null;
-  const { newWorkflow: newTone, evalAction: evalTone } = headerTones(entries, reading ? null : action, next);
+  const { evalAction: evalTone } = headerTones(entries, reading ? null : action, next);
   // Opened from a run's Compare before / after: Before / after comes first, under the header, with the map below.
   const compareFirst = initialCompare !== undefined && entry === initialEntry;
   const comparePanel = comparing ? (
@@ -309,9 +309,9 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
   return (
     <div className="flex h-full" onKeyDown={onScreenKey}>
       {/* Scrolls as a whole when a short window can't hold the controls, the score strip and the map. */}
-      <section className={cx('flex min-w-0 flex-1 flex-col overflow-y-auto', (viewing || (workflow && selection)) && behindDrawer)} aria-label="Workflow map">
+      <section className={cx('flex min-w-0 flex-1 flex-col overflow-y-auto', (viewing || (workflow && selection)) && behindDrawer)} aria-label="Map">
         <PageHeader
-          title={workflow?.title ?? 'Workflows'}
+          title={workflow?.title ?? 'Map'}
           summary={
             <>
               <p className="mt-1 text-[13px] text-grave" data-testid="workflow-summary">
@@ -322,30 +322,28 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
         >
           {onTeam ? <Badge tone="outline">{`${teamName} · read-only`}</Badge> : (
             <>
-              <Button tone={newTone} onClick={() => setBuilding('new')} disabled={yours.length === 0}>New workflow</Button>
               {action === 'draft' && scoresFor === entry ? <DraftEvalMenu tone={evalTone} disabled={!workflow} onDraft={(tasks) => onDraftEval(entry, tasks)} /> : null}
               {action === 'review' && scores?.suite ? <Button tone={evalTone} onClick={() => onOpenSuite(scores.suite?.id ?? '')}>Review draft</Button> : null}
-              {action === 'run' ? <Button tone={evalTone} className="whitespace-nowrap" disabled={starting} onClick={runEval}>{starting ? 'Starting…' : 'Run eval'}</Button> : null}
+              {action === 'run' ? <Button tone={evalTone} className="whitespace-nowrap" disabled={starting} onClick={runEval}>{starting ? 'Starting…' : 'Run deep check'}</Button> : null}
               {action === 'view' && scores?.running ? <Button tone={evalTone} onClick={() => onOpenRun(scores.running ?? '')}>View run</Button> : null}
             </>
           )}
         </PageHeader>
-        {workflow && scores && !onTeam ? <LoopStepper steps={loopSteps({ approved: scores.suite?.approved != null, runs: scores.points.filter((p) => p.status === 'complete').length, changed: skillChanged, answer: comparing?.verdict ?? null })} className="px-8 pb-3" /> : null}
-        <div className="no-drag flex flex-wrap items-center gap-2 px-8 pb-3" aria-label="Workflow controls" role="toolbar">
+        <div className="no-drag flex flex-wrap items-center gap-2 px-8 pb-3" aria-label="Map controls" role="toolbar">
           {scopeSwitch}
           <label className="flex items-center">
-            <Select aria-label="Workflow" className="max-w-72" value={entry} onChange={(e) => setEntry(e.target.value)}>
+            <Select aria-label="Map" className="max-w-72" value={entry} onChange={(e) => setEntry(e.target.value)}>
               {built.length ? (
-                <optgroup label="Yours">
+                <optgroup label="Built in Skiller">
                   {built.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
                 </optgroup>
               ) : null}
               {playbooks.length ? (
-                <optgroup label="Playbooks · from files">
+                <optgroup label="Playbooks">
                   {playbooks.map((e) => <option key={e.id} value={e.id}>{e.title} · {e.skill}</option>)}
                 </optgroup>
               ) : null}
-              <optgroup label="Whole skill maps · from files">
+              <optgroup label="Skills that call others">
                 {skills.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
               </optgroup>
             </Select>
@@ -355,7 +353,7 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
             <span className="flex items-center gap-2">
               <Input
                 autoFocus
-                aria-label="Find in workflow"
+                aria-label="Find in map"
                 placeholder="Find a skill or playbook"
                 value={query}
                 className="w-56"
@@ -378,7 +376,7 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
           {focusing && focusTarget ? <span className="text-xs text-grave" data-testid="focus-note">One hop around {workflow?.nodes.find((n) => n.id === focusTarget)?.label}</span> : null}
           {/* A workflow you built: Edit and Delete wait behind More, so the row stays one row and Delete is never a click away by accident. */}
           {workflow?.kind === 'built' && !onTeam ? (
-            <Popover summary="More" label="Workflow actions" summaryClassName="h-8 rounded-lg border border-line px-3 text-[13px] text-fog hover:text-bone" panelClassName="w-44 space-y-1 p-1.5">
+            <Popover summary="More" label="Map actions" summaryClassName="h-8 rounded-lg border border-line px-3 text-[13px] text-fog hover:text-bone" panelClassName="w-44 space-y-1 p-1.5">
               <button type="button" className={menuItem} onClick={() => setBuilding('edit')}>Edit workflow</button>
               <button type="button" className={cx(menuItem, 'text-blood-hot')} onClick={remove}>Delete workflow</button>
             </Popover>
@@ -394,7 +392,7 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
           <div className="mx-8 mb-2 flex flex-wrap items-center gap-3 rounded-xl border border-line-strong bg-panel px-3 py-1.5 text-xs" role="status" data-testid="viewing-run">
             <span className="font-medium text-bone">Viewing run #{viewed.number}</span>
             <span className="text-fog">
-              {changed.size === 0 ? 'The map shows this run\'s revisions: the same as today.' : <>The map shows this run's revisions. Changed since: {[...changed].map((n) => `${n} ${rev(viewed.revisions[n] ?? null)} → ${rev(scores?.current[n] ?? null)}`).join(' · ')}</>}
+              {changed.size === 0 ? 'Same revisions as today.' : <>Changed since: {[...changed].map((n) => `${n} ${rev(viewed.revisions[n] ?? null)} → ${rev(scores?.current[n] ?? null)}`).join(' · ')}</>}
             </span>
             <Button size="sm" tone="ghost" className="ml-auto" onClick={() => setViewing(undefined)}>Back to current</Button>
           </div>
@@ -417,7 +415,7 @@ export function WorkflowsScreen({ scan, initialEntry, initialCompare, onDraftEva
           onClose={() => setBuilding(undefined)}
         />
       ) : null}
-      {deleted ? <Toast action={{ label: 'Undo', run: undoDelete }} onClose={() => setDeleted(undefined)}>Deleted {deleted.title}. Its evals stay.</Toast> : null}
+      {deleted ? <Toast action={{ label: 'Undo', run: undoDelete }} onClose={() => setDeleted(undefined)}>Deleted {deleted.title}. Its deep checks stay.</Toast> : null}
       {workflow && selection && !viewing ? <DetailPanel workflow={workflow} selection={selection} onSkill={onTeam ? undefined : onSkill} onSelect={(s) => { setSelection(s); setCursor('node' in s ? s.node : s.edge.from); }} onClose={() => setSelection(undefined)} /> : null}
     </div>
   );
@@ -439,11 +437,10 @@ function WorkflowSummary({ workflow }: { workflow: Workflow }) {
     );
   }
   if (workflow.kind === 'playbook') {
-    const stages = workflow.nodes.filter((n) => n.stage !== undefined).sort((a, b) => (a.stage ?? 0) - (b.stage ?? 0)).map((n) => n.label);
     const docs = workflow.nodes.filter((n) => n.kind === 'doc' && n.stage === undefined).length;
     return (
       <>
-        {stages.join(' → ')} · {skills} skills · {docs} {docs === 1 ? 'doc' : 'docs'}
+        {skills} skills · {docs} {docs === 1 ? 'doc' : 'docs'}
         {gone}
       </>
     );
@@ -470,7 +467,7 @@ function Legend() {
     <details ref={popover} className="relative">
       <summary className={cx(tool(false), 'flex h-7 cursor-pointer list-none items-center [&::-webkit-details-marker]:hidden')}>Legend</summary>
       <div className="absolute top-9 right-0 z-20 w-64 space-y-2 rounded-xl border border-line-strong bg-panel p-3 text-xs text-fog shadow-2xl shadow-black" aria-label="Legend">
-        <p className="text-grave">How each call is written in the file:</p>
+        <p className="text-grave">Written as</p>
         {Object.entries(VIA).map(([k, v]) => (
           <span key={k} className="flex items-center gap-2">
             <svg width="22" height="6" aria-hidden><line x1="1" y1="3" x2="21" y2="3" stroke={v.color} strokeWidth="2" strokeDasharray={v.dash} strokeLinecap="round" /></svg>
@@ -478,7 +475,7 @@ function Legend() {
           </span>
         ))}
         <span className="flex items-center gap-2"><Badge tone="blood">MISSING</Badge> referenced, not on disk</span>
-        <p className="border-t border-line pt-2 text-grave">On the score plots:</p>
+        <p className="border-t border-line pt-2 text-grave">Plots</p>
         <span className="block" data-testid="score-key">○ a partial run · ◇ rubric incomplete</span>
       </div>
     </details>
@@ -760,7 +757,7 @@ function DetailPanel({ workflow, selection, onSkill, onSelect, onClose }: {
             <div className="flex items-center gap-2">
               <button type="button" onClick={() => onSelect({ node: other(e) })} className="font-mono font-medium text-bone hover:underline">{label(other(e))}</button>
               <button type="button" onClick={() => onSelect({ edge: { from: e.from, to: e.to } })} className="ml-auto text-[11px] font-medium text-grave hover:text-bone" aria-label={`The call ${label(e.from)} → ${label(e.to)}`}>
-                Call detail →
+                Detail →
               </button>
             </div>
             <CallLines calls={e.calls} here={node.path} built={workflow.kind === 'built'} />

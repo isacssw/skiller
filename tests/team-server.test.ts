@@ -325,8 +325,10 @@ describe('the team server, two Macs and a member', () => {
     const newer = createEngine({ home: cal.home, teamProtocol: 2 });
     engines.push(newer);
     const v = await newer.teamSync();
-    assert.ok(v.status.state === 'offline', 'a mismatch keeps the team read-only, from the cache');
+    assert.equal(v.status.state, 'mismatch', 'a mismatch keeps the team read-only, from the cache, and says so, not "offline"');
     assert.match(v.status.error ?? '', /acme runs an older Skiller server \(team protocol 1; this app speaks 2\)\. Update Skiller on the server/);
+    assert.match(v.offline ?? '', /^acme runs an older Skiller server .* Team actions wait until both match\.$/, 'the reason is the mismatch alone, not "offline until it\'s back"');
+    assert.doesNotMatch(v.offline ?? '', /is offline/);
     const fresh = createEngine({ home: newHome('fresh'), teamProtocol: 2 });
     engines.push(fresh);
     await assert.rejects(fresh.teamProbe({ address: `127.0.0.1:${port}`, code: 'ABC-DEF' }), /runs an older Skiller server/);
@@ -397,8 +399,8 @@ describe('team evals, on the server', NEEDS_SANDBOX, () => {
 
   test('a subscription agent: an admin is refused with the reason; the owner runs it, and everyone reads the result', async () => {
     const view = await ben.engine.teamView();
-    assert.match(view.can?.runEvals ?? '', /subscription login \(Claude\): only the owner runs team evals/);
-    await assert.rejects(ben.engine.runTeamEval({ suiteId: 'skill-review-guide', scope: 'one' }), /only the owner runs team evals/);
+    assert.match(view.can?.runEvals ?? '', /subscription login \(Claude\): only the owner runs team deep checks/);
+    await assert.rejects(ben.engine.runTeamEval({ suiteId: 'skill-review-guide', scope: 'one' }), /only the owner runs team deep checks/);
     await assert.rejects(ana.engine.setEvalAccess({ member: ids.cal, allowed: true }), /nobody else can be allowed/);
 
     const started = await ana.engine.runTeamEval({ suiteId: 'skill-review-guide', scope: 'one' });

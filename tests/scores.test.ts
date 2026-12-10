@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { createEngine, type Engine } from '../src/engine/index.ts';
-import { scorePoint } from '../src/engine/evals/scores.ts';
+import { compareWith, scorePoint } from '../src/engine/evals/scores.ts';
 import { readSuite, runRefusal } from '../src/engine/evals/suite.ts';
 import type { EvalSuite, Run, Trial } from '../src/engine/model.ts';
 import type { ScoreView } from '../src/engine/types.ts';
@@ -165,7 +165,7 @@ describe('growing the suite from results', () => {
     const moved = await engine.markTask({ suiteId: 'bug-fix', task: 'off-by-one', action: 'regression' });
     assert.deepEqual([moved.suite?.version, moved.suite?.tasks.find((t) => t.id === 'off-by-one')?.class], [3, 'regression'], 'a draft changes in place');
     await engine.markTask({ suiteId: 'bug-fix', task: 'review-edge-case', action: 'validate' });
-    await assert.rejects(engine.markTask({ suiteId: 'bug-fix', task: 'review-edge-case', action: 'regression' }), /doesn't pass reliably yet: its last complete run had 1 of 3/);
+    await assert.rejects(engine.markTask({ suiteId: 'bug-fix', task: 'review-edge-case', action: 'regression' }), /doesn't pass reliably yet: 1 of 3 trials passed in its last complete run\./);
 
     const runId = history.runs[5]?.id ?? '';
     const grown = await engine.addFailureAsTask({ runId, task: 'review-edge-case', attempt: 1 });
@@ -197,9 +197,18 @@ describe('score rules', () => {
   });
   test('too many errored trials to judge, a one-trial run and an all-errored run give no verdict', () => {
     assert.equal(scorePoint(runOf('complete', 3), suite, [trial('pass'), trial('errored', null), trial('errored', null)]).verdict, null);
-    assert.equal(scorePoint(runOf('complete', 1, 'one'), suite, [trial('pass')]).verdict, null);
+    const smoke = scorePoint(runOf('complete', 1, 'one'), suite, [trial('pass')]);
+    assert.deepEqual([smoke.verdict, smoke.smoke], [null, true], 'a one-trial run is a smoke test');
     const errored = scorePoint(runOf('errored', 2), suite, [trial('errored', null), trial('errored', null)]);
     assert.deepEqual([errored.status, errored.verdict], ['errored', null]);
+  });
+  test('a run never compares with a one-trial smoke test before it', () => {
+    const full = { ...runOf('complete', 3), manifest: { ...runOf('complete', 3).manifest, id: 'run-1-full', number: 1, createdAt: '2026-12-01T00:00:00.000Z' } };
+    const smoke = { ...runOf('complete', 1, 'one'), manifest: { ...runOf('complete', 1, 'one').manifest, id: 'run-2-smok', number: 2, createdAt: '2026-12-02T00:00:00.000Z' } };
+    const now = { ...runOf('complete', 3), manifest: { ...runOf('complete', 3).manifest, id: 'run-3-now', number: 3, createdAt: '2026-12-03T00:00:00.000Z' } };
+    const at = (r: Run, t: Trial[]) => ({ point: scorePoint(r, suite, t), trials: t });
+    const c = compareWith(scorePoint(now, suite, [trial('pass')]), [trial('pass')], [at(full, [trial('pass')]), at(smoke, [trial('pass')])]);
+    assert.deepEqual(c.comparable ? c.with.number : c.reason, 1, 'vs #1, not the smoke test #2');
   });
   test('incomplete never claims a pass, but a fail is still a fail', () => {
     assert.equal(scorePoint(runOf('complete', 2), suite, [trial('pass', 'unknown'), trial('pass')]).verdict, null);

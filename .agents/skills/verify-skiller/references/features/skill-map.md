@@ -10,7 +10,7 @@
 
 ## How to get to it (user POV)
 
-Open Skiller (the Overview is the start screen) and click **Skills** in the sidebar, or follow a Needs you row, a coverage bar or ⌘K there. Click a row for its detail. A focused list shows `Showing: …` with a ✕ (`Show all skills`).
+Open Skiller: Skills is the start screen (or ⌘K to a skill). Click a row for its detail; it opens on Content, with Check, Map (a skill that calls others), Installs and History. A focused list shows `Showing: …` with a ✕ (`Show all skills`).
 
 ## Driving it with control-skiller
 

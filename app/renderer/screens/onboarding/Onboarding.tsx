@@ -1,20 +1,22 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { ScanResult } from '../../../../src/core/types.ts';
-import type { AgentSettingsView, OnboardingStep, Overview } from '../../../../src/engine/types.ts';
+import type { AgentSettingsView, CheckView, OnboardingStep, Overview, UsageView } from '../../../../src/engine/types.ts';
+import type { SkillSelect } from '../../shell/nav.logic.ts';
 import { bridge } from '../../bridge.ts';
-import { BrandMark, Button, Icon, StateMark, cx, errorText, WORDS } from '../../ui/index.ts';
+import { BrandMark, Button, Icon, cx, errorText, WORDS } from '../../ui/index.ts';
+import { capLine, headline, outcome, progress, splitLine } from '../../ui/index.ts';
 import {
-  REVEAL_MAX, STEPS, STEP_LABEL, agentChoices, agentRows, agentsFound, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, firstEvalPicks, goneAgent, listWords, needsLine, nextStep, prevStep,
-  skillReveal, stepAnnouncement, stepIndex, trialSetup, type AgentChoice, type AgentRow,
+  REVEAL_MAX, STEPS, STEP_LABEL, USED_MAX, agentChoices, agentRows, agentsFound, checkPicks, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, listWords, nextStep, prevStep,
+  rankByUse, skillReveal, stepAnnouncement, stepIndex, type AgentChoice, type AgentRow,
 } from './onboarding.logic.ts';
 
-/** Where the tour leaves you: the Overview, Eval Studio drafting a skill's first eval, + Add skill, or Settings › Agent. */
-export type TourExit = { to: 'overview' } | { to: 'draft'; skill: string } | { to: 'add' } | { to: 'agent-settings' };
+/** Where the tour leaves you: Skills (on the skill it checked, its Check tab), + Add skill, or Settings › Agent. */
+export type TourExit = { to: 'skills'; select?: SkillSelect } | { to: 'add' } | { to: 'agent-settings' };
 
 /**
- * The first-launch tour, full window: what Skiller found (agents, then your skills), the promise that it changes
- * nothing unless you say so, who runs trials, and a first eval. Each step is saved as you reach it, so a quit resumes
- * there; Skip (or Esc) leaves for good, and Settings › General starts it again.
+ * The first-launch tour, full window, and it ends on a real result: your skills ranked by use, your agent, then a
+ * "Does it fire?" check of one skill run right here. Each step is saved as you reach it, so a quit resumes there; Skip
+ * (or Esc) leaves for good, and Settings › General starts it again.
  */
 export function Onboarding({ start, scan, overview, error, loading, onRescan, onSkip, onDone }: {
   start: OnboardingStep;
@@ -59,11 +61,9 @@ export function Onboarding({ start, scan, overview, error, loading, onRescan, on
   const body = (): ReactNode => {
     switch (step) {
       case 'welcome': return <Welcome onBegin={forward} />;
-      case 'agents': return <Agents scan={scan} overview={overview} error={error} loading={loading} onRescan={onRescan} onNext={forward} onDone={onDone} />;
       case 'skills': return <Skills scan={scan} overview={overview} error={error} loading={loading} onRescan={onRescan} onNext={forward} onDone={onDone} />;
-      case 'hands-off': return <HandsOff onNext={forward} />;
-      case 'trials': return <Trials onNext={forward} onDone={onDone} />;
-      case 'first-eval': return <FirstEval scan={scan} error={error} loading={loading} onRescan={onRescan} onDone={onDone} />;
+      case 'agents': return <Agents scan={scan} overview={overview} error={error} loading={loading} onRescan={onRescan} onNext={forward} onDone={onDone} />;
+      case 'check': return <TourCheck scan={scan} error={error} loading={loading} onRescan={onRescan} onDone={onDone} />;
     }
   };
   return (
@@ -79,7 +79,7 @@ export function Onboarding({ start, scan, overview, error, loading, onRescan, on
       </header>
       <p className="sr-only" aria-live="polite">{stepAnnouncement(step)}</p>
       <main className="relative min-h-0 flex-1 overflow-auto">
-        <div className={cx('mx-auto w-full max-w-[540px] px-8 pb-12', step === 'welcome' ? 'pt-[18vh]' : step === 'agents' ? 'pt-[7vh]' : 'pt-[11vh]')}>
+        <div className={cx('mx-auto w-full max-w-[560px] px-8 pb-12', step === 'welcome' ? 'pt-[18vh]' : step === 'skills' ? 'pt-[11vh]' : 'pt-[7vh]')}>
           <div key={step} className={cx('tour-rise', step === 'welcome' && 'text-center')}>
             <PrimarySlot.Provider value={setPrimary}><HeadingRef.Provider value={heading}>{body()}</HeadingRef.Provider></PrimarySlot.Provider>
           </div>
@@ -152,7 +152,7 @@ function Welcome({ onBegin }: { onBegin: () => void }) {
       <div className="tour-pop relative"><BrandMark size={84} /></div>
       <H className="tour-flicker relative mt-8 text-[40px] tracking-[-0.03em]">Skiller</H>
       <span aria-hidden className="tour-cut relative mt-3 block h-px w-14 bg-blood" />
-      <p className="relative mt-5 text-[15px] text-fog">Skills are the instructions your coding agents load.<br />Skiller finds yours and proves they work.</p>
+      <p className="relative mt-5 text-[15px] text-fog">Which of your skills earn their place?<br />Find out in a minute.</p>
     </div>
   );
 }
@@ -168,8 +168,11 @@ function ScanFailed({ error, loading, onRescan }: { error: string; loading: bool
   );
 }
 
-function Looking() {
-  return <p className="mt-2 flex items-center gap-2.5 text-[13px] text-grave" role="status"><span className="tour-breathe size-1.5 rounded-full bg-fog" />Looking…</p>;
+// A month of session logs can take a few seconds to read the first time: say what the wait is.
+const READING = 'Reading your sessions…';
+
+function Looking({ text = 'Looking…' }: { text?: string }) {
+  return <p className="mt-2 flex items-center gap-2.5 text-[13px] text-grave" role="status"><span className="tour-breathe size-1.5 rounded-full bg-fog" />{text}</p>;
 }
 
 function LookAgain({ loading, onClick }: { loading: boolean; onClick: () => void }) {
@@ -218,7 +221,7 @@ function Agents({ scan, overview, error, loading, onRescan, onNext, onDone }: {
     <>
       <Primary label={label} run={connect} disabled={saving || (!choices && !agent.error)} />
       <H>Your agent</H>
-      <p className="mt-2 text-[14px] text-fog">{picked?.key === 't3' ? 'Pick the agent you use to draft evals.' : 'Pick the agent you use. It drafts your evals and runs their trials.'}</p>
+      <p className="mt-2 text-[14px] text-fog">{picked?.key === 't3' ? 'Pick the agent you use. T3 Code drafts the prompts.' : 'Pick the agent you use.'}</p>
       {!choices ? (
         agent.error ? (
           <>
@@ -233,7 +236,7 @@ function Agents({ scan, overview, error, loading, onRescan, onNext, onDone }: {
       )}
       {picked?.key === 't3' ? (
         <p className="mt-3 text-[13px] text-fog" data-testid="tour-t3" aria-live="polite">
-          {runner ? `T3 Code drafts evals. ${runner} runs trials.` : `T3 Code drafts evals. No agent on ${WORDS.here} can run trials yet.`}
+          {runner ? `T3 Code drafts the prompts. ${runner} runs them.` : `T3 Code drafts the prompts. No agent on ${WORDS.here} can run them yet.`}
         </p>
       ) : null}
       {install ? (
@@ -262,10 +265,9 @@ function Agents({ scan, overview, error, loading, onRescan, onNext, onDone }: {
           </details>
         </div>
       ) : null}
-      {choices && (trialRunner || !install) ? (
+      {choices && trialRunner ? (
         <p className="mt-4 text-[12px] text-grave" data-testid="tour-agent-note">
-          {trialRunner ? <span className="block">Transcripts come from {trialRunner}’s trials, saved in ~/.skiller.</span> : null}
-          {install ? null : <span className="block">Change in Settings › Agent.</span>}
+          {trialRunner ? <span className="block">Runs in a sandbox, never on your files.</span> : null}
         </p>
       ) : null}
       {error && !scan ? (
@@ -273,13 +275,13 @@ function Agents({ scan, overview, error, loading, onRescan, onNext, onDone }: {
       ) : null}
       {others.length > 0 ? (
         <>
-          <p className="mt-6 mb-2 text-[12px] text-grave">Skiller reads these folders too</p>
+          <p className="mt-6 mb-2 text-[12px] text-grave">Also read</p>
           <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel" aria-label="Other skill folders">
             {others.map((r, i) => <AgentLine key={r.agent} row={r} delay={Math.min(200, 120 + i * 60)} />)}
           </ul>
         </>
       ) : null}
-      {none ? <p className="mt-4 text-[13px] text-fog" data-testid="tour-no-folders">No skill folders yet. Add a skill when the tour ends.</p> : null}
+      {none ? <p className="mt-4 text-[13px] text-fog" data-testid="tour-no-folders">No skills yet.</p> : null}
       {denied.length > 0 ? (
         <p role="alert" className="mt-4 text-[13px] text-blood-hot" data-testid="tour-denied">
           Skiller can’t read {listWords(denied.map((r) => r.folder))}. Check folder permissions in {WORDS.permissions}, then look again.
@@ -305,12 +307,9 @@ function ChoiceLine({ choice: c, picked, onPick, delay }: { choice: AgentChoice;
           : c.connected ? null : <span className="text-grave">on {WORDS.here}</span>}
         {c.connected ? <span className="inline-flex h-[18px] items-center gap-1.5 rounded-full border border-line-strong px-2 text-[11px] font-medium text-bone" data-testid="agent-connected"><span aria-hidden className="size-1.5 rounded-full bg-up" />Connected</span> : null}
       </span>
-      {c.via || c.folder || c.fix ? (
+      {(c.denied && c.folder) || c.fix ? (
         <span className="selectable col-start-2 col-end-4 text-[12px] leading-5 text-grave">
-          {c.via ? <span className="block">Runs {listWords([...c.via, 'more'])}. Your skills are theirs.</span> : null}
-          {c.via && picked && c.ready ? <span className="block font-mono text-[11px]" data-testid="t3-folders">~/.claude/skills · ~/.codex/skills · ~/.agents/skills</span> : null}
-          {c.folder ? <span className={cx('font-mono text-[11px]', c.denied && 'text-blood-hot')}>{c.folder}</span> : null}
-          {c.also.length > 0 ? <span className="text-[11px]"> · also {c.also.join(', ')}</span> : null}
+          {c.denied && c.folder ? <span className="font-mono text-[11px] text-blood-hot">{c.folder}</span> : null}
           {c.fix ? <span className="block text-[11px] text-fog" data-testid="agent-fix">{c.fix}</span> : null}
         </span>
       ) : null}
@@ -327,10 +326,7 @@ function AgentLine({ row: r, delay }: { row: AgentRow; delay: number }) {
       <span className={cx('text-right tabular-nums', r.state === 'found' && r.skills > 0 ? 'text-fog' : r.state === 'denied' ? 'text-blood-hot' : 'text-grave')}>
         {r.state === 'found' ? `${r.skills} ${r.skills === 1 ? 'skill' : 'skills'}` : r.state === 'denied' ? 'can’t read' : 'no folder'}
       </span>
-      <span className="selectable col-start-2 col-end-4 text-[11px] leading-5 text-grave">
-        <span className={cx('font-mono', r.state === 'denied' && 'text-blood-hot')}>{r.folder}</span>
-        {r.also.length > 0 ? <span data-testid="agent-also"> · also {r.also.join(', ')}</span> : null}
-      </span>
+      {r.state === 'denied' ? <span className="selectable col-start-2 col-end-4 font-mono text-[11px] leading-5 text-blood-hot">{r.folder}</span> : null}
     </li>
   );
 }
@@ -341,19 +337,21 @@ function Skills({ scan, overview, error, loading, onRescan, onNext, onDone }: {
   const reveal = scan ? skillReveal(scan) : { yours: [], tools: 0 };
   const n = reveal.yours.length;
   const shown = useCountUp(n, 800);
+  const [usage, setUsage] = useState<UsageView>();
+  const [usageRead, setUsageRead] = useState(false);
+  useEffect(() => { bridge().api.usage().then(setUsage, () => {}).finally(() => setUsageRead(true)); }, [scan]);
+  const ranked = usage ? rankByUse(reveal.yours, usage) : null;
   const primary = <Primary label="Continue" run={onNext} />;
   if (error && !scan) return <>{primary}<ScanFailed error={error} loading={loading} onRescan={onRescan} /></>;
   // A tour resumed here opens before the first scan lands: it waits, rather than saying "No skills yet" for a moment.
   if (!scan) return <><Primary label="Continue" run={onNext} disabled /><H>Your skills</H><div className="mt-3"><Looking /></div></>;
-  const where = scan ? agentRows(scan, overview?.reach.agents).filter((r) => r.state === 'found' && r.skills > 0).map((r) => r.label) : [];
-  const urgent = overview?.needsYou.urgent ?? 0;
+  const where = agentRows(scan, overview?.reach.agents).filter((r) => r.state === 'found' && r.skills > 0).map((r) => r.label);
   if (n === 0) {
     return (
       <>
-        {primary}
+        <Primary label="Add a skill" run={() => onDone({ to: 'add' })} />
         <H>No skills yet</H>
         <p className="mt-2 text-[14px] text-fog">Add one from GitHub, or write your own.</p>
-        <div className="mt-5"><Button onClick={() => onDone({ to: 'add' })}><Icon name="plus" />Add a skill</Button></div>
         {reveal.tools > 0 ? <ToolsLine tools={reveal.tools} /> : null}
       </>
     );
@@ -365,18 +363,29 @@ function Skills({ scan, overview, error, loading, onRescan, onNext, onDone }: {
         <span className="text-[56px] leading-none font-semibold tracking-[-0.04em] tabular-nums" data-testid="tour-count" aria-hidden>{shown}</span>
         <span><span className="sr-only">{n} </span>{n === 1 ? 'skill' : 'skills'} of yours</span>
       </H>
-      {where.length > 0 ? <p className="mt-3 text-[14px] text-fog">Loaded by {listWords(where)}.</p> : null}
-      <ul className="mt-6 flex flex-wrap gap-1.5" aria-label="Your skills">
-        {reveal.yours.slice(0, REVEAL_MAX).map((name, i) => (
-          <li key={name} className="tour-rise rounded-md border border-line bg-panel px-2 py-1 font-mono text-[12px] text-bone" style={{ animationDelay: `${Math.min(200, 60 + i * 12)}ms` }}>{name}</li>
-        ))}
-        {n > REVEAL_MAX ? <li className="tour-rise px-2 py-1 text-[12px] text-grave" style={{ animationDelay: '200ms' }}>+ {n - REVEAL_MAX} more</li> : null}
-      </ul>
-      {urgent > 0 ? (
-        <p className="tour-rise mt-5 flex items-center gap-2 text-[13px] text-blood-hot" style={{ animationDelay: '200ms' }} data-testid="tour-needs">
-          <span aria-hidden className="size-1.5 rounded-full bg-blood" />{needsLine(urgent, overview?.needsYou.rows.find((row) => row.kind !== 'untested' && row.kind !== 'inbox'))}
+      {ranked && ranked.used.length > 0 ? (
+        <p className="mt-3 text-[14px] text-fog" data-testid="tour-used-line">
+          <span className="text-bone">{ranked.used.length}</span> used in the last {usage?.days ?? 30} days · <span className="text-bone">{ranked.quiet}</span> quiet
         </p>
-      ) : null}
+      ) : !usageRead ? <Looking text={READING} /> : where.length > 0 ? <p className="mt-3 text-[14px] text-fog">Loaded by {listWords(where)}.</p> : null}
+      {ranked && ranked.used.length > 0 ? (
+        <ul className="mt-6 divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel" aria-label="Most used" data-testid="tour-used">
+          {ranked.used.slice(0, USED_MAX).map((u, i) => (
+            <li key={u.name} className="tour-rise flex items-center gap-3 px-4 py-2 text-[13px]" style={{ animationDelay: `${Math.min(200, 60 + i * 30)}ms` }}>
+              <span className="font-mono text-bone">{u.name}</span>
+              <span className="ml-auto text-fog tabular-nums">{u.uses}×</span>
+            </li>
+          ))}
+          {ranked.used.length > USED_MAX ? <li className="px-4 py-2 text-[12px] text-grave">+ {ranked.used.length - USED_MAX} more used</li> : null}
+        </ul>
+      ) : (
+        <ul className="mt-6 flex flex-wrap gap-1.5" aria-label="Your skills">
+          {reveal.yours.slice(0, REVEAL_MAX).map((name, i) => (
+            <li key={name} className="tour-rise rounded-md border border-line bg-panel px-2 py-1 font-mono text-[12px] text-bone" style={{ animationDelay: `${Math.min(200, 60 + i * 12)}ms` }}>{name}</li>
+          ))}
+          {n > REVEAL_MAX ? <li className="tour-rise px-2 py-1 text-[12px] text-grave" style={{ animationDelay: '200ms' }}>+ {n - REVEAL_MAX} more</li> : null}
+        </ul>
+      )}
       {reveal.tools > 0 ? <ToolsLine tools={reveal.tools} /> : null}
     </>
   );
@@ -385,114 +394,10 @@ function Skills({ scan, overview, error, loading, onRescan, onNext, onDone }: {
 function ToolsLine({ tools }: { tools: number }) {
   return (
     <p className="tour-rise mt-5 flex items-center gap-2 text-[12px] text-grave" style={{ animationDelay: '200ms' }} data-testid="tour-tools">
-      <StateMark state="tool" />{tools} more, hidden · Settings › Folders shows them
+      +{tools} from your tools, hidden
     </p>
   );
 }
-
-function HandsOff({ onNext }: { onNext: () => void }) {
-  return (
-    <>
-      <Primary label="Continue" run={onNext} />
-      <H>Hands off</H>
-      <p className="mt-2 text-[14px] text-fog">Your skill files change only when you apply an edit.</p>
-      <div className="mt-7 rounded-xl border border-line bg-panel px-5 py-5" role="group" aria-label="Draft and in your skills" data-testid="tour-marks">
-        <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-3">
-          <Mark delay={80} mark={<StateMark state="draft" />} line="An edit, held by Skiller" />
-          <div className="tour-rise flex flex-col items-center pt-0.5 text-grave" style={{ animationDelay: '160ms' }}>
-            <Icon name="arrow" className="size-4" />
-            <span className="mt-1 text-[11px]">you apply</span>
-          </div>
-          <Mark delay={200} mark={<StateMark state="applied" />} line="What your agents load" />
-        </div>
-        <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-start gap-3 border-t border-line pt-5">
-          <Mark delay={200} mark={<StateMark state="tool" />} line="Read-only" />
-          <span />
-          <Mark delay={200} mark={<span className="inline-flex h-[18px] items-center rounded-full border border-line-strong px-2 text-[11px] font-medium text-bone">Undo</span>} line="Every change can be undone" />
-        </div>
-      </div>
-    </>
-  );
-}
-
-function Mark({ mark, line, delay }: { mark: ReactNode; line: string; delay: number }) {
-  return (
-    <div className="tour-rise flex flex-col items-center gap-2 text-center" style={{ animationDelay: `${delay}ms` }}>
-      {mark}
-      <span className="text-[12px] text-fog">{line}</span>
-    </div>
-  );
-}
-
-function Trials({ onNext, onDone }: { onNext: () => void; onDone: (exit: TourExit) => void }) {
-  const agent = useAgentSetup();
-  const who = agent.view ? trialSetup(agent.view) : null;
-  const gone = agent.view ? goneAgent(agent.view) : null;
-  return (
-    <>
-      <Primary label="Continue" run={onNext} />
-      <H>How evals run</H>
-      <p className="mt-2 text-[14px] text-fog">An eval tests a skill in trials: an agent does a task in a sandbox, on a test repo. Never on your code.</p>
-      <div className="mt-7 rounded-xl border border-line bg-panel px-5 py-4" role="region" aria-label="Trial agent" data-testid="tour-trials">
-        {!who ? (
-          agent.error ? <p className="text-[13px] text-blood-hot" role="alert">Couldn’t check your agents.</p> : <p className="text-[13px] text-grave" role="status">Checking…</p>
-        ) : (
-          <dl className="grid grid-cols-[110px_1fr] gap-y-2.5 text-[13px]">
-            <dt className="text-grave">Drafts evals</dt>
-            <dd data-testid="tour-drafts" className={who.drafts ? 'text-bone' : 'text-blood-hot'}>{who.drafts ?? 'Nobody yet'}</dd>
-            <dt className="text-grave">Runs trials</dt>
-            <dd data-testid="tour-runs" className={who.runs ? 'text-bone' : 'text-blood-hot'}>{who.runs ?? 'Nobody yet'}</dd>
-          </dl>
-        )}
-      </div>
-      <AgentFix agent={agent} who={who} picked={gone} onSettings={() => onDone({ to: 'agent-settings' })} />
-    </>
-  );
-}
-
-/** Under the agents: what to do when nobody drafts or runs, a failed change said with its retry, or where to change them. */
-function AgentFix({ agent, who, picked, onSettings }: { agent: AgentSetup; who: ReturnType<typeof trialSetup> | null; picked: string | null; onSettings: () => void }) {
-  if (!who) return agent.error ? <div className="mt-4"><LookAgain loading={agent.checking} onClick={agent.read} /></div> : null;
-  // A later read or change that failed is said, over the last result still shown.
-  const failed = agent.updateError ? <p role="alert" className="mt-3 text-[13px] text-blood-hot">Couldn’t change the agent: {agent.updateError}</p>
-    : agent.error ? <p role="alert" className="mt-3 text-[13px] text-blood-hot">Couldn’t check your agents. Showing the last result.</p> : null;
-  if (who.offer) {
-    const offer = who.offer;
-    return (
-      <>
-        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <p className="text-[13px] text-fog">{picked ? `${picked} isn’t on ${WORDS.here}. ${offer.name} is.` : `${offer.name} is on ${WORDS.here}.`}</p>
-          <Button onClick={() => agent.use(offer.id)} disabled={agent.checking}>Use {offer.name}</Button>
-        </div>
-        {failed}
-      </>
-    );
-  }
-  // No sandbox here (Linux): trials are off whoever is installed, so there is nothing to install for them.
-  if (agent.view && !agent.view.sandbox.available && !who.runs) {
-    return (
-      <div className="mt-4 space-y-3">
-        <p className="text-[13px] text-fog">Skiller has no sandbox for {WORDS.mac ? 'this Mac' : 'Linux'} yet, so it runs no trials here. {who.drafts ? `${who.drafts} still drafts evals.` : 'T3 Code can still draft evals.'}</p>
-        {failed}
-      </div>
-    );
-  }
-  if (!who.runs || !who.drafts) {
-    return (
-      <div className="mt-4 space-y-3">
-        <p className="text-[13px] text-fog">Install Claude Code and sign in once with <code className="font-mono text-bone">claude</code>.</p>
-        <div className="flex flex-wrap gap-2">
-          <LookAgain loading={agent.checking} onClick={agent.read} />
-          <Button tone="ghost" onClick={onSettings}>Open Agent settings</Button>
-        </div>
-        {failed}
-      </div>
-    );
-  }
-  return <>{failed}<p className="mt-4 text-[12px] text-grave">Change in Settings › Agent.</p></>;
-}
-
-type AgentSetup = ReturnType<typeof useAgentSetup>;
 
 /**
  * Settings › Agent as the tour reads it: read again on Look again; `use` makes an agent on this Mac the one that drafts
@@ -518,79 +423,108 @@ function useAgentSetup() {
   return { view, error, updateError, checking, read, connect, clearUpdateError: () => setUpdateError(undefined), use: (agent: string) => { void connect({ backend: 'acp', agent }); } };
 }
 
-function FirstEval({ scan, error, loading, onRescan, onDone }: {
+/**
+ * The last step is the product: pick a skill (the most used first), the agent drafts six prompts, one Run checks them,
+ * and the tour ends on the score, opening that skill's Check tab.
+ */
+function TourCheck({ scan, error, loading, onRescan, onDone }: {
   scan: ScanResult | undefined; error: string | undefined; loading: boolean; onRescan: () => void; onDone: (exit: TourExit) => void;
 }) {
   const yours = useMemo(() => (scan ? skillReveal(scan).yours : []), [scan]);
-  const [picks, setPicks] = useState<string[]>();
+  const [usage, setUsage] = useState<UsageView>();
+  const [usageRead, setUsageRead] = useState(false);
+  useEffect(() => { bridge().api.usage().then(setUsage, () => {}).finally(() => setUsageRead(true)); }, [scan]);
+  const picks = useMemo(() => checkPicks(yours, usage), [yours, usage]);
   const [pick, setPick] = useState<string>();
-  const agent = useAgentSetup();
-  const who = agent.view ? trialSetup(agent.view) : undefined;
-  // Choices wait for the scan, and a reply for an older scan is dropped, so the picker never shows empty while it loads.
+  // Change skill: back to the list, even with prompts drafted for this one.
+  const [choosing, setChoosing] = useState(false);
+  const chosen = pick && picks.includes(pick) ? pick : picks[0];
+  const [view, setView] = useState<CheckView>();
+  const [failed, setFailed] = useState<string>();
+  const api = bridge().api;
+  const read = useCallback(() => { if (chosen) api.check(chosen).then((v) => { setView(v); setFailed(undefined); }, (e: unknown) => setFailed(errorText(e))); }, [api, chosen]);
+  useEffect(() => { setView(undefined); read(); }, [read]);
+  const live = view?.drafting?.status === 'drafting' || view?.latest?.status === 'running';
   useEffect(() => {
-    setPicks(undefined);
-    if (!scan) return;
-    let current = true;
-    void bridge().api.workflows().catch(() => []).then((entries) => {
-      if (!current) return;
-      const p = firstEvalPicks(yours, entries);
-      setPicks(p);
-      setPick((was) => (was && p.includes(was) ? was : p[0]));
-    });
-    return () => { current = false; };
-  }, [scan, yours]);
-  const later = () => onDone({ to: 'overview' });
+    if (!live) return;
+    const t = setInterval(read, 600);
+    return () => clearInterval(t);
+  }, [live, read]);
+  // Draft or Run ends a choice, however the skill was picked (a click, or the arrow keys and Enter).
+  const act = (p: Promise<CheckView>) => { setChoosing(false); setFailed(undefined); p.then(setView, (e: unknown) => setFailed(errorText(e))); };
+  const later = () => onDone({ to: 'skills' });
   if (!scan && error) return <><Primary label="Finish" run={later} /><ScanFailed error={error} loading={loading} onRescan={onRescan} /></>;
-  if (!who && agent.error) {
-    return (
-      <>
-        <Primary label="Look again" run={agent.read} disabled={agent.checking} later={later} />
-        <H>Prove one</H>
-        <p role="alert" className="mt-2 text-[14px] text-blood-hot">Couldn’t check your agents.</p>
-      </>
-    );
-  }
-  if (!who || picks === undefined || !scan) {
-    return <><Primary label="Draft its eval" run={() => {}} disabled /><H>Prove one</H><Looking /></>;
-  }
+  if (!scan || !usageRead) return <><Primary label="Draft 6 prompts" run={() => {}} disabled /><H>Does it fire?</H><Looking text={READING} /></>;
   if (yours.length === 0) {
     return (
       <>
         <Primary label="Add a skill" run={() => onDone({ to: 'add' })} later={later} />
         <H>Add your first skill</H>
-        <p className="mt-2 text-[14px] text-fog">Its eval comes next.</p>
+        <p className="mt-2 text-[14px] text-fog">Then check whether your agent picks it.</p>
       </>
     );
   }
-  if (!who.drafts) {
-    const offer = who.offer;
-    return (
-      <>
-        {offer
-          ? <Primary label={`Use ${offer.name}`} run={() => agent.use(offer.id)} disabled={agent.checking} later={later} />
-          : <Primary label="Open Agent settings" run={() => onDone({ to: 'agent-settings' })} later={later} />}
-        <H>Set up an agent</H>
-        <p className="mt-2 text-[14px] text-fog" data-testid="tour-no-drafter">
-          {offer ? `An agent drafts your first eval. ${offer.name} is on ${WORDS.here}.` : 'Choose an agent to draft your first eval.'}
-        </p>
-        {agent.updateError ? <p role="alert" className="mt-3 text-[13px] text-blood-hot">Couldn’t change the agent: {agent.updateError}</p> : null}
-      </>
-    );
-  }
+  const running = view?.latest?.status === 'running';
+  const drafting = view?.drafting?.status === 'drafting';
+  const result = view?.last && !running ? view.last : null;
+  const started = !choosing && (drafting || running || (view?.prompts.length ?? 0) > 0);
+  const primary: PrimaryAction = !view || !chosen ? { label: 'Draft 6 prompts', run: () => {}, disabled: true }
+    : view.blocked && !result ? { label: 'Open Agent settings', run: () => onDone({ to: 'agent-settings' }) }
+    : result ? { label: `Open ${chosen}`, run: () => onDone({ to: 'skills', select: { name: chosen, tab: 'check' } }) }
+    : running ? { label: `Checking · ${view.latest ? progress(view.latest) : ''}`, run: () => {}, disabled: true }
+    : drafting ? { label: 'Drafting…', run: () => {}, disabled: true }
+    : view.prompts.length > 0 ? { label: 'Run', run: () => act(api.runCheck(chosen)) }
+    : { label: view.drafting?.status === 'failed' ? 'Draft again' : 'Draft 6 prompts', run: () => act(api.draftCheck(chosen)) };
   return (
     <>
-      <Primary label="Draft its eval" run={() => { if (pick) onDone({ to: 'draft', skill: pick }); }} disabled={!pick} later={later} />
-      <H>Prove one</H>
-      <p className="mt-2 text-pretty text-[14px] text-fog">{who.drafts} drafts the picked skill’s eval. Trials run only after you approve.</p>
-      <div role="radiogroup" aria-label="Skill to prove" className="mt-6 space-y-1.5">
-        {picks.map((name, i) => (
-          <label key={name} className={cx('tour-rise flex h-11 cursor-pointer items-center gap-3 rounded-lg border px-3.5 text-[13px] transition-colors',
-            pick === name ? 'border-bone/50 bg-ink text-bone' : 'border-line bg-panel text-fog hover:border-line-strong')} style={{ animationDelay: `${Math.min(80 + i * 50, 200)}ms` }}>
-            <input type="radio" name="first-eval" value={name} checked={pick === name} onChange={() => setPick(name)} className="size-3.5 accent-bone" />
-            <span className="font-mono">{name}</span>
-          </label>
-        ))}
-      </div>
+      <Primary label={primary.label} run={primary.run} disabled={primary.disabled ?? false} later={later} />
+      <H>Does it fire?</H>
+      {result ? null : <p className="mt-2 text-pretty text-[14px] text-fog">Three should fire it, three shouldn’t. About a minute.</p>}
+      {!started ? (
+        <div role="radiogroup" aria-label="Skill to check" className="mt-6 space-y-1.5" data-testid="tour-picks">
+          {picks.map((name, i) => (
+            <label key={name} className={cx('tour-rise flex h-11 cursor-pointer items-center gap-3 rounded-lg border px-3.5 text-[13px] transition-colors',
+              chosen === name ? 'border-bone/50 bg-ink text-bone' : 'border-line bg-panel text-fog hover:border-line-strong')} style={{ animationDelay: `${Math.min(80 + i * 50, 200)}ms` }}>
+              <input type="radio" name="tour-check" value={name} checked={chosen === name} onChange={() => setPick(name)} onClick={() => setChoosing(false)} className="size-3.5 accent-bone" />
+              <span className="font-mono">{name}</span>
+              {usage?.skills[name]?.uses ? <span className="ml-auto text-grave tabular-nums">{usage.skills[name].uses}×</span> : null}
+            </label>
+          ))}
+        </div>
+      ) : null}
+      {view?.blocked && !result ? <p className="mt-4 border-l-4 border-blood pl-2 text-[13px] text-bone" data-testid="tour-check-blocked">{view.blocked}</p> : null}
+      {view?.drafting?.status === 'failed' ? <p role="alert" className="mt-4 text-[13px] text-blood-hot">{view.drafting.error}</p> : null}
+      {failed ? <p role="alert" className="mt-4 text-[13px] text-blood-hot">{failed}</p> : null}
+      {drafting ? <p className="mt-6 flex items-center gap-2.5 text-[13px] text-fog" role="status" data-testid="tour-drafting"><span className="tour-breathe size-1.5 rounded-full bg-fog" />{view?.agent ?? 'Your agent'} is writing prompts for {chosen}…</p> : null}
+      {result ? (
+        <div className="tour-rise mt-6" data-testid="tour-result">
+          <div className="flex items-baseline gap-3">
+            <span className={cx('leading-none font-semibold tracking-[-0.04em] tabular-nums', headline(result).complete ? 'text-[56px]' : 'text-[32px] text-blood-hot')} data-testid="tour-score">{headline(result).text}</span>
+            <span className="text-[14px] text-fog">{headline(result).complete ? 'right · ' : ''}{chosen}</span>
+          </div>
+          <p className="mt-2 text-[14px] text-bone" data-testid="tour-split">{splitLine(result)}</p>
+          {result.errors > 0 ? <p className="mt-3 text-[13px] text-fog">Some got no answer: open it and Re-check.</p> : null}
+        </div>
+      ) : null}
+      {view && view.prompts.length > 0 && !drafting && !choosing ? (
+        <ul className="mt-6 divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel" aria-label="Prompts" data-testid="tour-prompts">
+          {view.prompts.map((p) => {
+            const r = (running ? view.latest : view.last)?.results.find((x) => x.prompt === p.id && x.text === p.text);
+            const o = r ? outcome(r) : null;
+            return (
+              <li key={p.id} className="flex items-start gap-3 px-4 py-2 text-[12px]" data-prompt={p.id} data-outcome={r?.state ?? 'none'}>
+                <span className={cx('w-16 shrink-0', p.should ? 'text-fog' : 'text-grave')}>{p.should ? 'should' : 'shouldn’t'}</span>
+                <span className="min-w-0 flex-1 text-bone">“{p.text}”</span>
+                {o ? <span className={cx('shrink-0 font-medium', o.tone === 'right' ? 'text-bone' : o.tone === 'wrong' ? 'text-blood-hot' : 'text-grave')}>{o.glyph} {o.word}</span> : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {view && view.prompts.length > 0 && !result && !running && !drafting && !choosing ? <p className="mt-3 text-[12px] text-grave" data-testid="tour-cap">{capLine(view.limits)} · {view.agent ?? 'your agent'}</p> : null}
+      {started && !result && !running && !drafting && picks.length > 1 ? <button type="button" className="mt-2 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => setChoosing(true)} data-testid="tour-change-skill">Change skill</button> : null}
+      {drafting && chosen ? <button type="button" className="mt-3 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => act(api.cancelCheck(chosen))} data-testid="tour-cancel-draft">Cancel</button> : null}
+      {running && chosen ? <button type="button" className="mt-3 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => act(api.cancelCheck(chosen))} data-testid="tour-cancel">Cancel</button> : null}
     </>
   );
 }

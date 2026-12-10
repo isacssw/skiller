@@ -271,7 +271,7 @@ describe('skiller server', () => {
     assert.ok(!readFileSync(join(serverHome, '.skiller/server/gateway/pairing.json'), 'utf8').includes(pairing.code.replace('-', '')));
   });
 
-  test('the agent kind decides who runs team evals: allowing others needs an API key', () => {
+  test('the agent kind decides who runs team deep checks: allowing others needs an API key', () => {
     const ben = server<{ id: string; name: string }[]>('members').find((m) => m.name === 'Ben');
     assert.ok(ben);
     assert.match(fails('evals', 'allow', ben.id), /Only with an API-key agent/);

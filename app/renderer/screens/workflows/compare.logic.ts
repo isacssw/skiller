@@ -7,7 +7,7 @@ import { VERDICT } from '../../ui/verdict.logic.ts';
 export const METRICS: { key: MetricKey; label: string; hint?: string; threshold: keyof ThresholdValues; kind: 'ratio' | 'minutes' | 'dollars' }[] = [
   // Work done: every check but QA proof, which has its own row. A trial's ✓ needs every check: Trials passed, the
   // suite's pass policy's number, is its own row (allChecksRow).
-  { key: 'completion', label: 'Work done', hint: 'Trials that pass every check but QA proof, which has its own row.', threshold: 'completion', kind: 'ratio' },
+  { key: 'completion', label: 'Work done', hint: 'Every check but QA proof.', threshold: 'completion', kind: 'ratio' },
   { key: 'requiredCriteria', label: 'Required criteria met', threshold: 'requiredCriteria', kind: 'ratio' },
   { key: 'qaProof', label: 'QA proof', threshold: 'qaProof', kind: 'ratio' },
   { key: 'noWeakenedTests', label: 'No weakened tests', threshold: 'noWeakenedTests', kind: 'ratio' },
@@ -86,7 +86,7 @@ export function deltaTone(key: MetricKey, delta: number | null, worse: readonly 
 export const ALL_CHECKS = 'Trials passed';
 
 /** What Trials passed counts, one ⓘ away wherever the name shows. */
-export const ALL_CHECKS_HINT = 'A trial passes when every check passes. The suite\'s pass policy counts these.';
+export const ALL_CHECKS_HINT = 'A trial passes when every check passes.';
 
 /**
  * The line beside the thresholds: which bar is the suite's pass policy (it decides a run's PASS / FAIL, on Trials
@@ -94,8 +94,8 @@ export const ALL_CHECKS_HINT = 'A trial passes when every check passes. The suit
  */
 export function thresholdsNote(t: Pick<ThresholdsView, 'proposal' | 'completion'>, passAt: number | null | undefined): string {
   const pct = (v: number): string => `${Math.round(v * 100)}%`;
-  const policy = passAt === null || passAt === undefined ? '' : `Only the pass policy (${pct(passAt)} of trials pass every check) decides a run's PASS or FAIL. `;
-  return t.proposal ? `${policy}The rest are Skiller's proposal for comparing runs: Edit thresholds to set your own.` : `${policy}The rest are yours, for comparing runs.`;
+  const policy = passAt === null || passAt === undefined ? '' : `Only the pass policy (${pct(passAt)} of trials pass every check) decides PASS or FAIL. `;
+  return t.proposal ? `${policy}The rest are Skiller's proposal: set your own in Thresholds.` : `${policy}The rest are yours.`;
 }
 
 /** The Trials passed row: each side's count and PASS / FAIL, the change, and the suite's pass policy as its bar. */
@@ -259,7 +259,8 @@ export function rubricRow(c: Pick<RunCompare, 'before' | 'after'>): { before: st
   return {
     before: text(c.before?.rubric), after: text(c.after?.rubric),
     change: d === null ? '—' : d === 0 ? 'no change' : `${d > 0 ? '+' : '−'}${Math.abs(d)}`,
-    better: d === null || d === 0 ? null : d > 0,
+    // Coloured only when it moved as much as the headline names (RUBRIC_MOVE): a smaller wobble stays grey.
+    better: d === null || Math.abs(d) < RUBRIC_MOVE ? null : d > 0,
   };
 }
 
@@ -268,7 +269,7 @@ export const changeFirst = (c: Pick<RunCompare, 'before' | 'after' | 'verdict'> 
 
 /**
  * The next step on Before / after, which decides the one bone button. `change`: a threshold still fails (or there is
- * one run) and no skill changed since the latest run, so Ask the agent to propose a fix leads; running the same skills
+ * one run) and no skill changed since the latest run, so Propose a fix leads; running the same skills
  * again is not the next step. `run`: a skill changed since the latest run, so Run eval leads. Null: nothing to say.
  */
 export function nextStep(c: Pick<RunCompare, 'before' | 'after' | 'verdict'> | undefined, changedSinceLatest: boolean): 'change' | 'run' | null {
@@ -290,8 +291,8 @@ export function rubricNote(r: { graded: number; ungraded: number; unknown: numbe
   const of = r.graded + r.unknown + r.ungraded;
   const head = `${r.unknown} of ${of} trial${of === 1 ? '' : 's'} not fully scored`;
   return r.incomplete
-    ? `${head}: the judge said "can't tell" on a required criterion, which counts as not met.`
-    : `${head}: the judge said "can't tell" only on optional criteria, so required criteria can still all be met.`;
+    ? `${head}: "can't tell" on a required criterion counts as not met.`
+    : `${head}: "can't tell" only on optional criteria.`;
 }
 
 /** The skills to offer when asking the agent to fix one: the workflow's entry first, then the rest by name. */
@@ -302,7 +303,7 @@ export const fixSkills = (revisions: Record<string, string>, entry: string | und
 
 /** What the Before / after toggle opens, in words: the metrics of run #1, or of #1 → #2. */
 export const detailsLabel = (open: boolean, before: number, after: number | undefined): string =>
-  (open ? 'Hide metrics' : `Show metrics · ${after === undefined ? `run #${before}` : `#${before} → #${after}`}`);
+  (open ? 'Hide metrics' : `Metrics · ${after === undefined ? `run #${before}` : `#${before} → #${after}`}`);
 
 /** A changed skill as a link to what changed: "tdd · View change"; one added or gone says so. */
 export const changedLabel = (c: { skill: string; from: string | null; to: string | null }): string =>

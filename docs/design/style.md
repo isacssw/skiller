@@ -18,6 +18,10 @@ One name per concept, everywhere it shows. `pnpm lint:repo` fails a renderer str
 
 | Say | Not | Means |
 | --- | --- | --- |
+| Check, Does it fire? | trigger test, eval (for this) | six prompts sent to your agent: does it load the skill when it should, and only then |
+| Deep check | Eval, Eval Studio, Evals | the optional bug-fix eval on a sample repository, for coding skills |
+| Map | Workflow (for a skill's map), Workflows | a skill that runs others, drawn: its playbooks and the skills they call |
+| Used, Quiet | popular, unused | loaded in the last 30 days by your agents (session logs), or not |
 | Before / after | before and after, Compare before and after | two runs of a suite compared against its thresholds |
 | Better / Worse / Mixed / Same (▲ ▼ ◆ =) | Helped, Hurt, No change | a comparison's verdict (`ui/verdict.logic.ts`) |
 | Trials passed | Passed every check, Trials passed (all checks) | trials that passed every check, QA proof too: what the pass policy counts |
@@ -28,7 +32,7 @@ Status is a glyph or a colour dot plus a word or two, never a sentence. A defini
 
 ## Colours
 
-Defined once in `app/renderer/styles.css` (`@theme`). `pnpm lint:repo` fails a `.tsx` file that uses a hex colour outside the palette constants of the workflow map, the score plots and the Overview sparkline (SVG attributes can't read Tailwind classes).
+Defined once in `app/renderer/styles.css` (`@theme`). `pnpm lint:repo` fails a `.tsx` file that uses a hex colour outside the palette constants of the map and the score plots (SVG attributes can't read Tailwind classes).
 
 | Token | Value | Use |
 | --- | --- | --- |

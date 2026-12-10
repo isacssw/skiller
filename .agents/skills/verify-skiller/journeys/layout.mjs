@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { openCheck, openDeepChecks, openMap } from './nav.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const { makeScoreHistory } = await import(pathToFileURL(path.join(REPO, 'tests/fixture-home.ts')).href);
@@ -102,9 +103,9 @@ export default async ({ page, assert, shot, run, log }) => {
   await server.start();
   try {
     await page.getByRole('button', { name: 'Rescan' }).click();
-    await assert.visible(page.getByTestId('overview-summary'), 'the Overview shows');
+    await assert.visible(page.getByTestId('skills-strip'), 'Skills shows');
     // The bug-fix bubble, as in the polish screenshots: the map with the entry selected.
-    await nav('Workflows').click();
+    await openMap(page, 'bald-mode/playbooks/bug-fix.md');
     await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'bug-fix workflow');
     await page.locator('[data-node="doc:bald-mode/playbooks/bug-fix.md"]').click();
     await snap('bubble-selected');
@@ -123,15 +124,20 @@ export default async ({ page, assert, shot, run, log }) => {
     const benCode = server.cli('pair', '--member', 'ben', '--no-wait');
     peer('pair', server.address, benCode.code);
     peer('share', 'review-guide');
-    await step('connect', async () => { await nav('Overview').click(); await connectApp({ page, assert, server, member: 'ana' }); await page.getByRole('status', { name: 'Toast' }).waitFor({ state: 'hidden', timeout: 10000 }); });
+    await step('connect', async () => { await connectApp({ page, assert, server, member: 'ana' }); await page.getByRole('status', { name: 'Toast' }).waitFor({ state: 'hidden', timeout: 10000 }); });
 
     {
-      await step('overview', async () => { await nav('Overview').click(); await snap('01-overview'); });
       await step('skills', async () => {
         await nav('Skills').click(); await snap('02-skills');
         await page.locator('summary', { hasText: 'More' }).click(); await snap('02b-skills-more'); await page.locator('summary', { hasText: 'More' }).click();
         await page.getByRole('table', { name: 'Skills' }).locator('tbody tr').filter({ hasText: 'handoff' }).first().click();
         await snap('03-skills-drawer');
+        await page.keyboard.press('Escape');
+        await openCheck(page, 'architect'); await snap('03d-check-empty');
+        await page.getByRole('button', { name: 'Draft 6 prompts' }).click();
+        await page.getByTestId('check-run').waitFor({ timeout: 30000 }); await snap('03e-check-drafted');
+        await page.getByTestId('check-run').click();
+        await page.getByTestId('check-score').waitFor({ timeout: 60000 }); await snap('03f-check-score');
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('tab', { name: 'Folders' }).click();
         for (const kind of [/^Plugins/, /^Built into the tools/, /^Synced from claude\.ai/]) await page.getByRole('region', { name: 'Skills shown' }).getByLabel(kind).check();
@@ -145,22 +151,22 @@ export default async ({ page, assert, shot, run, log }) => {
       });
       await step('add', async () => { await page.getByRole('button', { name: /Add skill/ }).first().click(); await snap('04-add-sheet'); await page.keyboard.press('Escape'); });
       await step('workflows', async () => {
-        await nav('Workflows').click();
+        await openMap(page, 'bald-mode/playbooks/bug-fix.md');
         await page.getByRole('heading', { name: 'bug-fix', level: 1 }).waitFor();
-        await snap('05-workflows');
+        await snap('05-map');
         await page.locator('summary', { hasText: 'Legend' }).click(); await snap('05c-workflows-legend'); await page.locator('summary', { hasText: 'Legend' }).click();
         await page.locator('[data-node="doc:bald-mode/playbooks/bug-fix.md"]').click();
         await snap('05b-workflows-selected');
         if (await page.locator('summary', { hasText: 'Legend' }).isVisible()) { await page.locator('summary', { hasText: 'Legend' }).click(); await snap('05d-workflows-selected-legend'); await page.keyboard.press('Escape'); }
         await page.keyboard.press('Escape');
       });
-      await step('evals', async () => { await nav('Evals').click(); await snap('06-evals'); });
+      await step('deep-checks', async () => { await openDeepChecks(page); await snap('06-deep-checks'); });
       await step('studio', async () => {
         await page.getByRole('region', { name: 'Suites' }).locator('[data-suite]').filter({ hasText: 'bug-fix' }).first().getByRole('button').first().click();
-        await page.getByRole('region', { name: 'Eval Studio' }).waitFor({ timeout: 10000 });
-        await page.waitForTimeout(1500); await snap('07-eval-studio');
+        await page.getByRole('region', { name: 'Deep check' }).waitFor({ timeout: 10000 });
+        await page.waitForTimeout(1500); await snap('07-deep-check-studio');
       });
-      await step('inbox', async () => { await nav('Inbox').click(); await settle(); await page.getByTestId('inbox-item').first().click(); await snap('08-inbox'); });
+      await step('inbox', async () => { await nav('Skills').click(); await page.getByTestId('inbox-strip').click(); await settle(); await page.getByTestId('inbox-item').first().click(); await snap('08-inbox'); });
       await step('settings', async () => {
         await page.getByRole('button', { name: 'Settings', exact: true }).click(); await snap('09-settings');
         const tab = page.getByRole('tab', { name: 'Team' });
@@ -173,7 +179,7 @@ export default async ({ page, assert, shot, run, log }) => {
   }
   const bubble = report.filter((r) => r.shot.includes('bubble') || r.shot.includes('05'));
   const nodeCuts = bubble.flatMap((r) => r.cut.filter((c) => c.includes('data-node') || c.startsWith('g ') || c.includes('svg')));
-  assert.equal(nodeCuts.length, 0, `no map node is cut on Workflows (${nodeCuts.slice(0, 3).join(' | ')})`);
+  assert.equal(nodeCuts.length, 0, `no map node is cut on the map (${nodeCuts.slice(0, 3).join(' | ')})`);
   const all = report.flatMap((r) => r.cut.map((c) => `${r.shot}: ${c}`));
   assert.equal(all.length, 0, `nothing is cut on any screen at any size (${all.length}: ${all.slice(0, 4).join(' | ')})`);
 };

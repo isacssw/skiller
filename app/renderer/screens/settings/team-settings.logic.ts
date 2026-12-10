@@ -10,7 +10,7 @@ export function teamStatusLine(team: TeamView, ago: (iso: string | null) => stri
   const s = team.status;
   if (s.state === 'unpaired') return 'Not connected to a team.';
   const who = team.me ? ` · you are ${team.me.name}, ${team.me.role}` : '';
-  const word = s.state === 'not-paired' ? 'not paired' : s.state;
+  const word = s.state === 'not-paired' ? 'not paired' : s.state === 'mismatch' ? 'other version' : s.state;
   return `${s.team} at ${s.address} · ${word}${who} · synced ${ago(s.syncedAt)}`;
 }
 
@@ -19,7 +19,7 @@ export function memberControls(m: TeamMemberView, team: TeamView): { role: strin
   const off = team.offline;
   const role = off ?? team.can?.manage ?? (m.role === 'owner' ? 'The owner stays the owner.' : m.id === team.me?.id ? 'You can\'t change your own role.' : null);
   const allowed = team.settings?.evalRunners.includes(m.id) ?? false;
-  const evals = off ?? team.can?.allowEvals ?? (m.role !== 'member' ? 'Owners and admins run team evals already.' : null);
+  const evals = off ?? team.can?.allowEvals ?? (m.role !== 'member' ? 'Owners and admins run team deep checks already.' : null);
   return { role, evals, allowed };
 }
 

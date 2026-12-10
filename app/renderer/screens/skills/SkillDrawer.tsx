@@ -1,29 +1,35 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Agent, Copy, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, EditProposalView, EvalsView, FileChange, InstallRow, SkillDetail, SkillEvidence, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import { Button, Check, Dialog, DrawerClose, InfoTip, ProposalPanel, ProposeDialog, SkillsTouch, StateMark, useDrawerFocus, Eyebrow, Input, Select, Tabs, Tile, cx, drawerClass, diffLines, tilde, day, when, type DiffLine, type PlanRequest } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
+import { CheckTab } from './CheckTab.tsx';
+import { isCoding } from '../../ui/index.ts';
 import { ShareDialog } from './ShareDialog.tsx';
-import { blurb, body, failedTargets, isForeign, drawerWide, skillChecks, stateWord, suiteEvidenceLine } from './skills.logic.ts';
+import { blurb, body, failedTargets, isForeign, drawerWide, mapTabLine, skillChecks, stateWord, suiteEvidenceLine } from './skills.logic.ts';
 import { shareOff } from './team.logic.ts';
 
 const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
-type Tab = 'content' | 'installs' | 'evals' | 'history';
-const TABS: { id: Tab; label: string }[] = [{ id: 'content', label: 'Content' }, { id: 'installs', label: 'Installs' }, { id: 'evals', label: 'Evals' }, { id: 'history', label: 'History' }];
+type Tab = 'content' | 'check' | 'map' | 'installs' | 'history';
+const TABS: { id: Tab; label: string }[] = [{ id: 'content', label: 'Content' }, { id: 'check', label: 'Check' }, { id: 'map', label: 'Map' }, { id: 'installs', label: 'Installs' }, { id: 'history', label: 'History' }];
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 type Props = {
-  name: string; skill: Skill | undefined; scan: ScanResult; initialTab?: 'content' | 'installs' | 'history'; initialEdit?: boolean;
+  name: string; skill: Skill | undefined; scan: ScanResult; initialTab?: 'content' | 'check' | 'map' | 'installs' | 'history'; initialEdit?: boolean;
   onClose: () => void; onPlan: (request: PlanRequest) => void; onChanged: () => void; onEvals: (open: EvalOpen) => void;
+  /** The whole map of a skill that calls others. */
+  onMap: (name: string) => void;
+  /** Settings › Agent, when no agent can run a check. */
+  onAgentSettings: () => void;
   /** After the agent's edit is applied (the toast, a rescan), and its Undo. */
   onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void;
   evidence?: SkillEvidence | undefined;
   team?: TeamView | undefined; onTeam?: () => void;
 };
 
-/** The detail drawer: the source, then Content · Installs · Evals · History. */
-export function SkillDrawer({ name, skill, scan, initialTab, initialEdit, onClose, onPlan, onChanged, onEvals, onApplied, onUndo, evidence, team, onTeam }: Props) {
+/** The detail drawer: the source, then Content · Check · Map (a skill that calls others) · Installs · History. */
+export function SkillDrawer({ name, skill, scan, initialTab, initialEdit, onClose, onPlan, onChanged, onEvals, onMap, onAgentSettings, onApplied, onUndo, evidence, team, onTeam }: Props) {
   const drawer = useDrawerFocus();
   const [sharing, setSharing] = useState(false);
   const [shared, setShared] = useState<string>();
@@ -31,18 +37,25 @@ export function SkillDrawer({ name, skill, scan, initialTab, initialEdit, onClos
   const onTeamSkill = team?.skills.some((s) => s.name === name) ?? false;
   const off = shareOff(name, team);
   const builtIn = skill?.builtIn;
-  const [tab, setTab] = useState<Tab>(initialTab ?? (builtIn ? 'content' : 'installs'));
+  // It opens on what the skill says: Content.
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'content');
   const [detail, setDetail] = useState<SkillDetail>();
   const [error, setError] = useState<string>();
   // The agent's proposal is the work in front of you: the drawer widens for it and keeps that width until it closes.
   const [proposalOpen, setProposalOpen] = useState(false);
   const onProposal = useCallback((status: EditProposalView['status']) => setProposalOpen((wide) => drawerWide(wide, status)), []);
+  // Only the first read of a skill picks its tab: a rescan never moves you off the tab you chose.
+  const opened = useRef<string>(undefined);
   const reload = useCallback(() => {
     bridge().api.skillDetail(name).then((d) => {
       setDetail(d);
       setError(undefined);
-      // A built-in skill whose SKILL.md can't be read has nothing to show under Content: it opens on Installs.
-      if (d.builtIn && d.content === '') setTab((t) => (t === 'content' && !initialTab ? 'installs' : t));
+      const first = opened.current !== name;
+      opened.current = name;
+      // A built-in skill whose SKILL.md can't be read has nothing to show under Content, and a drifted or clashing
+      // skill's fix is under Installs: those open there.
+      const toFix = d.installs.some((r) => r.state === 'drifted') || (d.clash !== null && !d.clash.kept);
+      if ((d.builtIn && d.content === '') || (first && toFix)) setTab((t) => (t === 'content' && !initialTab ? 'installs' : t));
     }, (e: unknown) => setError(errorText(e)));
   }, [name, initialTab]);
   useEffect(reload, [reload, scan]);
@@ -67,7 +80,7 @@ export function SkillDrawer({ name, skill, scan, initialTab, initialEdit, onClos
         </div>
         {builtIn ? (
           <Tile className="space-y-1 text-xs" role="region" aria-label="Built-in skill">
-            <p className="text-fog">{AGENT_LABEL[builtIn]} ships this skill{skill?.copies.some((c) => c.installs.some((i) => i.kind === 'synced')) ? ' (synced from claude.ai)' : ''}. Not yours: Skiller never edits, syncs or deletes it.</p>
+            <p className="text-fog">{AGENT_LABEL[builtIn]} ships this skill{skill?.copies.some((c) => c.installs.some((i) => i.kind === 'synced')) ? ' (synced from claude.ai)' : ''}. Read-only.</p>
           </Tile>
         ) : <SourceTile skill={skill} detail={detail} home={home} />}
         {paired && !onTeamSkill && !builtIn ? (
@@ -77,14 +90,20 @@ export function SkillDrawer({ name, skill, scan, initialTab, initialEdit, onClos
           </div>
         ) : null}
         {shared ? <p role="status" className="text-sm font-medium text-bone">{shared}</p> : null}
-        <Tabs label="Skill tabs" value={tab} tabs={builtIn ? TABS.filter((t) => t.id === 'content' || t.id === 'installs') : TABS} onChange={setTab} />
+        <Tabs label="Skill tabs" value={tab} tabs={TABS.filter((t) => (t.id !== 'map' || (detail?.calls.length ?? 0) > 0) && (!builtIn || t.id !== 'history'))} onChange={setTab} />
         {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
         <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
           {tab === 'content' && !detail && !error ? <p className="text-xs text-grave" data-testid="content-loading">Reading SKILL.md…</p> : null}
           {tab === 'content' && unreadable ? <p className="text-xs text-fog" data-testid="content-unreadable">{unreadable}</p> : null}
-          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} home={home} initialEdit={initialEdit ?? false} evidence={evidence} onEvals={onEvals} onPlan={onPlan} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onChanged={() => { reload(); onChanged(); }} /> : null}
+          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} home={home} initialEdit={initialEdit ?? false} evidence={evidence} onEvals={onEvals} onCheck={() => setTab('check')} onPlan={onPlan} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onChanged={() => { reload(); onChanged(); }} /> : null}
+          {tab === 'check' ? (
+            <div className="space-y-6">
+              <CheckTab name={name} editable={!builtIn && !detail?.readOnly && !detail?.imported} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
+              <DeepCheck name={name} coding={isCoding(name, skill?.description ?? detail?.description ?? '')} evidence={evidence} onEvals={onEvals} />
+            </div>
+          ) : null}
+          {tab === 'map' && detail ? <MapTab detail={detail} onMap={() => onMap(name)} /> : null}
           {tab === 'installs' ? <InstallsTab detail={detail} skill={skill} home={home} onPlan={onPlan} onChanged={() => { reload(); onChanged(); }} /> : null}
-          {tab === 'evals' ? <EvalsTab name={name} evidence={evidence} onEvals={onEvals} /> : null}
           {tab === 'history' && detail ? <HistoryTab detail={detail} /> : null}
         </div>
       </div>
@@ -93,64 +112,81 @@ export function SkillDrawer({ name, skill, scan, initialTab, initialEdit, onClos
   );
 }
 
-/** The suites that cover this skill (its own, and workflows that install it), or Draft eval for it. */
-function EvalsTab({ name, evidence, onEvals }: { name: string; evidence: SkillEvidence | undefined; onEvals: (open: EvalOpen) => void }) {
-  const [view, setView] = useState<EvalsView>();
-  const [error, setError] = useState<string>();
-  useEffect(() => { bridge().api.evals().then(setView, (e: unknown) => setError(errorText(e))); }, [name]);
-  const suites = view?.suites.filter((s) => s.skills.includes(name)) ?? [];
-  const own = suites.some((s) => s.targetKind === 'skill' && s.title === name);
+/** What the skill calls, and the way to its whole map. */
+function MapTab({ detail, onMap }: { detail: SkillDetail; onMap: () => void }) {
   return (
-    <div className="space-y-3">
-      {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
-      <EvidenceTile name={name} evidence={evidence} onEvals={onEvals} onError={setError} />
-      {view && suites.length === 0 ? <p className="text-sm text-fog" data-testid="evals-empty">No eval suite covers {name} yet, so it is untested: not bad health.</p> : null}
-      {suites.length ? (
-        <ul className="space-y-1.5" aria-label="Suites covering this skill">
-          {suites.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 text-sm">
-              <span><span className="font-medium text-bone">{s.title}</span> <span className="text-fog">· {s.targetKind} · v{s.version} {s.status}{s.lastRun ? ` · run #${s.lastRun.number}: ${s.lastRun.counts.passed} of ${s.lastRun.counts.completed} passed` : ' · never run'}</span></span>
-              <Button size="sm" tone="ghost" onClick={() => onEvals({ kind: 'suite', id: s.id })}>Open</Button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {view && !own ? <Button tone="primary" onClick={() => onEvals({ kind: 'draft', target: { kind: 'skill', id: name } })}>Draft eval for {name}</Button> : null}
+    <div className="space-y-3" data-testid="map-tab">
+      <p className="text-sm text-fog" data-testid="map-tab-count">{mapTabLine(detail.name, detail.calls.length, detail.missingCalls.length)}</p>
+      <ul className="flex flex-wrap gap-1.5" aria-label="Skills it calls">
+        {detail.calls.map((c) => <li key={c} className="rounded-md border border-line px-2 py-0.5 text-xs text-bone">{c}</li>)}
+        {detail.missingCalls.map((c) => <li key={c} className="rounded-md border border-dashed border-blood px-2 py-0.5 text-xs text-fog" title="Not installed here">{c}</li>)}
+      </ul>
+      <Button tone="primary" onClick={onMap}>Open map</Button>
     </div>
   );
 }
 
-/** What the evals say about this skill: one line per approved suite, Re-run when stale, "Multiple suites" when several apply. */
-function EvidenceTile({ name, evidence, onEvals, onError }: { name: string; evidence: SkillEvidence | undefined; onEvals: (open: EvalOpen) => void; onError: (e: string) => void }) {
+/**
+ * The optional deep check: a bug fixed on a sample repository with this skill, graded. Offered on a skill about code,
+ * or one an eval already covers; its suites, and their results.
+ */
+function DeepCheck({ name, coding, evidence, onEvals }: { name: string; coding: boolean; evidence: SkillEvidence | undefined; onEvals: (open: EvalOpen) => void }) {
+  const [view, setView] = useState<EvalsView>();
+  const [error, setError] = useState<string>();
+  useEffect(() => { bridge().api.evals().then(setView, (e: unknown) => setError(errorText(e))); }, [name]);
+  const suites = view?.suites.filter((s) => s.skills.includes(name)) ?? [];
+  const own = suites.find((s) => s.targetKind === 'skill' && s.title === name);
   const [starting, setStarting] = useState<string>();
-  if (!evidence || evidence.suites.length === 0) return <p className="text-sm text-fog" data-testid="evidence-none">Untested: no approved suite covers {name} yet.</p>;
   const rerun = (suiteId: string, version: number) => {
     setStarting(suiteId);
-    bridge().api.startRun({ suiteId, version, scope: 'all' }).then((r) => onEvals({ kind: 'run', id: r.manifest.id }), (e: unknown) => onError(errorText(e))).finally(() => setStarting(undefined));
+    bridge().api.startRun({ suiteId, version, scope: 'all' }).then((r) => onEvals({ kind: 'run', id: r.manifest.id }), (e: unknown) => setError(errorText(e))).finally(() => setStarting(undefined));
   };
+  if (!view || (!coding && suites.length === 0)) return null;
   return (
-    <Tile className="space-y-2 text-xs" role="region" aria-label="Eval results">
-      <Eyebrow className="mb-0">Eval · {evidence.suites.length > 1 ? `Multiple suites (${evidence.suites.length})` : evidence.state}</Eyebrow>
-      <ul className="space-y-2">
-        {evidence.suites.map((s) => (
-          <li key={s.suiteId} data-evidence={s.suiteId}>
-            <div className={cx('font-semibold', s.state === 'fail' ? 'text-blood-hot' : 'text-bone')}>{suiteEvidenceLine(s)}</div>
-            {s.state === 'stale' ? (
-              <div className="mt-1 flex items-center gap-2">
-                <span className="text-fog">Stale: tested on {s.tested?.slice(0, 7) ?? '?'}, now {s.current?.slice(0, 7) ?? 'gone'}.</span>
-                <Button size="sm" tone="primary" disabled={starting === s.suiteId} onClick={() => rerun(s.suiteId, s.version)}>Re-run {s.title}</Button>
-              </div>
-            ) : null}
-            {s.point ? <Button size="sm" tone="ghost" className="mt-1" onClick={() => onEvals({ kind: 'run', id: s.point?.run ?? '' })}>Open run #{s.point.number}</Button> : null}
-          </li>
-        ))}
-      </ul>
-    </Tile>
+    <div className="space-y-3 border-t border-line pt-4" role="region" aria-label="Deep check" data-testid="deep-check">
+      <div className="flex items-center gap-1.5">
+        <h3 className="text-sm font-semibold text-bone">{deepHeading(evidence)}</h3>
+        <InfoTip label="About the deep check"><span>Your agent fixes a bug in a sample repo with this skill; tests and a judge grade it. Minutes per trial.</span></InfoTip>
+      </div>
+      {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
+      {/* One row per suite: its result when it has one, else what it is. Never a second card for the same suite. */}
+      {suites.length ? (
+        <ul className="space-y-1.5" aria-label="Suites covering this skill">
+          {suites.map((s) => {
+            const ev = evidence?.suites.find((e) => e.suiteId === s.id);
+            return (
+              <li key={s.id} className="rounded-xl border border-line px-3 py-2 text-sm" {...(ev ? { 'data-evidence': s.id } : {})}>
+                <div className="flex items-center justify-between gap-2">
+                  {ev ? <span className={cx('font-medium', ev.state === 'fail' ? 'text-blood-hot' : 'text-bone')}>{suiteEvidenceLine(ev)}</span>
+                    : <span><span className="font-medium text-bone">{s.title}</span> <span className="text-fog">v{s.version} {s.status}{s.lastRun ? ` · ${s.lastRun.counts.passed}/${s.lastRun.counts.completed}` : ' · never run'}</span></span>}
+                  <span className="flex shrink-0 gap-1.5">
+                    {ev?.point ? <Button size="sm" tone="ghost" onClick={() => onEvals({ kind: 'run', id: ev.point?.run ?? '' })}>Run #{ev.point.number}</Button> : null}
+                    <Button size="sm" tone="ghost" onClick={() => onEvals({ kind: 'suite', id: s.id })}>Suite</Button>
+                  </span>
+                </div>
+                {ev?.state === 'stale' ? (
+                  <div className="mt-1 flex items-center gap-2 text-xs">
+                    <span className="text-fog">Stale: tested on {ev.tested?.slice(0, 7) ?? '?'}, now {ev.current?.slice(0, 7) ?? 'gone'}.</span>
+                    <Button size="sm" tone="primary" disabled={starting === s.id} onClick={() => rerun(s.id, ev.version)}>Re-run {ev.title}</Button>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {own ? null : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={() => onEvals({ kind: 'draft', target: { kind: 'skill', id: name }, tasks: 3 })}>Set up a deep check</Button>
+          <span className="text-[11px] text-grave" data-testid="deep-setup-note">Starts your agent drafting 3 tasks. Nothing runs until you approve.</span>
+        </div>
+      )}
+    </div>
   );
 }
 
 /**
- * Where the skill comes from, as one quiet line ("Source · <url>"), its path, commit and copy on hover. No source
+ * Where the skill comes from, as one quiet line ("example/stack"), its path, commit and copy on hover. No source
  * known: no line at all (Skills' "without a source" filter lists those). A stale installer lock still says so.
  */
 function SourceTile({ skill, detail, home }: { skill: Skill | undefined; detail: SkillDetail | undefined; home: string }) {
@@ -158,24 +194,27 @@ function SourceTile({ skill, detail, home }: { skill: Skill | undefined; detail:
   const fromHub = p?.kind === 'github' ? p : undefined;
   const known = detail?.managed || detail?.owned
     ? {
-      label: (fromHub ? fromHub.url : detail.sourceLabel) ?? '',
+      label: (fromHub ? repoOf(fromHub.url) : detail.sourceLabel) ?? '',
       more: [fromHub?.path, fromHub?.commit ? `at ${fromHub.commit.slice(0, 10)}` : null, detail.source ? `one copy in ${tilde(detail.source, home)}` : null],
     }
     : skill?.source
-      ? { label: skill.source.url, more: [skill.source.skillPath, skill.source.commit ? `at ${skill.source.commit.slice(0, 10)}` : null, `recorded by ${skill.source.recordedBy}`] }
+      ? { label: repoOf(skill.source.url ?? ''), more: [skill.source.skillPath, skill.source.commit ? `at ${skill.source.commit.slice(0, 10)}` : null, `recorded by ${skill.source.recordedBy}`] }
       : null;
   if (!known && !skill?.staleLock) return null;
   return (
     <div className="space-y-2 text-xs" data-testid="drawer-source">
       {known ? (
         <p className="selectable truncate text-grave" title={known.more.filter(Boolean).join(' · ') || undefined}>
-          Source · <span className="font-medium text-fog">{known.label}</span>
+          <span className="font-medium text-fog">{known.label}</span>
         </p>
       ) : null}
       {skill?.staleLock ? <div className="border-l-4 border-handle pl-2 text-bone">The installer lock says {skill.staleLock.lockedSource}, but {skill.staleLock.reason}.</div> : null}
     </div>
   );
 }
+
+/** A source URL as people say it: "example/stack", not "https://github.com/example/stack". */
+const repoOf = (url: string): string => url.replace(/^https:\/\/(github\.com\/)?/, '');
 
 // --- Installs
 
@@ -192,10 +231,10 @@ function InstallsTab({ detail, skill, home, onPlan, onChanged }: { detail: Skill
   return (
     <div className="space-y-5">
       {detail?.clash ? (
-        <Tile className="space-y-2 border-line-strong text-xs" role="region" aria-label="Name clash">
-          <Eyebrow className="mb-0">Name clash{detail.clash.kept ? ' · kept' : ''}</Eyebrow>
-          <p className="text-fog">Copies from {[...new Set(detail.clash.copies.map((c) => c.lineage))].join(' and ')} look like different skills. An agent that loads both sees two skills with one name.</p>
-          {detail.clash.kept ? <p className="text-fog">You chose to keep both.</p> : <Button tone="primary" onClick={() => setDialog('clash')}>Resolve clash…</Button>}
+        <Tile className="space-y-2 border-line-strong text-xs" role="region" aria-label="Same name">
+          <Eyebrow className="mb-0">Same name ×2{detail.clash.kept ? ' · kept' : ''}</Eyebrow>
+          <p className="text-fog">Two different skills named {detail.name}. An agent that loads both sees two.</p>
+          {detail.clash.kept ? <p className="text-fog">You chose to keep both.</p> : <Button tone="primary" onClick={() => setDialog('clash')}>Resolve…</Button>}
         </Tile>
       ) : null}
       {!detail ? null : detail.installs.length === 0 ? <p className="text-xs text-grave" data-testid="not-yours">Comes with a plugin or an agent. Read-only.</p> : (
@@ -318,7 +357,7 @@ function DriftDialog({ skill, home, onClose, onPlan }: { skill: Skill; home: str
   return (
     <Dialog label="Resolve drift" onClose={onClose}>
       <h2 className="text-lg font-semibold">Resolve drift in {skill.name}</h2>
-      <p className="mt-1 text-sm text-fog">Pick the version that wins. The others go to the Trash, and each place that held one links to the winner instead. You see every step before anything changes.</p>
+      <p className="mt-1 text-sm text-fog">Pick the one to keep. The others go to the Trash and link to it.</p>
       <div className="mt-4 space-y-2" role="radiogroup" aria-label="Version to keep">
         {mine.map((c) => (
           <label key={c.realPath} className="flex cursor-pointer items-start gap-2 rounded-xl border border-line p-3 text-xs hover:border-bone">
@@ -352,9 +391,9 @@ function ClashDialog({ detail, home, onClose, onPlan }: { detail: SkillDetail; h
       : { verb: 'Rename', load: () => api.planResolveClash({ name: detail.name, action: 'rename', copy, newName: newName.trim() }) });
   };
   return (
-    <Dialog label="Resolve clash" onClose={onClose}>
-      <h2 className="text-lg font-semibold">Resolve the {detail.name} clash</h2>
-      <p className="mt-1 text-sm text-fog">Different skills share the name {detail.name}. An agent that loads more than one sees two skills with one name and may pick either.</p>
+    <Dialog label="Same name" onClose={onClose}>
+      <h2 className="text-lg font-semibold">Two skills named {detail.name}</h2>
+      <p className="mt-1 text-sm text-fog">An agent that loads both may pick either.</p>
       <ul className="mt-3 space-y-1 text-xs">
         {copies.map((c) => (
           <li key={c.path} className="selectable text-fog"><span className="font-medium text-bone">{c.lineage}</span> · {tilde(c.path, home)}{c.why ? <span className="text-grave"> · {c.why}</span> : null}</li>
@@ -364,7 +403,7 @@ function ClashDialog({ detail, home, onClose, onPlan }: { detail: SkillDetail; h
         <label className={cx('flex items-start gap-2', renamable.length === 0 && 'opacity-50')}>
           <input type="radio" className="mt-1 accent-bone" disabled={renamable.length === 0} checked={choice === 'rename'} onChange={() => setChoice('rename')} aria-label="Rename your copy" />
           <span>
-            <span className="font-medium text-bone">Rename your copy.</span> <span className="text-fog">Its folder and its frontmatter name change; the other keeps the name. Workflows that call {detail.name} by name then reach the other one.</span>
+            <span className="font-medium text-bone">Rename your copy.</span> <span className="text-fog">Its folder and frontmatter name change. Skills that call {detail.name} then reach the other.</span>
             {renamable.length > 1 ? (
               <Select aria-label="Copy to rename" value={copy} onChange={(e) => setCopy(e.target.value)} className="mt-2 block w-full text-xs">
                 {renamable.map((c) => <option key={c.path} value={c.path}>{tilde(c.path, home)}</option>)}
@@ -376,7 +415,7 @@ function ClashDialog({ detail, home, onClose, onPlan }: { detail: SkillDetail; h
         </label>
         <label className="flex items-start gap-2">
           <input type="radio" className="mt-1 accent-bone" checked={choice === 'keep'} onChange={() => setChoice('keep')} aria-label="Keep both" />
-          <span><span className="font-medium text-bone">Keep both.</span> <span className="text-fog">Nothing on disk changes. Skiller remembers your choice and stops listing it in Needs you; the "same name ×2" mark stays so you can see it.</span></span>
+          <span><span className="font-medium text-bone">Keep both.</span> <span className="text-fog">Nothing on disk changes.</span></span>
         </label>
       </div>
       <div className="mt-5 flex justify-end gap-3">
@@ -399,7 +438,7 @@ function DeleteDialog({ detail, home, onClose, onPlan }: { detail: SkillDetail; 
           <Check checked={installs} onChange={(on) => { setInstalls(on); if (!on) setSource(false); }}>
             <span className="font-medium text-bone">Remove Skiller's installs</span> <span className="text-fog">({mine.length === 0 ? 'none' : mine.map((r) => r.label).join(', ')})</span>
           </Check>
-          <p className="ml-6 text-xs text-grave">Only the links Skiller made, after checking they still point where Skiller left them. Installs Skiller didn't make stay, read-only.</p>
+          <p className="ml-6 text-xs text-grave">Only links Skiller made. The rest stay.</p>
         </div>
         <div className={cx(!detail.owned && 'opacity-60')}>
           <Check checked={source} onChange={(on) => { if (detail.owned) { setSource(on); if (on) setInstalls(true); } }}>
@@ -410,7 +449,7 @@ function DeleteDialog({ detail, home, onClose, onPlan }: { detail: SkillDetail; 
           </p>
         </div>
       </div>
-      <p className="mt-3 text-xs text-fog">The next step lists every path and the workflows that use {detail.name}.</p>
+      <p className="mt-3 text-xs text-fog">The next step lists every path.</p>
       <div className="mt-5 flex justify-end gap-3">
         <Button tone="ghost" onClick={onClose}>Cancel</Button>
         <Button tone="primary" disabled={!installs && !source} onClick={() => { onClose(); onPlan({ verb: source ? 'Delete' : 'Remove installs', load: () => bridge().api.planDelete({ name: detail.name, installs, source }) }); }}>Preview</Button>
@@ -421,8 +460,8 @@ function DeleteDialog({ detail, home, onClose, onPlan }: { detail: SkillDetail; 
 
 // --- Content
 
-function ContentTab({ detail, home, initialEdit, evidence, onEvals, onPlan, onApplied, onUndo, onProposal, onChanged }: {
-  detail: SkillDetail; home: string; initialEdit: boolean; evidence: SkillEvidence | undefined; onEvals: (open: EvalOpen) => void; onPlan: (r: PlanRequest) => void;
+function ContentTab({ detail, home, initialEdit, evidence, onEvals, onCheck, onPlan, onApplied, onUndo, onProposal, onChanged }: {
+  detail: SkillDetail; home: string; initialEdit: boolean; evidence: SkillEvidence | undefined; onEvals: (open: EvalOpen) => void; onCheck: () => void; onPlan: (r: PlanRequest) => void;
   onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void; onChanged: () => void;
   /** Where the proposal shown here is, each time that changes: the drawer widens for it. */
   onProposal: (status: EditProposalView['status']) => void;
@@ -453,7 +492,9 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onPlan, onAp
   const rerunSuite = (s: { suiteId: string; version: number }) => {
     api.startRun({ suiteId: s.suiteId, version: s.version, scope: 'all' }).then((r) => onEvals({ kind: 'run', id: r.manifest.id }), (e: unknown) => setError(errorText(e)));
   };
-  const rerun = (evidence?.suites ?? []).map((s) => ({ title: s.title, start: () => rerunSuite(s) }));
+  // After an edit: the evals that cover it run again, or, with none, the check answers "did it help?".
+  const suiteRerun = (evidence?.suites ?? []).map((s) => ({ title: s.title, start: () => rerunSuite(s) }));
+  const rerun = suiteRerun.length ? suiteRerun : [{ title: 'the check', start: onCheck }];
   const appliedHere = proposal !== null && !editing && proposalStatus === 'applied';
   const valid = checks.every((c) => c.ok);
   const dirty = text !== (detail.draft ?? detail.content);
@@ -475,7 +516,7 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onPlan, onAp
   const save = () => {
     setError(undefined);
     if (detail.imported) {
-      api.saveDraft({ name: detail.name, content: text }).then(() => { setSaved('Draft saved. The skill is unchanged until you Apply locally.'); setEditing(false); onChanged(); }, (e: unknown) => setError(errorText(e)));
+      api.saveDraft({ name: detail.name, content: text }).then(() => { setSaved('Draft saved. Apply locally to use it.'); setEditing(false); onChanged(); }, (e: unknown) => setError(errorText(e)));
       return;
     }
     onPlan({ verb: 'Save', load: () => api.planSave({ name: detail.name, content: text }) });
@@ -485,25 +526,25 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onPlan, onAp
   return (
     <div className="space-y-4">
       {detail.readOnly ? <p className="border-l-4 border-handle pl-2 text-xs text-bone" data-testid="read-only">Read-only: {detail.readOnly}</p> : null}
-      {detail.imported ? <p className="text-xs text-fog">Imported from {detail.sourceLabel}: edits are saved as a draft first, then applied to your copy with Apply locally.</p> : null}
+      {detail.imported ? <p className="text-xs text-fog">Imported from {detail.sourceLabel}: edits save as a draft, then Apply locally.</p> : null}
       <div className="flex flex-wrap gap-2">
         {!editing && !detail.readOnly ? <Button size="sm" onClick={() => { setText(detail.draft ?? detail.content); setEditing(true); }}>Edit SKILL.md</Button> : null}
         {detail.source && !detail.readOnly ? <Button size="sm" tone="ghost" onClick={openEditor}>Open in editor</Button> : null}
         {detail.draft !== null ? <Button size="sm" tone="primary" onClick={() => onPlan({ verb: 'Apply locally', load: () => api.planApplyDraft(detail.name) })}>Apply locally</Button> : null}
-        {canPropose && !editing ? <Button size="sm" onClick={() => setProposing(true)} title="The agent proposes a diff; nothing changes until you approve it.">Ask the agent to improve…</Button> : null}
+        {canPropose && !editing ? <Button size="sm" onClick={() => setProposing(true)} title="You approve the diff first.">Ask the agent to improve…</Button> : null}
       </div>
       {proposing ? <ProposeDialog skills={[detail.name]} onClose={() => setProposing(false)} onStarted={setProposal} /> : null}
-      {proposal && !editing ? <ProposalPanel key={proposal.id} initial={proposal} revision={detail.content} onStatus={onProposalStatus} onRun={openRun} rerun={rerun} onApplied={(a) => onApplied(a, true)} onUndo={onUndo} onGone={() => setProposal(null)} /> : null}
+      {proposal && !editing ? <ProposalPanel key={proposal.id} initial={proposal} revision={detail.content} onStatus={onProposalStatus} onRun={openRun} rerun={rerun} {...(suiteRerun.length ? {} : { rerunLabel: 'Check it' })} onApplied={(a) => onApplied(a, true)} onUndo={onUndo} onGone={() => setProposal(null)} /> : null}
       {saved && detail.draft !== null ? <p className="text-xs font-medium text-bone" data-testid="draft-saved">{saved}</p> : null}
       {!appliedHere && evidence?.suites.some((s) => s.state === 'stale') ? (
         <div className="flex items-center gap-2 border-l-4 border-blood pl-2 text-xs text-bone" data-testid="evidence-stale">
-          <span>Eval stale: {evidence.suites.filter((s) => s.state === 'stale').map((s) => s.title).join(', ')} tested an older revision.</span>
+          <span>Deep check stale: {evidence.suites.filter((s) => s.state === 'stale').map((s) => s.title).join(', ')} tested an older revision.</span>
           {evidence.suites.filter((s) => s.state === 'stale').map((s) => (
             <Button key={s.suiteId} size="sm" tone="primary" onClick={() => rerunSuite(s)}>Re-run {s.title}</Button>
           ))}
         </div>
       ) : null}
-      {detail.draft !== null && !editing ? <p className="text-xs text-fog" data-testid="draft-pending">A draft is waiting: Apply locally to put it in your copy.</p> : null}
+      {detail.draft !== null && !editing ? <p className="text-xs text-fog" data-testid="draft-pending">A draft is waiting.</p> : null}
       {error ? <p role="alert" className="text-xs font-medium text-blood-hot">{error}</p> : null}
       {opened ? (
         <Tile className="space-y-2 text-xs" role="region" aria-label="Open in editor">
@@ -514,7 +555,7 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onPlan, onAp
               <div data-testid="editor-changes">
                 <p className="font-medium text-bone">{changes.files.length === 1 ? '1 file changed' : `${changes.files.length} files changed`}:</p>
                 <ul>{changes.files.map((f) => <li key={f.path} className="text-fog">{f.path} <span className="text-grave">({f.change})</span></li>)}</ul>
-                <p className="mt-1 text-fog">Workflows that use it: {changes.workflows.length > 0 ? changes.workflows.join(', ') : 'none'}</p>
+                {changes.workflows.length > 0 ? <p className="mt-1 text-fog">Called by {changes.workflows.join(', ')}</p> : null}
               </div>
             )
           ) : null}
@@ -531,7 +572,7 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onPlan, onAp
               className="selectable h-80 w-full rounded-xl border border-line bg-void p-3 font-mono text-[11px] leading-5 text-bone focus:border-fog focus:outline-none" />
           )}
           {evidence?.suites.some((s) => s.state === 'pass' || s.state === 'fail') ? (
-            <p className="text-xs text-fog" data-testid="save-makes-stale">Tested by {evidence.suites.filter((s) => s.state === 'pass' || s.state === 'fail').map((s) => s.title).join(', ')}: saving makes that eval stale until it runs again.</p>
+            <p className="text-xs text-fog" data-testid="save-makes-stale">Tested by {evidence.suites.filter((s) => s.state === 'pass' || s.state === 'fail').map((s) => s.title).join(', ')}: saving makes that deep check stale until it runs again.</p>
           ) : null}
           <ul aria-label="Frontmatter checks" className="space-y-0.5 text-xs">
             {checks.map((c) => <li key={c.label} className={c.ok ? 'text-fog' : 'font-medium text-blood-hot'} data-testid="fm-check" data-ok={c.ok}>{c.ok ? '✓' : '✕'} {c.label}</li>)}
@@ -552,7 +593,7 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onPlan, onAp
         <Eyebrow>{detail.files.length === 1 ? '1 file' : `${detail.files.length} files`}</Eyebrow>
         <ul className="selectable text-xs text-fog" aria-label="Files">{detail.files.map((f) => <li key={f}>{f}</li>)}</ul>
       </div>
-      <p className="text-xs text-fog">Workflows that use it: {detail.workflows.length > 0 ? detail.workflows.join(', ') : 'none'}</p>
+      {detail.workflows.length > 0 ? <p className="text-xs text-fog" data-testid="called-by">Called by {detail.workflows.join(', ')}</p> : null}
     </div>
   );
 }
@@ -569,7 +610,7 @@ function SkillPreview({ text }: { text: string }) {
 // --- History
 
 function HistoryTab({ detail }: { detail: SkillDetail }) {
-  if (detail.history.length === 0) return <p className="text-sm text-fog" data-testid="history-empty">Skiller hasn't changed {detail.name} yet.</p>;
+  if (detail.history.length === 0) return <p className="text-sm text-fog" data-testid="history-empty">No changes yet.</p>;
   return (
     <ul className="space-y-2" aria-label="History">
       {detail.history.map((h) => {
@@ -588,4 +629,10 @@ function HistoryTab({ detail }: { detail: SkillDetail }) {
       })}
     </ul>
   );
+}
+
+/** The deep check's heading, with what its results say: "Deep check · pass", "Deep check · Multiple suites (2)". */
+function deepHeading(evidence: SkillEvidence | undefined): string {
+  if (!evidence || evidence.suites.length === 0) return 'Deep check';
+  return `Deep check · ${evidence.suites.length > 1 ? `Multiple suites (${evidence.suites.length})` : evidence.state}`;
 }

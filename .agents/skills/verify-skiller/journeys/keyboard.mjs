@@ -1,4 +1,4 @@
-// Keyboard only, outside Workflows (workflows.mjs covers its map). Run at 1440x900 and VERIFY_VIEWPORT=960x600. No mouse after launch: ⌘K to move between screens, Tab, arrows,
+// Keyboard only, outside the map (workflows.mjs covers it). Run at 1440x900 and VERIFY_VIEWPORT=960x600. No mouse after launch: ⌘K to move between screens, Tab, arrows,
 // Enter, Escape. Every Tab stop must show a visible focus indicator; Enter opens what a click opens; Escape closes it
 // and gives focus back.
 import fs from 'node:fs';
@@ -76,12 +76,6 @@ export default async ({ page, assert, shot, run, log }) => {
       return false;
     };
 
-    // Overview
-    await go('Overview');
-    await assert.visible(page.getByTestId('overview-summary'), 'Overview by keyboard');
-    await tabs('Overview', 14);
-    await shot('overview-focus');
-
     // Skills: Tab to the first row, Enter opens its drawer, Escape closes it and focus returns to the row.
     await go('Skills');
     await assert.visible(page.getByRole('table', { name: 'Skills' }), 'Skills by keyboard');
@@ -105,15 +99,20 @@ export default async ({ page, assert, shot, run, log }) => {
     const next = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName);
     assert.ok(next !== rowName, `ArrowDown moves to the next row (${next})`);
 
-    // Evals: Tab to a suite, Enter opens Eval Studio, Escape or the back link returns.
-    await go('Evals');
-    await assert.visible(page.getByRole('region', { name: 'Suites' }), 'Evals by keyboard');
-    const evalStops = await tabs('Evals', 10);
-    log(`Evals stops: ${evalStops.map((s) => s.name).join(' → ')}`);
-    await shot('evals-focus');
+    // A skill's Check tab: Enter on the row, the tabs by the arrow keys, its buttons by Tab.
+    await k('Enter');
+    await assert.visible(page.getByRole('complementary', { name: 'Skill detail' }), 'Enter opens the next row\'s drawer');
+    await tabTo('[role="tab"][aria-selected="true"]', 'the selected drawer tab');
+    await k('ArrowRight');
+    await assert.visible(page.getByRole('tab', { name: 'Check', selected: true }), 'ArrowRight picks the Check tab');
+    await tabs('Check tab', 4);
+    await shot('check-tab-keyboard');
+    await k('Escape');
 
-    // Inbox: Tab to an item, Enter opens it.
-    await go('Inbox');
+    // Inbox: the strip's Inbox button, then Tab to an item, Enter opens it.
+    await go('Skills');
+    await tabTo('[data-testid="inbox-strip"]', 'the Inbox button on the strip');
+    await k('Enter');
     await assert.visible(page.getByTestId('inbox-item').first(), 'Inbox by keyboard');
     await tabs('Inbox', 6);
     await tabTo('[data-testid="inbox-item"], [data-testid="inbox-item"] *', 'an Inbox item');

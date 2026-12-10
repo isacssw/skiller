@@ -61,9 +61,11 @@ export function teamServer(run, home, logName = 'team-server.log') {
 /** A second Mac: one engine operation per run (team/peer.mjs) on its own home. */
 export const peerAt = (home) => (...args) => JSON.parse(execFileSync(process.execPath, [PEER, home, ...args], { env: envFor(home), encoding: 'utf8' }));
 
-/** Connect in the app: the Team tile, the address and a code for `member`, the three words, They match. */
+/** Connect in the app: Settings › Team › Connect to a team…, the address and a code for `member`, the three words, They match. */
 export async function connectApp({ page, assert, server, member, shot }) {
-  await page.getByTestId('team-tile').click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('tab', { name: 'Team' }).click();
+  await page.getByRole('region', { name: 'Team' }).getByRole('button', { name: 'Connect to a team…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Connect to a team' });
   const code = server.cli('pair', '--member', member, '--no-wait');
   await dialog.getByLabel('Server address').fill(server.address);

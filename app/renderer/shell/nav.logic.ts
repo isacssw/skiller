@@ -1,14 +1,14 @@
-// Where the app can go: the five places, Settings, and a focused view of Skills, Workflows or Evals. Pure.
+// Where the app can go: Skills (home) and Settings, and three views opened from a skill or a line on Skills: a
+// router's Map (`workflows`), a Deep check (`evals`) and the team's Inbox. Pure.
 import type { EvalTarget } from '../../../src/engine/types.ts';
 
-export type Screen = 'overview' | 'skills' | 'workflows' | 'evals' | 'inbox' | 'settings';
+export type Screen = 'skills' | 'workflows' | 'evals' | 'inbox' | 'settings';
 
-/** Skills narrowed to a few names (a coverage gap, one drifted skill), with a label that says why. */
-/** Skills narrowed to `names`, or, with no names, to an evidence state (the untested skills, from the Overview). */
-export type SkillsFocus = { label: string; names: string[]; select?: string; evidence?: 'untested' };
+/** Skills narrowed to a few names (from ⌘K), with a label that says why. */
+export type SkillsFocus = { label: string; names: string[]; select?: string };
 
 /** A skill to select once Skills shows, and the tab to open (Content in edit mode right after a create). */
-export type SkillSelect = { name: string; tab?: 'content' | 'installs' | 'history'; edit?: boolean };
+export type SkillSelect = { name: string; tab?: 'content' | 'check' | 'map' | 'installs' | 'history'; edit?: boolean };
 
 /** What Evals opens on: Eval Studio drafting for a target, a suite in Eval Studio, or a run. */
 export type EvalOpen =
@@ -27,15 +27,11 @@ export type Target =
   | { screen: 'evals'; open?: EvalOpen }
   | { screen: Exclude<Screen, 'skills' | 'workflows' | 'evals'> };
 
+/** The places in the sidebar. */
 export const SCREENS: { id: Screen; label: string }[] = [
-  { id: 'overview', label: 'Overview' },
   { id: 'skills', label: 'Skills' },
-  { id: 'workflows', label: 'Workflows' },
-  { id: 'evals', label: 'Evals' },
-  { id: 'inbox', label: 'Inbox' },
   { id: 'settings', label: 'Settings' },
 ];
 
-/** How many runs are live (queued, running or waiting): the sidebar's Evals shows a mark while any is. */
-export const evalsLive = (evals: { runs: { status: string }[] } | undefined): number =>
-  (evals?.runs ?? []).filter((r) => r.status === 'queued' || r.status === 'running' || r.status === 'waiting').length;
+/** What a view opened in context is called on its way-back bar. */
+export const VIEW_LABEL: Record<Exclude<Screen, 'skills' | 'settings'>, string> = { workflows: 'Map', evals: 'Deep check', inbox: 'Inbox' };

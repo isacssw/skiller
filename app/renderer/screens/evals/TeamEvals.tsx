@@ -24,8 +24,8 @@ export function TeamEvals({ team, local, onTeam }: { team: TeamView; local: Eval
   };
   const canPropose = proposable(local, team);
   return (
-    <Tile className="space-y-3 px-5 py-4" role="region" aria-label="Team evals">
-      <Eyebrow>Team evals · on {name}</Eyebrow>
+    <Tile className="space-y-3 px-5 py-4" role="region" aria-label="Team deep checks">
+      <Eyebrow>Team deep checks · on {name}</Eyebrow>
       <p className="text-xs text-fog" data-testid="team-agent-line">{agentLine(team)}</p>
       {team.offline ? <p className="text-sm font-medium text-blood-hot">{team.offline}</p> : null}
       {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
@@ -42,8 +42,8 @@ export function TeamEvals({ team, local, onTeam }: { team: TeamView; local: Eval
             </li>
           ))}
         </ul>
-      ) : <p className="text-sm text-fog">No team suites yet. Propose one of yours: its skills must be on the team.</p>}
-      {off && view?.suites.length ? <p className="text-xs text-fog" data-testid="team-run-off">{off}</p> : null}
+      ) : <p className="text-sm text-fog">No team suites. Propose one whose skills are on the team.</p>}
+      {off && off !== team.offline && view?.suites.length ? <p className="text-xs text-fog" data-testid="team-run-off">{off}</p> : null}
       {canPropose.length ? (
         <div className="flex flex-wrap items-center gap-2" aria-label="Propose to team">
           <span className="text-xs text-fog">Yours, on team skills:</span>

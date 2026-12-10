@@ -132,7 +132,7 @@ function PlotTile({ name, point, eyebrow, tip, hint, big, unit, testid, plotOf, 
           {plot.gaps.map((g) => (
             <g key={g.x} data-gap={g.label}>
               <line x1={g.x} x2={g.x} y1={top - 6} y2={y(0)} stroke={C.grave} strokeWidth={1} strokeDasharray="3 3" />
-              <text x={g.x} y={top - 9} textAnchor="middle" fontSize={10} fontWeight={500} fill={C.grave}>{/^suite v\d+$/.test(g.label) ? `tasks edited (${g.label.replace('suite ', '')})` : g.label}<title>The suite changed here, so runs on each side aren't compared.</title></text>
+              <text x={g.x} y={top - 9} textAnchor="middle" fontSize={10} fontWeight={500} fill={C.grave}>{/^suite v\d+$/.test(g.label) ? `tasks edited (${g.label.replace('suite ', '')})` : g.label}<title>Suite changed: runs on each side aren't compared.</title></text>
             </g>
           ))}
           {plot.segments.map((seg) => {

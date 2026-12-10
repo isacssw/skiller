@@ -295,6 +295,7 @@ describe('sync missing, drift and clash on the fixture', () => {
     assert.equal(result.failed, 0);
     assert.equal((await api.overview()).reach.agents.find((a) => a.agent === 'codex')?.missing.length, 0);
     assert.equal((await api.planSync({})).title, 'Nothing to sync');
+    assert.equal((await api.library()).find((s) => s.name === 'pdf')?.sourceLabel ?? null, null, 'a synced skill with no source still has none: its folder is not a source');
   });
 
   test('resolve drift: the kept copy stays, the other goes to the Trash and is replaced by a link; undo brings it back', async () => {

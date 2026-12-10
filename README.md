@@ -2,14 +2,14 @@
 
 <h1 align="center">Skiller</h1>
 
-<p align="center">See every agent skill on your computer, how your workflows wire them together, and evals that prove they work.</p>
+<p align="center">See which of your agent skills your agents actually use, check that each one fires when it should, and improve it with a before → after.</p>
 
 <p align="center">
   <a href="https://github.com/isacssw/skiller/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/isacssw/skiller/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/isacssw/skiller?color=1a1a1c"></a>
 </p>
 
-<p align="center"><img src="assets/readme/workflow-map.png" alt="Skiller's Workflows screen: the bug-fix workflow's map from its entry through its stages to the skills and docs it calls, with one missing skill marked" width="800"><br><sub>Sample skills from the test fixture</sub></p>
+<p align="center"><img src="assets/readme/workflow-map.png" alt="A skill's map in Skiller: the bug-fix workflow's map from its entry through its stages to the skills and docs it calls, with one missing skill marked" width="800"><br><sub>Sample skills from the test fixture</sub></p>
 
 > **Unreleased.** Skiller is a desktop app for macOS (Apple silicon) and Linux (x64 and arm64) with no published build
 > yet: build it from source below. The Mac app is ad-hoc signed, not notarized. On Linux, evals don't run trials yet
@@ -23,14 +23,17 @@
 A skill is a folder with a `SKILL.md` that an agent loads. Skiller reads the places Claude Code, Codex, Cursor and
 others look for them (`~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`, plugins and more) and shows:
 
-- **Overview:** your skills, which agents load them, what has evidence and what needs you.
-- **Skills:** add from GitHub, create, edit, sync across agents, resolve drift (one skill, several versions) and clashes
-  (one name, different skills), delete with Undo. One copy lives in `~/.skiller/sources` and is linked into each agent.
-- **Workflows:** the map of a skill that runs others, such as a router whose playbooks call more skills, with the score
-  over time from its eval runs.
-- **Evals:** the built-in agent (T3 Code, or any ACP agent such as Claude Code or Codex) drafts a suite, you approve
-  it, and trials run in a macOS sandbox on a fixture repository (not on Linux yet: [docs/linux.md](docs/linux.md)). Results, transcripts, Agree / Disagree on grades, and
-  before / after between runs.
+- **Skills:** every skill of yours, ranked by how often Claude Code and Codex loaded it in the last 30 days (read from
+  their session logs on your computer), with the quiet ones counted. Add from GitHub, create, edit, sync across agents,
+  resolve drift (one skill, several versions) and clashes (one name, different skills), delete with Undo. One copy
+  lives in `~/.skiller/sources` and is linked into each agent.
+- **Does it fire?** A skill's Check tab: your agent (T3 Code, or any ACP agent such as Claude Code or Codex) drafts six
+  prompts, three that should load the skill and three that shouldn't, and one Run sends each to the agent in an empty
+  folder in a macOS sandbox (not on Linux yet: [docs/linux.md](docs/linux.md)). The score reads `4/6`; Improve asks
+  the agent for an edit you review and apply, and Re-check reads `4/6 → 6/6`.
+- **Map:** for a skill that runs others, such as a router whose playbooks call more skills, its map.
+- **Deep check:** for coding skills, an optional eval on a sample repository: a suite you approve, trials, transcripts,
+  Agree / Disagree on grades, and before / after between runs.
 - **Team:** `skiller server` hosts a team on a machine you run. Pair a Mac, share skills, suggest changes and review
   them in the Inbox, and run team evals on the server.
 

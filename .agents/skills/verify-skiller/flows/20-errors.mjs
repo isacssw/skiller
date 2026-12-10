@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fixture, reseedDemo } from './demo-home.mjs';
-import { flow, nav } from './lib.mjs';
+import { flow } from './lib.mjs';
+import { openMap } from '../journeys/nav.mjs';
 
 // One line of an error, short enough for the caption band.
 const clip = (text) => { const line = text.split('\n')[0]; return line.length > 110 ? `${line.slice(0, 110)}…` : line; };
@@ -18,7 +19,7 @@ export const useCase = {
     'With Codex\'s skills folder made read-only outside Skiller, click Install: Codex fails, Claude Code succeeds.',
     'Make the folder writable again and click Retry failed.',
     'In Settings › Agent, pick Codex (not installed) and Save.',
-    'Click Draft eval on the bug-fix workflow.',
+    'Open bald-mode\'s map, pick bug-fix, and click Deep check › Quick draft.',
     'Set the agent back to Scripted agent in Settings.',
   ],
   expected: [
@@ -46,7 +47,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run }) => {
   const card = page.getByRole('region', { name: 'Built-in agent' });
 
   await step();
-  await assert.visible(page.getByTestId('overview-summary'), 'the Overview is ready', 30000);
+  await assert.visible(page.getByTestId('skill-summary'), 'Skills is ready', 30000);
   await page.getByRole('button', { name: 'Add skill' }).first().click();
   await add.getByLabel('Repository URL').fill('github.com/example/missing');
   await add.getByRole('button', { name: 'Fetch' }).click();
@@ -61,6 +62,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run }) => {
   await add.getByLabel('Repository URL').fill('github.com/example/skills');
   await add.getByRole('button', { name: 'Fetch' }).click();
   await assert.visible(found('write-a-prd'), 'write-a-prd found', 20000);
+  await found('write-a-prd').getByRole('checkbox').check();
   const targets = add.getByRole('group', { name: 'Install for' });
   for (const label of await targets.getByRole('checkbox').evaluateAll((cs) => cs.map((c) => c.getAttribute('aria-label') ?? c.closest('label')?.textContent?.trim() ?? ''))) {
     if (!/^(Claude Code|Codex)$/.test(label) && label) await targets.getByLabel(label, { exact: true }).uncheck().catch(() => {});
@@ -90,11 +92,11 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run }) => {
   await assert.visible(card.getByRole('status').getByText(/Saved/), 'saved');
 
   await step();
-  await nav(page, 'Workflows').click();
-  await page.getByRole('button', { name: 'Draft eval' }).click();
+  await openMap(page, 'bald-mode/playbooks/bug-fix.md');
+  await page.getByRole('button', { name: 'Deep check' }).click();
   await page.getByRole('menu', { name: 'Draft size' }).getByRole('menuitem', { name: 'Quick draft (3 tasks)' }).click();
   const alert = page.getByRole('alert').first();
-  await assert.visible(alert, 'Draft eval says the agent can\'t start', 30000);
+  await assert.visible(alert, 'the deep check says the agent can\'t start', 30000);
   const why = (await alert.innerText().catch(() => '')).trim();
   assert.ok(/Codex|install|can't find|missing/i.test(why), `it names the problem: "${why.split('\n')[0]}"`);
   await say(`It says: ${clip(why)}`);
@@ -106,4 +108,5 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run }) => {
   await card.getByLabel('Agent', { exact: true }).selectOption('fake');
   await card.getByRole('button', { name: 'Save' }).click();
   await assert.visible(card.getByTestId('agent-setting').getByText(/Scripted agent/).first(), 'back on the Scripted agent');
+  await say('Each error said what to do. Nothing was left half-installed.');
 });

@@ -1,25 +1,26 @@
 import { fixture, reseedDemo } from './demo-home.mjs';
 import { flow, nav } from './lib.mjs';
+import { openMap } from '../journeys/nav.mjs';
 
 export const useCase = {
   id: '19',
   title: 'Let the agent improve a skill, re-run, and compare before / after',
-  who: 'A developer whose bug-fix eval has a failing task, who wants to know if a skill edit helps.',
-  goal: 'Ask the built-in agent for an edit to a skill, review and apply it, run the eval again, and see whether it got better.',
-  preconditions: 'The sample home with eval history: bug-fix v2 last ran as run #6 (7/9). The scripted demo agent proposes the edit and runs the trials.',
+  who: 'A developer whose bug-fix deep check has a failing task, who wants to know if a skill edit helps.',
+  goal: 'Ask the built-in agent for an edit to a skill, review and apply it, run the deep check again, and see whether it got better.',
+  preconditions: 'The sample home with deep check history: bug-fix v2 last ran as run #6 (7/9). The scripted demo agent proposes the edit and runs the trials.',
   steps: [
     'In Skills, open architect, go to Content and click Ask the agent to improve….',
     'Write the goal "Say to name the boundary before changing it." and click Ask the agent.',
     'Watch the proposal: a clock, what the agent is doing, then "ready".',
     'Click Review the edit: only the changed lines, with the goal on top.',
     'Click Approve and apply.',
-    'Click Run the eval again and wait for the run to finish.',
-    'Open Workflows (bug-fix) and click Show metrics.',
+    'Click Run the deep check again and wait for the run to finish.',
+    'Open bald-mode\'s map, pick bug-fix, and click Metrics.',
     'Read the verdict and the metrics table.',
   ],
   expected: [
     'Nothing changes in the skill until Approve and apply; then it says "In your skills" with an Undo.',
-    'Run the eval again starts a new run of the same suite on the edited skill.',
+    'Run again starts a new run of the same suite on the edited skill.',
     'Before / after compares the two runs: a headline (Better, Worse, Mixed or Same) and a row per metric with its threshold.',
   ],
   checks: [
@@ -71,13 +72,13 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await panel.getByTestId('proposal-applied').getByTestId('proposal-rerun').click();
   await assert.visible(page.getByRole('heading', { name: /^Run #10 · bug-fix v2$/ }), 'run #10 starts', 20000);
-  await say('9 trials (3 tasks × 3) run one after another in the sandbox.', 1000);
-  await assert.visible(page.getByTestId('run-status').getByText(/^(Pass|Fail|No verdict)$/), 'run #10 finishes', 400000);
+  await say('9 trials run in the sandbox.', 1000);
+  await assert.visible(page.getByTestId('run-status').getByText(/^(Pass|Fail|Smoke test|No verdict)$/), 'run #10 finishes', 400000);
   await shot('run-done');
 
   await step();
-  await nav(page, 'Workflows').click();
-  const toggle = page.getByRole('button', { name: /^Show metrics · #\d+ → #10$/ });
+  await openMap(page, 'bald-mode/playbooks/bug-fix.md');
+  const toggle = page.getByRole('button', { name: /^Metrics · #\d+ → #10$/ });
   await assert.visible(toggle, 'Before / after compares with run #10', 20000);
   await toggle.click();
 

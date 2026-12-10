@@ -14,7 +14,7 @@ const ago = (iso: string): string => {
 
 /**
  * A run picked on the score strip: where it ran, its counts, the compare with the previous comparable run, its tasks.
- * `team` names the team for a run on its server: read from there, read-only (its transcripts are in Evals › Team evals).
+ * `team` names the team for a run on its server: read from there, read-only (its transcripts are under Team deep checks).
  */
 export function RunInspector({ runId, team, onClose, onOpenRun, baseline, onBaseline, onSkill, onSkillHistory }: {
   runId: string; team?: string | undefined; onClose: () => void; onOpenRun?: ((id: string, trial?: { task: string; attempt: number }) => void) | undefined;
@@ -69,7 +69,7 @@ export function RunInspector({ runId, team, onClose, onOpenRun, baseline, onBase
                 })() : null}
                 <p className="text-fog" data-testid="inspector-all-checks">{ALL_CHECKS}: {completionText(p)}</p>
                 <p className="text-fog" data-testid="inspector-rubric">Rubric: {gradedText(p)}</p>
-                <p className="text-fog" data-testid="inspector-passk">pass@3 {pct(p.passAt3)} · pass^3 {pct(p.passHat3)}</p>
+                {p.passAt3 !== null || p.passHat3 !== null ? <p className="text-fog" data-testid="inspector-passk">pass@3 {pct(p.passAt3)} · pass^3 {pct(p.passHat3)}</p> : null}
               </Tile>
             ) : null}
             {c ? (
@@ -122,14 +122,14 @@ export function RunInspector({ runId, team, onClose, onOpenRun, baseline, onBase
                           </button>
                         ))}
                       </div>
-                      {failed ? <p className="mt-1 text-grave">Task failed; stage unknown: the trial's artifacts don't name the stage.</p> : null}
+                      {failed ? <p className="mt-1 text-grave">Task failed; stage unknown.</p> : null}
                     </li>
                   );
                 })}
               </ul>
             </div>
-            {onSkill && failedTasks(run.grid).length > 0 ? <Button onClick={() => setFixing(true)}>Ask the agent to propose a fix…</Button> : null}
-            {onOpenRun ? <Button tone="handle" onClick={() => onOpenRun(runId)}>Open transcripts</Button> : <p className="text-xs text-fog">Ran on {team}: its transcripts are in Evals › Team evals.</p>}
+            {onSkill && failedTasks(run.grid).length > 0 ? <Button onClick={() => setFixing(true)}>Propose a fix…</Button> : null}
+            {onOpenRun ? <Button tone="handle" onClick={() => onOpenRun(runId)}>Open transcripts</Button> : <p className="text-xs text-fog">Ran on {team}: its transcripts are under Team deep checks.</p>}
             {fixing && onSkill ? <ProposeDialog skills={Object.keys(m.revisions)} runId={runId} goal={fixGoal(m.number, run.grid)} onClose={() => setFixing(false)} onStarted={(p) => onSkill(p.skill)} /> : null}
           </>
         )}

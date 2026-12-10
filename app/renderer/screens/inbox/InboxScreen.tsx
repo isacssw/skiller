@@ -5,7 +5,7 @@ import type { Target } from '../../shell/nav.logic.ts';
 import { Badge, Button, Eyebrow, FileDiffs, PageHeader, Segmented, TeamUpdate, TextArea, Tile, cx, errorText, when, type PlanRequest } from '../../ui/index.ts';
 import { KIND_WORD, inFilter, inboxCounts, inboxSummary, itemText, type InboxFilter } from './inbox.logic.ts';
 
-/** What you can act on: eval drafts to approve, team proposals to review, team updates to apply. */
+/** What you can act on: deep check drafts to approve, team proposals to review, team updates to apply. */
 export function InboxScreen({ team, onTeam, onPlan, onGo }: {
   team: TeamView | undefined; onTeam: () => void; onPlan: (request: PlanRequest) => void; onGo: (target: Target) => void;
 }) {
@@ -22,7 +22,7 @@ export function InboxScreen({ team, onTeam, onPlan, onGo }: {
       <PageHeader title="Inbox" summary={<p className="mt-1 text-[13px] text-grave" data-testid="inbox-summary">{inboxSummary(counts.all)}</p>}>
         <Segmented label="Inbox filter" value={filter} onChange={setFilter} options={[
           { value: 'all', label: label('All', counts.all) }, { value: 'team', label: label('Team', counts.team) },
-          { value: 'evals', label: label('Evals', counts.evals) }, { value: 'updates', label: label('Updates', counts.updates) },
+          { value: 'evals', label: label('Deep checks', counts.evals) }, { value: 'updates', label: label('Updates', counts.updates) },
         ]} />
       </PageHeader>
       {team?.offline && team.status.state !== 'unpaired' ? <p className="px-8 pb-3 text-sm font-medium text-blood-hot" data-testid="inbox-offline">{team.offline}</p> : null}
@@ -44,11 +44,6 @@ export function InboxScreen({ team, onTeam, onPlan, onGo }: {
               </li>
             );
           })}
-          {shown.length === 0 ? (
-            <li className="px-5 py-6 text-sm text-fog" data-testid="inbox-empty">
-              {team?.status.state === 'unpaired' ? 'Eval drafts land here. Connect a team for its proposals and updates.' : 'Nothing here.'}
-            </li>
-          ) : null}
         </ul>
         <section className="min-w-0 flex-1 overflow-auto px-8 py-6" aria-label="Inbox detail">
           {item && team ? <Detail key={item.id} item={item} team={team} onTeam={onTeam} onPlan={onPlan} onGo={onGo} /> : null}
@@ -66,7 +61,7 @@ function Detail({ item, team, onTeam, onPlan, onGo }: { item: InboxItem; team: T
       <div className="space-y-3">
         <h2 className="text-lg font-semibold">{itemText(item).title}</h2>
         <p className="text-sm text-fog">The agent drafted v{item.version} on {when(item.createdAt)}. Only you approve it.</p>
-        <Button tone="primary" onClick={() => onGo({ screen: 'evals', open: { kind: 'suite', id: item.suiteId } })}>Open in Eval Studio</Button>
+        <Button tone="primary" onClick={() => onGo({ screen: 'evals', open: { kind: 'suite', id: item.suiteId } })}>Open the deep check</Button>
       </div>
     );
   }
@@ -86,7 +81,7 @@ function ProposalDetail({ id, team, onTeam }: { id: string; team: TeamView; onTe
   };
   if (!view) return error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : <p className="text-sm text-fog">Reading the proposal…</p>;
   const p = view.proposal;
-  const blocked = view.canReview ?? (view.stale ? 'The team moved on since: refresh, then ask the author to update it.' : null);
+  const blocked = view.canReview ?? (view.stale ? 'The team moved on. Ask the author to update it.' : null);
   return (
     <div className="max-w-4xl space-y-4" data-testid="proposal-detail" data-status={p.status}>
       <div>
@@ -99,7 +94,7 @@ function ProposalDetail({ id, team, onTeam }: { id: string; team: TeamView; onTe
       {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
       {p.evidence ? (
         <Tile className="text-sm text-fog" data-testid="proposal-evidence">
-          <Eyebrow>Eval evidence</Eyebrow>
+          <Eyebrow>Deep check</Eyebrow>
           {p.evidence.suite} v{p.evidence.version}, run #{p.evidence.run}: {p.evidence.after.passed}/{p.evidence.after.ran} passed{p.evidence.after.rubric !== null ? `, rubric ${p.evidence.after.rubric}` : ''}
           {p.evidence.before ? ` (before: ${p.evidence.before.passed}/${p.evidence.before.ran})` : ''}{p.evidence.reason ? ` · ${p.evidence.reason}` : ''}
         </Tile>
@@ -107,7 +102,7 @@ function ProposalDetail({ id, team, onTeam }: { id: string; team: TeamView; onTe
       {view.stale ? (
         <Tile className="space-y-2 border-blood" role="region" aria-label="Stale" data-testid="stale-block">
           <p className="text-sm font-medium text-blood-hot">
-            {view.stale.from === null ? `${team.status.state === 'unpaired' ? 'The team' : team.status.team} already has ${p.name} (v${view.stale.to}).` : `The team moved on from v${view.stale.from} to v${view.stale.to} since this was proposed. Approve is blocked.`}
+            {view.stale.from === null ? `${team.status.state === 'unpaired' ? 'The team' : team.status.team} already has ${p.name} (v${view.stale.to}).` : `The team moved on from v${view.stale.from} to v${view.stale.to}. Approve is blocked.`}
           </p>
           <p className="text-xs text-fog">What changed on the team since:</p>
           <FileDiffs diffs={view.stale.diff} label="Team changes since" empty="No file differs." />
@@ -136,7 +131,7 @@ function ProposalDetail({ id, team, onTeam }: { id: string; team: TeamView; onTe
           </div>
         </div>
       ) : null}
-      {view.isAuthor && p.status === 'open' ? <p className="text-sm text-fog" data-testid="proposal-waiting">Waiting for another owner or admin to review it.</p> : null}
+      {view.isAuthor && p.status === 'open' ? <p className="text-sm text-fog" data-testid="proposal-waiting">Waiting for another owner or admin.</p> : null}
       {p.status === 'approved' && p.published ? <Badge tone="handle">{`PUBLISHED v${p.published}`}</Badge> : null}
     </div>
   );

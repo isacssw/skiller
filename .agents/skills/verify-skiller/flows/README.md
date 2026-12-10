@@ -8,8 +8,39 @@ Electron app, asserting what a user sees at each one.
 pnpm install --frozen-lockfile && pnpm app:build
 node .agents/skills/verify-skiller/flows/run-flows.mjs --fast            # the e2e suite, no pauses (~6 min)
 node .agents/skills/verify-skiller/flows/run-flows.mjs                   # recorded, paced for people (~45 min)
-node .agents/skills/verify-skiller/flows/run-flows.mjs --only 05,17      # some flows
+node .agents/skills/verify-skiller/flows/run-flows.mjs --only 01,04      # some flows
 ```
+
+| # | Flow |
+| --- | --- |
+| 01 | First launch: from opening Skiller to a first real result |
+| 02 | First launch on a Mac with no skills |
+| 03 | See which skills your agents actually use |
+| 04 | Does it fire? Check a skill, improve it, check again |
+| 05 | Browse, filter and inspect skills |
+| 06 | Add skills from a GitHub repository |
+| 07 | Create a skill, edit one, and undo an edit |
+| 08 | Resolve two skills that share a name |
+| 09 | Spot a lock out of date and a skill with no source |
+| 10 | Resolve a skill that drifted between agents |
+| 11 | Make every agent load your skills (Sync missing) |
+| 12 | Delete a skill, undo it, and read its history |
+| 13 | Show the skills that came with your tools |
+| 14 | Choose the agent that runs your checks |
+| 15 | Explore a workflow map |
+| 16 | Set up a deep check with the agent, test it and approve it |
+| 17 | Run a deep check and read a trial's transcript |
+| 18 | Read a workflow's score over time |
+| 19 | Let the agent improve a skill, re-run, and compare before / after |
+| 20 | When things go wrong: unreachable repo, a failed install, an agent that is not installed |
+| 21 | Connect to a team and share skills |
+| 22 | Run deep checks on the team server, as owner, admin and member |
+| 23 | Use Skiller with the keyboard only |
+| 24 | Check the home folder, new-skill folder, version and team settings |
+
+01 is the headline: the first-launch tour, from opening Skiller to a first "Does it fire?" score. 04 is the
+workbench loop (check, improve, check again). 15–19 reach the map and the deep checks the way a user does: from a
+skill's Map and Check tabs. Results merge into the pack's `e2e/results.json`, so give a fresh `--out` for a clean run.
 
 The pack goes to `~/Desktop/skiller-user-flows` (`--out` to change it): `use-cases/`, `videos/` (MP4),
 `gifs/` (3× previews), `screenshots/`, `e2e/results.json` and one log per flow.

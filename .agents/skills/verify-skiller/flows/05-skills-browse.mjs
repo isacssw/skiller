@@ -2,7 +2,7 @@ import { reseedDemo } from './demo-home.mjs';
 import { flow, nav } from './lib.mjs';
 
 export const useCase = {
-  id: '04',
+  id: '05',
   title: 'Browse, filter and inspect skills',
   who: 'A developer who wants to know what a skill does, where it came from and which agents load it.',
   goal: 'Find a skill quickly and read its source, content, installs and history.',
@@ -11,7 +11,7 @@ export const useCase = {
     'Open Skills: one row per skill, with flags like "lock out of date" or "same name ×2".',
     'Type "sql" in Search.',
     'Clear Search and pick Agent: Antigravity.',
-    'Reset Agent to All agents and open More › No source only.',
+    'Reset Agent to All agents and open More › No source.',
     'Close More and click architect.',
     'Open the Content tab: the SKILL.md as the agent reads it.',
     'Open the Installs tab: each agent\'s install and the copy on disk.',
@@ -19,13 +19,13 @@ export const useCase = {
   ],
   expected: [
     'Search and the filters narrow the list as you type or pick.',
-    'architect\'s source is its git remote, shown as one line.',
+    'architect\'s source is its git remote, as owner/repo.',
     'Installs shows Claude Code and ~/.agents linking to the one copy.',
     'History says Skiller hasn\'t changed architect yet.',
   ],
   checks: [
     'Flags are short words, not error colours.',
-    'No source only explains why a skill has no source.',
+    'No source explains why a skill has no source.',
     'Escape closes the drawer and returns focus to the list.',
   ],
 };
@@ -60,17 +60,17 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await page.getByLabel('Agent').selectOption({ label: 'All agents' });
   await page.locator('summary', { hasText: /^More/ }).click();
-  await page.getByLabel(/^No source only/).check();
-  await assert.visible(page.getByTestId('no-source-note'), 'No source only says why');
+  await page.getByLabel(/^No source/).check();
+  await assert.visible(page.getByTestId('no-source-note'), 'No source says why');
   await assert.visible(row('orphan'), 'orphan has no recorded source');
   await shot('no-source');
-  await page.getByLabel(/^No source only/).uncheck();
+  await page.getByLabel(/^No source/).uncheck();
 
   await step();
   await page.locator('summary', { hasText: /^More/ }).click();
   await row('architect').click();
   await assert.visible(detail.getByRole('heading', { name: 'architect' }), 'architect opens');
-  await assert.visible(detail.getByText('https://github.com/example/stack'), 'its source is the git remote');
+  await assert.visible(detail.getByTestId('drawer-source').getByText('example/stack', { exact: true }), 'its source is the git remote, as owner/repo');
 
   await step();
   await detail.getByRole('tab', { name: 'Content' }).click();
@@ -86,7 +86,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await detail.getByRole('tab', { name: 'History' }).click();
-  await assert.visible(detail.getByTestId('history-empty'), "History: Skiller hasn't changed it yet");
+  await assert.visible(detail.getByTestId('history-empty'), 'History: No changes yet');
   await say('Skiller records every change it makes here, with Undo.');
   await page.keyboard.press('Escape');
   await assert.hidden(detail, 'Escape closes the detail');

@@ -41,7 +41,7 @@ export const teamRowsFor = (team: TeamView | undefined, scope: Scope, query: str
 
 /** Why Share is off in the drawer before any preview: not connected, offline, your role, already on the team. */
 export function shareOff(name: string, team: TeamView | undefined): string | null {
-  if (!team || team.status.state === 'unpaired') return 'Connect to a team first, from the Team tile.';
+  if (!team || team.status.state === 'unpaired') return 'Connect to a team first, in Settings › Team.';
   if (team.offline) return team.offline;
   if (team.can?.share) return team.can.share;
   if (team.skills.some((s) => s.name === name)) return `${team.status.team} already has ${name}: suggest a change from its team row.`;

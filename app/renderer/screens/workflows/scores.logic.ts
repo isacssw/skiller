@@ -116,12 +116,13 @@ export const pct = (v: number | null): string => (v === null ? '—' : `${Math.r
 export const policyLine = (passAt: number | null): string => (passAt === null ? 'The suite has no pass policy.' : `A run passes when at least ${pct(passAt)} of trials pass every check.`);
 
 /** What a point says against the pass policy, in one word. Never PASS for a partial or incomplete run. */
-export function verdictWord(p: ScorePoint): 'PASS' | 'FAIL' | 'PARTIAL' | 'INCOMPLETE' | 'ERRORED' | 'NO VERDICT' {
+export function verdictWord(p: ScorePoint): 'PASS' | 'FAIL' | 'PARTIAL' | 'INCOMPLETE' | 'ERRORED' | 'SMOKE TEST' | 'NO VERDICT' {
   if (p.verdict === 'pass') return 'PASS';
   if (p.verdict === 'fail') return 'FAIL';
   if (p.status === 'partial') return 'PARTIAL';
   if (p.status === 'errored') return 'ERRORED';
   if (p.rubric.incomplete) return 'INCOMPLETE';
+  if (p.smoke) return 'SMOKE TEST';
   return 'NO VERDICT';
 }
 
@@ -137,9 +138,9 @@ export function primaryAction(view: Pick<ScoreView, 'suite' | 'running'> | undef
 
 /** With no run yet, the next step in words, naming the header's button: Draft eval, Review draft, Run eval, View run. */
 export function emptyNext(view: Pick<ScoreView, 'suite' | 'running'> | undefined, noSuite?: string): string {
-  if (view?.running) return 'A run is going: View run to follow it.';
-  if (!view?.suite) return noSuite ?? 'Draft eval to score this workflow.';
-  return view.suite.approved !== null ? 'Run eval to score it.' : `Review draft to approve suite v${view.suite.version}, then run it.`;
+  if (view?.running) return 'A run is going.';
+  if (!view?.suite) return noSuite ?? 'Deep check to score it.';
+  return view.suite.approved !== null ? 'Run deep check to score it.' : `Review draft v${view.suite.version}, then run it.`;
 }
 
 /**
@@ -148,7 +149,7 @@ export function emptyNext(view: Pick<ScoreView, 'suite' | 'running'> | undefined
  */
 export function emptyScore(view: Pick<ScoreView, 'suite' | 'running'> | undefined, noSuite?: string, unread?: { whose: string; why: string }): { title: string; next: string } {
   if (unread) return { title: `Can't read ${unread.whose} runs now`, next: unread.why };
-  return { title: 'No eval runs yet', next: emptyNext(view, noSuite) };
+  return { title: 'No deep check runs yet', next: emptyNext(view, noSuite) };
 }
 
 /** Skills whose revision in a run differs from the one on disk now: what the map marks while viewing that run. */

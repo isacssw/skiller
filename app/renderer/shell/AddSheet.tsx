@@ -165,7 +165,7 @@ function FromGitHub({ home, onApplied, onClose, onDone }: { home: string; onAppl
             </ul>
           </div>
           <Dests dests={dests} onChange={setDests} />
-          <p className="text-xs text-grave">One copy in ~/.skiller/sources, linked into each agent. Nothing is installed until you press Install.</p>
+          <p className="text-xs text-grave">One copy, linked into each agent.</p>
           {error ? <p role="alert" className="text-sm text-blood-hot">{error}</p> : null}
           {runError ? <p role="alert" className="text-sm text-blood-hot">{runError}</p> : null}
           {plan ? <div><Eyebrow>What will happen</Eyebrow><PlanOps ops={plan.ops} home={home} /></div> : null}
@@ -176,7 +176,7 @@ function FromGitHub({ home, onApplied, onClose, onDone }: { home: string; onAppl
         {fetched ? <Button tone="ghost" onClick={onClose}>Cancel</Button> : null}
         {fetched ? (
           <Button tone="primary" disabled={!plan || busy} onClick={() => plan && run(() => bridge().api.applyPlan(plan.id))}>
-            {busy ? 'Installing…' : `Install ${chosen.length === 1 ? '1 skill' : `${chosen.length} skills`}`}
+            {busy ? 'Installing…' : chosen.length === 0 ? 'Pick a skill' : `Install ${chosen.length === 1 ? '1 skill' : `${chosen.length} skills`}`}
           </Button>
         ) : null}
       </div>
@@ -235,7 +235,7 @@ function NewSkill({ home, onApplied, onClose, onDone }: { home: string; onApplie
             <label className="flex items-center gap-2 text-fog"><input type="radio" className="accent-bone" checked={where === 'skiller'} onChange={() => setWhere('skiller')} /> Skiller's folder, ~/.skiller/sources</label>
             <label className="flex items-center gap-2 text-fog"><input type="radio" className="accent-bone" checked={where === 'other'} onChange={() => setWhere('other')} /> A folder of yours (a repo you own)</label>
             {where === 'other' ? <Input aria-label="Folder for new skills" placeholder="~/Documents/git/my-skills/skills" value={folder} onChange={(e) => setFolder(e.target.value)} className="w-full" /> : null}
-            <p className="text-xs text-grave">Asked once. Skiller remembers it; change it in Settings.</p>
+            <p className="text-xs text-grave">Asked once.</p>
           </div>
         ) : <p className="text-sm text-fog" data-testid="new-skill-folder">In {settings?.newSkillFolder}. Change it in Settings.</p>}
       </div>

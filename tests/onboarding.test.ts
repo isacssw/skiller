@@ -9,7 +9,7 @@ import type { LocationReport, Skill } from '../src/core/types.ts';
 import { createEngine } from '../src/engine/index.ts';
 import { ONBOARDING_STEPS, type AgentSettingsView } from '../src/engine/types.ts';
 import {
-  STEPS, agentChoices, agentRows, agentsFound, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, firstEvalPicks, goneAgent, listWords, needsLine, needsWords, nextStep, prevStep, skillReveal, stepAnnouncement, trialSetup,
+  STEPS, agentChoices, agentRows, agentsFound, checkPicks, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, listWords, nextStep, prevStep, rankByUse, skillReveal, stepAnnouncement,
 } from '../app/renderer/screens/onboarding/onboarding.logic.ts';
 import { makeFixtureHome } from './fixture-home.ts';
 
@@ -47,8 +47,8 @@ describe('when the tour opens', () => {
 describe('moving through it', () => {
   test('each step is kept, so a restart resumes there', async () => {
     const home = newHome();
-    await createEngine({ home }).setOnboarding({ state: 'active', step: 'trials' });
-    assert.deepEqual(await createEngine({ home }).onboarding(), { state: 'active', step: 'trials', show: true });
+    await createEngine({ home }).setOnboarding({ state: 'active', step: 'agents' });
+    assert.deepEqual(await createEngine({ home }).onboarding(), { state: 'active', step: 'agents', show: true });
   });
 
   test('skipped or done, it stays closed; Take the tour starts it again at the welcome', async () => {
@@ -107,10 +107,11 @@ const skill = (name: string, builtIn?: Skill['builtIn']): Skill => ({ id: builtI
 describe('what the steps show', () => {
   test('the renderer\'s steps are the engine\'s, in order', () => {
     assert.deepEqual(STEPS, ONBOARDING_STEPS);
-    assert.equal(nextStep('welcome'), 'agents');
-    assert.equal(nextStep('first-eval'), null);
+    assert.equal(nextStep('welcome'), 'skills');
+    assert.equal(nextStep('skills'), 'agents');
+    assert.equal(nextStep('check'), null, 'the tour ends on the check');
     assert.equal(prevStep('welcome'), null);
-    assert.equal(stepAnnouncement('skills'), 'Step 3 of 6: Skills');
+    assert.equal(stepAnnouncement('check'), 'Step 4 of 4: Does it fire?');
   });
 
   test('agents: found ones first with your skills counted (a tool\'s left out); the shared folder is no agent', () => {
@@ -134,13 +135,9 @@ describe('what the steps show', () => {
     assert.deepEqual(deniedRows(blocked).map((r) => r.label), ['Shared folder']);
   });
 
-  test('words: needs you agrees with its count; lists join with and', () => {
-    assert.equal(needsWords(1), '1 needs you');
-    assert.equal(needsWords(3), '3 need you');
+  test('words: lists join with and', () => {
     assert.equal(listWords(['Claude Code', 'Codex', 'Cursor']), 'Claude Code, Codex and Cursor');
     assert.equal(listWords(['Codex']), 'Codex');
-    assert.equal(needsLine(1, { skill: 'handoff', text: '2 different skills share this name' }), 'handoff needs you · 2 different skills share this name');
-    assert.equal(needsLine(3, { skill: 'handoff', text: 'x' }), '3 need you · see the Overview');
   });
 
   test('skills: yours by name, once each; a tool\'s only counted', () => {
@@ -154,25 +151,15 @@ describe('what the steps show', () => {
     assert.equal(countAt(40, 3), 40);
   });
 
-  test('trials: who drafts and who runs, or nobody', () => {
-    const base: AgentSettingsView = {
-      backend: 't3', configured: true, agent: null, agents: [{ id: 'claude', name: 'Claude Code', command: 'claude', installed: true, missing: null, custom: false, apiHosts: [], model: null }],
-      t3: { installed: true, path: '/x/t3', model: null }, trialAgent: 'Claude Code', file: '', sandbox: { available: true, covers: [], doesNotCover: [] },
-    };
-    assert.deepEqual(trialSetup(base), { drafts: 'T3 Code', runs: 'Claude Code', offer: null });
-    assert.deepEqual(trialSetup({ ...base, t3: { ...base.t3, installed: false } }), { drafts: null, runs: 'Claude Code', offer: { id: 'claude', name: 'Claude Code' } },
-      'T3 Code picked but not here, Claude Code is: one click makes it the drafter');
-    assert.deepEqual(trialSetup({ ...base, backend: 'acp', agent: 'claude' }), { drafts: 'Claude Code', runs: 'Claude Code', offer: null });
-    const gone = { ...base, backend: 'acp' as const, agent: 'gone', trialAgent: 'Gone', agents: [{ ...base.agents[0]!, id: 'gone', name: 'Gone', installed: false }] };
-    assert.deepEqual(trialSetup(gone), { drafts: null, runs: null, offer: null }, 'a picked agent whose command is gone runs nothing');
-    assert.equal(goneAgent(gone), 'Gone', 'and is named as gone');
-    assert.equal(goneAgent({ ...base, t3: { ...base.t3, installed: false } }), 'T3 Code', 'T3 Code picked and not here is named, so the offer reads "T3 Code isn’t on this Mac. Claude Code is."');
-    assert.equal(goneAgent(base), null);
+  test('skills ranked by use: the most used first, and how many stayed quiet', () => {
+    const usage = { skills: { tdd: { uses: 2, last: '' }, 'bald-mode': { uses: 9, last: '' }, compact: { uses: 4, last: '' } } };
+    assert.deepEqual(rankByUse(['architect', 'bald-mode', 'tdd', 'why'], usage), { used: [{ name: 'bald-mode', uses: 9 }, { name: 'tdd', uses: 2 }], quiet: 2 });
   });
 
-  test('first eval: skills that start a workflow first, then by name, eight at most', () => {
-    const picks = firstEvalPicks(['architect', 'deslop', 'bald-mode', 'tdd', 'why'], [{ kind: 'playbook', skill: 'bald-mode' }, { kind: 'built', skill: 'tdd' }, { kind: 'skill', skill: 'why' }], 4);
-    assert.deepEqual(picks, ['bald-mode', 'architect', 'deslop', 'tdd']);
+  test('the first check offers your most used skills first, then by name, six at most', () => {
+    const usage = { skills: { tdd: { uses: 2, last: '' }, why: { uses: 5, last: '' } } };
+    assert.deepEqual(checkPicks(['architect', 'deslop', 'bald-mode', 'tdd', 'why'], usage, 4), ['why', 'tdd', 'architect', 'bald-mode']);
+    assert.deepEqual(checkPicks(['b', 'a'], undefined), ['a', 'b'], 'no logs: by name');
   });
 
   test('Enter moves on from the page or a picked radio, never from a button or a field', () => {

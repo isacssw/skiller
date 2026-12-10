@@ -17,6 +17,8 @@ export default async ({ page, assert, shot, run, log }) => {
   const server = teamServer(run, serverHome);
   const peer = peerAt(benHome);
   const nav = (name) => page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: new RegExp(`^${name}`) });
+  // The Inbox is a button on Skills' strip while something waits on you.
+  const toInbox = async () => { await nav('Skills').click(); await page.getByTestId('inbox-strip').click(); };
   const tile = page.getByTestId('team-tile');
   const is = (testid, text) => page.getByTestId(testid).filter({ hasText: typeof text === 'string' ? new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) : text });
   const table = page.getByRole('table', { name: 'Skills' });
@@ -36,14 +38,15 @@ export default async ({ page, assert, shot, run, log }) => {
     assert.equal(peer('share', 'review-guide').number, 1, 'Ben shares review-guide: proposal #1');
 
     // --- Connect: the address and code, then the three words, then They match.
-    await assert.visible(page.getByTestId('overview-summary'), 'the app starts on the Overview');
+    await assert.visible(page.getByTestId('skills-strip'), 'the app starts on Skills');
     await connectApp({ page, assert, server, member: 'ana', shot });
     await assert.visible(is('team-detail', 'up'), 'the Team tile says acme · up');
     await assert.visible(page.getByRole('status', { name: 'Toast' }).getByText('Connected. Nothing on this Mac was shared.'), 'connecting shared nothing');
 
     // --- Inbox: Ben's share to review, its diff, Approve.
-    await assert.visible(is('inbox-count', '1'), 'the Inbox count: 1 to act on');
-    await nav('Inbox').click();
+    await nav('Skills').click();
+    await assert.visible(is('inbox-count', '1'), 'Skills\' strip: the Inbox, 1 to act on');
+    await toInbox();
     await assert.visible(is('inbox-summary', '1 to act on'), 'Inbox: 1 to act on');
     const item = page.getByTestId('inbox-item').filter({ hasText: '#1 Share · review-guide' });
     await assert.visible(item, 'the item: #1 Share · review-guide, by Ben');
@@ -53,7 +56,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await shot('inbox');
     await detail.getByRole('button', { name: 'Approve' }).click();
     await assert.hidden(item, 'approved, #1 leaves the Inbox', 10000);
-    await assert.visible(is('inbox-summary', 'Nothing to act on'), 'the count covers only what you can act on: nothing now');
+    await assert.visible(is('inbox-summary', 'Nothing here.'), 'the count covers only what you can act on: nothing now');
 
     // --- Share from a skill's drawer: exactly which files leave this Mac.
     await nav('Skills').click();
@@ -84,7 +87,7 @@ export default async ({ page, assert, shot, run, log }) => {
 
     // --- Ben suggests a change; Ana approves it; Update v2 → Diff & update → Apply.
     assert.equal(peer('suggest', 'review-guide', 'Check the tests too.').number, 3, 'Ben suggests a change: #3');
-    await nav('Inbox').click();
+    await toInbox();
     const suggestion = page.getByTestId('inbox-item').filter({ hasText: '#3 Suggestion · review-guide' });
     await suggestion.click();
     await assert.visible(page.getByTestId('proposal-detail').getByText('Check the tests too.'), 'the suggestion\'s diff', 15000);
@@ -122,7 +125,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await sd.getByRole('button', { name: 'Suggest change' }).click();
     await assert.visible(teamRow('review-guide').getByText('INSTALLED V3'), 'her own change, published directly, is installed v3 here', 15000);
     assert.equal(await teamRow('review-guide').getByText(/local edits/).count(), 0, 'not v2 with local edits');
-    await nav('Inbox').click();
+    await toInbox();
     await assert.visible(page.getByTestId('inbox-item').filter({ hasText: 'Suggestion · review-guide' }).first(), 'the Inbox has loaded');
     assert.equal(await page.getByTestId('inbox-item').filter({ hasText: 'Update review-guide' }).count(), 0, 'no Update item for her own change');
     await shot('own-change-current');
@@ -153,7 +156,7 @@ export default async ({ page, assert, shot, run, log }) => {
     // --- A local edit on v3, then the update to v4: Diff & update names the edits; Apply sends the old copy to the Trash.
     fs.appendFileSync(anaFile, 'LOCAL-EDIT\n');
     await page.getByRole('button', { name: 'Rescan' }).click();
-    await nav('Inbox').click();
+    await toInbox();
     await page.getByRole('radiogroup', { name: 'Inbox filter' }).getByRole('radio', { name: /^Updates/ }).click();
     const upd = page.getByTestId('inbox-item').filter({ hasText: 'Update review-guide' });
     await assert.visible(upd.getByText('team v4 · here v3 · local edits'), 'the update says: team v4 · here v3 · local edits', 15000);
@@ -175,7 +178,7 @@ export default async ({ page, assert, shot, run, log }) => {
 
     // --- Keep as a private fork: Ben's change on v4 is approved (v5); Ana's copy has an edit; she keeps it.
     assert.equal(peer('suggest', 'review-guide', 'BEN-AGAIN').number, 7, 'Ben suggests again, on v4: #7');
-    await nav('Inbox').click();
+    await toInbox();
     await page.getByRole('radiogroup', { name: 'Inbox filter' }).getByRole('radio', { name: /^All/ }).click();
     await page.getByTestId('inbox-item').filter({ hasText: '#7 Suggestion · review-guide' }).click();
     await page.getByTestId('proposal-detail').getByRole('button', { name: 'Approve' }).click();

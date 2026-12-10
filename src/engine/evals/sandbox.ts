@@ -39,18 +39,18 @@ export const sandboxAvailable = (): boolean => process.platform === 'darwin' && 
  * rare; on Linux there is no sandbox yet. Either way nothing runs unsandboxed instead.
  */
 export const NO_SANDBOX = IS_MAC ? {
-  trial: 'Skiller runs trials only inside macOS sandbox-exec, which this machine doesn\'t have.',
-  reference: 'macOS sandbox-exec is not available, so the reference was not run.',
-  acp: 'Skiller runs an ACP agent only inside macOS sandbox-exec, which this machine doesn\'t have.',
-  draft: 'Skiller drafts with an ACP agent only inside macOS sandbox-exec, which this machine doesn\'t have.',
-  blocked: 'This machine has no macOS sandbox-exec, so Skiller won\'t run anything.',
+  trial: 'No macOS sandbox-exec on this Mac, so nothing runs.',
+  reference: 'No macOS sandbox-exec, so the reference didn\'t run.',
+  acp: 'No macOS sandbox-exec on this Mac, so the agent can\'t run.',
+  draft: 'No macOS sandbox-exec on this Mac, so the agent can\'t draft.',
+  blocked: 'No macOS sandbox-exec on this Mac, so nothing runs.',
   notice: 'No macOS sandbox-exec here: runs are refused.',
 } : {
-  trial: 'Skiller doesn\'t run trials on Linux yet: it runs an agent only inside a sandbox, and it has none for Linux.',
-  reference: 'Skiller has no sandbox for Linux yet, so the reference was not run.',
-  acp: 'Skiller runs an ACP agent only inside a sandbox, and it has none for Linux yet. Draft with T3 Code instead.',
-  draft: 'Skiller drafts with an ACP agent only inside a sandbox, and it has none for Linux yet. Draft with T3 Code instead.',
-  blocked: 'Skiller has no sandbox for Linux yet, so it won\'t run anything here.',
+  trial: 'No sandbox on Linux yet, so trials don\'t run.',
+  reference: 'No sandbox on Linux yet, so the reference didn\'t run.',
+  acp: 'No sandbox on Linux yet for this agent. Draft with T3 Code.',
+  draft: 'No sandbox on Linux yet for this agent. Draft with T3 Code.',
+  blocked: 'No sandbox on Linux yet, so nothing runs.',
   notice: 'No sandbox on Linux yet: runs are refused.',
 };
 

@@ -25,13 +25,14 @@ export function teamTile(status: TeamStatus, now: Date): TeamTileView {
     case 'up': return { dot: 'up', label: status.team, detail: 'up', action: 'settings' };
     case 'connecting': return { dot: 'off', label: status.team, detail: 'connecting…', action: 'settings' };
     case 'offline': return { dot: 'off', label: status.team, detail: `offline · synced ${ago(status.syncedAt, now)}`, action: 'retry' };
+    case 'mismatch': return { dot: 'off', label: status.team, detail: 'other version', action: 'settings' };
     case 'not-paired': return { dot: 'off', label: status.team, detail: 'not paired', action: 'pair' };
   }
 }
 
 /** What Connect checks before it asks the server anything: an address and a 6-character code. */
 export function connectProblem(address: string, code: string): string | null {
-  if (!address.trim()) return 'Type the server\'s address, as skiller server pair printed it.';
+  if (!address.trim()) return 'Type the server\'s address.';
   if (code.replace(/[\s-]/g, '').length !== 6) return 'The code is the 6 characters skiller server pair printed, like K7Q-4MX.';
   return null;
 }

@@ -4,13 +4,13 @@ import { flow, nav } from './lib.mjs';
 const REPO_ENGINE = new URL('../../../../src/engine/index.ts', import.meta.url);
 
 export const useCase = {
-  id: '11',
+  id: '12',
   title: 'Delete a skill, undo it, and read its history',
   who: 'A developer cleaning up skills they no longer use.',
   goal: 'Delete a skill knowing exactly what goes where, then change their mind and undo.',
   preconditions: 'The sample home plus standup-notes, a skill created earlier with Skiller (its source in ~/.skiller/sources, linked for ~/.agents and Claude Code).',
   steps: [
-    'In Skills, open standup-notes and click Delete….',
+    'In Skills, open standup-notes, then Installs, and click Delete….',
     'Choose Move the source to the Trash, and click Preview.',
     'Read every path that will change, and the workflows that use it.',
     'Click Delete, then Done: standup-notes leaves the list.',
@@ -50,6 +50,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await nav(page, 'Skills').click();
   await row('standup-notes').click();
+  await detail.getByRole('tab', { name: 'Installs' }).click();
   await detail.getByRole('button', { name: 'Delete…' }).click();
   await assert.visible(del, 'the Delete dialog opens');
 
@@ -83,6 +84,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await row('architect').click();
+  await detail.getByRole('tab', { name: 'Installs' }).click();
   await detail.getByRole('button', { name: 'Delete…' }).click();
   await assert.visible(del.getByTestId('delete-source-note').getByText(/Skiller didn't make .*: it stays, read-only/), 'architect\'s source stays read-only');
   await say('Skiller only ever trashes a source it made itself.');

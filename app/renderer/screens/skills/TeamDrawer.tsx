@@ -94,8 +94,8 @@ function SuggestDialog({ name, team, onClose, onDone }: { name: string; team: Te
         <div className="mt-4 space-y-4">
           <FileDiffs diffs={view.diff} label="Your change" empty="Your copy is the same as the team version." />
           {view.runs.length ? (
-            <label className="block text-xs font-medium text-fog">Eval evidence
-              <Select aria-label="Eval evidence" value={runId} onChange={(e) => setRunId(e.target.value)} className="mt-1 w-full">
+            <label className="block text-xs font-medium text-fog">Deep check evidence
+              <Select aria-label="Deep check evidence" value={runId} onChange={(e) => setRunId(e.target.value)} className="mt-1 w-full">
                 <option value="">None</option>
                 {view.runs.map((r) => <option key={r.runId} value={r.runId}>{r.label}</option>)}
               </Select>

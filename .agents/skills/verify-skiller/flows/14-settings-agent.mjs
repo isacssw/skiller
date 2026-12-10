@@ -2,22 +2,22 @@ import { reseedDemo } from './demo-home.mjs';
 import { flow } from './lib.mjs';
 
 export const useCase = {
-  id: '13',
-  title: 'Choose the agent that drafts evals and runs trials',
-  who: 'A developer setting up evals for the first time.',
+  id: '14',
+  title: 'Choose the agent that runs your checks',
+  who: 'A developer about to check a skill for the first time.',
   goal: 'See which agent Skiller uses for drafting, trials and grading, which agents are installed, and what the sandbox covers.',
   preconditions: 'The sample home. Skiller is set to the scripted demo agent ("Scripted agent"), so nothing real runs; no other agent is installed in the sandbox.',
   steps: [
     'Open Settings › Agent.',
-    'Read the Built-in agent card: who drafts evals and runs trials, the backend, and the agents on this Mac.',
-    'Pick Codex in the Agent list: it is marked not installed, with what is missing beside it.',
+    'Read the Built-in agent card: the agent in use, the backend, and the agents on this Mac.',
+    'Pick Codex in the Agent list: it is marked not installed.',
     'Pick Scripted agent again and set the model field.',
     'Click Save.',
     'Open the Sandbox section and read what it covers.',
   ],
   expected: [
     'The card names the agent in use and lists each agent with installed or what is missing.',
-    'An agent that is not installed is marked "not installed", and its row says which command it needs, with no hover.',
+    'An agent that is not installed is marked "not installed" on its row, with no hover.',
     'Save keeps the choice.',
     'The Sandbox section says trials run in macOS sandbox-exec, with no network beyond the trial\'s own ports.',
   ],
@@ -45,11 +45,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await card.getByLabel('Agent', { exact: true }).selectOption('codex');
   const codex = card.getByRole('list', { name: 'Agents on this Mac' }).getByRole('listitem').filter({ hasText: 'Codex' });
   await assert.visible(codex.getByText('not installed'), 'Codex: not installed on this Mac');
-  const reason = codex.getByTestId('agent-missing');
-  await assert.visible(reason, 'and its row says what is missing, with no hover');
-  const why = (await reason.innerText().catch(() => '')).trim();
-  assert.ok(/Install|needs|can't find/i.test(why), `the reason is in words: "${why}"`);
-  await say(`Codex's row says: ${why}`);
+  assert.equal(await codex.getByTestId('agent-missing').count(), 0, 'the badge says it alone: no extra sentence');
+  await say("Codex's row says: not installed");
   await shot('missing');
 
   await step();
@@ -58,7 +55,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await card.getByRole('button', { name: 'Save' }).click();
-  await assert.visible(card.getByRole('status').getByText('Saved. The next session uses it.'), 'Saved; the next session uses it');
+  await assert.visible(card.getByRole('status').getByText('Saved.', { exact: true }), 'Saved');
 
   await step();
   await card.getByRole('group', { name: 'Sandbox' }).locator('summary').click();

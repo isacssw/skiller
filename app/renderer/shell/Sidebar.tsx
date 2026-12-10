@@ -1,19 +1,16 @@
 import { useEffect, useState } from 'react';
 import type { TeamStatus } from '../../../src/engine/types.ts';
-import { BrandMark, cx, Icon, LiveDot, type IconName, WORDS } from '../ui/index.ts';
+import { BrandMark, cx, Icon, type IconName, WORDS } from '../ui/index.ts';
 import { SCREENS, type Screen } from './nav.logic.ts';
 import { teamTile } from './team.logic.ts';
 import { UpdateRow } from './UpdateRow.tsx';
 
-/** The five places. Settings sits in the footer. */
+/** Skills is the one place; Settings sits in the footer. A skill's Map, a Deep check and the Inbox open from Skills. */
 const PLACES = SCREENS.filter((s) => s.id !== 'settings');
 
-export function Sidebar({ screen, onScreen, onTeamSettings, inbox, live = 0, inboxWords, team, scannedAt, home, loading, onRescan, onQuickJump, onConnect, onTeamRetry }: {
-  screen: Screen; onScreen: (screen: Screen) => void; onTeamSettings: () => void; inbox: number;
-  /** Runs going now: Evals shows a live mark while any is. */
-  live?: number;
-  /** What the badge counts, in words ("2 eval drafts to review"): its label and tooltip. */
-  inboxWords: string; team: TeamStatus | undefined; onConnect: () => void; onTeamRetry: () => void;
+export function Sidebar({ screen, onScreen, onTeamSettings, team, scannedAt, home, loading, onRescan, onQuickJump, onConnect, onTeamRetry }: {
+  screen: Screen; onScreen: (screen: Screen) => void; onTeamSettings: () => void;
+  team: TeamStatus | undefined; onConnect: () => void; onTeamRetry: () => void;
   scannedAt?: string; home?: string; loading: boolean; onRescan: () => void; onQuickJump: () => void;
 }) {
   const item = (on: boolean) => cx(
@@ -35,20 +32,20 @@ export function Sidebar({ screen, onScreen, onTeamSettings, inbox, live = 0, inb
       </button>
       <nav className="flex flex-col gap-0.5 px-3" aria-label="Places">
         {PLACES.map((p) => {
-          const on = screen === p.id;
+          // The views opened from Skills keep Skills marked: they are inside it.
+          const on = screen === p.id || (p.id === 'skills' && screen !== 'settings');
           return (
             <button key={p.id} type="button" onClick={() => onScreen(p.id)} aria-current={on ? 'page' : undefined} className={item(on)}>
               <Icon name={p.id as IconName} className={on ? 'text-bone' : 'text-grave'} />
               {p.label}
-              {p.id === 'evals' && live > 0 ? <span className="ml-auto inline-flex" data-testid="evals-live" role="img" aria-label={live === 1 ? 'An eval is running' : `${live} evals running`} title={live === 1 ? 'An eval is running' : `${live} evals running`}><LiveDot /></span> : null}
-              {p.id === 'inbox' && inbox > 0 ? <span className="ml-auto min-w-5 rounded-full bg-blood px-1.5 text-center text-[11px] leading-[18px] font-semibold text-white" data-testid="inbox-count" aria-label={inboxWords} title={inboxWords}>{inbox}</span> : null}
             </button>
           );
         })}
       </nav>
       <div className="mt-auto space-y-0.5 px-3 pb-3">
         <UpdateRow compact />
-        <TeamTile team={team} onConnect={onConnect} onRetry={onTeamRetry} onSettings={onTeamSettings} />
+        {/* A team shows here once connected; Connect is in Settings › Team. */}
+        {team && team.state !== 'unpaired' ? <TeamTile team={team} onConnect={onConnect} onRetry={onTeamRetry} onSettings={onTeamSettings} /> : null}
         <button type="button" onClick={() => onScreen('settings')} aria-current={screen === 'settings' ? 'page' : undefined} className={item(screen === 'settings')}>
           <Icon name="settings" className={screen === 'settings' ? 'text-bone' : 'text-grave'} />
           Settings

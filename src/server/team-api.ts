@@ -10,9 +10,11 @@ import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseFrontmatter } from '../core/frontmatter.ts';
 import { hashFolder } from '../core/hash.ts';
+import { listWorkflows } from '../core/workflow.ts';
 import { isNumber, isRecord, isString } from '../lib/guards.ts';
 import type { Engine } from '../engine/index.ts';
 import type { EvalTarget } from '../engine/types.ts';
+import { isYours } from '../engine/records.ts';
 import { checkContent, DraftError, latestSuite, readSuite, suiteDigest, suiteIdFor, suiteVersions, writeSuite } from '../engine/evals/suite.ts';
 import type { EvalSuite, Member, Proposal, ProposalEvidence, Role, TeamSkill, TeamVersion } from '../engine/model.ts';
 import {
@@ -447,7 +449,7 @@ export function createTeamApi(o: TeamApiOptions) {
         t2.settings.evalRunners = allowed ? [...others, id] : others;
         return { ...t2.settings, name: target.name };
       });
-      record(m, `${allowed ? 'allowed' : 'stopped allowing'} ${settings.name} to run team evals`, `member:${id}`);
+      record(m, `${allowed ? 'allowed' : 'stopped allowing'} ${settings.name} to run team deep checks`, `member:${id}`);
       events.publish('settings', id);
       return { agentKind: settings.agentKind, agentLabel: settings.agentLabel, evalRunners: settings.evalRunners };
     },
@@ -503,8 +505,11 @@ export function createTeamApi(o: TeamApiOptions) {
       if (!kind || !isString(t.id)) throw new Error('target is a skill or a workflow.');
       return relative(await engine.scores({ kind, id: t.id } satisfies EvalTarget));
     },
-    // Workflows from the shared skills' files. A workflow someone built stays on their Mac: never served.
-    workflows: async () => relative((await engine.workflows()).filter((w) => w.kind !== 'built')),
+    // Every shared skill and its playbooks, to read and score. A workflow someone built stays on their Mac: never served.
+    workflows: async () => {
+      const scan = await engine.scan();
+      return relative(listWorkflows(scan, scan.skills.filter(isYours).map((s) => s.name)));
+    },
     workflow: async (_m, args) => {
       const entry = arg(args, 'entry');
       if (entry.startsWith('built:')) throw new Error('The team server serves workflows from shared skills only.');

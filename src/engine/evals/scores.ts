@@ -143,9 +143,9 @@ export function scorePoint(run: Run, suite: EvalSuite | null, trials: Trial[]): 
   if (status === 'partial') why = run.status === 'interrupted' ? 'A partial run: it never counts as passing evidence.' : 'Still running.';
   else if (status === 'errored') why = 'Every trial errored: nothing ran to an outcome.';
   else if (m.scope === 'one') why = 'A one-trial run: a smoke test, not evidence.';
-  else if (policy === null) why = `Skiller no longer has ${m.suite.id} v${m.suite.version}, so its pass policy is unknown.`;
-  else if (completion.ran * 2 < completion.scheduled) why = `Only ${completion.ran} of ${completion.scheduled} trials ran; the rest errored. Too few to judge.`;
-  else if (rubric.incomplete && meets) why = 'Rubric incomplete: a required criterion is unknown, so it can\'t say the suite passed.';
+  else if (policy === null) why = `${m.suite.id} v${m.suite.version} is gone, so its pass policy is unknown.`;
+  else if (completion.ran * 2 < completion.scheduled) why = `Only ${completion.ran} of ${completion.scheduled} trials ran: too few to judge.`;
+  else if (rubric.incomplete && meets) why = 'Rubric incomplete: a required criterion is unknown.';
   else verdict = meets ? 'pass' : 'fail';
   return {
     run: m.id, number: m.number, date: m.createdAt, status,
@@ -154,6 +154,7 @@ export function scorePoint(run: Run, suite: EvalSuite | null, trials: Trial[]): 
     passAt3: k.passAt, passHat3: k.passHat,
     cohort: cohortOf(run),
     verdict, why,
+    ...(m.scope === 'one' ? { smoke: true as const } : {}),
     revisions: m.revisions,
   };
 }
@@ -192,13 +193,13 @@ export function taskTallies(trials: Trial[]): TaskTally[] {
 export const taskPasses = (t: Pick<TaskTally, 'passed' | 'ran'>): boolean => t.ran > 0 && t.passed * 2 > t.ran;
 
 /**
- * Compares a run with the previous comparable one: the latest earlier complete run in the same cohort (partial runs
- * compare against it too, and say so). Otherwise it says why the runs aren't directly comparable.
+ * Compares a run with the previous comparable one: the latest earlier complete run in the same cohort, never a one-trial
+ * smoke test (partial runs compare against it too, and say so). Otherwise it says why the runs aren't directly comparable.
  */
 export function compareWith(point: ScorePoint, trials: Trial[], earlier: { point: ScorePoint; trials: Trial[] }[]): Comparison {
   const before = earlier.filter((e) => e.point.date < point.date || (e.point.date === point.date && e.point.number < point.number))
     .sort((a, b) => b.point.number - a.point.number);
-  const same = before.find((e) => e.point.cohort === point.cohort && e.point.status === 'complete');
+  const same = before.find((e) => e.point.cohort === point.cohort && e.point.status === 'complete' && !e.point.smoke);
   if (!same) {
     const last = before.find((e) => e.point.status !== 'errored');
     if (!last) return { comparable: false, reason: 'Not directly comparable: no earlier run of this suite.', first: true };

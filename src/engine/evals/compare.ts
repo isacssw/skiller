@@ -270,7 +270,7 @@ export function compareSides({ before, after, thresholds, finished }: {
     };
   });
   const unused = [b, a].filter((x): x is CompareSide => x !== null && x.skillsLoaded.of > 0 && x.skillsLoaded.trials === 0).map((x) => `#${x.number}`);
-  const warning = unused.length ? `No trial in run ${[...new Set(unused)].join(' or ')} loaded any of the suite's skills, so it measured the bare agent, not your skills. Make each task's prompt start the workflow the way you would.` : null;
+  const warning = unused.length ? `No trial in run ${[...new Set(unused)].join(' or ')} loaded the suite's skills: it measured the bare agent. Make each task's prompt start the workflow.` : null;
   const empty = { changed: [], flipped: [], warning, better: [], worse: [] };
   if (!b || !a || !before || !after || b.run === a.run) {
     const next = finished === 0 ? 'Run the suite once to get a baseline.' : 'Change a skill, then run the suite again.';

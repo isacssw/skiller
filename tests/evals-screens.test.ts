@@ -7,7 +7,7 @@ import { criterionScores } from '../src/engine/evals/scores.ts';
 import type { Workflow } from '../src/core/types.ts';
 import type { Trial } from '../src/engine/model.ts';
 import {
-  approvalCheckLines, changedLabel, checkSummary, criterionCells, criterionLine, criterionName, latestRunLine, limitsLine, namesLine, noticeLabel, qaProofLine, runRowStatus, testRepoLines, toolsWords, trialsTotal, withoutRepeats,
+  approvalCheckLines, changedLabel, checkSummary, countsLine, criterionCells, criterionLine, criterionName, latestRunLine, limitsLine, namesLine, noticeLabel, qaProofLine, runRowStatus, testRepoLines, toolsWords, trialsTotal, withoutRepeats,
 } from '../app/renderer/screens/evals/evals.logic.ts';
 import { DRAFT_SIZES, draftTasks } from '../app/renderer/ui/draft-size.logic.ts';
 import { toolWords } from '../src/engine/evals/suite.ts';
@@ -20,8 +20,8 @@ test('Approve lists the code checks in the run page\'s words, and says when QA p
     { check: 'qa-proof', text: 'QA proof attached · 3 of 5 tasks' },
   ]);
   assert.equal(qaProofLine(checks).required, true);
-  assert.match(qaProofLine(checks).text, /^QA proof is required: .*test output.*or the trial fails\.$/);
-  assert.deepEqual(qaProofLine([{ check: 'hidden-tests', tasks: 5 }]), { text: 'QA proof isn\'t checked: no task asks the agent to prove it QA\'d its fix.', required: false });
+  assert.match(qaProofLine(checks).text, /^QA proof required: .*test output, or the trial fails\.$/);
+  assert.deepEqual(qaProofLine([{ check: 'hidden-tests', tasks: 5 }]), { text: 'QA proof isn\'t checked.', required: false });
 });
 
 test('a run sums up each code check over its trials, so work done shows apart from a failed QA proof', () => {
@@ -40,12 +40,9 @@ test('a run sums up each code check over its trials, so work done shows apart fr
 
 test('Eval Studio says what the test repository is and why trials run there, before and after a draft lands', () => {
   const task = { fixture: { repo: 'bug-fix-eval', commit: 'x', reset: '' } };
-  assert.deepEqual(testRepoLines([task, task]), [
-    'Trials run on bug-fix-eval, a small test repository that comes with Skiller, with hidden tests the agent never sees.',
-    'Each trial gets a fresh copy, so every run is graded the same way and your own code is never touched.',
-  ]);
-  assert.equal(testRepoLines([])[0], 'Trials run on a small test repository that comes with Skiller, with hidden tests the agent never sees.');
-  assert.match(testRepoLines([task, { fixture: { ...task.fixture, repo: 'other' } }])[0], /^Trials run on bug-fix-eval, other, small test repositories that come with Skiller/);
+  assert.deepEqual(testRepoLines([task, task]), ['A small test repo with hidden tests.', 'Each trial gets a fresh copy; your code is never touched.'], 'one repository, named beside the ⓘ, not again in it');
+  assert.equal(testRepoLines([])[0], 'A small test repo with hidden tests.');
+  assert.equal(testRepoLines([task, { fixture: { ...task.fixture, repo: 'other' } }])[0], 'Small test repos with hidden tests.');
 });
 
 test('Draft eval offers a quick draft of 3 tasks beside the full one, which leaves the count to the agent', () => {
@@ -140,11 +137,15 @@ test('status reads as a glyph and a short label: a changed skill, a run row, a n
   assert.deepEqual(runRowStatus({ status: 'complete', partial: false, counts }), { glyph: '✗', tone: 'blood', text: '0/2' });
   assert.deepEqual(runRowStatus({ status: 'complete', partial: false, counts: { ...counts, passed: 2, failed: 0 } }), { glyph: '✓', tone: 'bone', text: '2/2' });
   assert.deepEqual(runRowStatus({ status: 'running', partial: false, counts: { ...counts, completed: 1 } }), { glyph: '●', tone: 'fog', text: '1 of 2 done' });
+  const nine = { scheduled: 9, completed: 9, passed: 7, failed: 2, infraErrors: 0 };
+  assert.deepEqual(runRowStatus({ status: 'complete', partial: false, counts: nine, verdict: 'pass', smoke: false }), { glyph: '✓', tone: 'bone', text: 'Pass · 7/9' }, '7/9 against a 70% policy reads as the run page does: a pass');
+  assert.deepEqual(runRowStatus({ status: 'complete', partial: false, counts: { ...counts, passed: 1, completed: 1 }, verdict: null, smoke: true }), { glyph: '○', tone: 'fog', text: 'Smoke test · 1/1' });
+  assert.deepEqual(runRowStatus({ status: 'complete', partial: false, counts: { ...nine, passed: 8, failed: 1 }, verdict: null, smoke: false }), { glyph: '○', tone: 'fog', text: 'No verdict · 8/9' }, 'unjudged: never a red ✗');
   assert.deepEqual(runRowStatus({ status: 'interrupted', partial: true, counts: { ...counts, completed: 1, passed: 1 } }), { glyph: '○', tone: 'grave', text: 'Stopped · 1 of 2 ran' }, 'a partial run is never a ✓, and never reads as 1/1');
   assert.deepEqual(latestRunLine([{ number: 2, status: 'complete', partial: false, counts, suite: 's', version: 1 }], new Map([['s', 'Fix a reported bug']])),
     { glyph: '✗', tone: 'blood', text: 'Run #2 · 0 of 2 trials passed · Fix a reported bug' });
   assert.equal(latestRunLine([], new Map()), null);
-  assert.deepEqual(noticeLabel('Changed since drafting: show-me-your-work.'), { label: 'show-me-your-work changed', tip: 'It changed after these tasks were drafted: check they still fit it.' }, 'the tip says what to do, not the label again');
+  assert.deepEqual(noticeLabel('Changed since drafting: show-me-your-work.'), { label: 'show-me-your-work changed', tip: 'Check the tasks still fit it.' }, 'the tip says what to do, not the label again');
   assert.equal(withoutRepeats('This Mac, in the sandbox · Scripted agent · scripted'), 'This Mac, in the sandbox · Scripted agent');
   assert.equal(withoutRepeats('This Mac · Claude Code · opus'), 'This Mac · Claude Code · opus');
   assert.deepEqual(noticeLabel('Not tried yet: Test draft runs each task\'s reference fix once. You can approve without it.'), { label: 'Not tried yet', tip: 'Test draft runs each task\'s reference fix once. You can approve without it.' });
@@ -156,4 +157,10 @@ test('beside Trials per task, the total is short; the sum and its cost sit in th
   assert.equal(trialsTotal(7, 3, null), '= 21 trials');
   assert.equal(trialsTotal(3, 2, { seconds: 120, usd: 0.33, from: 'run' }), '= 6 trials ≈ $1.98, ~12 min');
   assert.equal(trialsTotal(1, 1, null), '= 1 trial');
+});
+
+test('Deep checks counts the team runs it lists, and leaves out a zero', () => {
+  assert.equal(countsLine(1, 0, 0), '1 suite');
+  assert.equal(countsLine(1, 0, 2), '1 suite · 2 team runs', 'never "no runs" beside a list of team runs');
+  assert.equal(countsLine(2, 1, 2), '2 suites · 1 run · 2 team runs');
 });

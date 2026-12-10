@@ -85,7 +85,7 @@ export function createTeam(ctx: TeamContext) {
   const cachePath = join(dir, 'cache.json');
   const revisionsDir = join(dir, 'revisions');
   const probes = new Map<string, { probe: Probe; code: string; until: number }>();
-  let live: { state: 'up' | 'offline' | 'connecting' | 'not-paired'; error: string | null } = { state: 'connecting', error: null };
+  let live: { state: 'up' | 'offline' | 'mismatch' | 'connecting' | 'not-paired'; error: string | null } = { state: 'connecting', error: null };
   let follower: { stop: () => void } | null = null;
   let onChange: (() => void) | null = null;
 
@@ -110,6 +110,8 @@ export function createTeam(ctx: TeamContext) {
   };
 
   const setLive = (state: typeof live.state, error: string | null = null): void => {
+    // A version mismatch stays the reason until the server answers again: a dropped stream while it lasts says nothing new.
+    if (state === 'offline' && live.state === 'mismatch') return;
     const changed = live.state !== state || live.error !== error;
     live = { state, error };
     if (changed) onChange?.();
@@ -118,8 +120,9 @@ export function createTeam(ctx: TeamContext) {
   /** Why team actions are off now, in words, or null when they can go. */
   const offlineReason = (): string | null => {
     const p = paired();
-    if (!p) return 'Not connected to a team. Connect from the Team tile.';
+    if (!p) return 'Not connected to a team. Connect in Settings › Team.';
     if (live.state === 'not-paired') return live.error ?? `${Here} isn't paired with ${p.team} any more. Pair again.`;
+    if (live.state === 'mismatch') return `${live.error ?? 'The app and the server need the same Skiller version.'} Team actions wait until both match.`;
     if (live.state === 'offline') {
       const c = cache();
       return `${p.team} is offline${c ? ` (synced ${ago(c.syncedAt, now())})` : ''}: team actions wait until it's back. ${live.error ?? ''}`.trim();
@@ -130,7 +133,7 @@ export function createTeam(ctx: TeamContext) {
   /** One call to the server. Tracks whether it is up; a refusal keeps the server's own words. */
   const call = async (method: string, args: Record<string, unknown> = {}, timeoutMs?: number): Promise<unknown> => {
     const p = paired();
-    if (!p) throw new Error('Not connected to a team. Connect from the Team tile.');
+    if (!p) throw new Error('Not connected to a team. Connect in Settings › Team.');
     try {
       const value = await clientFor(p).call(method, args, timeoutMs);
       setLive('up');
@@ -141,7 +144,7 @@ export function createTeam(ctx: TeamContext) {
         throw new Error(offlineReason() ?? error.message);
       }
       if (error instanceof NotPaired) setLive('not-paired', error.message);
-      if (error instanceof VersionMismatch) setLive('offline', error.message);
+      if (error instanceof VersionMismatch) setLive('mismatch', error.message);
       throw error;
     }
   };
@@ -217,7 +220,7 @@ export function createTeam(ctx: TeamContext) {
 
   const snapshotOrThrow = (): TeamSnapshot => {
     const c = cache();
-    if (!c) throw new Error('Skiller has no copy of the team yet. Connect, or wait for it to sync.');
+    if (!c) throw new Error('No copy of the team yet. Connect, or wait for it to sync.');
     return c.snapshot;
   };
 
@@ -308,7 +311,7 @@ export function createTeam(ctx: TeamContext) {
       reset: resync,
       state: (s, error) => {
         if (s === 'live') { setLive('up'); resync(); }
-        else if (s === 'offline') setLive('offline', error ?? `Lost ${p.team}. Check that skiller server is running there, and Tailscale (or your SSH tunnel) is up.`);
+        else if (s === 'offline') setLive('offline', error ?? `Lost ${p.team}. Is skiller server running there, and Tailscale (or your SSH tunnel) up?`);
       },
       notPaired: () => setLive('not-paired', `${Here} isn't paired with ${p.team} any more: its device was revoked or you left the team. Pair again.`),
     }, { maxRetryMs: 5000 });
@@ -351,7 +354,7 @@ export function createTeam(ctx: TeamContext) {
 
     teamSync: async (): Promise<TeamView> => {
       if (!paired()) return view();
-      try { await sync(8000); } catch (error) { if (!(error instanceof NotPaired) && live.state !== 'offline') setLive('offline', message(error)); }
+      try { await sync(8000); } catch (error) { if (!(error instanceof NotPaired) && live.state !== 'offline' && live.state !== 'mismatch') setLive('offline', message(error)); }
       if (!follower && onChange) startFollow();
       return view();
     },
@@ -426,7 +429,7 @@ export function createTeam(ctx: TeamContext) {
       const here = localDir(name);
       if (!here) throw new Error(`You have no skill named ${name}.`);
       const { files } = readSkillFiles(here);
-      if (hashEntries(files) !== revision) throw new Error(`${name} changed since the preview. Preview it again: Share sends exactly what it lists.`);
+      if (hashEntries(files) !== revision) throw new Error(`${name} changed since the preview. Preview it again.`);
       const p = await call('propose', { kind: 'share', name, note: note ?? '', files: files.map((f) => ({ path: f.path, data: f.data.toString('base64') })) });
       await afterWrite();
       return proposalOf(isRecord(p) && isString(p.id) ? p.id : '');
@@ -438,7 +441,7 @@ export function createTeam(ctx: TeamContext) {
       const s = snap.skills.find((x) => x.name === name);
       if (!s) throw new Error(`${snap.server.team} has no skill named ${name}.`);
       const here = localDir(name);
-      if (!here) throw new Error(`${name} isn't on ${HERE}: Get a copy first, edit it, then suggest the change.`);
+      if (!here) throw new Error(`${name} isn't on ${HERE}. Get a copy first.`);
       const entry = readLock(home)[name];
       const baseVersion = entry?.provenance.kind === 'team' && entry.provenance.version ? entry.provenance.version : s.version;
       const base = s.versions.find((v) => v.number === baseVersion) ?? s.versions.at(-1);

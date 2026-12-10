@@ -28,18 +28,18 @@ export function itemText(i: InboxItem): { title: string; line: string } {
   switch (i.kind) {
     case 'proposal': {
       const p = i.proposal;
-      const base = p.kind === 'share' ? 'new to the team' : p.kind === 'eval-suite' ? 'eval suite' : `on v${p.baseVersion ?? '?'}`;
+      const base = p.kind === 'share' ? 'new to the team' : p.kind === 'eval-suite' ? 'deep check' : `on v${p.baseVersion ?? '?'}`;
       const why = i.why === 'review' ? `by ${p.authorName}`
         : i.why === 'changes-requested' ? `${p.reviewerName ?? 'A reviewer'} asked for changes`
           : 'waiting for review';
       return { title: `#${p.number} ${KIND_WORD[p.kind]} · ${p.name}`, line: `${base} · ${why}` };
     }
     case 'update': return { title: `Update ${i.skill}`, line: `team v${i.to} · here v${i.from}${i.edits ? ' · local edits' : ''}` };
-    case 'eval-draft': return { title: `Eval draft · ${i.title}`, line: `v${i.version} · waiting for your approval` };
+    case 'eval-draft': return { title: `Deep check draft · ${i.title}`, line: `v${i.version} · waiting for your approval` };
   }
 }
 
 /** The summary line under the title. */
 export function inboxSummary(count: number): string {
-  return count === 0 ? 'Nothing to act on' : `${count} to act on`;
+  return count === 0 ? 'Nothing here.' : `${count} to act on`;
 }

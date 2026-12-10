@@ -11,7 +11,7 @@ import { rev, shortDate } from './scores.logic.ts';
 
 /**
  * Before / after: two runs of the suite side by side, each metric against its threshold, the change, and the
- * verdict on top. Picks default to the baseline (or the first complete run) and the latest complete run.
+ * verdict on top. Picks default to the baseline (or the run before the latest in its cohort, as its run page says "vs #N") and the latest complete run.
  */
 export function ComparePanel({ compare, entry, workflow, passAt, initialOpen, next, onPick, onChanged, onOpenRun, onSkill, onSkillHistory }: {
   compare: RunCompare;
@@ -31,7 +31,7 @@ export function ComparePanel({ compare, entry, workflow, passAt, initialOpen, ne
   /** Opens a skill's drawer on Content, where the agent's proposal shows. */
   onSkill?: ((name: string) => void) | undefined;
   /**
-   * The next step (nextStep): `change` makes Ask the agent to propose a fix the one bone button; `run` leaves it quiet,
+   * The next step (nextStep): `change` makes Propose a fix the one bone button; `run` leaves it quiet,
    * since the header's Run eval leads once a skill changed.
    */
   next: 'change' | 'run' | null;
@@ -74,21 +74,16 @@ export function ComparePanel({ compare, entry, workflow, passAt, initialOpen, ne
       <div className="flex flex-wrap items-center gap-3">
         <Eyebrow className="mb-0">Before / after</Eyebrow>
         <div data-testid="compare-verdict" className="min-w-[20rem] flex-1 basis-[28rem] text-[13px]">
-          {/* The headline is never red: the word and its glyph say it. Only Dropped, under it, is the alarm. */}
+          {/* The headline is never red: the word and its glyph say it. What moved is one click away, in Metrics. */}
           <p data-testid="compare-verdict-head" data-verdict={verdict ?? undefined} className={cx('font-semibold', verdictOf(verdict) && verdict !== 'no change' ? 'text-bone' : 'text-fog')}>{line.head}</p>
-          {line.lines.map((l) => (
-            <p key={l.word} data-testid="compare-verdict-line" data-word={l.word} className={cx('mt-0.5 text-xs', l.word === 'Dropped' ? 'font-medium text-blood-hot' : 'text-fog')}>
-              <span className={cx('font-medium', l.word === 'Dropped' ? '' : 'text-bone')}>{l.word}:</span> {l.text}
-            </p>
-          ))}
         </div>
         {offerAsk ? (
           <>
-            <Button size="sm" tone={next === 'change' ? 'primary' : 'ghost'} onClick={ask} data-testid="compare-ask">Ask the agent to propose a fix…</Button>
+            <Button size="sm" tone={next === 'change' ? 'primary' : 'ghost'} onClick={ask} data-testid="compare-ask">Propose a fix…</Button>
             {editable.length ? <EditMenu skills={editable} onSkill={onSkill} align="left" /> : null}
           </>
         ) : null}
-        <Button size="sm" tone="ghost" onClick={() => setEditing(true)}>Edit thresholds</Button>
+        <Button size="sm" tone="ghost" onClick={() => setEditing(true)}>Thresholds</Button>
         {before ? <Button size="sm" tone="ghost" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{detailsLabel(open, before.number, after?.number)}</Button> : null}
       </div>
       {compare.warning ? <p role="alert" data-testid="compare-warning" className="mt-2 text-xs font-medium text-blood-hot">{compare.warning}</p> : null}
@@ -259,7 +254,7 @@ function ThresholdsDialog({ compare, onClose, onSaved }: { compare: RunCompare; 
     <Dialog label="Edit thresholds" onClose={onClose}>
       <h2 className="text-lg font-semibold">Thresholds · {compare.title}</h2>
       <p className="mb-4 text-xs text-grave">
-        {compare.thresholds.proposal ? 'Skiller\'s proposal: set your own. ' : ''}Changing them never needs the suite approved again.
+        {compare.thresholds.proposal ? 'Skiller\'s proposal: set your own. ' : ''}No re-approval needed.
       </p>
       <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
         {METRICS.map((m) => (
