@@ -207,6 +207,17 @@ export function createChecks(ctx: ChecksContext) {
     } catch (e) { return errorText(e); }
   };
 
+  /** Why Draft can't start here, in a sentence; null when it can. T3 Code drafts outside the sandbox. */
+  const draftBlocked = (): string | null => {
+    try {
+      const choice = chooseAgent(home);
+      if (choice.backend === 't3') return null;
+      if (!sandboxAvailable()) return NO_SANDBOX.acp;
+      const launch = launchFor(choice.agent, {});
+      return 'missing' in launch ? launch.missing : null;
+    } catch (e) { return errorText(e); }
+  };
+
   const view = (skill: string): CheckView => {
     const f = settle(read(skill));
     let current: string | null = null;
@@ -231,6 +242,7 @@ export function createChecks(ctx: ChecksContext) {
       drafting: d ? { status: d.done ? 'drafting' : 'failed', error: d.error } : null,
       agent,
       blocked: blocked(),
+      draftBlocked: draftBlocked(),
       limits: { trials: f.prompts.length, ...CHECK_LIMITS },
       latest,
       last,
@@ -275,6 +287,9 @@ export function createChecks(ctx: ChecksContext) {
     .filter((s) => s.name !== name && !s.builtIn).slice(0, OTHERS_MAX)
     .map((s) => `- ${s.name}: ${s.description.replace(/\s+/g, ' ').slice(0, 200)}`).join('\n');
 
+  /** What a skill copy takes: no .git or node_modules, and no link that leads nowhere (it would stop the copy). */
+  const copyable = (p: string): boolean => !/\/(\.git|node_modules)(\/|$)/.test(p) && existsSync(p);
+
   /** One read-only turn of the drafting agent in a scratch folder: its last reply, or a sentence why not. */
   const oneTurn = async (choice: AgentChoice, workdir: string, title: string, brief: string, signal: AbortSignal): Promise<string> => {
     if (choice.backend === 'acp' && !sandboxAvailable()) throw new Error(NO_SANDBOX.acp);
@@ -318,7 +333,7 @@ export function createChecks(ctx: ChecksContext) {
       const workdir = trialFolder(`check-draft-${skill}`);
       try {
         const choice = chooseAgent(home);
-        cpSync(source, join(workdir, 'skill'), { recursive: true, dereference: true, filter: (p) => !/\/(\.git|node_modules)(\/|$)/.test(p) });
+        cpSync(source, join(workdir, 'skill'), { recursive: true, dereference: true, filter: copyable });
         for (const d of ['home', 'tmp']) mkdirSync(join(workdir, d), { recursive: true });
         writeFileSync(join(workdir, 'others.md'), `${othersMd(skill)}\n`);
         const files = existsSync(join(workdir, 'skill', 'SKILL.md')) ? ['SKILL.md'] : [];
@@ -326,8 +341,17 @@ export function createChecks(ctx: ChecksContext) {
         const reply = await oneTurn(choice, workdir, `Check ${skill}`, draftBrief(skill, s.description, files, 'others.md', had.map((p) => p.text)), controller.signal);
         const drafted = parseCheckDraft(reply);
         const seen = new Set(had.map((p) => p.text.trim().toLowerCase()));
-        const added = drafted.filter((p) => !seen.has(p.text.trim().toLowerCase())).map((p) => ({ ...p, id: `f${p.id}` }));
+        // Fresh ids never collide with the prompts there, even after More prompts twice.
+        const taken = new Set(had.map((p) => p.id));
+        const added = drafted.filter((p) => !seen.has(p.text.trim().toLowerCase())).map((p) => {
+          let id = `f${p.id}`;
+          while (taken.has(id)) id = `f${id}`;
+          taken.add(id);
+          return { ...p, id };
+        });
         if (fresh && added.length === 0) throw new Error('The agent repeated your prompts. Draft again, or write your own.');
+        // A cancel, or prompts saved by hand meanwhile, wins over a draft that finishes late.
+        if (controller.signal.aborted) throw new Error('Stopped.');
         const f = read(skill);
         write({ ...f, prompts: fresh ? [...had, ...added].slice(0, 12) : drafted, draftedBy: choice.label });
         drafting.delete(skill);
@@ -367,7 +391,7 @@ export function createChecks(ctx: ChecksContext) {
     try {
       for (const d of [project, agentHome, temp]) mkdirSync(d, { recursive: true });
       for (const s of input.installs) {
-        for (const folder of ['.claude/skills', '.agents/skills', '.codex/skills']) cpSync(s.dir, join(agentHome, folder, s.name), { recursive: true, dereference: true, filter: (p) => !/\/(\.git|node_modules)(\/|$)/.test(p) });
+        for (const folder of ['.claude/skills', '.agents/skills', '.codex/skills']) cpSync(s.dir, join(agentHome, folder, s.name), { recursive: true, dereference: true, filter: copyable });
       }
       const proxy = await egressProxy(choice.agent.apiHosts, (e) => { if (!e.allowed) input.onRefused(e.target); });
       closeProxy = proxy.close;
@@ -583,6 +607,10 @@ export function createChecks(ctx: ChecksContext) {
     saveCheckPrompts: async ({ skill, prompts }: { skill: string; prompts: CheckPrompt[] }): Promise<CheckView> => {
       skillOf(skill);
       if (running.has(skill)) throw new Error('Wait for the check, or cancel it.');
+      // A draft still running would overwrite what you saved: stop it first.
+      const draftNow = drafting.get(skill);
+      draftNow?.cancel();
+      await draftNow?.done;
       const f = read(skill);
       write({ ...f, prompts: cleanPrompts(prompts) });
       drafting.delete(skill);
@@ -606,10 +634,12 @@ export function createChecks(ctx: ChecksContext) {
     },
     cancelCheck: async (skill: string): Promise<CheckView> => {
       running.get(skill)?.controller.abort();
-      drafting.get(skill)?.cancel();
+      const draftNow = drafting.get(skill);
+      draftNow?.cancel();
       const mine = [...comparing].filter(([k]) => k.startsWith(`${skill}\n`)).map(([, c]) => c);
       for (const c of mine) c.controller.abort();
       await running.get(skill)?.done;
+      await draftNow?.done;
       await Promise.all(mine.map((c) => c.done));
       return view(skill);
     },

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ActionView, CheckCompareView, CheckPick, CheckPrompt, CheckResultView, CheckView, EditProposalView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import { Button, Check, cx, errorText, InfoTip, Input, LiveDot, ProposalPanel } from '../../ui/index.ts';
-import { answerMeta, blankPrompts, canImprove, capLine, compareSetup, delta, headline, IMPROVE_GOAL, outcome, pickWord, progress, runMeta, score, splitLine } from '../../ui/index.ts';
+import { answerMeta, blankPrompts, canImprove, capLine, compareSetup, delta, editPanel, headline, IMPROVE_GOAL, outcome, pickWord, progress, runMeta, score, splitLine } from '../../ui/index.ts';
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave' } as const;
 
@@ -65,7 +65,8 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   const improve = () => {
     setBusy(true);
     setError(undefined);
-    api.proposeEdit({ skill: name, goal: IMPROVE_GOAL, fromCheck: true }).then(setProposal, (e: unknown) => setError(errorText(e))).finally(() => setBusy(false));
+    // A new edit opens its own panel, even after an applied one was re-checked.
+    api.proposeEdit({ skill: name, goal: IMPROVE_GOAL, fromCheck: true }).then((p) => { setCheckedAfter(null); setProposal(p); }, (e: unknown) => setError(errorText(e))).finally(() => setBusy(false));
   };
 
   if (!view) return error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : <p className="text-xs text-grave">Reading the check…</p>;
@@ -78,8 +79,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   const none = view.prompts.length === 0 && !editing;
   const compareOf = (p: CheckPrompt): CheckCompareView | undefined => view.compares.find((c) => c.prompt === p.id && c.text === p.text);
   // An applied edit's panel says "See if it helped: Re-check": one Re-check, not a second under the prompts.
-  const panel = proposal !== undefined && !(checkedAfter !== null && (view.last?.number ?? 0) > checkedAfter && !view.edited);
-  const panelRechecks = panel && checkedAfter !== null;
+  const { show: panel, rechecks: panelRechecks } = editPanel(proposal !== undefined, checkedAfter, view.last?.number ?? 0, view.edited);
 
   return (
     <div className="space-y-4" data-testid="check" role="region" aria-label="Check">
@@ -121,9 +121,9 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
         <div className="space-y-3" data-testid="check-empty">
           <p className="text-sm text-fog">Three prompts should fire {name}, three shouldn't.</p>
           {view.drafting?.status === 'failed' ? <p role="alert" className="text-xs font-medium text-blood-hot" data-testid="check-draft-error">{view.drafting.error}</p> : null}
-          {view.blocked ? <Blocked text={view.blocked} onAgentSettings={onAgentSettings} /> : null}
+          {view.draftBlocked ?? view.blocked ? <Blocked text={view.draftBlocked ?? view.blocked ?? ''} onAgentSettings={onAgentSettings} /> : null}
           <div className="flex flex-wrap gap-2">
-            <Button tone="primary" disabled={busy || view.blocked !== null} onClick={() => act(api.draftCheck(name))}>{view.drafting?.status === 'failed' ? 'Draft again' : 'Draft 6 prompts'}</Button>
+            <Button tone="primary" disabled={busy || view.draftBlocked !== null} onClick={() => act(api.draftCheck(name))}>{view.drafting?.status === 'failed' ? 'Draft again' : 'Draft 6 prompts'}</Button>
             <Button tone="ghost" onClick={() => setEditing(blankPrompts())}>Write my own</Button>
           </div>
         </div>
@@ -203,7 +203,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
             )}
             <Button tone="ghost" onClick={() => setEditing(view.prompts)}>Edit</Button>
             {/* After a score, six new prompts beside these: a re-check then tests more than the examples an edit came from. */}
-            {view.last && view.prompts.length <= 6 ? <Button tone="ghost" disabled={busy || view.blocked !== null} onClick={() => act(api.draftCheck(name, { fresh: true }))} title="Six new prompts beside these." data-testid="check-fresh">More prompts</Button> : null}
+            {view.last && view.prompts.length <= 6 ? <Button tone="ghost" disabled={busy || view.draftBlocked !== null} onClick={() => act(api.draftCheck(name, { fresh: true }))} title="Six new prompts beside these." data-testid="check-fresh">More prompts</Button> : null}
             <span className="text-[11px] text-grave" data-testid="check-cap">{capLine(view.limits)}</span>
           </div>
           {view.drafting?.status === 'failed' ? <p role="alert" className="text-xs font-medium text-blood-hot" data-testid="check-fresh-error">{view.drafting.error}</p> : null}

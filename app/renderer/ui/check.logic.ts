@@ -120,3 +120,13 @@ export const headline = (r: Pick<CheckRunView, 'right' | 'total' | 'errors'>): {
 /** What a comparison runs in, said on it: an empty folder, plus your other skills on both sides when ticked. */
 export const compareSetup = (others: number): string =>
   others > 0 ? `Your ${others} other skill${others === 1 ? '' : 's'} on both sides · empty folder, read and search only` : 'Empty folder, read and search only';
+
+/**
+ * Whether the Check tab shows the edit's panel. An applied edit's panel stays until a Re-check after it answers
+ * whether it helped (and the skill wasn't edited again); a new edit always shows. `checkedAfter` is the run number the
+ * edit was applied on, null for an edit not yet applied.
+ */
+export function editPanel(open: boolean, checkedAfter: number | null, lastRun: number, edited: boolean): { show: boolean; rechecks: boolean } {
+  const show = open && !(checkedAfter !== null && lastRun > checkedAfter && !edited);
+  return { show, rechecks: show && checkedAfter !== null };
+}

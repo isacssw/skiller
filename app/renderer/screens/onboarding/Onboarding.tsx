@@ -450,7 +450,8 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
     const t = setInterval(read, 600);
     return () => clearInterval(t);
   }, [live, read]);
-  const act = (p: Promise<CheckView>) => { setFailed(undefined); p.then(setView, (e: unknown) => setFailed(errorText(e))); };
+  // Draft or Run ends a choice, however the skill was picked (a click, or the arrow keys and Enter).
+  const act = (p: Promise<CheckView>) => { setChoosing(false); setFailed(undefined); p.then(setView, (e: unknown) => setFailed(errorText(e))); };
   const later = () => onDone({ to: 'skills' });
   if (!scan && error) return <><Primary label="Finish" run={later} /><ScanFailed error={error} loading={loading} onRescan={onRescan} /></>;
   if (!scan || !usageRead) return <><Primary label="Draft 6 prompts" run={() => {}} disabled /><H>Does it fire?</H><Looking text={READING} /></>;

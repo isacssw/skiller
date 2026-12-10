@@ -193,13 +193,13 @@ export function taskTallies(trials: Trial[]): TaskTally[] {
 export const taskPasses = (t: Pick<TaskTally, 'passed' | 'ran'>): boolean => t.ran > 0 && t.passed * 2 > t.ran;
 
 /**
- * Compares a run with the previous comparable one: the latest earlier complete run in the same cohort (partial runs
- * compare against it too, and say so). Otherwise it says why the runs aren't directly comparable.
+ * Compares a run with the previous comparable one: the latest earlier complete run in the same cohort, never a one-trial
+ * smoke test (partial runs compare against it too, and say so). Otherwise it says why the runs aren't directly comparable.
  */
 export function compareWith(point: ScorePoint, trials: Trial[], earlier: { point: ScorePoint; trials: Trial[] }[]): Comparison {
   const before = earlier.filter((e) => e.point.date < point.date || (e.point.date === point.date && e.point.number < point.number))
     .sort((a, b) => b.point.number - a.point.number);
-  const same = before.find((e) => e.point.cohort === point.cohort && e.point.status === 'complete');
+  const same = before.find((e) => e.point.cohort === point.cohort && e.point.status === 'complete' && !e.point.smoke);
   if (!same) {
     const last = before.find((e) => e.point.status !== 'errored');
     if (!last) return { comparable: false, reason: 'Not directly comparable: no earlier run of this suite.', first: true };

@@ -11,7 +11,7 @@ import { rev, shortDate } from './scores.logic.ts';
 
 /**
  * Before / after: two runs of the suite side by side, each metric against its threshold, the change, and the
- * verdict on top. Picks default to the baseline (or the first complete run) and the latest complete run.
+ * verdict on top. Picks default to the baseline (or the run before the latest in its cohort, as its run page says "vs #N") and the latest complete run.
  */
 export function ComparePanel({ compare, entry, workflow, passAt, initialOpen, next, onPick, onChanged, onOpenRun, onSkill, onSkillHistory }: {
   compare: RunCompare;

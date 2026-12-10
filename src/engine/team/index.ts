@@ -120,7 +120,7 @@ export function createTeam(ctx: TeamContext) {
   /** Why team actions are off now, in words, or null when they can go. */
   const offlineReason = (): string | null => {
     const p = paired();
-    if (!p) return 'Not connected to a team. Connect from the Team tile.';
+    if (!p) return 'Not connected to a team. Connect in Settings › Team.';
     if (live.state === 'not-paired') return live.error ?? `${Here} isn't paired with ${p.team} any more. Pair again.`;
     if (live.state === 'mismatch') return `${live.error ?? 'The app and the server need the same Skiller version.'} Team actions wait until both match.`;
     if (live.state === 'offline') {
@@ -133,7 +133,7 @@ export function createTeam(ctx: TeamContext) {
   /** One call to the server. Tracks whether it is up; a refusal keeps the server's own words. */
   const call = async (method: string, args: Record<string, unknown> = {}, timeoutMs?: number): Promise<unknown> => {
     const p = paired();
-    if (!p) throw new Error('Not connected to a team. Connect from the Team tile.');
+    if (!p) throw new Error('Not connected to a team. Connect in Settings › Team.');
     try {
       const value = await clientFor(p).call(method, args, timeoutMs);
       setLive('up');

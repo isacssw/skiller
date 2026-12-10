@@ -109,7 +109,12 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await assert.visible(page.getByTestId('tour-prompts'), 'picked again: its six prompts are kept');
   await settle();
   await shot('05-check-drafted');
-  await primary().click();
+  // By keyboard, no click on a skill: Change skill, keep bald-mode focused, press Enter. That runs it, and the list
+  // folds away rather than staying over the run.
+  await page.getByTestId('tour-change-skill').click();
+  await picks.getByRole('radio', { name: /bald-mode/ }).focus();
+  await page.keyboard.press('Enter');
+  await assert.hidden(picks, 'Enter from the list: the list is gone', 10000);
   await assert.visible(page.getByTestId('tour-score'), 'one Run: a score', 60000);
   const scoreText = await page.getByTestId('tour-score').innerText();
   assert.ok(/^\d\/6$/.test(scoreText), `the first real result: ${scoreText}`);

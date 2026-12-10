@@ -259,7 +259,8 @@ export function rubricRow(c: Pick<RunCompare, 'before' | 'after'>): { before: st
   return {
     before: text(c.before?.rubric), after: text(c.after?.rubric),
     change: d === null ? '—' : d === 0 ? 'no change' : `${d > 0 ? '+' : '−'}${Math.abs(d)}`,
-    better: d === null || d === 0 ? null : d > 0,
+    // Coloured only when it moved as much as the headline names (RUBRIC_MOVE): a smaller wobble stays grey.
+    better: d === null || Math.abs(d) < RUBRIC_MOVE ? null : d > 0,
   };
 }
 

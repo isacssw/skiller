@@ -219,7 +219,7 @@ describe('thresholds', () => {
 });
 
 describe('before and after', () => {
-  test('by default: the latest complete run against the first complete one in its cohort, metric by metric', async () => {
+  test('by default: the latest complete run against the one before it in its cohort, metric by metric', async () => {
     const { engine } = seeded();
     // At the suite's 70%, 7/9 passes; held to 80%, it fails.
     assert.equal((await engine.compareRuns({ suiteId: 'bug-fix' })).rows.find((r) => r.key === 'completion')?.afterCheck, 'pass');
@@ -235,6 +235,15 @@ describe('before and after', () => {
     assert.deepEqual([c.verdict, c.reason, c.next], ['hurt', null, null]);
     assert.deepEqual(c.changed, []);
     assert.deepEqual(c.flipped.map((f) => [f.task, `${f.was.passed}/${f.was.ran}`, `${f.now.passed}/${f.now.ran}`, f.to]), [['review-edge-case', '2/3', '1/3', 'fail']]);
+  });
+
+  test('by default, before is the run the after run\'s own page compares with ("vs #N"), not the cohort\'s first', async () => {
+    const { engine, history } = seeded();
+    const id = (n: number) => history.runs[n - 1]?.id ?? '';
+    const c = await engine.compareRuns({ suiteId: 'bug-fix', after: id(3) });
+    assert.deepEqual([c.before?.number, c.after?.number], [2, 3], '#1–#3 are one cohort: #3 says "vs #2"');
+    const partial = await engine.compareRuns({ suiteId: 'bug-fix', after: id(5) });
+    assert.equal(partial.before?.number, 4, 'a partial after run: the counting run before it, never one after it');
   });
 
   test('helped, with the skill that changed; thresholds you set change the passes', async () => {

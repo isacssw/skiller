@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { createEngine, type Engine } from '../src/engine/index.ts';
-import { scorePoint } from '../src/engine/evals/scores.ts';
+import { compareWith, scorePoint } from '../src/engine/evals/scores.ts';
 import { readSuite, runRefusal } from '../src/engine/evals/suite.ts';
 import type { EvalSuite, Run, Trial } from '../src/engine/model.ts';
 import type { ScoreView } from '../src/engine/types.ts';
@@ -201,6 +201,14 @@ describe('score rules', () => {
     assert.deepEqual([smoke.verdict, smoke.smoke], [null, true], 'a one-trial run is a smoke test');
     const errored = scorePoint(runOf('errored', 2), suite, [trial('errored', null), trial('errored', null)]);
     assert.deepEqual([errored.status, errored.verdict], ['errored', null]);
+  });
+  test('a run never compares with a one-trial smoke test before it', () => {
+    const full = { ...runOf('complete', 3), manifest: { ...runOf('complete', 3).manifest, id: 'run-1-full', number: 1, createdAt: '2026-12-01T00:00:00.000Z' } };
+    const smoke = { ...runOf('complete', 1, 'one'), manifest: { ...runOf('complete', 1, 'one').manifest, id: 'run-2-smok', number: 2, createdAt: '2026-12-02T00:00:00.000Z' } };
+    const now = { ...runOf('complete', 3), manifest: { ...runOf('complete', 3).manifest, id: 'run-3-now', number: 3, createdAt: '2026-12-03T00:00:00.000Z' } };
+    const at = (r: Run, t: Trial[]) => ({ point: scorePoint(r, suite, t), trials: t });
+    const c = compareWith(scorePoint(now, suite, [trial('pass')]), [trial('pass')], [at(full, [trial('pass')]), at(smoke, [trial('pass')])]);
+    assert.deepEqual(c.comparable ? c.with.number : c.reason, 1, 'vs #1, not the smoke test #2');
   });
   test('incomplete never claims a pass, but a fail is still a fail', () => {
     assert.equal(scorePoint(runOf('complete', 2), suite, [trial('pass', 'unknown'), trial('pass')]).verdict, null);

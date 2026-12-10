@@ -2,7 +2,7 @@
 // Skills list's Used and Check cells, and the strip's counts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerMeta, canImprove, capLine, checkCell, compareSetup, hasScore, headline, delta, isCoding, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText } from '../app/renderer/ui/check.logic.ts';
+import { answerMeta, canImprove, capLine, checkCell, compareSetup, editPanel, hasScore, headline, delta, isCoding, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText } from '../app/renderer/ui/check.logic.ts';
 import type { CheckResultView, UsageView } from '../src/engine/types.ts';
 
 const result = (state: CheckResultView['state'], should: boolean, right: boolean | null): Pick<CheckResultView, 'state' | 'right' | 'should'> => ({ state, should, right });
@@ -100,4 +100,13 @@ test('Checked: one predicate for the count and the filter', () => {
   assert.equal(hasScore({ skill: 'a', last: { right: 0, total: 2, errors: 2, at }, before: null, running: false, edited: false }), false, 'all errors: not checked');
   assert.equal(hasScore({ skill: 'a', last: { right: 1, total: 2, errors: 1, at }, before: null, running: false, edited: false }), true);
   assert.equal(hasScore(undefined), false);
+});
+
+test('the edit panel: shown until a Re-check after Apply answers it; a new edit shows again', () => {
+  assert.deepEqual(editPanel(true, null, 1, false), { show: true, rechecks: false }, 'proposed, not applied');
+  assert.deepEqual(editPanel(true, 1, 1, true), { show: true, rechecks: true }, 'applied on run #1: Re-check is in the panel');
+  assert.deepEqual(editPanel(true, 1, 2, false), { show: false, rechecks: false }, 'run #2 answers it: the panel folds away');
+  assert.deepEqual(editPanel(true, 1, 2, true), { show: true, rechecks: true }, 'edited again since: the panel stays');
+  assert.deepEqual(editPanel(true, null, 2, false), { show: true, rechecks: false }, 'Improve… again after that: the new edit shows');
+  assert.deepEqual(editPanel(false, null, 2, false), { show: false, rechecks: false });
 });

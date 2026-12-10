@@ -1022,6 +1022,8 @@ export type CheckView = {
   agent: string | null;
   /** Why Run can't start here; null when it can. */
   blocked: string | null;
+  /** Why Draft can't start here; null when it can. T3 Code drafts even where trials can't run. */
+  draftBlocked: string | null;
   limits: { trials: number; secondsEach: number; spendUsd: number; atOnce: number };
   /** The newest run, going or not. */
   latest: CheckRunView | null;

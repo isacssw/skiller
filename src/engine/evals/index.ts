@@ -496,9 +496,13 @@ export function createEvals(ctx: EvalsContext) {
     const stored = readJsonOrNull(baselinePath(suiteId), (v): v is { run: string } => isRecord(v) && isString(v.run));
     const baseline = stored && counting.some((e) => e.metrics.run === stored.run) ? stored.run : null;
     const after = byId(afterId, 'after') ?? counting.at(-1) ?? null;
-    // Without a baseline: the first complete run in the after run's cohort, else the first complete run.
+    // Without a baseline: the run the after run's own page says "vs #N" to, the latest earlier counting run in its
+    // cohort; else the first counting run in that cohort, else the first counting run.
+    const earlier = after ? counting.filter((e) => e.metrics.date < after.metrics.date
+      || (e.metrics.date === after.metrics.date && e.metrics.number < after.metrics.number)) : [];
     const before = byId(beforeId, 'before')
       ?? (baseline ? counting.find((e) => e.metrics.run === baseline) : undefined)
+      ?? earlier.findLast((e) => e.metrics.cohort === after?.metrics.cohort)
       ?? counting.find((e) => e.metrics.cohort === after?.metrics.cohort)
       ?? counting[0] ?? null;
     const latest = latestSuite(home, suiteId);

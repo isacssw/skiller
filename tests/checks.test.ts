@@ -3,9 +3,9 @@
 // raises it, and the next run shows before → after. Nothing is written to the skill until you approve the edit.
 // Also: the session-log reader that ranks skills by use.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { claudeLineSkills, codexLineSkills, readUsage } from '../src/core/usage.ts';
 import { loadsSkill, parseCheckDraft } from '../src/engine/checks.ts';
@@ -166,6 +166,16 @@ describe('does it fire?', () => {
     assert.equal(compared.compares[0]?.others, ready.othersAvailable);
   });
 
+  test('a link that leads nowhere inside another skill does not stop a run with your other skills', NEEDS_SANDBOX, async () => {
+    const { engine, skillMd } = newHome();
+    symlinkSync(join(dirname(skillMd), 'gone-for-good.md'), join(dirname(skillMd), 'dangling.md'));
+    await engine.scan();
+    await engine.saveCheckPrompts({ skill: 'tdd', prompts: [{ id: 'a', text: 'Write the failing test first, then the code.', should: true }, { id: 'b', text: 'What time is it in Tokyo?', should: false }] });
+    await engine.runCheck('tdd', { others: true });
+    const run = await until(() => engine.check('tdd'), finished, 'the run with others');
+    assert.equal(run.last?.errors, 0, run.last?.results.map((r) => r.reason).filter(Boolean).join(' ') ?? '');
+  });
+
   test('compare answers: one prompt answered with the skill and without, and which is better', NEEDS_SANDBOX, async () => {
     const { engine, skillMd } = newHome();
     const original = readFileSync(skillMd, 'utf8');
@@ -231,11 +241,46 @@ describe('does it fire?', () => {
     await assert.rejects(engine.pickAnswer({ skill: 'tdd', prompt: 'a', pick: 'with' }), /no answer/, 'a failed side can\'t be judged');
   });
 
+  test('More prompts twice never gives two prompts one id', NEEDS_SANDBOX, async () => {
+    const { engine } = newHome();
+    await engine.draftCheck('architect');
+    const first = await until(() => engine.check('architect'), drafted, 'the draft');
+    // The six there carry the ids an earlier More prompts minted (f + the drafted id), as after editing down to six.
+    await engine.saveCheckPrompts({ skill: 'architect', prompts: first.prompts.map((p) => ({ ...p, id: `f${p.id}` })) });
+    await engine.draftCheck('architect', { fresh: true });
+    const again = await until(() => engine.check('architect'), (v) => v.prompts.length > 6 || v.drafting?.status === 'failed', 'fresh prompts again');
+    assert.equal(again.drafting, null, again.drafting?.error ?? '');
+    assert.equal(new Set(again.prompts.map((p) => p.id)).size, again.prompts.length, `unique ids: ${again.prompts.map((p) => p.id).join(' ')}`);
+  });
+
+  test('prompts saved while a draft runs are kept; a cancelled draft is over when cancel returns', NEEDS_SANDBOX, async () => {
+    const { engine } = newHome(['--delay-ms', '1500']);
+    const mine = Array.from({ length: 6 }, (_, i) => ({ id: `m${i}`, text: `My own prompt number ${i}.`, should: i < 3 }));
+    await engine.draftCheck('architect');
+    assert.equal((await engine.check('architect')).drafting?.status, 'drafting');
+    await engine.saveCheckPrompts({ skill: 'architect', prompts: mine });
+    await new Promise((r) => setTimeout(r, 2500));
+    assert.deepEqual((await engine.check('architect')).prompts.map((p) => p.id), mine.map((p) => p.id), 'the late draft never overwrites them');
+    await engine.draftCheck('architect');
+    const cancelled = await engine.cancelCheck('architect');
+    assert.equal(cancelled.drafting, null, 'no draft left running');
+    await engine.draftCheck('architect');
+    assert.equal((await engine.check('architect')).drafting?.status, 'drafting', 'a new draft starts at once');
+    await engine.cancelCheck('architect');
+  });
+
   test('a picked agent that is not on this computer blocks Draft and Run, saying what is missing', NEEDS_SANDBOX, async () => {
     const { home, engine } = newHome();
     writeFileSync(join(home, '.skiller/agent.json'), JSON.stringify({ backend: 'acp', agent: 'codex', agents: [{ id: 'codex', name: 'Codex', command: '/nonexistent/codex-acp', needs: '/nonexistent/codex', apiHosts: [] }] }));
     const v = await engine.check('architect');
     assert.match(v.blocked ?? '', /Codex needs the \/nonexistent\/codex command/);
+    assert.match(v.draftBlocked ?? '', /Codex needs the \/nonexistent\/codex command/, 'Draft too: Codex would draft');
+  });
+
+  test('with T3 Code picked, Draft is never blocked by what trials need', async () => {
+    const { home, engine } = newHome();
+    writeFileSync(join(home, '.skiller/agent.json'), JSON.stringify({ backend: 't3', agent: 'codex', agents: [{ id: 'codex', name: 'Codex', command: '/nonexistent/codex-acp', needs: '/nonexistent/codex', apiHosts: [] }] }));
+    assert.equal((await engine.check('architect')).draftBlocked, null, 'T3 Code drafts outside the sandbox');
   });
 
   test('cancel keeps the prompts that finished', NEEDS_SANDBOX, async () => {

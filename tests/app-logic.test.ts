@@ -851,6 +851,9 @@ test('before / after: changes are the difference of the numbers shown; failing r
   assert.deepEqual(rowWhy({ key: 'qaProof', beforeCheck: 'fail', afterCheck: null }, { before: c.before, after: null }), { text: 'QA proof failed in 2 trials: the PR carries no test output', full: 'QA proof failed in 2 trials: the PR carries no test output', run: 'r1', number: 1 });
   assert.deepEqual(rubricRow(c), { before: '76/100', after: '92/100', change: '+16', better: true });
   assert.deepEqual(rubricRow({ before: c.before, after: null }).change, '—');
+  const wobble = { before: c.before, after: side('r2', 2, {}, 73) };
+  assert.deepEqual(rubricRow(wobble), { before: '76/100', after: '73/100', change: '−3', better: null }, 'a move under 5 points, which no headline names, is not coloured');
+  assert.equal(rubricRow({ before: c.before, after: side('r2', 2, {}, 70) }).better, false, 'a drop of 5 or more is');
   assert.equal(changeFirst({ before: c.before, after: null, verdict: null }), true, 'one run: change a skill next');
   assert.equal(changeFirst({ before: c.before, after: c.after, verdict: 'helped' }), false);
   assert.deepEqual(fixSkills({ tdd: 'a', 'diagnosing-bugs': 'b', 'show-me-your-work': 'c' }, 'diagnosing-bugs'), ['diagnosing-bugs', 'show-me-your-work', 'tdd'], 'the entry first');
