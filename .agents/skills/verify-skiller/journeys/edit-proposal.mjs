@@ -95,7 +95,7 @@ export default async ({ page, assert, shot }) => {
 
   await applied.getByRole('button', { name: 'Undo' }).click();
   await page.waitForFunction(() => document.querySelector('[data-testid="edit-proposal"]')?.getAttribute('data-status') === 'ready', null, { timeout: 15000 });
-  await page.waitForFunction((text) => document.querySelector('[aria-label="SKILL.md"]')?.textContent === text, before, { timeout: 15000 });
+  await page.waitForFunction((text) => document.querySelector('[aria-label="SKILL.md"]')?.innerText === text, before, { timeout: 15000 });
   assert.equal(await detail.getByLabel('SKILL.md').innerText(), before, 'Undo in the note puts the skill back');
   await shot('proposal-undone');
 };

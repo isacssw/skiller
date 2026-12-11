@@ -69,7 +69,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await found('write-a-prd').getByRole('button', { name: 'Preview SKILL.md' }).click();
-  await assert.visible(found('write-a-prd').getByLabel('SKILL.md of write-a-prd').getByText(/description: "Turn an idea into a PRD\."/), 'a read-only SKILL.md preview');
+  await assert.visible(found('write-a-prd').getByLabel('SKILL.md of write-a-prd').getByTestId('frontmatter').getByText('Turn an idea into a PRD.'), 'a read-only SKILL.md preview, rendered: its description in the frontmatter card');
   await shot('preview');
 
   await step();

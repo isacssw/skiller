@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FileDiff } from '../../../src/engine/types.ts';
 import { cx } from './cx.ts';
 import { diffCount, diffLines, diffParts, type DiffLine } from './diff.logic.ts';
+import { IconToggle, MarkdownDocument } from './SkillMarkdown.tsx';
 import { Eyebrow } from './Tile.tsx';
 
 /**
@@ -12,20 +13,32 @@ export function FileDiffs({ diffs, label, empty, fold }: { diffs: FileDiff[]; la
   if (diffs.length === 0) return <p className="text-sm text-fog" data-testid="diff-empty">{empty ?? 'No file changed.'}</p>;
   return (
     <div className="space-y-3" aria-label={label}>
-      {diffs.map((d) => {
-        const lines = d.binary ? [] : diffLines(d.before ?? '', d.after ?? '');
-        const n = diffCount(lines);
-        return (
-          <div key={d.path} data-testid="file-diff" data-path={d.path}>
-            <Eyebrow>{d.path} · {d.change}{fold && !d.binary ? <span className="text-grave"> · +{n.added} −{n.removed}</span> : null}</Eyebrow>
-            {d.binary ? <p className="text-xs text-fog">A binary file: Skiller doesn't show its bytes.</p> : fold ? <Folded lines={lines} /> : (
-              <pre className="selectable max-h-[360px] overflow-auto rounded-xl border border-line bg-void p-3 font-mono text-[11px] leading-5">
-                {lines.map((l, i) => <Line key={i} line={l} />)}
-              </pre>
-            )}
-          </div>
-        );
-      })}
+      {diffs.map((d) => <OneDiff key={d.path} diff={d} fold={fold} />)}
+    </div>
+  );
+}
+
+const DIFF_VIEWS = [{ value: 'diff' as const, label: 'Diff', icon: 'code' as const }, { value: 'rendered' as const, label: 'Rendered', icon: 'eye' as const }];
+
+/** One file's diff. A Markdown file that is still there can also be read rendered, as it will be after the change. */
+function OneDiff({ diff: d, fold }: { diff: FileDiff; fold?: boolean }) {
+  const [view, setView] = useState<'diff' | 'rendered'>('diff');
+  const lines = d.binary ? [] : diffLines(d.before ?? '', d.after ?? '');
+  const n = diffCount(lines);
+  const readable = !d.binary && d.after !== null && d.after !== undefined && /\.md$/i.test(d.path);
+  return (
+    <div data-testid="file-diff" data-path={d.path}>
+      <div className="mb-2 flex items-center gap-2">
+        <Eyebrow className="mb-0">{d.path} · {d.change}{fold && !d.binary ? <span className="text-grave"> · +{n.added} −{n.removed}</span> : null}</Eyebrow>
+        {readable ? <IconToggle label={`Show ${d.path}`} value={view} options={DIFF_VIEWS} onChange={setView} className="ml-auto" /> : null}
+      </div>
+      {d.binary ? <p className="text-xs text-fog">A binary file: Skiller doesn't show its bytes.</p>
+        : readable && view === 'rendered' ? <MarkdownDocument text={d.after ?? ''} label={`${d.path} rendered`} className="max-h-[360px]" />
+        : fold ? <Folded lines={lines} /> : (
+          <pre className="selectable max-h-[360px] overflow-auto rounded-xl border border-line bg-void p-3 font-mono text-[11px] leading-5">
+            {lines.map((l, i) => <Line key={i} line={l} />)}
+          </pre>
+        )}
     </div>
   );
 }
