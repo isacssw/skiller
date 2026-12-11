@@ -6,9 +6,9 @@ import { Button, Dialog, DrawerClose, InfoTip, MarkdownDocument, PlanOps, PlanWa
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { CheckTab } from './CheckTab.tsx';
 import { isCoding } from '../../ui/index.ts';
-import { LOOK_EVERY_MS, OpenInMenu, sameChanges, stillLooking } from '../../ui/index.ts';
+import { changesMoved, LOOK_EVERY_MS, OpenInMenu, stillLooking } from '../../ui/index.ts';
 import { ShareDialog } from './ShareDialog.tsx';
-import { blurb, failedTargets, drawerLayout, drawerWide, type DrawerLayout, installAction, installHint, mapTabLine, skillChecks, stateWord, suiteEvidenceLine } from './skills.logic.ts';
+import { blurb, failedTargets, drawerLayout, drawerWide, type DrawerLayout, installAction, installHint, mapTabLine, removeAsks, skillChecks, stateWord, suiteEvidenceLine } from './skills.logic.ts';
 import { shareOff } from './team.logic.ts';
 
 const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
@@ -225,6 +225,8 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onChanged }: { de
   const [dialog, setDialog] = useState<'drift' | 'clash' | 'delete' | null>(null);
   const [removing, setRemoving] = useState<string>();
   const [removeError, setRemoveError] = useState<string>();
+  // A Remove that does more than its row says opens the confirm with that plan.
+  const [asking, setAsking] = useState<Plan>();
   const failed = failedTargets(detail?.history ?? []);
   const latest = detail?.history[0];
   const api = bridge().api;
@@ -237,8 +239,14 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onChanged }: { de
   const remove = (row: InstallRow) => {
     setRemoving(row.dest);
     setRemoveError(undefined);
-    runNow(() => api.planDelete({ name, installs: true, source: false, dests: [row.dest] }))
-      .then((a) => { if (a.failed > 0) setRemoveError(a.results.find((r) => !r.ok)?.error ?? 'It failed.'); onApplied(a); }, (e: unknown) => setRemoveError(errorText(e)))
+    api.planDelete({ name, installs: true, source: false, dests: [row.dest] })
+      .then(async (plan) => {
+        if (removeAsks(plan)) { setAsking(plan); return; }
+        const a = await runNow(async () => plan);
+        if (a.failed > 0) setRemoveError(a.results.find((r) => !r.ok)?.error ?? 'It failed.');
+        onApplied(a);
+      })
+      .catch((e: unknown) => setRemoveError(errorText(e)))
       .finally(() => setRemoving(undefined));
   };
   return (
@@ -299,6 +307,7 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onChanged }: { de
       {dialog === 'drift' && skill ? <DriftDialog skill={skill} home={home} onClose={() => setDialog(null)} onPlan={onPlan} /> : null}
       {dialog === 'clash' && detail?.clash ? <ClashDialog detail={detail} home={home} onClose={() => setDialog(null)} onPlan={onPlan} /> : null}
       {dialog === 'delete' && detail ? <DeleteDialog detail={detail} home={home} onClose={() => setDialog(null)} onApplied={onApplied} /> : null}
+      {asking && detail ? <DeleteDialog detail={detail} home={home} preset={asking} onClose={() => setAsking(undefined)} onApplied={onApplied} /> : null}
     </div>
   );
 }
@@ -444,21 +453,22 @@ function ClashDialog({ detail, home, onClose, onPlan }: { detail: SkillDetail; h
  * Delete in one step: pick Delete (every agent, and every copy to the Trash) or Remove from agents (the files stay),
  * see the exact paths, confirm. The dialog closes into a toast with Undo.
  */
-function DeleteDialog({ detail, home, onClose, onApplied }: { detail: SkillDetail; home: string; onClose: () => void; onApplied: (a: ActionView) => void }) {
-  const [what, setWhat] = useState<'delete' | 'remove'>('delete');
-  const [plan, setPlan] = useState<Plan>();
+function DeleteDialog({ detail, home, preset, onClose, onApplied }: { detail: SkillDetail; home: string; preset?: Plan; onClose: () => void; onApplied: (a: ActionView) => void }) {
+  const [what, setWhat] = useState<'delete' | 'remove'>(preset ? 'remove' : 'delete');
+  const [plan, setPlan] = useState<Plan | undefined>(preset);
   const [error, setError] = useState<string>();
   const [result, setResult] = useState<ActionView>();
   const [busy, setBusy] = useState(false);
   const api = bridge().api;
   useEffect(() => {
+    if (preset) return;
     let live = true;
     setPlan(undefined);
     setError(undefined);
     setResult(undefined);
     api.planDelete({ name: detail.name, installs: true, source: what === 'delete' }).then((p) => { if (live) setPlan(p); }, (e: unknown) => { if (live) setError(errorText(e)); });
     return () => { live = false; };
-  }, [api, detail.name, what]);
+  }, [api, detail.name, what, preset]);
   const run = (go: () => Promise<ActionView>) => {
     setBusy(true);
     setError(undefined);
@@ -467,13 +477,18 @@ function DeleteDialog({ detail, home, onClose, onApplied }: { detail: SkillDetai
   const nothing = plan !== undefined && plan.ops.every((o) => o.kind === 'skip');
   return (
     <Dialog label="Delete" onClose={onClose}>
-      <h2 className="text-lg font-semibold">{what === 'delete' ? `Delete ${detail.name}` : `Remove ${detail.name} from your agents`}</h2>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <Segmented label="What to delete" value={what} onChange={setWhat} options={[{ value: 'delete', label: 'Delete everywhere' }, { value: 'remove', label: 'Remove from agents' }]} />
-      </div>
+      <h2 className="text-lg font-semibold">{preset ? preset.title : what === 'delete' ? `Delete ${detail.name}` : `Remove ${detail.name} from your agents`}</h2>
+      {preset ? null : (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Segmented label="What to delete" value={what} onChange={setWhat} options={[{ value: 'delete', label: 'Delete everywhere' }, { value: 'remove', label: 'Remove from agents' }]} />
+        </div>
+      )}
       <p className="mt-2 text-xs text-fog" data-testid="delete-what">
-        {what === 'delete' ? 'Every agent stops loading it, and its files go to the Trash.' : 'Every agent stops loading it. Its files stay where they are.'}
+        {what === 'delete' ? 'Every agent stops loading it, and its files go to the Trash.' : 'Links and copies in agents\' folders go. The skill\'s own folder stays.'}
       </p>
+      {plan && plan.notes.length > 0 ? (
+        <ul className="mt-2 space-y-1 text-xs text-fog" data-testid="delete-notes">{plan.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+      ) : null}
       {plan ? <div className="mt-4 space-y-3"><PlanWarnings plan={plan} home={home} /><PlanOps ops={result?.ops ?? plan.ops} results={result?.results} home={home} /></div>
         : !error ? <p className="mt-4 text-xs text-grave">Reading what it would touch…</p> : null}
       {nothing ? <p className="mt-2 text-xs text-fog" data-testid="delete-nothing">Nothing to remove without deleting its files.</p> : null}
@@ -530,14 +545,14 @@ function ContentTab({ detail, initialEdit, evidence, onEvals, onCheck, onPlan, o
 
   // After Open in: Skiller looks for changed files when the window gets focus again, and every few seconds while it
   // has focus, for a few minutes. Nothing shows until a file has changed.
-  const seen = useRef<FileChange[]>(undefined);
+  const seen = useRef<string>(undefined);
   const changedRef = useRef(onChanged);
   changedRef.current = onChanged;
   const lookForChanges = useCallback(() => {
     api.editorChanges(detail.name).then((c) => {
-      if (c.files.length === 0 || sameChanges(seen.current, c.files)) return;
-      seen.current = c.files;
-      setChanges(c);
+      if (!changesMoved(seen.current, c)) return;
+      seen.current = c.revision;
+      setChanges(c.files.length > 0 ? c : undefined);
       changedRef.current();
     }, () => {});
   }, [api, detail.name]);

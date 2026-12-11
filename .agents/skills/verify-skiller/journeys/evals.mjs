@@ -55,7 +55,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   const backBox = await page.getByTestId('view-list').boundingBox();
   assert.ok(backBox && backBox.height >= 32, 'and it is a real target, 32 px tall', JSON.stringify(backBox));
   const trialsAndLimits = page.getByRole('region', { name: 'Trials, rubric and limits' });
-  await assert.visible(trialsAndLimits.locator('summary').getByText(/^· 3 trials a task · passes at \d+% · \d+ min a trial · \$[\d.]+ a run$/), 'trials, rubric and limits fold into one line: 3 trials a task, the pass bar and the limits');
+  await assert.visible(trialsAndLimits.locator('summary').getByText(/^· 3 trials a task · passes at \d+% · \d+ min a trial · up to \$[\d.]+ a run$/), 'trials, rubric and limits fold into one line: 3 trials a task, the pass bar and the limits');
   assert.equal(await page.getByLabel('Trials per task').isVisible(), false, 'their fields wait behind it');
   assert.equal(await task('off-by-one').getByTestId('task-meta').getByText(/should/).count(), 0, 'should is the default, so a should task says nothing');
   await assert.visible(task('never-weaken-test').getByTestId('task-meta').getByText("shouldn't", { exact: true }), 'a should-not task says shouldn\'t');
@@ -140,7 +140,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await assert.visible(testDialog.getByText('This Mac', { exact: true }), 'Test draft shows the host before it starts');
   await assert.visible(testDialog.getByText(/^Network only to the trial's mock PR service/), 'and the sandbox');
   await assert.visible(testDialog.getByText(/Never counts towards a score/), 'and that it never counts');
-  await assert.visible(testDialog.getByText(/^\d+ min a trial · \$[\d.]+ a run · the agent can read files, edit files, search, run commands and fetch web pages$/), 'Test draft\'s limits name the tools in plain words');
+  await assert.visible(testDialog.getByText(/^\d+ min a trial · up to \$[\d.]+ a run · the agent can read files, edit files, search, run commands and fetch web pages$/), 'Test draft\'s limits name the tools in plain words');
   const testLimits = await testDialog.locator('dt', { hasText: 'Limits' }).locator('xpath=following-sibling::dd[1]').textContent();
   assert.ok(!/\b(think|other|execute|tools)\b/.test(testLimits ?? ''), 'and no think or other tool kind', testLimits);
   assert.equal(await testDialog.locator('dt', { hasText: /^Tools$/ }).count(), 0, 'and no raw Tools row');
@@ -180,7 +180,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await approveRubric.locator('summary').click();
   await assert.visible(approve.getByTestId('rubric-item').filter({ hasText: 'Root cause and a minimal diff' }), 'and opens to one criterion a line');
   const limitsRow = approve.locator('dt', { hasText: 'Limits' }).locator('xpath=following-sibling::dd[1]');
-  await assert.visible(limitsRow.getByText(/^\d+ min a trial · \$[\d.]+ a run$/), 'Approve states the limits');
+  await assert.visible(limitsRow.getByText(/^\d+ min a trial · up to \$[\d.]+ a run$/), 'Approve states the limits');
   assert.equal(await approve.getByTestId('approval-tools').textContent(), 'The agent can read files, edit files, search, run commands and fetch web pages.', 'and its ⓘ names the tools in plain words');
   const limitsText = await limitsRow.textContent();
   assert.ok(!/\b(think|other|execute|tools)\b/.test(limitsText ?? ''), 'no "think" or "other" tool kind shows as a word in Limits', limitsText);

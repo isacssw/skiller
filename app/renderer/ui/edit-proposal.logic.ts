@@ -125,9 +125,6 @@ export function skillRoles(skills: string[], built: Pick<BuiltWorkflow, 'entry' 
   });
 }
 
-/** Whether the agent's explanation runs past the four lines the panel shows at first: then Show all opens the rest. */
-export const isLong = (text: string): boolean => text.length > 240 || text.split('\n').length > 4;
-
 /** The Ask dialog's skill rows: each offered skill with its role (empty when unknown), the chosen one marked. */
 export const skillPickerRows = (skills: string[], roles: { skill: string; role: string }[], chosen: string): { skill: string; role: string; chosen: boolean }[] =>
   skills.map((skill) => ({ skill, role: roles.find((r) => r.skill === skill)?.role ?? '', chosen: skill === chosen }));

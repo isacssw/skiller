@@ -111,8 +111,8 @@ test('limits name the tools in plain words, or not at all; think and other never
   assert.equal(toolsWords(['read', 'edit', 'search', 'execute', 'think', 'other']), 'read files, edit files, search and run commands');
   assert.equal(toolsWords(['delete']), 'delete files');
   assert.equal(toolsWords(['think', 'other']), null);
-  assert.equal(limitsLine({ minutes: 40, spendUsd: 6, tools: ['read', 'edit', 'search', 'execute', 'think', 'other'] }), '40 min a trial · $6.00 a run · the agent can read files, edit files, search and run commands');
-  assert.equal(limitsLine({ minutes: 5, spendUsd: 1, tools: ['think'] }), '5 min a trial · $1.00 a run');
+  assert.equal(limitsLine({ minutes: 40, spendUsd: 6, tools: ['read', 'edit', 'search', 'execute', 'think', 'other'] }), '40 min a trial · up to $6.00 a run · the agent can read files, edit files, search and run commands');
+  assert.equal(limitsLine({ minutes: 5, spendUsd: 1, tools: ['think'] }), '5 min a trial · up to $1.00 a run');
   for (const line of [limitsLine({ minutes: 1, spendUsd: 1, tools: all as never }), toolsWords(all) ?? '']) assert.doesNotMatch(line, /\b(think|other|tools?)\b/);
   // The engine's words, in the Studio's version diff and a run's timeline, are the same.
   for (let i = 0; i < 1 << all.length; i++) {

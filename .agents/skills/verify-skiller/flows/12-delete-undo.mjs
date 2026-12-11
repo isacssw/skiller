@@ -90,7 +90,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await detail.getByRole('button', { name: 'Delete…' }).click();
   await assert.visible(del.getByText(/^Move ~\/.+\/architect to the Trash$/), 'architect\'s source can go to the Trash too: the dialog names it');
   await what.getByRole('radio', { name: 'Remove from agents' }).click();
-  await assert.visible(del.getByTestId('delete-what').getByText('Every agent stops loading it. Its files stay where they are.'), 'Remove from agents leaves its files');
+  await assert.visible(del.getByTestId('delete-what').getByText("Links and copies in agents' folders go. The skill's own folder stays."), 'Remove from agents leaves its own folder');
   await assert.hidden(del.getByText(/to the Trash$/), 'and sends nothing to the Trash');
   await say('Delete sends files to the Trash, never erases them. Remove from agents leaves them where they are.');
   await shot('foreign-delete');

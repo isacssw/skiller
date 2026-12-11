@@ -254,7 +254,7 @@ function Compare({ name, compare: c, busy, limits, onPick, onAgain, onCancel }: 
   return (
     <div className="space-y-2 border-t border-line bg-void px-3 py-3 text-xs" data-testid="check-compare" role="region" aria-label="Compare answers">
       <div className="flex items-center gap-2 text-[11px] text-grave">
-        <span data-testid="compare-setup">{compareSetup(c.others)} · ≤ {limits.secondsEach / 60} min · ≤ ${limits.spendUsd}</span>
+        <span data-testid="compare-setup" title={`Up to ${limits.secondsEach / 60} min and $${limits.spendUsd} each`}>{compareSetup(c.others)}</span>
         {c.status === 'running' ? <Button size="sm" tone="ghost" className="ml-auto" onClick={onCancel} data-testid="compare-cancel">Cancel</Button> : null}
       </div>
       <div className="grid grid-cols-2 gap-2">

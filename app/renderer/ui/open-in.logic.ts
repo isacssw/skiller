@@ -15,6 +15,9 @@ export const appGroups = (apps: readonly EditorApp[]): EditorApp[][] =>
 /** The letter shown for an app without an icon. */
 export const appInitial = (name: string): string => name.trim().charAt(0).toUpperCase() || '?';
 
-/** The same list of changed files, so a poll that finds nothing new changes nothing on screen. */
-export const sameChanges = (a: readonly FileChange[] | undefined, b: readonly FileChange[]): boolean =>
-  a !== undefined && a.length === b.length && a.every((f, i) => f.path === b[i]?.path && f.change === b[i]?.change);
+/**
+ * Whether a poll found something to show: the first change after opening, then any later save (the files' revision
+ * moves), including a revert to how they were, which clears the panel. A poll that finds nothing new changes nothing.
+ */
+export const changesMoved = (seen: string | undefined, now: { files: readonly FileChange[]; revision: string }): boolean =>
+  seen === undefined ? now.files.length > 0 : seen !== now.revision;

@@ -190,7 +190,7 @@ function list(lines: string[], from: number, blocks: MdBlock[]): number {
     if (task) text = task[2] ?? '';
     const spans = inlineSpans(text);
     let k = 0;
-    while (k < inner.length && !blank(inner[k]) && !startsBlock(inner, k)) spans.push({ kind: 'text', text: ` ${(inner[k++] ?? '').trim()}` });
+    while (k < inner.length && !blank(inner[k]) && !startsBlock(inner, k)) spans.push({ kind: 'text', text: ' ' }, ...inlineSpans((inner[k++] ?? '').trim()));
     const item: ListItem = { spans, sub: parse(inner.slice(k)) };
     if (task) item.task = task[1] !== ' ';
     items.push(item);

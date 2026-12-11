@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { InstallRow, Plan, PlannedOp } from '../src/engine/types.ts';
 import { checkedAgo, rescanTip } from '../app/renderer/shell/nav.logic.ts';
-import { DRAWER_LAYOUT, drawerLayout, installAction, installHint, isDrawerLayout } from '../app/renderer/screens/skills/skills.logic.ts';
+import { DRAWER_LAYOUT, drawerLayout, installAction, installHint, isDrawerLayout, removeAsks } from '../app/renderer/screens/skills/skills.logic.ts';
 import { syncButton, syncConfirm, syncGroups } from '../app/renderer/screens/skills/sync.logic.ts';
 import { repoWarning } from '../app/renderer/ui/plan.logic.ts';
 import { splitFrontmatter } from '../app/renderer/ui/markdown.logic.ts';
@@ -90,4 +90,14 @@ test('frontmatter blocks keep their paragraphs across blank lines', () => {
     { key: 'next', value: 'kept' },
   ]);
   assert.equal(body, 'Body\n');
+});
+
+test('a row\'s Remove runs at once only when it removes that one install; anything more asks first', () => {
+  const unlink: PlannedOp = { kind: 'unlink', path: '/Users/you/.codex/skills/tdd', to: '/Users/you/src/stack/skills/tdd', skill: 'tdd', target: 'Codex' };
+  const skip: PlannedOp = { kind: 'skip', path: '/Users/you/.cursor/skills/tdd', reason: 'Already gone.', skill: 'tdd', target: 'Cursor' };
+  const kept = 'The skill stays in ~/src/stack/skills/tdd.';
+  assert.equal(removeAsks({ ops: [unlink, skip], notes: [kept], workflows: [] }), false, 'one link, the source stays: no question');
+  assert.equal(removeAsks({ ops: [unlink, { ...unlink, path: '/Users/you/.claude/skills/tdd', target: 'Claude Code' }], notes: [kept], workflows: [] }), true, 'a second agent goes too');
+  assert.equal(removeAsks({ ops: [unlink], notes: [kept, 'Codex and Cursor read it from there, so they stop too.'], workflows: [] }), true, 'other agents stop: it says so first');
+  assert.equal(removeAsks({ ops: [unlink], notes: [], workflows: ['bald-mode'] }), true, 'a skill that calls it loses it');
 });

@@ -27,7 +27,7 @@ export function UpdateNotice({ view, onView, onSettings }: { view: AppUpdateView
         <span className="mt-[5px] size-1.5 shrink-0 rounded-full bg-blood" aria-hidden />
         <div className="min-w-0 flex-1 text-xs leading-snug text-bone">{notice.title}</div>
         {notice.dismissible ? (
-          <button type="button" onClick={dismiss} aria-label="Dismiss" title="Dismiss" className="no-drag -mr-1 -mt-0.5 rounded-md p-0.5 text-grave hover:bg-ink hover:text-bone">
+          <button type="button" onClick={dismiss} aria-label="Dismiss" title="Dismiss" className="no-drag -mr-1 -mt-0.5 grid size-6 shrink-0 place-items-center rounded-md text-grave hover:bg-ink hover:text-bone">
             <Icon name="close" />
           </button>
         ) : null}

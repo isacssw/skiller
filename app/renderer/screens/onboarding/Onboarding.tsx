@@ -4,7 +4,7 @@ import type { AgentSettingsView, CheckView, OnboardingStep, Overview, UsageView 
 import type { SkillSelect } from '../../shell/nav.logic.ts';
 import { bridge } from '../../bridge.ts';
 import { BrandMark, Button, Icon, cx, errorText, WORDS } from '../../ui/index.ts';
-import { CHECK_NAME, Working, capLine, headline, outcome, progress, splitLine } from '../../ui/index.ts';
+import { CHECK_NAME, PROMPT_KIND, Working, capLine, headline, outcome, progress, splitLine } from '../../ui/index.ts';
 import {
   REVEAL_MAX, STEPS, STEP_LABEL, USED_MAX, agentChoices, agentRows, agentsFound, checkPicks, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, listWords, nextStep, prevStep,
   rankByUse, skillReveal, stepAnnouncement, stepIndex, type AgentChoice, type AgentRow,
@@ -514,7 +514,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
             const o = r ? outcome(r) : null;
             return (
               <li key={p.id} className="flex items-start gap-3 px-4 py-2 text-[12px]" data-prompt={p.id} data-outcome={r?.state ?? 'none'}>
-                <span className={cx('w-24 shrink-0', p.should ? 'text-fog' : 'text-grave')}>{p.should ? 'should use it' : 'leave it alone'}</span>
+                <span className={cx('w-36 shrink-0', p.should ? 'text-fog' : 'text-grave')}>{p.should ? PROMPT_KIND.should : PROMPT_KIND.shouldNot}</span>
                 <span className="min-w-0 flex-1 text-bone">“{p.text}”</span>
                 {o ? <span className={cx('shrink-0 font-medium', o.tone === 'right' ? 'text-bone' : o.tone === 'wrong' ? 'text-blood-hot' : 'text-grave')}>{o.glyph} {o.word}</span> : null}
               </li>

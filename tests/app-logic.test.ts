@@ -6,7 +6,7 @@ import type { AppRelease, AppUpdatePhase, AppUpdateView } from '../src/app-updat
 import type { Workflow, WorkflowNode } from '../src/core/types.ts';
 import type { ActionView, PlannedOp, SkillEvidence } from '../src/engine/types.ts';
 import { diffCount, diffLines, diffParts } from '../app/renderer/ui/diff.logic.ts';
-import { approveBlock, canApprove, elapsed, failedTasks, fixGoal, isLong, latestStep, proposalBusy, proposalLine, proposalMilestones, skillRoles, workingLine, workingSince, skillPickerRows, backToRun } from '../app/renderer/ui/edit-proposal.logic.ts';
+import { approveBlock, canApprove, elapsed, failedTasks, fixGoal, latestStep, proposalBusy, proposalLine, proposalMilestones, skillRoles, workingLine, workingSince, skillPickerRows, backToRun } from '../app/renderer/ui/edit-proposal.logic.ts';
 import { inboxNow, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
@@ -1045,10 +1045,10 @@ test('the agent\'s note is stale only once the tasks differ from the ones it wro
 });
 
 test('the agent\'s Markdown: bold, inline code, lists and code blocks, as text only', () => {
-  const blocks = markdownBlocks('I\'ve drafted **8 tasks** on `bug-fix-eval`.\n\n**The should cases:**\n- **Plain report:** a description.\n- Symptom only\n  wrapped line\n\n1. one\n2. two\n\n```\ncode <b>\n```');
+  const blocks = markdownBlocks('I\'ve drafted **8 tasks** on `bug-fix-eval`.\n\n**The should cases:**\n- **Plain report:** a description.\n- Symptom only\n  wrapped `line`\n\n1. one\n2. two\n\n```\ncode <b>\n```');
   assert.deepEqual(blocks[0], { kind: 'paragraph', lines: [[{ kind: 'text', text: 'I\'ve drafted ' }, { kind: 'bold', text: '8 tasks' }, { kind: 'text', text: ' on ' }, { kind: 'code', text: 'bug-fix-eval' }, { kind: 'text', text: '.' }]] });
   assert.deepEqual(blocks[1], { kind: 'paragraph', lines: [[{ kind: 'bold', text: 'The should cases:' }]] });
-  assert.deepEqual(blocks[2], { kind: 'list', ordered: false, items: [{ spans: [{ kind: 'bold', text: 'Plain report:' }, { kind: 'text', text: ' a description.' }], sub: [] }, { spans: [{ kind: 'text', text: 'Symptom only' }, { kind: 'text', text: ' wrapped line' }], sub: [] }] });
+  assert.deepEqual(blocks[2], { kind: 'list', ordered: false, items: [{ spans: [{ kind: 'bold', text: 'Plain report:' }, { kind: 'text', text: ' a description.' }], sub: [] }, { spans: [{ kind: 'text', text: 'Symptom only' }, { kind: 'text', text: ' ' }, { kind: 'text', text: 'wrapped ' }, { kind: 'code', text: 'line' }], sub: [] }] });
   assert.deepEqual(blocks[3], { kind: 'list', ordered: true, items: [{ spans: [{ kind: 'text', text: 'one' }], sub: [] }, { spans: [{ kind: 'text', text: 'two' }], sub: [] }] });
   assert.deepEqual(blocks[4], { kind: 'code', text: 'code <b>' });
   assert.deepEqual(markdownBlocks('snake_case_name and a*b*c stay text'), [{ kind: 'paragraph', lines: [[{ kind: 'text', text: 'snake_case_name and a*b*c stay text' }]] }]);
@@ -1128,10 +1128,7 @@ test('the Ask dialog names each skill\'s role in the workflow you built, so the 
   assert.deepEqual(skillRoles(['tdd'], { entry: 'x', steps: [{ skill: 'tdd', when: '', how: 'write the test' }] }), [{ skill: 'tdd', role: 'write the test' }]);
 });
 
-test('the agent\'s explanation folds to four lines only when it is longer, with Show all; the drawer keeps one width for the whole proposal', () => {
-  assert.equal(isLong('One short reason.'), false);
-  assert.equal(isLong('x'.repeat(300)), true);
-  assert.equal(isLong('a\nb\nc\nd\ne'), true);
+test('the drawer keeps one width for the whole proposal', () => {
   assert.deepEqual((['drafting', 'ready', 'failed', 'applied'] as const).map((s) => drawerWide(false, s)), [true, true, true, true], 'a proposal in front of you widens it');
   assert.equal(drawerWide(false, 'discarded'), false, 'a discarded one does not');
   // drafting → ready → applied (Undo shows) → discarded: wide all along, never snapping back.

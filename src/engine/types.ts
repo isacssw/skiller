@@ -64,7 +64,7 @@ export type SkillerApi = {
    */
   openInEditor(name: string, app?: string): Promise<{ opened: string; app: EditorApp }>;
   /** The files changed since `openInEditor`, and the workflows that use the skill. */
-  editorChanges(name: string): Promise<{ files: FileChange[]; workflows: string[] }>;
+  editorChanges(name: string): Promise<{ files: FileChange[]; workflows: string[]; revision: string }>;
   /** Links for your skills an agent can't load yet. `skills` and `dests` narrow it. */
   planSync(input: { skills?: string[]; dests?: Destination[] }): Promise<Plan>;
   /** Drift: `winner` (a copy's folder) stays; the other versions go to the Trash, replaced by links to it. */

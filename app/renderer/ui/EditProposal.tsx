@@ -8,7 +8,7 @@ import { FileDiffs } from './FileDiffs.tsx';
 import { diffCount, diffLines } from './diff.logic.ts';
 import { TextArea } from './TextArea.tsx';
 import { Eyebrow, Tile } from './Tile.tsx';
-import { approveBlock, canApprove, elapsed, isLong, latestStep, proposalBusy, proposalLine, skillPickerRows, workingLine, workingSince, backToRun } from './edit-proposal.logic.ts';
+import { approveBlock, canApprove, elapsed, latestStep, proposalBusy, proposalLine, skillPickerRows, workingLine, workingSince, backToRun } from './edit-proposal.logic.ts';
 import { Working } from './Working.tsx';
 import { cx } from './cx.ts';
 import { SkillsTouch, StateMark } from './StateMark.tsx';
@@ -128,6 +128,17 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
   const [tick, setTick] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [whole, setWhole] = useState(false);
+  // "Why, in full" shows only when the folded line really cuts the text off, measured at the drawer's width.
+  const [whyEl, setWhyEl] = useState<HTMLParagraphElement | null>(null);
+  const [clamped, setClamped] = useState(false);
+  useEffect(() => {
+    if (!whyEl || whole) return;
+    const measure = () => setClamped(whyEl.scrollHeight > whyEl.clientHeight + 1);
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(whyEl);
+    return () => seen.disconnect();
+  }, [whyEl, whole, view.why]);
   const [changed, setChanged] = useState(false);
   const api = bridge().api;
   const id = initial.id;
@@ -179,7 +190,6 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
   const undoId = view.status === 'applied' ? applied : undefined;
   // Once applied, the proposal folds away behind one toggle: what stays is that it was applied, and Undo.
   const folded = view.status === 'applied' && !changed;
-  const long = view.why ? isLong(view.why) : false;
   return (
     <Tile className="space-y-3 px-4 py-3 text-xs" role="region" aria-label="Agent's proposal" data-testid="edit-proposal" data-status={view.status}>
       <div className="flex items-start justify-between gap-2">
@@ -207,8 +217,8 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
       {view.why && view.status !== 'failed' && !folded ? (
         <div>
           {/* The agent's reasoning folds to one line: the diff is the answer; the why is there when you want it. */}
-          <p className={cx('selectable whitespace-pre-wrap text-fog', !whole && 'line-clamp-1')} data-testid="proposal-why">{view.why}</p>
-          {long || view.why.length > 80 ? <button type="button" className="no-drag mt-1 inline-flex min-h-6 items-center font-medium text-fog hover:text-bone" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? 'Less' : 'Why, in full'}</button> : null}
+          <p ref={setWhyEl} className={cx('selectable whitespace-pre-wrap text-fog', !whole && 'line-clamp-1')} data-testid="proposal-why">{view.why}</p>
+          {whole || clamped ? <button type="button" className="no-drag mt-1 inline-flex min-h-6 items-center font-medium text-fog hover:text-bone" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? 'Less' : 'Why, in full'}</button> : null}
         </div>
       ) : null}
       {view.status === 'applied' && changed && kept.length > 0 ? <FileDiffs diffs={kept} label="What the agent changed" fold /> : null}

@@ -108,7 +108,8 @@ export default async ({ page, assert, shot, run, log }) => {
   await row.getByTestId('compare-open').click();
   const compare = row.getByTestId('check-compare');
   // Ticked, both sides get your others: it says so, with its limits.
-  await assert.visible(compare.getByTestId('compare-setup').getByText(/^Your \d+ other skills on both sides · empty folder, read and search only · ≤ 2 min · ≤ \$1$/), 'it says what it compares, and its limits');
+  await assert.visible(compare.getByTestId('compare-setup').getByText(/^Your \d+ other skills on both sides · empty folder, read and search only$/), 'it says what it compares');
+  assert.equal(await compare.getByTestId('compare-setup').getAttribute('title'), 'Up to 2 min and $1 each', 'its limits sit in the hover, as on the Check tab');
   await assert.visible(compare.getByTestId('compare-pick'), 'both answers arrive, then: Which is better?', 60000);
   const answers = await compare.getByTestId('answer-text').allInnerTexts();
   assert.equal(answers.length, 2, 'two answers, side by side');

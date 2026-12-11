@@ -100,7 +100,7 @@ export function toolsWords(tools: readonly string[]): string | null {
 /** The limits in words: per trial time, the run's spend, and what the agent may do, when it may do anything. */
 export const limitsLine = (l: SuiteContent['limits']): string => {
   const may = toolsWords(l.tools);
-  return `${l.minutes} min a trial · ${money(l.spendUsd)} a run${may ? ` · the agent can ${may}` : ''}`;
+  return `${l.minutes} min a trial · up to ${money(l.spendUsd)} a run${may ? ` · the agent can ${may}` : ''}`;
 };
 
 export const CHECK_LABEL: Record<CodeCheck, string> = {

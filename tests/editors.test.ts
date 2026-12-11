@@ -1,7 +1,7 @@
 // Open in: which apps are found on a Mac (a fake filesystem), which one the picker shows first, and how one opens.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { appGroups, appInitial, sameChanges, stillLooking } from '../app/renderer/ui/open-in.logic.ts';
+import { appGroups, appInitial, changesMoved, stillLooking } from '../app/renderer/ui/open-in.logic.ts';
 import { chooseApp, detectApps, openCommand } from '../src/engine/editors.logic.ts';
 
 const mac = (paths: string[]) => detectApps({ platform: 'darwin', userHome: '/Users/you', exists: (p) => paths.includes(p) });
@@ -57,12 +57,14 @@ describe('Open in: after opening', () => {
     assert.equal(appInitial(' zed'), 'Z');
   });
 
-  test('Skiller looks for changes for five minutes, and a poll with the same files changes nothing', () => {
+  test('Skiller looks for changes for five minutes; a second save or a revert refreshes, the same poll changes nothing', () => {
     assert.ok(stillLooking(0, 4 * 60_000));
     assert.ok(!stillLooking(0, 5 * 60_000));
     const files = [{ path: 'SKILL.md', change: 'modified' as const }];
-    assert.ok(sameChanges(files, [{ path: 'SKILL.md', change: 'modified' }]));
-    assert.ok(!sameChanges(undefined, files));
-    assert.ok(!sameChanges(files, [...files, { path: 'notes.md', change: 'added' }]));
+    assert.ok(!changesMoved(undefined, { files: [], revision: 'a' }), 'nothing shows before a file changes');
+    assert.ok(changesMoved(undefined, { files, revision: 'b' }), 'the first change shows');
+    assert.ok(!changesMoved('b', { files, revision: 'b' }), 'the same poll again changes nothing');
+    assert.ok(changesMoved('b', { files, revision: 'c' }), 'a second save to the same file refreshes');
+    assert.ok(changesMoved('c', { files: [], revision: 'a' }), 'a revert clears the panel');
   });
 });

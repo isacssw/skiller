@@ -1,7 +1,7 @@
 // The Skills screen's words and checks. Pure: live frontmatter checks for the editor, install states in words, the
 // scope filter, and which target failed in the latest action.
 import type { Agent, ScanResult, Skill } from '../../../../src/core/types.ts';
-import type { ActionView, AgentCoverage, InstallRow, SuiteEvidence } from '../../../../src/engine/types.ts';
+import type { ActionView, AgentCoverage, InstallRow, Plan, SuiteEvidence } from '../../../../src/engine/types.ts';
 
 export type Scope = 'all' | 'private' | 'team';
 
@@ -93,6 +93,11 @@ export function installAction(row: InstallRow, shipsOwn: boolean): 'install' | '
   if (row.state === 'missing') return row.dest !== 'shared' && !shipsOwn ? 'install' : null;
   if (row.note === 'synced from claude.ai') return null;
   return row.state === 'linked' || row.state === 'copied' ? 'remove' : null;
+}
+
+/** A one-agent Remove runs at once, unless it does more than that row says (other agents, callers, the list): then it asks. */
+export function removeAsks(plan: Pick<Plan, 'ops' | 'notes' | 'workflows'>): boolean {
+  return plan.ops.filter((o) => o.kind !== 'skip').length > 1 || plan.workflows.length > 0 || plan.notes.some((n) => !n.startsWith('The skill stays in '));
 }
 
 /** Why a row has no Remove, in a few words. */

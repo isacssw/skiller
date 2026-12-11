@@ -253,14 +253,14 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
         </div>
         <div className="@container min-h-0 flex-1 overflow-auto">
           <table className={cx('w-full table-fixed text-sm', visible.length + extra.length + teamList.length === 0 && 'hidden')} aria-label="Skills">
-            <colgroup><col />{columns.used ? <col className={cx('w-24', NARROW)} /> : null}{columns.check ? <col className={cx('w-28', NARROW)} /> : null}{columns.agents ? <col className={cx('w-44', MID)} /> : null}{columns.source ? <col className={cx('w-44', MID)} /> : null}</colgroup>
+            <colgroup><col />{columns.used ? <col className={cx('w-24', NARROW)} /> : null}{columns.check ? <col className={cx('w-28', NARROW)} /> : null}{columns.agents ? <col className={cx('w-44', MID)} /> : null}{columns.source ? <col className={cx('w-44', WIDE)} /> : null}</colgroup>
             <thead className="sticky top-0 z-10 border-b border-line bg-void text-left text-[11px] font-medium text-grave">
               <tr>
                 <th className="py-2.5 pr-4 pl-8">Skill</th>
                 {columns.used ? <th className={cx('px-4 py-2.5', NARROW)}>Used</th> : null}
                 {columns.check ? <th className={cx('py-2.5 pl-4', columns.agents || columns.source ? 'pr-4' : 'pr-8', NARROW)}>Check</th> : null}
                 {columns.agents ? <th className={cx('px-4 py-2.5', MID)}>Loaded by</th> : null}
-                {columns.source ? <th className={cx('py-2.5 pr-8 pl-4', MID)}>Source</th> : null}
+                {columns.source ? <th className={cx('py-2.5 pr-8 pl-4', WIDE)}>Source</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -279,7 +279,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
                       {columns.used ? <td className={NARROW} /> : null}
                       {columns.check ? <td className={NARROW} /> : null}
                       {columns.agents ? <td className={MID} /> : null}
-                      {columns.source ? <td className={MID} /> : null}
+                      {columns.source ? <td className={WIDE} /> : null}
                     </tr>
                   ) : null}
                   <Row id={s.id} name={s.name} description={s.description} selected={s.id === selected} onSelect={() => { setSelected(s.id); setTeamSelected(undefined); }}
@@ -357,7 +357,9 @@ function builtInSource(s: Skill): string {
 }
 
 /** Columns a narrow list drops (a small window, or the drawer open): the drawer shows them for the open skill. */
+// Columns drop one at a time as the list narrows (a drawer beside it): Loaded by first, then Source, then Used and Check.
 const MID = '@max-[52rem]:hidden';
+const WIDE = '@max-[40rem]:hidden';
 const NARROW = '@max-[34rem]:hidden';
 
 /** DRAWER_LAYOUT, unless this Mac tried another (`skiller.drawerLayout` in local storage, for comparing them). */
@@ -411,7 +413,7 @@ function Row({ id, name, description, selected, onSelect, badges, agents, source
       </td> : null}
       {/* Every agent loading it is the usual case, so that cell is empty; a gap names the agents. */}
       {columns.agents ? <td className={cx('px-4 py-2.5 text-xs text-fog', MID)} data-testid="agents-cell" aria-label={agents === ALL_AGENTS ? ALL_AGENTS : undefined}>{agents === ALL_AGENTS ? '' : agents}</td> : null}
-      {columns.source ? <td className={cx('truncate py-2.5 pr-8 pl-4 text-xs text-fog', MID)} title={source ?? undefined}>{source ?? ''}</td> : null}
+      {columns.source ? <td className={cx('truncate py-2.5 pr-8 pl-4 text-xs text-fog', WIDE)} title={source ?? undefined}>{source ?? ''}</td> : null}
     </tr>
   );
 }

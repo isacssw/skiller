@@ -2,7 +2,7 @@
 // (in-app, draft, external editor), sync missing, resolve drift and clash, delete (installs versus source), undo,
 // partial failure with Retry failed, and files the plans don't name left exactly as they were.
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, symlinkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -281,10 +281,19 @@ describe('create, edit, draft and the external editor', () => {
   test('Open in editor opens the folder through the host; on return Skiller lists the changed files', async () => {
     const { opened: dir } = await api.openInEditor('write-a-prd', 'zed');
     assert.deepEqual(opened, [`zed\t${dir}`]);
+    const prd = readFileSync(join(dir, 'references/prd.md'), 'utf8');
     writeFileSync(join(dir, 'references/prd.md'), '# PRD template\n\n- Problem\n');
     writeFileSync(join(dir, 'references/checklist.md'), '- [ ] Done\n');
     const changes = await api.editorChanges('write-a-prd');
     assert.deepEqual(changes.files, [{ path: 'references/checklist.md', change: 'added' }, { path: 'references/prd.md', change: 'modified' }]);
+    // A second save to the same file moves the revision; undoing every edit empties the list.
+    writeFileSync(join(dir, 'references/checklist.md'), '- [x] Done\n');
+    const again = await api.editorChanges('write-a-prd');
+    assert.deepEqual(again.files, changes.files);
+    assert.notEqual(again.revision, changes.revision);
+    rmSync(join(dir, 'references/checklist.md'));
+    writeFileSync(join(dir, 'references/prd.md'), prd);
+    assert.deepEqual((await api.editorChanges('write-a-prd')).files, []);
   });
 });
 
@@ -435,7 +444,11 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     assert.deepEqual(opsOf(one, home), ['~/.agents: unlink ~/.agents/skills/tdd', 'Claude Code: unlink ~/.claude/skills/tdd']);
     assert.equal(one.title, 'Remove tdd from ~/.agents, Claude Code');
     assert.match(one.notes[0] ?? '', /stays in ~\/src\/stack\/skills\/tdd/);
-    assert.equal(one.notes[1], 'Claude Code loads it through ~/.agents/skills/tdd, so it goes too.');
+    assert.deepEqual(one.notes.slice(1), [
+      'Claude Code loads it through ~/.agents/skills/tdd, so it goes too.',
+      'Codex and Cursor read it from there, so they stop too.',
+      "No agent will load it, so it leaves Skiller's list. Undo brings it back.",
+    ], 'every agent that stops is named before anything happens');
     // Claude Code alone: its link goes, ~/.agents keeps its own.
     const cc = await api.planDelete({ name: 'tdd', installs: true, source: false, dests: ['claude-code'] });
     assert.deepEqual(opsOf(cc, home), ['Claude Code: unlink ~/.claude/skills/tdd']);
@@ -447,6 +460,21 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     await api.undo(applied.id);
     assert.ok(lstatSync(join(home, '.agents/skills/tdd')).isSymbolicLink());
     assert.ok(existsSync(join(home, '.claude/skills/tdd/SKILL.md')), 'Undo puts both links back, and they resolve');
+  });
+
+  test('Delete leaves alone a link Skiller made that now points at another skill', async () => {
+    await api.updateSettings({ newSkillFolder: '~/.skiller/sources' });
+    await api.applyPlan((await api.planCreate({ name: 'qa', description: 'Prove it works.', dests: ['claude-code'] })).id);
+    const link = join(home, '.claude/skills/qa');
+    rmSync(link);
+    symlinkSync(join(home, 'src/stack/skills/architect'), link);
+    await api.scan();
+    const plan = await api.planDelete({ name: 'qa', installs: true, source: true });
+    const op = plan.ops.find((o) => 'path' in o && o.path === link);
+    assert.equal(op?.kind, 'skip', 'repointed to architect: not qa\'s to remove');
+    assert.match(op?.kind === 'skip' ? op.reason : '', /^Now links to ~\/src\/stack\/skills\/architect\. Left alone\.$/);
+    await api.applyPlan(plan.id);
+    assert.ok(lstatSync(link).isSymbolicLink(), 'the link to architect is still there');
   });
 
   test('Remove from one agent takes a copied folder to the Trash, never the skill itself', async () => {
@@ -461,5 +489,18 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     assert.ok(existsSync(join(home, 'src/stack/skills/deslop/SKILL.md')), 'the source is untouched');
     await api.undo(applied.id);
     assert.ok(existsSync(join(copy, 'SKILL.md')), 'Undo brings the copy back');
+  });
+
+  test('Remove from agents leaves a copy with edits of its own, and names the folder that stays', async () => {
+    const copy = join(home, '.codex/skills/deslop');
+    writeFileSync(join(copy, 'SKILL.md'), `${readFileSync(join(copy, 'SKILL.md'), 'utf8')}\nA local edit.\n`);
+    await api.scan();
+    const plan = await api.planDelete({ name: 'deslop', installs: true, source: false });
+    const skip = plan.ops.find((o) => 'path' in o && o.path === copy);
+    assert.equal(skip?.kind, 'skip', 'a drifted copy is not trashed');
+    assert.match(skip?.kind === 'skip' ? skip.reason : '', /edits of its own/);
+    assert.equal(plan.notes[0], 'The skill stays in ~/src/stack/skills/deslop.');
+    rmSync(copy, { recursive: true });
+    await api.scan();
   });
 });

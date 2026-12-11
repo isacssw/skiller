@@ -119,7 +119,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run, atEnd 
   await suggestion.click();
   await page.getByTestId('proposal-detail').getByRole('button', { name: 'Approve' }).click();
   const updateItem = page.getByTestId('inbox-item').filter({ hasText: 'The team updated review-guide' });
-  await assert.visible(updateItem.getByText('team v2 · here v1'), 'an update arrives: team v2 · here v1', 15000);
+  await assert.visible(updateItem.getByText('The team updated review-guide to v2. You have v1.'), 'an update arrives: the team has v2, you have v1', 15000);
   await updateItem.click();
   const update = page.getByTestId('update-detail');
   await assert.visible(update.getByText('Check the tests too.'), 'the update\'s diff');

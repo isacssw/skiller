@@ -55,7 +55,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   assert.ok(/^Add \d+ links?$/.test(await confirm.innerText()), `one button says how many: ${await confirm.innerText()}`);
   await confirm.click();
   await assert.hidden(dialog, 'the dialog closes at once, no result screen', 20000);
-  await assert.visible(toast.getByText(/^Synced the missing /), 'the toast says what was linked');
+  await assert.visible(toast.getByText(/^Linked \d+ skills? into /), 'the toast says what was linked');
   await assert.visible(toast.getByRole('button', { name: 'Undo' }), 'with Undo');
   await shot('result');
 

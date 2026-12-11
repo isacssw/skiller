@@ -82,7 +82,7 @@ export default async ({ page, assert, shot, run }) => {
   assert.ok(await linkAll.getByTestId('sync-confirm').isDisabled(), 'and waits');
   await codexAgent.getByRole('switch').click();
   await linkAll.getByRole('button', { name: 'Add 1 link' }).click();
-  await closedIntoToast('link to all agents', /^Synced the missing /);
+  await closedIntoToast('link to all agents', /^Linked 1 skill into Codex\.$/);
   assert.ok(isLink('.codex/skills/notes') || isLink('.agents/skills/notes'), 'the link is on disk');
   await shot('sync-result');
   await assert.hidden(sync, 'Codex now loads it: no gap left, the button goes');
@@ -323,7 +323,7 @@ export default async ({ page, assert, shot, run }) => {
   await detail.getByRole('button', { name: 'Delete…' }).click();
   await what.getByRole('radio', { name: 'Remove from agents' }).click();
   await assert.visible(del.getByRole('heading', { name: 'Remove grill-harder from your agents' }), 'Remove from agents says what it does');
-  await assert.visible(del.getByTestId('delete-what').getByText('Its files stay where they are.'), 'and that the files stay');
+  await assert.visible(del.getByTestId('delete-what').getByText("Links and copies in agents' folders go. The skill's own folder stays."), 'and that its own folder stays');
   await assert.visible(del.getByText(/^Remove the link ~\/\.claude\/skills\/grill-harder$/), 'the plan removes the links');
   await assert.hidden(del.getByText(/to the Trash$/), 'nothing goes to the Trash');
   await del.getByRole('button', { name: 'Remove', exact: true }).click();
@@ -357,7 +357,7 @@ export default async ({ page, assert, shot, run }) => {
   await detail.getByRole('button', { name: 'Delete…' }).click();
   await assert.visible(del.getByText(/^Move ~\/.+ to the Trash$/), 'Delete everywhere can trash its source too: the plan names it');
   await assert.visible(del.getByTestId('plan-repo').getByText(/is in the git repo ~\/.+\. It shows there as deleted/), 'it says the source is in a git repo, where it shows as deleted');
-  await assert.visible(del.getByTestId('plan-workflows').getByText("1 skill uses this. It'll break."), 'and that bald-mode, which calls it, breaks');
+  await assert.visible(del.getByTestId('plan-workflows').getByText("1 skill calls it and won't find it."), 'and that bald-mode, which calls it, loses it');
   await shot('delete-foreign');
   await del.getByRole('button', { name: 'Cancel' }).click();
 

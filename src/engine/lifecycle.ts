@@ -2,7 +2,7 @@
 // clash, delete, and the History with Retry failed and Undo. Every write is a plan first: a `plan…` call returns the
 // exact operations and keeps them under an id; `applyPlan(id)` runs exactly those, records the result, and updates
 // Skiller's lock as each operation succeeds.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, constants, existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { parseFrontmatter } from '../core/frontmatter.ts';
@@ -502,7 +502,7 @@ export function createLifecycle(ctx: LifecycleContext) {
    * unlinked, with a backup for Undo. A copy inside a git repository is named in `repos`, so the app can warn first.
    */
   const planDelete = async ({ name, installs, source, dests }: { name: string; installs: boolean; source: boolean; dests?: Destination[] }): Promise<Plan> => {
-    const { skill, entry } = yours(name);
+    const { skill, entry, scan } = yours(name);
     if (!installs && !source) throw new Error('Choose what to remove.');
     if (source && !installs) throw new Error('Remove the installs too: links to a source in the Trash would break.');
     if (dests !== undefined && (!Array.isArray(dests) || source)) throw new Error('Pick agents only to remove installs; Delete takes the skill from every agent.');
@@ -517,6 +517,8 @@ export function createLifecycle(ctx: LifecycleContext) {
     const lockSource = entry && existsSync(entry.source) ? realOrNull(entry.source) ?? entry.source : null;
     if (lockSource && !sources.has(lockSource)) sources.set(lockSource, { label: 'Source', repo: undefined });
     const canon = canonical(skill, entry) ?? copies[0]?.realPath ?? null;
+    const canonHash = copies.find((c) => c.realPath === canon)?.hash;
+    const repos: Plan['repos'] = [];
     const seen = new Set<string>();
     for (const c of copies) {
       for (const i of c.installs) {
@@ -533,7 +535,11 @@ export function createLifecycle(ctx: LifecycleContext) {
         const self = sources.get(real);
         if (source && self) { self.label = target; continue; }
         if (real === canon) ops.push({ kind: 'skip', path: i.path, reason: `The skill itself lives in ${tilde(i.path)}. Delete it to remove it here.`, skill: name, target });
-        else ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: uninstall(i.path) });
+        else if (!source && c.hash !== canonHash) ops.push({ kind: 'skip', path: i.path, reason: 'This copy has edits of its own. Resolve the drift first, or delete it.', skill: name, target });
+        else {
+          ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: uninstall(i.path) });
+          if (!source && c.repo) repos.push({ path: i.path, repo: c.repo.root, dirty: c.repo.dirty });
+        }
       }
     }
     // Installs Skiller recorded that the scan didn't see as yours (a broken link, a copy it made).
@@ -543,8 +549,13 @@ export function createLifecycle(ctx: LifecycleContext) {
       const target = DEST_LABEL[i.dest];
       const stat = lstatOrNull(i.path);
       if (!stat) { ops.push({ kind: 'skip', path: i.path, reason: 'already gone', skill: name, target, effect: { type: 'uninstall', path: i.path } }); continue; }
-      if (stat.isSymbolicLink()) ops.push({ kind: 'unlink', path: i.path, to: readlinkSync(i.path), skill: name, target, effect: { type: 'uninstall', path: i.path } });
-      else if (i.how === 'copy') ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: { type: 'uninstall', path: i.path } });
+      if (stat.isSymbolicLink()) {
+        // Only a link that still points at this skill: one repointed since (to another skill) is left alone.
+        const to = readlinkSync(i.path);
+        const real = realOrNull(i.path);
+        if (real !== null && (sources.has(real) || real === realOrNull(entry?.source ?? ''))) ops.push({ kind: 'unlink', path: i.path, to, skill: name, target, effect: { type: 'uninstall', path: i.path } });
+        else ops.push({ kind: 'skip', path: i.path, reason: `Now links to ${tilde(resolve(dirname(i.path), to))}. Left alone.`, skill: name, target });
+      } else if (i.how === 'copy') ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: { type: 'uninstall', path: i.path } });
       else ops.push({ kind: 'skip', path: i.path, reason: 'Now a folder, not Skiller\'s link. Left alone.', skill: name, target });
     }
     // Removing from some agents: an agent whose link goes through a path that goes would be left with a broken link,
@@ -568,7 +579,6 @@ export function createLifecycle(ctx: LifecycleContext) {
         }
       }
     }
-    const repos: Plan['repos'] = [];
     if (source) {
       for (const [path, s] of sources) {
         ops.push({ kind: 'trash', path, skill: name, target: s.label, effect: { type: 'drop' } });
@@ -576,10 +586,22 @@ export function createLifecycle(ctx: LifecycleContext) {
       }
     }
     const labels = only ? [...new Set(DESTINATIONS.filter((d) => picked.has(d)).map((d) => DEST_LABEL[d]))].join(', ') : null;
-    const kept = !source && sources.size > 0 ? [...sources.keys()][0] : undefined;
+    const kept = !source && canon !== null && sources.has(canon) ? canon : undefined;
+    // What else changes, said before it happens: an agent that reads a folder losing the skill stops too; with no agent
+    // left loading it (and no source Skiller keeps), the skill leaves the list until it is installed again.
+    const going = new Set(ops.filter((o) => o.kind === 'unlink' || o.kind === 'trash').map((o) => o.path));
+    const left = copies.flatMap((c) => c.installs.filter((i) => i.kind === 'user' && !going.has(i.path)));
+    const riders: string[] = [];
+    if (only !== null) {
+      const readers = agentsInUse(scan).filter((a) => !picked.has(a.agent) && !left.some((i) => READS_FROM[a.agent].includes(i.agent))
+        && READS_FROM[a.agent].some((d) => d !== a.agent && picked.has(d)));
+      if (readers.length > 0) riders.push(`${readers.map((a) => a.label).join(' and ')} ${readers.length === 1 ? 'reads' : 'read'} it from there, so ${readers.length === 1 ? 'it stops' : 'they stop'} too.`);
+    }
+    if (!source && left.length === 0 && !entry) riders.push('No agent will load it, so it leaves Skiller\'s list. Undo brings it back.');
     return plan('delete', source ? `Delete ${name}` : labels ? `Remove ${name} from ${labels}` : `Remove ${name} from every agent`, [name], ops, {
-      workflows: ctx.workflowsUsing(name),
-      notes: [...(kept ? [`The skill stays in ${tilde(kept)}.`] : []), ...through],
+      // Callers break only where no agent loads it any more.
+      workflows: source || left.length === 0 ? ctx.workflowsUsing(name) : [],
+      notes: [...(kept ? [`The skill stays in ${tilde(kept)}.`] : []), ...through, ...riders],
       repos,
       ...(source ? {} : { select: name }),
     });
@@ -882,14 +904,18 @@ export function createLifecycle(ctx: LifecycleContext) {
       writeJsonAtomic(editorFile(home), { version: 1, app: app.id });
       return { opened: source, app };
     },
-    editorChanges: async (name: string): Promise<{ files: FileChange[]; workflows: string[] }> => {
+    editorChanges: async (name: string): Promise<{ files: FileChange[]; workflows: string[]; revision: string }> => {
       const before = editorSnapshots.get(name);
       if (!before) throw new Error(`Open ${name} in your editor first.`);
       const { skill, entry } = yours(name);
       const source = canonical(skill, entry);
-      const files = source ? compareFiles(before, fileHashes(source)) : [];
+      const now = source ? fileHashes(source) : new Map<string, string>();
+      const files = source ? compareFiles(before, now) : [];
+      // Changes on every save, so a second edit to the same file still refreshes the panel.
+      const hash = createHash('sha256');
+      for (const [f, body] of [...now].sort(([a], [b]) => a.localeCompare(b))) hash.update(`${f}\0${body}\0`);
       if (files.length > 0) ctx.changed();
-      return { files, workflows: files.length > 0 ? ctx.workflowsUsing(name) : [] };
+      return { files, workflows: files.length > 0 ? ctx.workflowsUsing(name) : [], revision: hash.digest('hex').slice(0, 16) };
     },
 
     applyPlan, retryFailed, undo,

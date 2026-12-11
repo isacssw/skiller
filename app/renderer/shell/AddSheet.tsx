@@ -60,11 +60,12 @@ function useLivePlan(load: (() => Promise<Plan>) | null) {
   return { plan, error };
 }
 
-function Result({ action, home, busy, onRetry, onDone }: { action: ActionView; home: string; busy: boolean; onRetry: () => void; onDone: () => void }) {
+function Result({ action, home, busy, error, onRetry, onDone }: { action: ActionView; home: string; busy: boolean; error?: string; onRetry: () => void; onDone: () => void }) {
   return (
     <div className="space-y-3" data-testid="add-result">
       <Eyebrow>{`${action.failed} failed`}</Eyebrow>
       <PlanOps ops={action.ops} results={action.results} home={home} />
+      {error ? <p role="alert" className="text-sm text-blood-hot">{error}</p> : null}
       <div className="flex justify-end gap-3">
         <Button disabled={busy} onClick={onRetry}>Retry failed</Button>
         <Button tone="primary" onClick={onDone}>Close</Button>
@@ -108,7 +109,7 @@ function FromGitHub({ home, onApplied, onClose, onDone }: { home: string; onAppl
   };
 
   if (action) {
-    return <Result action={action} home={home} busy={busy} onRetry={() => run(() => bridge().api.retryFailed(action.id))} onDone={() => { onClose(); if (action.select) onDone({ name: action.select }); }} />;
+    return <Result action={action} home={home} busy={busy} error={runError} onRetry={() => run(() => bridge().api.retryFailed(action.id))} onDone={() => { onClose(); if (action.select) onDone({ name: action.select }); }} />;
   }
   return (
     <div className="space-y-4">
@@ -206,19 +207,22 @@ function NewSkill({ home, onApplied, onClose, onDone }: { home: string; onApplie
   );
   const { plan, error } = useLivePlan(action ? null : load);
 
-  const create = (p: Plan) => {
+  // A clean run (the first try or a retry) closes into the editor and the app's toast; a failure stays, with Retry failed.
+  const run = (go: () => Promise<ActionView>) => {
     setBusy(true);
     setRunError(undefined);
-    const remember = asking ? bridge().api.updateSettings({ newSkillFolder: chosenFolder }) : Promise.resolve(settings);
-    remember
-      .then(() => bridge().api.applyPlan(p.id))
+    go()
       .then((a) => { onApplied(a); if (a.failed === 0) { onClose(); if (a.select) onDone({ name: a.select, tab: 'content', edit: true }); } else setAction(a); })
       .catch((e: unknown) => setRunError(errorText(e)))
       .finally(() => setBusy(false));
   };
+  const create = (p: Plan) => {
+    const remember = asking ? bridge().api.updateSettings({ newSkillFolder: chosenFolder }) : Promise.resolve(settings);
+    run(() => remember.then(() => bridge().api.applyPlan(p.id)));
+  };
 
   if (action) {
-    return <Result action={action} home={home} busy={busy} onRetry={() => { setBusy(true); void bridge().api.retryFailed(action.id).then((a) => { setAction(a); onApplied(a); }).finally(() => setBusy(false)); }} onDone={() => { onClose(); if (action.select) onDone({ name: action.select, tab: 'content', edit: true }); }} />;
+    return <Result action={action} home={home} busy={busy} error={runError} onRetry={() => run(() => bridge().api.retryFailed(action.id))} onDone={() => { onClose(); if (action.select) onDone({ name: action.select, tab: 'content', edit: true }); }} />;
   }
   return (
     <div className="space-y-4">

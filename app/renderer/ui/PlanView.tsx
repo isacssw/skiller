@@ -76,7 +76,7 @@ export function PlanWarnings({ plan, home }: { plan: Plan; home: string }) {
   );
 }
 
-const callers = (n: number): string => `${n === 1 ? '1 skill uses' : `${n} skills use`} this. ${n === 1 ? 'It' : 'They'}'ll break.`;
+const callers = (n: number): string => `${n === 1 ? '1 skill calls' : `${n} skills call`} it and won't find it.`;
 
 /** What a plan also tells you: notes and the files it changes. */
 function PlanNotes({ plan }: { plan: Plan }) {
