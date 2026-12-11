@@ -107,7 +107,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await screen('deep-check-run', async () => { await page.getByRole('region', { name: 'Runs' }).locator('tr[data-run]').first().click(); await page.waitForTimeout(1500); await snap('deep-check-run'); });
     await screen('deep-check-studio', async () => {
       await openDeepChecks(page);
-      await page.getByRole('region', { name: 'Suites' }).locator('[data-suite]').filter({ hasText: 'bug-fix' }).first().getByRole('button').first().click();
+      await page.getByRole('region', { name: 'Your deep checks' }).locator('[data-suite]').filter({ hasText: 'bug-fix' }).first().getByRole('button').first().click();
       await page.getByRole('region', { name: 'Deep check' }).waitFor({ timeout: 10000 });
       await page.waitForTimeout(1500); await snap('deep-check-studio');
     });

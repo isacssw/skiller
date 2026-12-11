@@ -7,7 +7,7 @@ import { criterionScores } from '../src/engine/evals/scores.ts';
 import type { Workflow } from '../src/core/types.ts';
 import type { Trial } from '../src/engine/model.ts';
 import {
-  approvalCheckLines, changedLabel, checkSummary, countsLine, criterionCells, criterionLine, criterionName, latestRunLine, limitsLine, namesLine, noticeLabel, qaProofLine, runRowStatus, testRepoLines, toolsWords, trialsTotal, withoutRepeats,
+  approvalCheckLines, changedLabel, deepCheckPurpose, runCostLine, suiteState, checkSummary, countsLine, criterionCells, criterionLine, criterionName, latestRunLine, limitsLine, namesLine, noticeLabel, qaProofLine, runRowStatus, testRepoLines, toolsWords, trialsTotal, withoutRepeats,
 } from '../app/renderer/screens/evals/evals.logic.ts';
 import { DRAFT_SIZES, draftTasks } from '../app/renderer/ui/draft-size.logic.ts';
 import { toolWords } from '../src/engine/evals/suite.ts';
@@ -160,7 +160,23 @@ test('beside Trials per task, the total is short; the sum and its cost sit in th
 });
 
 test('Deep checks counts the team runs it lists, and leaves out a zero', () => {
-  assert.equal(countsLine(1, 0, 0), '1 suite');
-  assert.equal(countsLine(1, 0, 2), '1 suite · 2 team runs', 'never "no runs" beside a list of team runs');
-  assert.equal(countsLine(2, 1, 2), '2 suites · 1 run · 2 team runs');
+  assert.equal(countsLine(1, 0, 0), '1 deep check');
+  assert.equal(countsLine(1, 0, 2), '1 deep check · 2 team runs', 'never "no runs" beside a list of team runs');
+  assert.equal(countsLine(2, 1, 2), '2 deep checks · 1 run · 2 team runs');
+});
+
+test('the list of deep checks in plain words: ready to run, or waiting for your OK, and what Run runs', () => {
+  assert.deepEqual(suiteState({ status: 'approved', version: 2, approved: null }), { word: 'Ready to run', waiting: false, runs: 2 });
+  assert.deepEqual(suiteState({ status: 'draft', version: 1, approved: null }), { word: 'Waiting for your OK', waiting: true, runs: null }, 'a first draft can\'t run');
+  assert.deepEqual(suiteState({ status: 'draft', version: 2, approved: 1 }), { word: 'Ready to run · changes wait for your OK', waiting: true, runs: 1 }, 'v1 still runs while v2 waits');
+  assert.equal(suiteState({ status: 'drafting', version: 0, approved: null }).runs, null);
+  assert.equal(suiteState({ status: 'retired', version: 3, approved: null }).word, 'Retired');
+  assert.doesNotMatch(Object.values({ a: suiteState({ status: 'draft', version: 2, approved: 1 }).word, b: deepCheckPurpose('bug-fix') }).join(' '), /suite|v\d/, 'no jargon on the surface');
+  assert.equal(deepCheckPurpose('bug-fix'), 'Your agent fixes small bugs in a sample repo with bug-fix. Tests and a judge grade each try.');
+});
+
+test('a deep check says what a full run costs before you run it', () => {
+  assert.equal(runCostLine(5, 3, null), 'A full run: 15 trials · cost and time known after a Test draft');
+  assert.equal(runCostLine(3, 3, { seconds: 40, usd: 0.05, from: 'run' }), 'A full run: 9 trials ≈ $0.45, ~6 min');
+  assert.equal(runCostLine(1, 1, { seconds: null, usd: 0.05, from: 'test' }), 'A full run: 1 trial ≈ $0.05');
 });

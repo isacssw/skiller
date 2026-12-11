@@ -82,7 +82,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await page.getByLabel('Trials per task').fill('1');
-  await page.getByRole('region', { name: 'Trials' }).getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('region', { name: 'Trials', exact: true }).getByRole('button', { name: 'Save' }).click();
   await assert.visible(page.getByTestId('trials-estimate').getByText(/^= 5 trials/), '1 trial a task: 5 trials');
 
   await step();

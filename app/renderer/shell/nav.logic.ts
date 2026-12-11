@@ -14,7 +14,8 @@ export type SkillSelect = { name: string; tab?: 'content' | 'check' | 'map' | 'i
 export type EvalOpen =
   /** `tasks`: how many seed tasks to draft (a quick draft is 3); left out, the agent picks 6 to 8. */
   | { kind: 'draft'; target: EvalTarget; tasks?: number }
-  | { kind: 'suite'; id: string }
+  /** `approve`: opens with its Approve summary, as the Inbox's Approve… does. */
+  | { kind: 'suite'; id: string; approve?: boolean }
   | { kind: 'run'; id: string; trial?: { task: string; attempt: number } };
 
 /** Two runs of a workflow's suite to open Before / after on, expanded. */
@@ -34,4 +35,4 @@ export const SCREENS: { id: Screen; label: string }[] = [
 ];
 
 /** What a view opened in context is called on its way-back bar. */
-export const VIEW_LABEL: Record<Exclude<Screen, 'skills' | 'settings'>, string> = { workflows: 'Map', evals: 'Deep check', inbox: 'Inbox' };
+export const VIEW_LABEL: Record<Exclude<Screen, 'skills' | 'settings'>, string> = { workflows: 'Map', evals: 'Deep checks', inbox: 'Inbox' };
