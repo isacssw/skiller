@@ -7,6 +7,7 @@ import { InboxScreen } from './screens/inbox/InboxScreen.tsx';
 import { Onboarding, type TourExit } from './screens/onboarding/Onboarding.tsx';
 import { SettingsScreen, type SettingsTab } from './screens/settings/SettingsScreen.tsx';
 import { SkillsScreen } from './screens/skills/SkillsScreen.tsx';
+import { EVALS_LIST_LABEL } from './screens/evals/evals.logic.ts';
 import { missingLinks } from './screens/skills/skills.logic.ts';
 import { WorkflowsScreen } from './screens/workflows/WorkflowsScreen.tsx';
 import { AddSheet } from './shell/AddSheet.tsx';
@@ -29,6 +30,10 @@ export function App() {
   const [evalOpen, setEvalOpen] = useState<EvalOpen>();
   // Every visit to Evals opens it afresh: the sidebar's Evals goes back to the list from a suite or a run.
   const [evalsVisit, setEvalsVisit] = useState(0);
+  // Whether the deep checks show their list or one of them: the view bar leads back to the list from one.
+  const [evalsPlace, setEvalsPlace] = useState<'list' | 'one'>('list');
+  /** Back to the list of deep checks, keeping the skill the view bar goes back to. */
+  const toEvalsList = () => { setEvalOpen(undefined); setEvalsVisit((n) => n + 1); };
   const [scan, setScan] = useState<ScanResult>();
   const [overview, setOverview] = useState<Overview>();
   const [error, setError] = useState<string>();
@@ -134,6 +139,8 @@ export function App() {
     if (target.screen === 'evals') setEvalsVisit((n) => n + 1);
     setScreen(target.screen);
   };
+  // A click on an update notification opens Settings › General, where About shows the update. `go` only sets state.
+  useEffect(() => bridge().appUpdate.onOpen(() => { setSettingsTab('general'); go({ screen: 'settings' }); }), []);
   // ⌘K lists your skills, and a tool's only when Settings › Folders shows its kind.
   const [toolKinds, setToolKinds] = useState<ToolSkillKind[]>([]);
   useEffect(() => {
@@ -170,7 +177,7 @@ export function App() {
           team={team}
         />
       );
-      case 'evals': return <EvalsScreen key={evalsVisit} untested={overview.evidence.untested} {...(evalOpen ? { open: evalOpen } : {})} team={team} onTeam={refreshTeam} onSkill={(name) => go({ screen: 'skills', select: { name, tab: 'content' } })} onViewing={onViewing}
+      case 'evals': return <EvalsScreen key={evalsVisit} untested={overview.evidence.untested} {...(evalOpen ? { open: evalOpen } : {})} team={team} onTeam={refreshTeam} onSkill={(name) => go({ screen: 'skills', select: { name, tab: 'content' } })} onViewing={onViewing} onPlace={setEvalsPlace}
         onCompare={(c) => go({ screen: 'workflows', entry: c.entry, compare: { before: c.before, after: c.after } })} />;
       case 'inbox': return <InboxScreen team={team} onTeam={refreshTeam} onPlan={setRequest} onGo={go} />;
       case 'settings': return <SettingsScreen key={settingsTab} scan={scan} team={team} onTeam={refreshTeam} onConnect={() => setConnecting(true)} initialTab={settingsTab} />;
@@ -213,19 +220,27 @@ export function App() {
         onTeamRetry={() => loadTeam(true)}
         scannedAt={scan?.scannedAt}
         home={scan?.home}
+        folders={scan?.locations}
         loading={loading}
         onRescan={() => rescan(true)}
         onQuickJump={() => setJumping(true)}
       />
       <main className="flex min-w-0 flex-1 flex-col">
         {screen === 'workflows' || screen === 'evals' || screen === 'inbox' ? (
-          <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-6 text-[13px]" data-testid="view-bar">
-            <button type="button" className="no-drag flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-medium text-fog hover:bg-ink hover:text-bone" data-testid="view-back"
+          <div className="flex h-11 shrink-0 items-center gap-1 border-b border-line px-5 text-[13px]" data-testid="view-bar">
+            {/* Real targets: 32 px tall, never under a drag region (the bar has none). */}
+            <button type="button" className="no-drag flex h-8 items-center gap-1.5 rounded-md px-2 font-medium text-fog hover:bg-ink hover:text-bone" data-testid="view-back"
               onClick={() => go({ screen: 'skills', ...(back ? { select: { name: back, tab: screen === 'workflows' ? 'map' : 'check' } } : {}) })}>
               <Icon name="back" />{back ?? 'Skills'}
             </button>
-            <span className="text-grave">/</span>
-            <span className="text-bone">{VIEW_LABEL[screen]}</span>
+            <span className="text-grave" aria-hidden>/</span>
+            {screen === 'evals' && evalsPlace === 'one' ? (
+              <>
+                <button type="button" className="no-drag flex h-8 items-center rounded-md px-2 font-medium text-fog hover:bg-ink hover:text-bone" data-testid="view-list" onClick={toEvalsList}>{EVALS_LIST_LABEL}</button>
+                <span className="text-grave" aria-hidden>/</span>
+                <span className="px-2 text-bone">Deep check</span>
+              </>
+            ) : <span className="px-2 text-bone">{VIEW_LABEL[screen]}</span>}
           </div>
         ) : null}
         <div className="min-h-0 flex-1">{body()}</div>

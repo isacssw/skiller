@@ -60,11 +60,11 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await page.getByLabel('Agent').selectOption({ label: 'All agents' });
   await page.locator('summary', { hasText: /^More/ }).click();
-  await page.getByLabel(/^No source/).check();
+  await page.getByRole('switch', { name: /^No source/ }).check();
   await assert.visible(page.getByTestId('no-source-note'), 'No source says why');
   await assert.visible(row('orphan'), 'orphan has no recorded source');
   await shot('no-source');
-  await page.getByLabel(/^No source/).uncheck();
+  await page.getByRole('switch', { name: /^No source/ }).uncheck();
 
   await step();
   await page.locator('summary', { hasText: /^More/ }).click();

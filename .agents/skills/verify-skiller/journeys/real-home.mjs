@@ -28,10 +28,10 @@ export default async ({ page, assert, shot }) => {
   await page.getByRole('radiogroup', { name: 'Whose' }).getByRole('radio', { name: /^Yours/ }).click();
   const more = page.locator('summary', { hasText: /^More/ });
   await more.click();
-  await page.getByLabel('Drift', { exact: true }).check();
+  await page.getByRole('switch', { name: 'Drift', exact: true }).check();
   const drifted = await table.locator('tr[aria-label]').count();
   assert.equal(drifted, 0, 'none of your real skills is flagged as drift');
-  await page.getByLabel('Drift', { exact: true }).uncheck();
+  await page.getByRole('switch', { name: 'Drift', exact: true }).uncheck();
   await more.click();
 
   // bald-mode's Map tab, on its bug-fix playbook: bug-fix → opening-a-pr → babysit, read from the real playbooks.

@@ -12,11 +12,11 @@ export default async ({ page, assert, shot }) => {
   await assert.visible(row('tdd').getByText('lock out of date'), 'tdd is flagged lock out of date (lock says mattpocock, disk is a repo link)');
   assert.equal(await table.getByText('NO SOURCE').count(), 0, 'no source is not a pill on every row');
   await page.locator('summary', { hasText: /^More/ }).click();
-  await page.getByLabel(/^No source/).check();
+  await page.getByRole('switch', { name: /^No source/ }).check();
   await assert.visible(page.getByTestId('no-source-note'), 'More › No source filters to skills with no source and says why, once');
   await assert.visible(row('orphan'), 'orphan has no source');
   assert.equal(await row('architect').count(), 0, 'architect has one (its git remote)');
-  await page.getByLabel(/^No source/).uncheck();
+  await page.getByRole('switch', { name: /^No source/ }).uncheck();
   await page.locator('summary', { hasText: /^More/ }).click();
   assert.equal(await row('figma-use').count(), 0, 'built-in skills are not listed with yours');
   assert.equal(await row('old-skill').count(), 0, '.trash is never listed');
@@ -44,11 +44,11 @@ export default async ({ page, assert, shot }) => {
 
   // Drift: nothing of yours has drifted in the fixture.
   await page.locator('summary', { hasText: /^More/ }).click();
-  await page.getByLabel('Drift', { exact: true }).check();
+  await page.getByRole('switch', { name: 'Drift', exact: true }).check();
   await assert.visible(page.getByTestId('skills-empty'), 'Drift: none of yours has drifted');
-  await page.getByLabel('Drift', { exact: true }).uncheck();
+  await page.getByRole('switch', { name: 'Drift', exact: true }).uncheck();
   await page.locator('summary', { hasText: /^More/ }).click();
-  await assert.hidden(page.getByLabel('Drift', { exact: true }), 'More closes from its summary');
+  await assert.hidden(page.getByRole('switch', { name: 'Drift', exact: true }), 'More closes from its summary');
 
   // Only your skills by default: the tools' own are hidden, with no Whose switch and none in the list.
   const whose = page.getByRole('radiogroup', { name: 'Whose' });
@@ -58,9 +58,9 @@ export default async ({ page, assert, shot }) => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Folders' }).click();
   const shown = page.getByRole('region', { name: 'Skills shown' });
-  await assert.visible(shown.getByLabel(/^Yours/), 'Settings › Folders: yours, always on');
+  await assert.visible(shown.getByText(/^Yours · \d+ · always shown$/), 'Settings › Folders: yours, always shown');
   await shot('settings-skills-shown');
-  for (const kind of [/^Plugins/, /^Built into the tools/, /^Synced from claude\.ai/]) await shown.getByLabel(kind).check();
+  for (const kind of [/^Plugins/, /^Built into the tools/, /^Synced from claude\.ai/]) await shown.getByRole('switch', { name: kind }).check();
   await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Skills' }).click();
   await assert.visible(whose.getByRole('radio', { name: 'Yours 8' }), 'Whose: Yours 8');
   await whose.getByRole('radio', { name: 'From tools 6' }).click();

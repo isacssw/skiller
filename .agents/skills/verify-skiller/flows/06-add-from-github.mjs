@@ -15,14 +15,14 @@ export const useCase = {
     'Click Compare on tdd to see how it differs from yours.',
     'Click Preview SKILL.md on write-a-prd.',
     'Tick grill-me and give it a new name: grill-harder.',
-    'Read the plan: every file and link it will write, per agent.',
-    'Click Install 2 skills and read the result per agent.',
-    'Click Done: the new skill opens in Skills.',
+    'Open What it writes: every file and link it will write, per agent.',
+    'Click Install 2 skills: the sheet closes and a toast says what was added, with Undo.',
+    'The new skill opens in Skills.',
   ],
   expected: [
     'Fetch pins the repository to one commit and says nothing in the repo was run.',
     'Clashing names start unticked, with Compare and a field for a new name.',
-    'The result lists each agent as done; the new skills are listed in Skills with their source.',
+    'A clean install closes the sheet at once into a toast with Undo; the new skills are listed in Skills with their source.',
   ],
   checks: [
     'Nothing is written before Install is clicked.',
@@ -69,7 +69,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await found('write-a-prd').getByRole('button', { name: 'Preview SKILL.md' }).click();
-  await assert.visible(found('write-a-prd').getByLabel('SKILL.md of write-a-prd').getByText(/description: "Turn an idea into a PRD\."/), 'a read-only SKILL.md preview');
+  await assert.visible(found('write-a-prd').getByLabel('SKILL.md of write-a-prd').getByTestId('frontmatter').getByText('Turn an idea into a PRD.'), 'a read-only SKILL.md preview, rendered: its description in the frontmatter card');
   await shot('preview');
 
   await step();
@@ -77,6 +77,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await add.getByLabel('New name for grill-me').fill('grill-harder');
 
   await step();
+  await add.getByTestId('add-plan').getByText('What it writes').click();
   await assert.visible(add.getByText(/Link ~\/\.claude\/skills\/write-a-prd → ~\/\.skiller\/sources\/write-a-prd/).first(), 'the plan names each destination');
   await assert.visible(add.getByText(/grill-harder/).first(), 'and the new name');
   await say('Each line is one file or link Skiller will write. Nothing is written yet.');
@@ -84,12 +85,12 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await add.getByRole('button', { name: 'Install 2 skills' }).click();
-  await assert.visible(add.locator('[data-target="Claude Code"][data-status="done"]'), 'Claude Code: done', 20000);
-  await assert.visible(add.locator('[data-target="~/.agents"][data-status="done"]'), '~/.agents: done');
+  await assert.hidden(add, 'a clean install closes the sheet at once', 20000);
+  const toast = page.getByRole('status', { name: 'Toast' });
+  await assert.visible(toast.getByRole('button', { name: 'Undo' }), 'the toast says what was added, with Undo');
   await shot('result');
 
   await step();
-  await add.getByRole('button', { name: 'Done' }).click();
   await assert.visible(detail.getByRole('heading', { name: /write-a-prd|grill-harder/ }), 'the new skill opens');
   await nav(page, 'Skills').click();
   const table = page.getByRole('table', { name: 'Skills' });

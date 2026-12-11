@@ -17,13 +17,29 @@ export function delta(before: Pick<CheckRunView, 'right'> | null | undefined, af
   return { text: '= same', tone: 'same' };
 }
 
-/** The two halves of a score, which the total blends: "fired 1/3 · stayed off 3/3", and prompts with no answer. */
+/**
+ * The check's name, everywhere it shows (the Check tab, the tour). Options, one line to swap:
+ * - `use`: "Does your agent use it?" (the pick: says who and what, no jargon)
+ * - `fire`: "Does it fire?" (the alpha's name)
+ * - `pick`: "Will your agent pick it?"
+ */
+const CHECK_NAMES = { use: 'Does your agent use it?', fire: 'Does it fire?', pick: 'Will your agent pick it?' } as const;
+export const CHECK_NAME: string = CHECK_NAMES.use;
+
+/** The two kinds of prompt, as their lists are headed. */
+export const PROMPT_KIND = { should: 'Should use it', shouldNot: 'Should leave it alone' } as const;
+
+/**
+ * The two halves of a score, in a sentence: "Used it 1 of 3 times it should · left it alone 3 of 3 times it
+ * shouldn't", and prompts with no answer.
+ */
 export const splitLine = (r: Pick<CheckRunView, 'fires' | 'quiet' | 'errors'>): string =>
   [
-    r.fires.of ? `fired ${r.fires.right}/${r.fires.of}` : null,
-    r.quiet.of ? `stayed off ${r.quiet.right}/${r.quiet.of}` : null,
-    r.errors ? `${r.errors} no answer` : null,
-  ].filter(Boolean).join(' · ');
+    r.fires.of ? `used it ${r.fires.right} of ${r.fires.of} times it should` : null,
+    r.quiet.of ? `left it alone ${r.quiet.right} of ${r.quiet.of} times it shouldn't` : null,
+    r.errors ? `${r.errors} got no answer` : null,
+  ].filter(Boolean).join(' · ').replace(/^./, (c) => c.toUpperCase());
+
 
 /** Where a run ran and what it cost: "Claude Code · alone · $0.18", or "with your 7 skills" when your others were installed. */
 export const runMeta = (r: Pick<CheckRunView, 'agent' | 'others' | 'costUsd'>): string =>
@@ -45,18 +61,18 @@ export function pickWord(pick: CheckPick | null): { word: string; tone: 'right' 
 export function answerMeta(a: Pick<CheckAnswerView, 'state' | 'loaded' | 'costUsd' | 'reason'>, withSkill: boolean): string {
   if (a.state === 'running') return 'answering…';
   if (a.state !== 'done') return a.reason ?? a.state;
-  return [withSkill ? (a.loaded ? 'fired' : 'missed') : null, money(a.costUsd)].filter(Boolean).join(' · ');
+  return [withSkill ? (a.loaded ? 'used it' : 'missed it') : null, money(a.costUsd)].filter(Boolean).join(' · ');
 }
 
 export type Outcome = { glyph: string; word: string; tone: 'right' | 'wrong' | 'quiet' };
 
-/** One prompt's outcome: ✓ or ✗ with what the agent did (fired, missed, stayed off), or where it is. */
+/** One prompt's outcome: ✓ or ✗ with what the agent did (used it, missed it, left it alone), or where it is. */
 export function outcome(r: Pick<CheckResultView, 'state' | 'right' | 'should'>): Outcome {
   switch (r.state) {
     case 'queued': return { glyph: '·', word: 'waiting', tone: 'quiet' };
     case 'running': return { glyph: '…', word: 'checking', tone: 'quiet' };
-    case 'fired': return { glyph: r.right ? '✓' : '✗', word: 'fired', tone: r.right ? 'right' : 'wrong' };
-    case 'quiet': return { glyph: r.right ? '✓' : '✗', word: r.should ? 'missed' : 'stayed off', tone: r.right ? 'right' : 'wrong' };
+    case 'fired': return { glyph: r.right ? '✓' : '✗', word: 'used it', tone: r.right ? 'right' : 'wrong' };
+    case 'quiet': return { glyph: r.right ? '✓' : '✗', word: r.should ? 'missed it' : 'left it alone', tone: r.right ? 'right' : 'wrong' };
     case 'error': return { glyph: '!', word: 'error', tone: 'wrong' };
     case 'cancelled': return { glyph: '–', word: 'cancelled', tone: 'quiet' };
   }

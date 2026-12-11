@@ -80,7 +80,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run, atEnd 
   await step();
   await nav(page, 'Skills').click();
   await page.getByTestId('inbox-strip').click();
-  const item = page.getByTestId('inbox-item').filter({ hasText: '#1 Share · review-guide' });
+  const item = page.getByTestId('inbox-item').filter({ hasText: '#1 Share' });
   await item.click();
   const detail = page.getByTestId('proposal-detail');
   await assert.visible(detail.locator('[data-path="SKILL.md"]').getByText('Read the diff twice.'), 'the files Ben shares');
@@ -107,18 +107,19 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run, atEnd 
   await page.getByRole('complementary', { name: 'Team skill detail' }).getByRole('button', { name: 'Get a copy' }).click();
   const plan = page.getByRole('dialog', { name: /Get a copy of review-guide/ });
   await plan.getByRole('button', { name: 'Get a copy' }).click();
-  await plan.getByRole('button', { name: 'Done' }).click();
+  await assert.hidden(plan, 'it ran cleanly: the dialog closes at once, no result screen');
+  await assert.visible(page.getByRole('status', { name: 'Toast' }), 'and the toast says what happened');
   await assert.visible(teamRow('review-guide').getByText('INSTALLED V1'), 'installed v1', 15000);
 
   await step('Ben, on his Mac: "Check the tests too."');
   peer('suggest', 'review-guide', 'Check the tests too.');
   await nav(page, 'Skills').click();
   await page.getByTestId('inbox-strip').click();
-  const suggestion = page.getByTestId('inbox-item').filter({ hasText: 'Suggestion · review-guide' });
+  const suggestion = page.getByTestId('inbox-item').filter({ hasText: 'a change to review-guide' });
   await suggestion.click();
   await page.getByTestId('proposal-detail').getByRole('button', { name: 'Approve' }).click();
-  const updateItem = page.getByTestId('inbox-item').filter({ hasText: 'Update review-guide' });
-  await assert.visible(updateItem.getByText('team v2 · here v1'), 'an update arrives: team v2 · here v1', 15000);
+  const updateItem = page.getByTestId('inbox-item').filter({ hasText: 'The team updated review-guide' });
+  await assert.visible(updateItem.getByText('The team updated review-guide to v2. You have v1.'), 'an update arrives: the team has v2, you have v1', 15000);
   await updateItem.click();
   const update = page.getByTestId('update-detail');
   await assert.visible(update.getByText('Check the tests too.'), 'the update\'s diff');
@@ -126,7 +127,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run, atEnd 
   await update.getByRole('button', { name: 'Apply' }).click();
   const apply = page.getByRole('dialog', { name: /Apply acme v2 of review-guide/ });
   await apply.getByRole('button', { name: 'Apply' }).click();
-  await apply.getByRole('button', { name: 'Done' }).click();
+  await assert.hidden(apply, 'it ran cleanly: the dialog closes at once, no result screen');
+  await assert.visible(page.getByRole('status', { name: 'Toast' }), 'and the toast says what happened');
 
   await step();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

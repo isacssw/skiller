@@ -74,10 +74,48 @@ function clipCheck() {
   return { cut, truncated };
 }
 
+/**
+ * Runs in the page: every visible control a pointer aims at (button, link, summary, tab, radio, checkbox, select) that is
+ * smaller than 24 x 24 px (WCAG 2.5.8), or whose middle sits in a window drag region with no no-drag over it (the
+ * window takes the click, so it can't be clicked). A link inside a sentence is exempt, as WCAG allows.
+ */
+function hitCheck() {
+  const small = [];
+  const dragged = [];
+  const name = (el) => `${el.tagName.toLowerCase()}${el.getAttribute('data-testid') ? `[${el.getAttribute('data-testid')}]` : ''} "${(el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`;
+  const region = (el) => {
+    const s = getComputedStyle(el);
+    return s.webkitAppRegion || s.getPropertyValue('-webkit-app-region') || s.getPropertyValue('app-region') || '';
+  };
+  const all = [...document.querySelectorAll('body *')];
+  const rects = (want) => all.filter((e) => region(e) === want).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+  const drags = rects('drag');
+  const noDrags = rects('no-drag');
+  const at = (list, x, y) => list.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+  for (const el of document.querySelectorAll('button, a[href], summary, [role=button], [role=tab], [role=radio], [role=switch], input[type=checkbox], input[type=radio], select')) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true })) continue;
+    if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
+    // The map and the score plots are drawn in SVG: they zoom, and every node and point takes the keyboard too.
+    if (el.closest('svg')) continue;
+    // A real radio or checkbox inside its label: the label is the target.
+    const target = el.matches('input') && el.closest('label') ? el.closest('label').getBoundingClientRect() : r;
+    // A link in running text (a sentence around it) is exempt.
+    const inline = el.matches('a') && getComputedStyle(el).display === 'inline' && (el.parentElement?.textContent ?? '').trim().length > (el.textContent ?? '').trim().length + 8;
+    if (!inline && (target.width < 23.5 || target.height < 23.5)) small.push(`${name(el)} ${Math.round(target.width)}x${Math.round(target.height)}`);
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    if (at(drags, x, y) && !at(noDrags, x, y)) dragged.push(`${name(el)} at ${Math.round(x)},${Math.round(y)}`);
+  }
+  return { small, dragged, drags: drags.length };
+}
+
 export default async ({ page, assert, shot, run, log }) => {
   const home = path.join(run.dir, 'home');
   makeScoreHistory(home);
   const report = [];
+  const hits = [];
   const nav = (name) => page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: new RegExp(`^${name}`) });
   const step = async (_n, fn) => fn();
   const settle = () => page.waitForTimeout(500);
@@ -88,7 +126,9 @@ export default async ({ page, assert, shot, run, log }) => {
     await shot(file);
     const { cut, truncated } = await page.evaluate(clipCheck);
     report.push({ shot: file, cut, truncated });
-    log(`${file}: ${cut.length} cut, ${truncated.length} truncated`);
+    const { small, dragged, drags } = await page.evaluate(hitCheck);
+    hits.push({ shot: file, small, dragged, drags });
+    log(`${file}: ${cut.length} cut, ${truncated.length} truncated, ${small.length} small targets, ${dragged.length} under a drag region`);
   };
   const [w, h] = (process.env.VERIFY_VIEWPORT ?? '1440x900').split('x').map(Number);
   size = `${w}x${h}`;
@@ -140,7 +180,7 @@ export default async ({ page, assert, shot, run, log }) => {
         await page.getByTestId('check-score').waitFor({ timeout: 60000 }); await snap('03f-check-score');
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('tab', { name: 'Folders' }).click();
-        for (const kind of [/^Plugins/, /^Built into the tools/, /^Synced from claude\.ai/]) await page.getByRole('region', { name: 'Skills shown' }).getByLabel(kind).check();
+        for (const kind of [/^Plugins/, /^Built into the tools/, /^Synced from claude\.ai/]) await page.getByRole('region', { name: 'Skills shown' }).getByRole('switch', { name: kind }).check();
         await snap('02c-settings-skills-shown');
         await nav('Skills').click();
         await page.getByRole('radiogroup', { name: 'Whose' }).getByRole('radio', { name: /^From tools/ }).click(); await snap('03b-skills-built-in');
@@ -162,7 +202,7 @@ export default async ({ page, assert, shot, run, log }) => {
       });
       await step('deep-checks', async () => { await openDeepChecks(page); await snap('06-deep-checks'); });
       await step('studio', async () => {
-        await page.getByRole('region', { name: 'Suites' }).locator('[data-suite]').filter({ hasText: 'bug-fix' }).first().getByRole('button').first().click();
+        await page.getByRole('region', { name: 'Your deep checks' }).locator('[data-suite]').filter({ hasText: 'bug-fix' }).first().getByRole('button').first().click();
         await page.getByRole('region', { name: 'Deep check' }).waitFor({ timeout: 10000 });
         await page.waitForTimeout(1500); await snap('07-deep-check-studio');
       });
@@ -176,10 +216,16 @@ export default async ({ page, assert, shot, run, log }) => {
   } finally {
     await server.stop();
     fs.writeFileSync(path.join(run.dir, 'clip-report.json'), JSON.stringify(report, null, 2));
+    fs.writeFileSync(path.join(run.dir, 'hit-report.json'), JSON.stringify(hits, null, 2));
   }
   const bubble = report.filter((r) => r.shot.includes('bubble') || r.shot.includes('05'));
   const nodeCuts = bubble.flatMap((r) => r.cut.filter((c) => c.includes('data-node') || c.startsWith('g ') || c.includes('svg')));
   assert.equal(nodeCuts.length, 0, `no map node is cut on the map (${nodeCuts.slice(0, 3).join(' | ')})`);
   const all = report.flatMap((r) => r.cut.map((c) => `${r.shot}: ${c}`));
   assert.equal(all.length, 0, `nothing is cut on any screen at any size (${all.length}: ${all.slice(0, 4).join(' | ')})`);
+  const small = [...new Set(hits.flatMap((h) => h.small))];
+  assert.equal(small.length, 0, `every button and link is at least 24 x 24 px (${small.length}: ${small.slice(0, 6).join(' | ')})`);
+  assert.ok(hits.some((h) => h.drags > 0), 'the drag check sees the window\'s drag regions (the sidebar\'s top, each title row)');
+  const dragged = [...new Set(hits.flatMap((h) => h.dragged))];
+  assert.equal(dragged.length, 0, `no button or link sits in a window drag region (${dragged.length}: ${dragged.slice(0, 6).join(' | ')})`);
 };

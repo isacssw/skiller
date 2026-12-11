@@ -22,6 +22,10 @@
   --color-blood-hot: #f2596c;
   --color-blood-deep: #3a0910;  /* blood tint on black (removed diff lines) */
   --color-blood-soft: #e01e3726; /* a blood badge's tint */
+  /* The second accent, only for an agent at work (drafting, checking, running): a ghost-light glow. The pick is
+     ecto (violet). Options, one line to swap: ecto #a58bff · wisp (cyan) #5fd8e8 · bile (acid) #c6f04a. */
+  --color-spirit: #a58bff;
+  --color-spirit-soft: color-mix(in srgb, var(--color-spirit) 16%, transparent);
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 }
@@ -37,6 +41,12 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 /* Focus is always visible for keyboard users: a soft bone ring. Fields brighten their edge instead (field.ts), and
    map nodes draw their own ring in SVG. In the base layer, so those utilities win. */
 @layer base { :focus-visible { outline: 2px solid var(--color-bone); outline-offset: 2px; border-radius: 6px; } }
+/* Every pointer target is at least 24 x 24 px (WCAG 2.5.8), even a quiet text button or a disclosure's summary; a
+   checkbox's target is its label. journeys/layout.mjs checks it. In the base layer, so a control's own size wins. */
+@layer base {
+  button, summary, label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { min-height: 24px; }
+  button { min-width: 24px; }
+}
 
 /* An SVG control (a score point) draws its own ring on keyboard focus. */
 .focus-ring { stroke: transparent; }
@@ -48,7 +58,7 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 @keyframes skiller-rise { from { opacity: 0; transform: translateY(6px); } }
 [role="dialog"][aria-modal="true"] { animation: skiller-pop 140ms ease-out; }
 [data-scrim] { animation: skiller-fade 140ms ease-out; }
-[role="status"][aria-label="Toast"] { animation: skiller-rise 160ms ease-out; }
+[role="status"][aria-label="Toast"], [data-testid="update-notice"] { animation: skiller-rise 160ms ease-out; }
 /* The first-launch tour (screens/onboarding): each step rises in, its rows one after another; the welcome's mark pops,
    its name flickers on like a failing bulb, and a cut of blood draws under it once. A dark vignette frames every step. */
 @keyframes skiller-flicker { 0% { opacity: 0; } 8% { opacity: .85; } 12% { opacity: .1; } 20% { opacity: .9; } 24% { opacity: .35; } 34%, 100% { opacity: 1; } }
@@ -61,6 +71,25 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 .tour-breathe { animation: skiller-breathe 1400ms ease-in-out infinite; }
 .tour-glow { background: radial-gradient(closest-side, color-mix(in srgb, var(--color-blood) 9%, transparent), transparent); animation: skiller-fade 1600ms ease-out both; }
 .tour-vignette { background: radial-gradient(ellipse at 50% 30%, transparent 40%, #00000099 100%); }
+/* A <summary> laid out as flex loses its ▸: .disclose draws one, turned when the <details> is open. */
+.disclose { list-style: none; }
+.disclose::-webkit-details-marker { display: none; }
+.disclose::before { content: '▸'; display: inline-block; width: 0.9em; flex: none; color: var(--color-grave); transition: transform 120ms; }
+details[open] > .disclose::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .disclose::before { transition: none; } }
+
+/* An agent at work (ui/Working.tsx): a small orb of spirit light that breathes and drifts, and a glint that passes
+   along its words. Playful, never gory. */
+@keyframes skiller-haunt { 0%, 100% { transform: translate(0, 0) scale(1); opacity: .9; } 30% { transform: translate(.5px, -1px) scale(1.12); opacity: 1; } 60% { transform: translate(-.5px, .5px) scale(.94); opacity: .75; } }
+@keyframes skiller-halo { 0%, 100% { opacity: .25; transform: scale(1); } 50% { opacity: .6; transform: scale(1.9); } }
+@keyframes skiller-glint { from { background-position: 120% 0; } to { background-position: -20% 0; } }
+.spirit-orb { animation: skiller-haunt 2.4s ease-in-out infinite; box-shadow: 0 0 6px 1px var(--color-spirit); }
+.spirit-halo { animation: skiller-halo 2.4s ease-in-out infinite; }
+.spirit-glint {
+  background: linear-gradient(100deg, currentColor 40%, var(--color-spirit) 50%, currentColor 60%) 0 0 / 250% 100%;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: skiller-glint 2.8s linear infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

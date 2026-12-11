@@ -2,9 +2,9 @@
 // clash, delete, and the History with Retry failed and Undo. Every write is a plan first: a `plan…` call returns the
 // exact operations and keeps them under an id; `applyPlan(id)` runs exactly those, records the result, and updates
 // Skiller's lock as each operation succeeds.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, constants, existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, unlinkSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parseFrontmatter } from '../core/frontmatter.ts';
 import { hashFolder } from '../core/hash.ts';
 import { SKIP_DIRS } from '../core/locations.ts';
@@ -13,12 +13,13 @@ import { isRecord, isString, readJsonOrNull } from '../lib/guards.ts';
 import { AGENTS, DEST_FOLDER, DEST_LABEL, DESTINATIONS, READS_FROM, type AgentDef, type Destination } from './agents.ts';
 import { fetchRepo, parseRepoAddress, SKILL_NAME, type Fetched } from './fetch.ts';
 import type { Provenance } from './model.ts';
+import { chooseApp } from './editors.logic.ts';
 import { inverse, lstatOrNull, runOp, type Host, type Trace } from './ops.ts';
 import { isYourCopy, isYours } from './records.ts';
 import { readLock, readSettings, skillerDir, sourcesDir, writeJsonAtomic, writeLock, writeSettings, writeTextAtomic, type Lock, type LockEntry } from './store.ts';
 import {
   TOOL_SKILL_KINDS,
-  type ActionView, type ClashCopy, type FetchResult, type FileChange, type InstallRow, type LibrarySkill, type Op, type OpResult, type Plan, type PlanKind, type PlannedOp, type Settings, type SkillDetail,
+  type ActionView, type ClashCopy, type EditorApp, type EditorsView, type FetchResult, type FileChange, type InstallRow, type LibrarySkill, type Op, type OpResult, type Plan, type PlanKind, type PlannedOp, type Settings, type SkillDetail,
 } from './types.ts';
 import { HERE, IS_MAC } from '../lib/platform.ts';
 
@@ -37,6 +38,13 @@ export type LifecycleContext = {
 type ActionRecord = Omit<ActionView, 'failed' | 'canUndo'> & { traces: (Trace | null)[]; lockBefore: Lock; settingsBefore: Settings };
 
 const HISTORY_MAX = 200;
+
+/** The app Open in used last: `<home>/.skiller/editor.json`, apart from settings.json so an Undo never changes it. */
+const editorFile = (home: string): string => join(skillerDir(home), 'editor.json');
+const readLastEditor = (home: string): string | null => {
+  const saved = readJsonOrNull(editorFile(home), isRecord);
+  return isString(saved?.app) ? saved.app : null;
+};
 
 const isActionRecord = (v: unknown): v is ActionRecord =>
   isRecord(v) && isString(v.id) && isString(v.at) && isString(v.kind) && isString(v.title) && Array.isArray(v.skills)
@@ -166,7 +174,9 @@ export function createLifecycle(ctx: LifecycleContext) {
   /** The copy your agents load: the source Skiller recorded, else your first copy. */
   const canonical = (skill: Skill | undefined, entry: LockEntry | undefined): string | null => {
     if (entry && existsSync(entry.source)) return realOrNull(entry.source) ?? entry.source;
-    return skill?.copies.find(isYourCopy)?.realPath ?? null;
+    // With no lock: the copy agents link to is the source; a folder copied into one agent is not.
+    const mine = skill?.copies.filter(isYourCopy) ?? [];
+    return (mine.find((c) => c.installs.some((i) => i.via === 'symlink')) ?? mine[0])?.realPath ?? null;
   };
 
   const yours = (name: string): { skill: Skill | undefined; entry: LockEntry | undefined; lock: Lock; scan: ScanResult } => {
@@ -238,8 +248,8 @@ export function createLifecycle(ctx: LifecycleContext) {
 
   // --- Planning
 
-  const plan = (kind: PlanKind, title: string, skills: string[], ops: PlannedOp[], extra: Partial<Pick<Plan, 'notes' | 'changedFiles' | 'workflows' | 'select'>> = {}): Plan => {
-    const p: Plan = { id: randomUUID(), kind, title, skills, ops, notes: extra.notes ?? [], changedFiles: extra.changedFiles ?? [], workflows: extra.workflows ?? [], select: extra.select ?? null };
+  const plan = (kind: PlanKind, title: string, skills: string[], ops: PlannedOp[], extra: Partial<Pick<Plan, 'notes' | 'changedFiles' | 'workflows' | 'select' | 'repos' | 'kept'>> = {}): Plan => {
+    const p: Plan = { id: randomUUID(), kind, title, skills, ops, notes: extra.notes ?? [], changedFiles: extra.changedFiles ?? [], workflows: extra.workflows ?? [], select: extra.select ?? null, repos: extra.repos ?? [], ...(extra.kept ? { kept: extra.kept } : {}) };
     plans.set(p.id, p);
     return p;
   };
@@ -411,9 +421,11 @@ export function createLifecycle(ctx: LifecycleContext) {
     for (const entry of lockOnly(scan, lock).filter((e) => wanted(e.name))) {
       ops.push(...linkOps(entry.name, entry.source, agents.map((a) => a.agent), entry.provenance));
     }
-    const links = ops.filter((o) => o.kind === 'link').length;
-    return plan('sync', links === 0 ? 'Nothing to sync' : `Sync missing: ${links} link${links === 1 ? '' : 's'}`, [...new Set(ops.map((o) => o.skill))], ops, {
-      notes: links === 0 && ops.length === 0 ? ['Every agent already loads every skill.'] : [],
+    const linking = ops.filter((o) => o.kind === 'link');
+    const named = new Set(linking.map((o) => o.skill)).size;
+    const into = [...new Set(linking.map((o) => o.target))].join(', ');
+    return plan('sync', linking.length === 0 ? 'Nothing to sync' : `Link ${named} skill${named === 1 ? '' : 's'} into ${into}`, [...new Set(ops.map((o) => o.skill))], ops, {
+      notes: linking.length === 0 && ops.length === 0 ? ['Every agent already loads every skill.'] : [],
       select: skills?.length === 1 ? skills[0] ?? null : null,
     });
   };
@@ -484,40 +496,125 @@ export function createLifecycle(ctx: LifecycleContext) {
     });
   };
 
-  const planDelete = async ({ name, installs, source }: { name: string; installs: boolean; source: boolean }): Promise<Plan> => {
-    const { skill, entry } = yours(name);
+  /**
+   * Delete or remove any skill of yours, whoever put it there: every link and folder each agent loads it from (only
+   * the agents in `dests`, when given), and with `source` every copy of it on disk. Everything goes to the Trash or is
+   * unlinked, with a backup for Undo. A copy inside a git repository is named in `repos`, so the app can warn first.
+   */
+  const planDelete = async ({ name, installs, source, dests }: { name: string; installs: boolean; source: boolean; dests?: Destination[] }): Promise<Plan> => {
+    const { skill, entry, scan } = yours(name);
     if (!installs && !source) throw new Error('Choose what to remove.');
-    if (source && !installs && entry && entry.installs.length > 0) throw new Error('Remove the installs too: links to a source in the Trash would break.');
+    if (source && !installs) throw new Error('Remove the installs too: links to a source in the Trash would break.');
+    if (dests !== undefined && (!Array.isArray(dests) || source)) throw new Error('Pick agents only to remove installs; Delete takes the skill from every agent.');
+    const only = dests === undefined ? null : DESTINATIONS.filter((d) => dests.includes(d));
+    const wanted = (agent: Destination): boolean => only === null || only.includes(agent);
     const ops: PlannedOp[] = [];
-    const mine = new Set(entry?.installs.map((i) => i.path) ?? []);
-    if (installs) {
-      for (const i of entry?.installs ?? []) {
-        const target = DEST_LABEL[i.dest];
+    const managed = new Set(entry?.installs.map((i) => i.path) ?? []);
+    const uninstall = (path: string): PlannedOp['effect'] => (managed.has(path) ? { type: 'uninstall', path } : undefined);
+    const copies = (skill?.copies ?? []).filter(isYourCopy);
+    const sources = new Map<string, { label: string; repo: Copy['repo'] }>();
+    for (const c of copies) sources.set(c.realPath, { label: 'Source', repo: c.repo });
+    const lockSource = entry && existsSync(entry.source) ? realOrNull(entry.source) ?? entry.source : null;
+    if (lockSource && !sources.has(lockSource)) sources.set(lockSource, { label: 'Source', repo: undefined });
+    const canon = canonical(skill, entry) ?? copies[0]?.realPath ?? null;
+    const canonHash = copies.find((c) => c.realPath === canon)?.hash;
+    const repos: Plan['repos'] = [];
+    const seen = new Set<string>();
+    for (const c of copies) {
+      for (const i of c.installs) {
+        if (!wanted(i.agent) || seen.has(i.path)) continue;
+        seen.add(i.path);
+        const target = DEST_LABEL[i.agent];
+        if (i.kind === 'synced') { ops.push({ kind: 'skip', path: i.path, reason: 'claude.ai syncs this copy: remove it on claude.ai.', skill: name, target }); continue; }
+        if (i.kind !== 'user') continue;
         const stat = lstatOrNull(i.path);
-        if (!stat) { ops.push({ kind: 'skip', path: i.path, reason: 'already gone', skill: name, target, effect: { type: 'uninstall', path: i.path } }); continue; }
-        if (stat.isSymbolicLink()) {
-          const to = readlinkSync(i.path);
-          if (realOrNull(i.path) === realOrNull(entry?.source ?? '')) ops.push({ kind: 'unlink', path: i.path, to, skill: name, target, effect: { type: 'uninstall', path: i.path } });
-          else ops.push({ kind: 'skip', path: i.path, reason: `Now links to ${tilde(to)}. Left alone.`, skill: name, target });
-        } else if (i.how === 'copy') {
-          ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: { type: 'uninstall', path: i.path } });
-        } else {
-          ops.push({ kind: 'skip', path: i.path, reason: 'Now a folder, not Skiller\'s link. Left alone.', skill: name, target });
+        if (!stat) { ops.push({ kind: 'skip', path: i.path, reason: 'Already gone.', skill: name, target }); continue; }
+        if (stat.isSymbolicLink()) { ops.push({ kind: 'unlink', path: i.path, to: readlinkSync(i.path), skill: name, target, effect: uninstall(i.path) }); continue; }
+        // A folder in an agent's own skills folder: the skill itself goes with the source, or stays; another copy goes.
+        const real = realOrNull(i.path) ?? i.path;
+        const self = sources.get(real);
+        if (source && self) { self.label = target; continue; }
+        if (real === canon) ops.push({ kind: 'skip', path: i.path, reason: `The skill itself lives in ${tilde(i.path)}. Delete it to remove it here.`, skill: name, target });
+        else if (!source && c.hash !== canonHash) ops.push({ kind: 'skip', path: i.path, reason: 'This copy has edits of its own. Resolve the drift first, or delete it.', skill: name, target });
+        else {
+          ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: uninstall(i.path) });
+          if (!source && c.repo) repos.push({ path: i.path, repo: c.repo.root, dirty: c.repo.dirty });
         }
       }
-      for (const c of skill?.copies ?? []) {
-        for (const i of c.installs.filter((x) => (x.kind === 'user' || x.kind === 'synced') && !mine.has(x.path))) {
-          ops.push({ kind: 'skip', path: i.path, reason: `Not Skiller's install: move ${tilde(i.path)} to the Trash yourself${i.kind === 'synced' ? ', or remove it on claude.ai' : ''}.`, skill: name, target: DEST_LABEL[i.agent] });
+    }
+    // Installs Skiller recorded that the scan didn't see as yours (a broken link, a copy it made).
+    for (const i of entry?.installs ?? []) {
+      if (!wanted(i.dest) || seen.has(i.path)) continue;
+      seen.add(i.path);
+      const target = DEST_LABEL[i.dest];
+      const stat = lstatOrNull(i.path);
+      if (!stat) { ops.push({ kind: 'skip', path: i.path, reason: 'already gone', skill: name, target, effect: { type: 'uninstall', path: i.path } }); continue; }
+      if (stat.isSymbolicLink()) {
+        // Only a link that still points at this skill: one repointed since (to another skill) is left alone.
+        const to = readlinkSync(i.path);
+        const real = realOrNull(i.path);
+        const hop = resolve(dirname(i.path), to);
+        // A broken link (its target gone) still counts as this skill's when it points where the skill was.
+        // Its parent folder resolved, so /var and /private/var spell the same place.
+        const spelled = (p: string): string => { const d = realOrNull(dirname(p)); return d ? join(d, basename(p)) : p; };
+        const mine = real !== null ? sources.has(real) || real === realOrNull(entry?.source ?? '') : spelled(hop) === spelled(entry?.source ?? '') || sources.has(spelled(hop));
+        if (mine) ops.push({ kind: 'unlink', path: i.path, to, skill: name, target, effect: { type: 'uninstall', path: i.path } });
+        else ops.push({ kind: 'skip', path: i.path, reason: `Now links to ${tilde(hop)}. Left alone.`, skill: name, target });
+      } else if (i.how === 'copy') ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: { type: 'uninstall', path: i.path } });
+      else ops.push({ kind: 'skip', path: i.path, reason: 'Now a folder, not Skiller\'s link. Left alone.', skill: name, target });
+    }
+    // Removing from some agents: an agent whose link goes through a path that goes would be left with a broken link,
+    // so it goes too, and the plan says why.
+    const through: string[] = [];
+    const picked = new Set(only ?? []);
+    if (only !== null) {
+      const gone = new Set(ops.filter((o) => o.kind === 'unlink' || o.kind === 'trash').map((o) => o.path));
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const c of copies) {
+          for (const i of c.installs) {
+            if (seen.has(i.path) || i.kind !== 'user' || !lstatOrNull(i.path)?.isSymbolicLink()) continue;
+            const to = readlinkSync(i.path);
+            const hop = resolve(dirname(i.path), to);
+            if (!gone.has(hop)) continue;
+            seen.add(i.path); gone.add(i.path); picked.add(i.agent); grew = true;
+            ops.push({ kind: 'unlink', path: i.path, to, skill: name, target: DEST_LABEL[i.agent], effect: uninstall(i.path) });
+            through.push(`${DEST_LABEL[i.agent]} loads it through ${tilde(hop)}, so it goes too.`);
+          }
         }
       }
     }
     if (source) {
-      if (entry?.owned) ops.push({ kind: 'trash', path: entry.source, skill: name, target: 'Source', effect: { type: 'drop' } });
-      else ops.push({ kind: 'skip', path: canonical(skill, entry), reason: 'Skiller did not make this source: it stays, read-only.', skill: name, target: 'Source' });
+      for (const [path, s] of sources) {
+        ops.push({ kind: 'trash', path, skill: name, target: s.label, effect: { type: 'drop' } });
+        if (s.repo) repos.push({ path, repo: s.repo.root, dirty: s.repo.dirty });
+      }
     }
-    return plan('delete', source ? `Delete ${name}` : `Remove Skiller's installs of ${name}`, [name], ops, {
-      workflows: ctx.workflowsUsing(name),
-      notes: !source && entry?.owned ? [`The source stays in ${tilde(entry.source)}: Sync puts it back.`] : [],
+    const labels = only ? [...new Set(DESTINATIONS.filter((d) => picked.has(d)).map((d) => DEST_LABEL[d]))].join(', ') : null;
+    const kept = !source && canon !== null && sources.has(canon) ? canon : undefined;
+    // What else changes, said before it happens: an agent that reads a folder losing the skill stops too; with no agent
+    // left loading it (and no source Skiller keeps), the skill leaves the list until it is installed again.
+    const going = new Set(ops.filter((o) => o.kind === 'unlink' || o.kind === 'trash').map((o) => o.path));
+    const left = copies.flatMap((c) => c.installs.filter((i) => i.kind === 'user' && !going.has(i.path) && lstatOrNull(i.path) !== null));
+    const riders: string[] = [];
+    if (only !== null) {
+      const lost = copies.flatMap((c) => c.installs.filter((i) => i.kind === 'user' && going.has(i.path)));
+      const readers = agentsInUse(scan).filter((a) => !picked.has(a.agent) && !left.some((i) => READS_FROM[a.agent].includes(i.agent))
+        && lost.some((i) => i.agent !== a.agent && READS_FROM[a.agent].includes(i.agent)));
+      if (readers.length > 0) riders.push(`${readers.map((a) => a.label).join(' and ')} ${readers.length === 1 ? 'reads' : 'read'} it from there, so ${readers.length === 1 ? 'it stops' : 'they stop'} too.`);
+    }
+    const loads = (agent: keyof typeof READS_FROM, from: { agent: Destination }[]): boolean => from.some((i) => READS_FROM[agent].includes(i.agent));
+    const before = copies.flatMap((c) => c.installs.filter((i) => i.kind === 'user' && lstatOrNull(i.path) !== null));
+    const stops = agentsInUse(scan).some((a) => loads(a.agent, before) && !loads(a.agent, left));
+    if (!source && left.length === 0 && !entry) riders.push('No agent will load it, so it leaves Skiller\'s list. Undo brings it back.');
+    return plan('delete', source ? `Delete ${name}` : labels ? `Remove ${name} from ${labels}` : `Remove ${name} from every agent`, [name], ops, {
+      // Callers lose it wherever an agent stops loading it (agents read different folders); with every agent still
+      // loading it, none do.
+      workflows: source || stops ? ctx.workflowsUsing(name) : [],
+      notes: [...(kept ? [`Its folder stays in ${tilde(kept)}.`] : []), ...through, ...riders],
+      ...(kept ? { kept: tilde(kept) } : {}),
+      repos,
+      ...(source ? {} : { select: name }),
     });
   };
 
@@ -802,22 +899,34 @@ export function createLifecycle(ctx: LifecycleContext) {
     planAdd, planCreate, planSave, planEdit, planApplyDraft, planSync, planResolveDrift, planResolveClash, planDelete, planTeamCopy, planTeamApply, planFork,
     saveDraft,
 
-    openInEditor: async (name: string): Promise<{ opened: string }> => {
+    editors: async (): Promise<EditorsView> => {
+      const apps = await host.apps();
+      return { apps, chosen: chooseApp(apps, readLastEditor(home)).id };
+    },
+    openInEditor: async (name: string, appId?: string): Promise<{ opened: string; app: EditorApp }> => {
       const { skill, entry } = yours(name);
       const source = canonical(skill, entry);
       if (!source) throw new Error('No copy on disk.');
+      const apps = await host.apps();
+      const app = appId === undefined ? chooseApp(apps, readLastEditor(home)) : apps.find((a) => a.id === appId);
+      if (!app) throw new Error(`${String(appId)} isn't installed here.`);
       editorSnapshots.set(name, fileHashes(source));
-      await host.openPath(source);
-      return { opened: source };
+      await host.open(app, source);
+      writeJsonAtomic(editorFile(home), { version: 1, app: app.id });
+      return { opened: source, app };
     },
-    editorChanges: async (name: string): Promise<{ files: FileChange[]; workflows: string[] }> => {
+    editorChanges: async (name: string): Promise<{ files: FileChange[]; workflows: string[]; revision: string }> => {
       const before = editorSnapshots.get(name);
       if (!before) throw new Error(`Open ${name} in your editor first.`);
       const { skill, entry } = yours(name);
       const source = canonical(skill, entry);
-      const files = source ? compareFiles(before, fileHashes(source)) : [];
+      const now = source ? fileHashes(source) : new Map<string, string>();
+      const files = source ? compareFiles(before, now) : [];
+      // Changes on every save, so a second edit to the same file still refreshes the panel.
+      const hash = createHash('sha256');
+      for (const [f, body] of [...now].sort(([a], [b]) => a.localeCompare(b))) hash.update(`${f}\0${body}\0`);
       if (files.length > 0) ctx.changed();
-      return { files, workflows: files.length > 0 ? ctx.workflowsUsing(name) : [] };
+      return { files, workflows: files.length > 0 ? ctx.workflowsUsing(name) : [], revision: hash.digest('hex').slice(0, 16) };
     },
 
     applyPlan, retryFailed, undo,

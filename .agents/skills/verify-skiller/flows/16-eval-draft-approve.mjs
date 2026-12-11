@@ -75,15 +75,15 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await agent.getByLabel('Ask the agent').fill('Make the time limit 30 min.');
   await agent.getByRole('button', { name: 'Ask the agent' }).click();
   await assert.visible(agent.getByText(/^Changed: /).first(), 'the agent answers with what it changed', 30000);
-  await page.getByTestId('studio-glance').getByRole('button', { name: 'Rubric and limits ↓' }).click();
+  await page.getByRole('region', { name: 'Trials, rubric and limits' }).locator('summary').click();
   await assert.visible(page.getByRole('region', { name: 'Runs and limits' }).getByText(/^30 min a trial/), 'the revision lands in the draft: 30 min a trial');
   await shot('revised');
   await page.getByRole('region', { name: 'Suite' }).evaluate((el) => { el.scrollTop = 0; });
 
   await step();
   await page.getByLabel('Trials per task').fill('1');
-  await page.getByRole('region', { name: 'Trials' }).getByRole('button', { name: 'Save' }).click();
-  await assert.visible(page.getByTestId('trials-estimate').getByText(/^= 5 trials/), '1 trial a task: 5 trials');
+  await page.getByRole('region', { name: 'Trials', exact: true }).getByRole('button', { name: 'Save' }).click();
+  await assert.visible(page.getByTestId('trials-estimate').getByText(/^A full run: 5 trials/), '1 trial a task: 5 trials');
 
   await step();
   await page.getByRole('button', { name: 'Test draft', exact: true }).click();
@@ -94,6 +94,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await testDialog.getByRole('button', { name: 'Start test' }).click();
   const test = page.getByRole('region', { name: 'Test draft' });
   await assert.visible(test.getByTestId('test-status').getByText('Done.'), 'Test draft finishes', 120000);
+  await test.locator('summary').first().click();
   await assert.visible(test.getByTestId('test-trial').getByText(/^One trial of .*: pass in \d+s, cost \$\d/), 'one trial measured time and cost');
   await shot('test-done');
 

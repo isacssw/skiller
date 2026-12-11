@@ -106,7 +106,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await assert.visible(studioSummary.getByText(/^v1 · approved by /), 'Ana approves v1');
     await shot('owner-suite-approved');
 
-    await page.getByRole('button', { name: '← All deep checks' }).click();
+    await page.getByTestId('view-list').click();
     await teamEvals.getByRole('button', { name: 'Propose grill-me to acme' }).click();
     await assert.visible(teamEvals.getByRole('status').getByText('Published grill-me on acme as team suite v1.'), 'the owner\'s team suite publishes directly');
     await assert.visible(suiteRow.getByText('APPROVED'), 'acme has grill-me\'s suite, approved');
@@ -118,14 +118,14 @@ export default async ({ page, assert, shot, run, log }) => {
     await teamWorkflow(1);
     await shot('team-workflow-owner');
 
-    // Settings › Team: with a subscription agent nobody else may run team deep checks, so Cal's checkbox is off, with why.
+    // Settings › Team: with a subscription agent nobody else may run team deep checks, so Cal's switch is off, with why.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('tab', { name: 'Team' }).click();
     const calRow = page.getByRole('region', { name: 'Team' }).locator('[data-testid="member-row"][data-member="cal"]');
-    const runsEvals = calRow.getByRole('checkbox', { name: 'Runs team deep checks' });
+    const runsEvals = calRow.getByRole('switch', { name: 'Runs team deep checks' });
     await assert.visible(runsEvals, 'Cal\'s row has Runs team evals');
     assert.ok(await runsEvals.isDisabled(), 'and it is disabled, not a box that ignores the click');
-    const why = (await calRow.locator('label').filter({ hasText: 'Runs team deep checks' }).getAttribute('title')) ?? '';
+    const why = (await runsEvals.getAttribute('title')) ?? '';
     assert.ok(/subscription/.test(why), 'its tooltip says why: a subscription agent', why);
     await assert.visible(page.getByTestId('eval-access-off').filter({ hasText: /subscription/ }), 'and the reason is written under the members');
     await shot('eval-access-off');

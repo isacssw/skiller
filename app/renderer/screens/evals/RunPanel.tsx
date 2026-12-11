@@ -14,8 +14,8 @@ const errorText = (e: unknown): string => (e instanceof Error ? e.message : Stri
 const TONE = { bone: 'text-bone', blood: 'text-blood-hot', fog: 'text-fog', grave: 'text-grave' } as const;
 
 /** One run: its manifest, the live task × trial grid, spend, Cancel, and a trial's transcript. */
-export function RunPanel({ runId, initialTrial, onBack, onSuite, onSkill, onCompare }: {
-  runId: string; initialTrial?: { task: string; attempt: number } | undefined; onBack: () => void; onSuite: (suiteId: string) => void;
+export function RunPanel({ runId, initialTrial, onSuite, onSkill, onCompare }: {
+  runId: string; initialTrial?: { task: string; attempt: number } | undefined; onSuite: (suiteId: string) => void;
   /** Opens a skill's drawer on Content, where the agent's proposal shows. */
   onSkill?: ((name: string) => void) | undefined;
   /** Opens the workflow's Before / after with these two runs, expanded. */
@@ -62,7 +62,6 @@ export function RunPanel({ runId, initialTrial, onBack, onSuite, onSkill, onComp
       <section className="min-w-0 flex-1 overflow-auto pb-10" aria-label="Run">
         <PageHeader
           title={`Run #${m.number} · ${m.suite.title} v${m.suite.version}`}
-          back={{ label: 'All deep checks', onClick: onBack }}
           wrap
           summary={null}
         >

@@ -85,6 +85,9 @@ export default async ({ page, assert, shot, run, log }) => {
       await page.getByTestId('check-run').waitFor({ timeout: 30000 }); await snap('check-drafted');
       await page.getByTestId('check-run').click();
       await page.getByTestId('check-score').waitFor({ timeout: 60000 }); await snap('check-score');
+      // Compare sits under a prompt's transcript: open the first prompt, then Compare.
+      await detail.locator('li[data-prompt]').first().locator('button').first().click();
+      await snap('check-transcript');
       await detail.getByTestId('compare-open').first().click();
       await page.waitForTimeout(4000); await snap('check-compare');
       await page.keyboard.press('Escape');
@@ -107,7 +110,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await screen('deep-check-run', async () => { await page.getByRole('region', { name: 'Runs' }).locator('tr[data-run]').first().click(); await page.waitForTimeout(1500); await snap('deep-check-run'); });
     await screen('deep-check-studio', async () => {
       await openDeepChecks(page);
-      await page.getByRole('region', { name: 'Suites' }).locator('[data-suite]').filter({ hasText: 'bug-fix' }).first().getByRole('button').first().click();
+      await page.getByRole('region', { name: 'Your deep checks' }).locator('[data-suite]').filter({ hasText: 'bug-fix' }).first().getByRole('button').first().click();
       await page.getByRole('region', { name: 'Deep check' }).waitFor({ timeout: 10000 });
       await page.waitForTimeout(1500); await snap('deep-check-studio');
     });

@@ -6,7 +6,7 @@ import type { AppRelease, AppUpdatePhase, AppUpdateView } from '../src/app-updat
 import type { Workflow, WorkflowNode } from '../src/core/types.ts';
 import type { ActionView, PlannedOp, SkillEvidence } from '../src/engine/types.ts';
 import { diffCount, diffLines, diffParts } from '../app/renderer/ui/diff.logic.ts';
-import { approveBlock, canApprove, elapsed, failedTasks, fixGoal, isLong, latestStep, proposalBusy, proposalLine, proposalMilestones, skillRoles, workingSince, skillPickerRows, backToRun } from '../app/renderer/ui/edit-proposal.logic.ts';
+import { approveBlock, canApprove, elapsed, failedTasks, fixGoal, latestStep, proposalBusy, proposalLine, proposalMilestones, skillRoles, workingLine, workingSince, skillPickerRows, backToRun } from '../app/renderer/ui/edit-proposal.logic.ts';
 import { inboxNow, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
@@ -23,7 +23,7 @@ import { updateRow } from '../app/renderer/shell/update.logic.ts';
 import type { ScorePoint, SuiteContent } from '../src/engine/model.ts';
 import { connectProblem, teamTile } from '../app/renderer/shell/team.logic.ts';
 import { missingWords } from '../app/renderer/screens/settings/settings.logic.ts';
-import { inboxCounts, inboxSummary, inFilter, itemText } from '../app/renderer/screens/inbox/inbox.logic.ts';
+import { inboxCounts, inboxEmpty, inboxSummary, inFilter, itemActions, itemMeta, itemSentence } from '../app/renderer/screens/inbox/inbox.logic.ts';
 import { shareOff, teamActions, teamBadge, teamRowsFor } from '../app/renderer/screens/skills/team.logic.ts';
 import { memberControls, SERVER_DOCS_URL, stoppable, teamStatusLine } from '../app/renderer/screens/settings/team-settings.logic.ts';
 import { opensInBrowser } from '../src/links.ts';
@@ -37,7 +37,7 @@ import {
   agentName, clock, compareLine, compareTarget, draftMilestones, fixtureLine, gridLegend, rowTrial, rubricCount, rubricCountsLine, runPrimary, runSubtitle, summaryState,
   taskMeta, noReferenceLine, refGroups, taskWhyLine, trialsEstimate, turnStartedAt,
 } from '../app/renderer/screens/evals/evals.logic.ts';
-import { markdownBlocks } from '../app/renderer/ui/markdown.logic.ts';
+import { markdownBlocks, skillDocument, splitFrontmatter } from '../app/renderer/ui/markdown.logic.ts';
 
 const release: AppRelease = {
   version: '0.1.0-alpha.2', prerelease: true, notes: '', publishedAt: null, url: 'u',
@@ -218,7 +218,8 @@ test('a toast says what happened as a sentence', () => {
   assert.equal(actionLine(a), "Applied the agent's edit to diagnosing-bugs.");
   assert.equal(actionLine({ ...a, title: 'Save deslop' }), 'Saved deslop.');
   assert.equal(actionLine({ ...a, title: 'Undo: Save deslop' }), 'Undid “Save deslop”.');
-  assert.equal(actionLine({ ...a, title: 'Sync missing: 3 links' }), 'Synced the missing 3 links.');
+  assert.equal(actionLine({ ...a, title: 'Link 3 skills into Codex' }), 'Linked 3 skills into Codex.');
+  assert.equal(actionLine({ ...a, title: 'Sync missing: 3 links' }), 'Synced the missing 3 links.', 'an older action in History');
   assert.equal(actionLine({ ...a, title: 'Delete tdd', failed: 2 }), 'Deleted tdd, but 2 steps failed.');
   assert.equal(actionLine({ ...a, title: 'Nothing to sync' }), 'Nothing to sync.');
 });
@@ -444,12 +445,25 @@ test('the Inbox: filters, and counts that cover only what you can act on', () =>
   ];
   assert.deepEqual(inboxCounts(items), { all: 4, team: 1, evals: 2, updates: 1 });
   assert.deepEqual(items.filter((i) => inFilter(i, 'team')).map((i) => i.id), ['p1', 'p2']);
-  assert.deepEqual(itemText(items[0]!), { title: '#3 Suggestion · review-guide', line: 'on v1 · by Ben' });
-  assert.equal(itemText(items[1]!).line, 'on v1 · waiting for review');
-  assert.deepEqual(itemText(items[3]!), { title: 'Update tdd', line: 'team v3 · here v1 · local edits' });
-  assert.equal(itemText({ kind: 'proposal', id: 'p4', act: true, proposal: proposal({ kind: 'share', baseVersion: null, status: 'changes-requested', reviewerName: 'Ana' }), why: 'changes-requested' }).line, 'new to the team · Ana asked for changes');
-  assert.equal(inboxSummary(0), 'Nothing here.');
-  assert.equal(inboxSummary(1), '1 to act on');
+  assert.equal(itemSentence(items[0]!), 'Ben suggested a change to review-guide.');
+  assert.equal(itemSentence(items[1]!), 'Your suggestion for review-guide waits for an owner or admin.');
+  assert.equal(itemSentence(items[2]!), 'Ben proposed a deep check for review-guide.');
+  assert.equal(itemSentence(items[3]!), 'The team updated tdd to v3. You have v1, with your own edits.');
+  assert.equal(itemSentence(items[4]!), 'Your agent wrote test tasks for bug-fix. Approve them so Skiller can score it.');
+  assert.equal(itemSentence({ kind: 'proposal', id: 'p4', act: true, proposal: proposal({ kind: 'share', baseVersion: null, status: 'changes-requested', reviewerName: 'Ana' }), why: 'changes-requested' }),
+    'Ana asked for changes to your share of review-guide.');
+  assert.deepEqual(itemMeta(items[0]!), { kind: '#3 Suggestion', at: items[0]!.kind === 'proposal' ? items[0]!.proposal.createdAt : null });
+  assert.deepEqual(itemMeta(items[3]!), { kind: 'Team update', at: null }, 'an update has no date to show');
+  assert.deepEqual(itemMeta(items[4]!), { kind: 'Deep check draft · v2', at: 'x' });
+  assert.deepEqual(itemActions(items[0]!), ['approve', 'reject'], 'a teammate\'s proposal is reviewed on its row');
+  assert.deepEqual(itemActions(items[1]!), [], 'waiting on someone else: nothing to do');
+  assert.deepEqual(itemActions(items[3]!), [], 'an update opens from its row: no Open button that does the same');
+  assert.deepEqual(itemActions(items[4]!), ['approve-draft', 'discard-draft'], 'a draft: Approve… (its summary first) or Discard');
+  assert.equal(inboxSummary(0), 'Deep check drafts and team changes that need your OK land here.');
+  assert.equal(inboxSummary(1), '1 needs your OK · deep check drafts and team changes land here');
+  assert.equal(inboxSummary(2), '2 need your OK · deep check drafts and team changes land here');
+  assert.match(inboxEmpty(false).lines.join(' '), /Connect to a team in Settings/);
+  assert.doesNotMatch(inboxEmpty(true).lines.join(' '), /Connect/, 'connected: no nudge to connect');
 });
 
 test('team rows in Skills: the badge, and each action with the reason it is off', () => {
@@ -656,7 +670,8 @@ test('an edit the agent proposes: where it is, when Approve is offered, the goal
   const agent = { label: 'T3 Code', model: null, status: 'running' as const, error: null, entries: [], live: null, waiting: [], costUsd: null, link: null };
   const diff = { path: 'SKILL.md', change: 'modified' as const, before: 'a', after: 'b', binary: false };
   const drafting = { status: 'drafting' as const, agent, error: null, stale: null, files: [] };
-  assert.equal(proposalLine({ ...drafting, agent: { ...agent, label: 'Claude Code via T3 Code' } }), 'Claude Code via T3 Code, read-only on a copy of the skill.');
+  assert.equal(proposalLine({ ...drafting, agent: { ...agent, label: 'Claude Code via T3 Code' } }), '', 'while it works, the working mark says who');
+  assert.equal(workingLine('Claude Code', '0:42'), 'Claude Code is working · 0:42');
   // Milestones from what the session reports: reading until the reply starts, writing, then ready.
   const states = (p: Parameters<typeof proposalMilestones>[0]) => proposalMilestones(p)?.map((m) => `${m.label}:${m.state}`);
   const asked = { role: 'user' as const, runId: 'r', text: 'Fix it', at: '' };
@@ -1030,13 +1045,72 @@ test('the agent\'s note is stale only once the tasks differ from the ones it wro
 });
 
 test('the agent\'s Markdown: bold, inline code, lists and code blocks, as text only', () => {
-  const blocks = markdownBlocks('I\'ve drafted **8 tasks** on `bug-fix-eval`.\n\n**The should cases:**\n- **Plain report:** a description.\n- Symptom only\n  wrapped line\n\n1. one\n2. two\n\n```\ncode <b>\n```');
+  const blocks = markdownBlocks('I\'ve drafted **8 tasks** on `bug-fix-eval`.\n\n**The should cases:**\n- **Plain report:** a description.\n- Symptom only\n  wrapped `line`\n\n1. one\n2. two\n\n```\ncode <b>\n```');
   assert.deepEqual(blocks[0], { kind: 'paragraph', lines: [[{ kind: 'text', text: 'I\'ve drafted ' }, { kind: 'bold', text: '8 tasks' }, { kind: 'text', text: ' on ' }, { kind: 'code', text: 'bug-fix-eval' }, { kind: 'text', text: '.' }]] });
   assert.deepEqual(blocks[1], { kind: 'paragraph', lines: [[{ kind: 'bold', text: 'The should cases:' }]] });
-  assert.deepEqual(blocks[2], { kind: 'list', ordered: false, items: [[{ kind: 'bold', text: 'Plain report:' }, { kind: 'text', text: ' a description.' }], [{ kind: 'text', text: 'Symptom only' }, { kind: 'text', text: ' wrapped line' }]] });
-  assert.deepEqual(blocks[3], { kind: 'list', ordered: true, items: [[{ kind: 'text', text: 'one' }], [{ kind: 'text', text: 'two' }]] });
+  assert.deepEqual(blocks[2], { kind: 'list', ordered: false, items: [{ spans: [{ kind: 'bold', text: 'Plain report:' }, { kind: 'text', text: ' a description.' }], sub: [] }, { spans: [{ kind: 'text', text: 'Symptom only' }, { kind: 'text', text: ' ' }, { kind: 'text', text: 'wrapped ' }, { kind: 'code', text: 'line' }], sub: [] }] });
+  assert.deepEqual(blocks[3], { kind: 'list', ordered: true, items: [{ spans: [{ kind: 'text', text: 'one' }], sub: [] }, { spans: [{ kind: 'text', text: 'two' }], sub: [] }] });
   assert.deepEqual(blocks[4], { kind: 'code', text: 'code <b>' });
   assert.deepEqual(markdownBlocks('snake_case_name and a*b*c stay text'), [{ kind: 'paragraph', lines: [[{ kind: 'text', text: 'snake_case_name and a*b*c stay text' }]] }]);
+});
+
+test('a SKILL.md splits into its frontmatter fields, name and description first, and the Markdown below', () => {
+  const { frontmatter, body } = splitFrontmatter('---\nlicense: MIT\ndescription: "Turn an idea: into a PRD."\nname: write-a-prd\nwhen: >\n  folded\n  text\ntools:\n  - Read\n  - Bash\n---\n\n# Title\n');
+  assert.deepEqual(frontmatter, [
+    { key: 'name', value: 'write-a-prd' },
+    { key: 'description', value: 'Turn an idea: into a PRD.' },
+    { key: 'license', value: 'MIT' },
+    { key: 'when', value: 'folded text' },
+    { key: 'tools', value: 'Read, Bash' },
+  ]);
+  assert.equal(body, '\n# Title\n');
+  assert.deepEqual(splitFrontmatter('# No frontmatter\n---\n'), { frontmatter: null, body: '# No frontmatter\n---\n' });
+  assert.deepEqual(splitFrontmatter('---\nname: x---y\nnever closed\n'), { frontmatter: null, body: '---\nname: x---y\nnever closed\n' }, 'a --- inside a value does not close it');
+  assert.deepEqual(splitFrontmatter('---\r\nname: x\r\n---\r\nbody').frontmatter, [{ key: 'name', value: 'x' }]);
+});
+
+test('a SKILL.md body: headings by level, nested and task lists, fenced code, quotes, tables and rules', () => {
+  const md = [
+    '# One', '## Two ##', '### Three', '#### Four', '',
+    '- a', '  - a1', '    1. deep', '- [x] done', '- [ ] open', '',
+    '3. three', '4. four', '',
+    '```bash', 'echo "<b>hi</b>"', '  indented', '```', '',
+    '> quoted **bold**', '> more', '',
+    '| Key | Value |', '| :-- | --: |', '| `a` | [docs](https://example.com/x) |', '| b |', '',
+    '---', '',
+    'Text with <script>alert(1)</script> and ~~old~~.',
+  ].join('\n');
+  const { frontmatter, blocks } = skillDocument(md);
+  assert.equal(frontmatter, null);
+  assert.deepEqual(blocks.filter((b) => b.kind === 'heading').map((b) => b.kind === 'heading' && [b.level, b.text[0]?.text]), [[1, 'One'], [2, 'Two'], [3, 'Three'], [4, 'Four']]);
+  assert.deepEqual(blocks[4], { kind: 'list', ordered: false, items: [
+    { spans: [{ kind: 'text', text: 'a' }], sub: [{ kind: 'list', ordered: false, items: [
+      { spans: [{ kind: 'text', text: 'a1' }], sub: [{ kind: 'list', ordered: true, items: [{ spans: [{ kind: 'text', text: 'deep' }], sub: [] }] }] },
+    ] }] },
+    { spans: [{ kind: 'text', text: 'done' }], task: true, sub: [] },
+    { spans: [{ kind: 'text', text: 'open' }], task: false, sub: [] },
+  ] });
+  assert.deepEqual(blocks[5], { kind: 'list', ordered: true, start: 3, items: [{ spans: [{ kind: 'text', text: 'three' }], sub: [] }, { spans: [{ kind: 'text', text: 'four' }], sub: [] }] });
+  assert.deepEqual(blocks[6], { kind: 'code', text: 'echo "<b>hi</b>"\n  indented', lang: 'bash' });
+  assert.deepEqual(blocks[7], { kind: 'quote', blocks: [{ kind: 'paragraph', lines: [[{ kind: 'text', text: 'quoted ' }, { kind: 'bold', text: 'bold' }], [{ kind: 'text', text: 'more' }]] }] });
+  assert.deepEqual(blocks[8], { kind: 'table', align: ['left', 'right'], head: [[{ kind: 'text', text: 'Key' }], [{ kind: 'text', text: 'Value' }]], rows: [
+    [[{ kind: 'code', text: 'a' }], [{ kind: 'link', text: 'docs', href: 'https://example.com/x' }]],
+    [[{ kind: 'text', text: 'b' }], []],
+  ] });
+  assert.deepEqual(blocks[9], { kind: 'rule' });
+  assert.deepEqual(blocks[10], { kind: 'paragraph', lines: [[{ kind: 'text', text: 'Text with <script>alert(1)</script> and ' }, { kind: 'strike', text: 'old' }, { kind: 'text', text: '.' }]] }, 'HTML stays text');
+  assert.equal(blocks.length, 11);
+});
+
+test('a list item\'s code fence and a blank line between items stay in the list', () => {
+  const blocks = markdownBlocks('1. Run it:\n\n   ```\n   pnpm test\n   ```\n\n2. Read it.\nAfter.');
+  assert.deepEqual(blocks, [
+    { kind: 'list', ordered: true, items: [
+      { spans: [{ kind: 'text', text: 'Run it:' }], sub: [{ kind: 'code', text: 'pnpm test' }] },
+      { spans: [{ kind: 'text', text: 'Read it.' }], sub: [] },
+    ] },
+    { kind: 'paragraph', lines: [[{ kind: 'text', text: 'After.' }]] },
+  ]);
 });
 
 test('the Ask dialog names each skill\'s role in the workflow you built, so the one to fix is picked by what failed', () => {
@@ -1054,10 +1128,7 @@ test('the Ask dialog names each skill\'s role in the workflow you built, so the 
   assert.deepEqual(skillRoles(['tdd'], { entry: 'x', steps: [{ skill: 'tdd', when: '', how: 'write the test' }] }), [{ skill: 'tdd', role: 'write the test' }]);
 });
 
-test('the agent\'s explanation folds to four lines only when it is longer, with Show all; the drawer keeps one width for the whole proposal', () => {
-  assert.equal(isLong('One short reason.'), false);
-  assert.equal(isLong('x'.repeat(300)), true);
-  assert.equal(isLong('a\nb\nc\nd\ne'), true);
+test('the drawer keeps one width for the whole proposal', () => {
   assert.deepEqual((['drafting', 'ready', 'failed', 'applied'] as const).map((s) => drawerWide(false, s)), [true, true, true, true], 'a proposal in front of you widens it');
   assert.equal(drawerWide(false, 'discarded'), false, 'a discarded one does not');
   // drafting → ready → applied (Undo shows) → discarded: wide all along, never snapping back.

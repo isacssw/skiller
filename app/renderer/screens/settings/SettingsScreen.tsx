@@ -6,7 +6,7 @@ import { TeamSettings } from './TeamSettings.tsx';
 import { SERVER_DOCS_URL } from './team-settings.logic.ts';
 import { missingWords } from './settings.logic.ts';
 import { UpdateRow } from '../../shell/UpdateRow.tsx';
-import { Badge, Button, Check, Eyebrow, Input, KIND_WORDS, Markdown, TOOL_KINDS, toolKindsOf, PageHeader, Segmented, Select, StateMark, Tabs, Tile, cx, WORDS } from '../../ui/index.ts';
+import { Badge, Button, Eyebrow, Input, KIND_WORDS, Markdown, TOOL_KINDS, toolKindsOf, PageHeader, Segmented, Select, StateMark, Tabs, Tile, Toggle, cx, WORDS } from '../../ui/index.ts';
 
 export type SettingsTab = 'general' | 'agent' | 'folders' | 'team';
 const TABS: { id: SettingsTab; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'agent', label: 'Agent' }, { id: 'folders', label: 'Folders' }, { id: 'team', label: 'Team' }];
@@ -89,13 +89,13 @@ function ShownSkills({ scan }: { scan: ScanResult }) {
   return (
     <Tile className="space-y-3 px-5 py-4" role="region" aria-label="Skills shown">
       <Eyebrow>Skills shown</Eyebrow>
-      <Check checked disabled onChange={() => {}}>Yours <span className="font-normal text-grave">· {count('user')}</span></Check>
+      <p className="text-sm font-medium text-fog">Yours <span className="font-normal text-grave">· {count('user')} · always shown</span></p>
       <div className="space-y-2 border-t border-line pt-3">
         <p className="flex items-center gap-2 text-xs text-grave"><StateMark state="tool">Came with a tool</StateMark>read-only</p>
         {TOOL_KINDS.map((k) => (
-          <Check key={k} checked={kinds?.includes(k) ?? false} disabled={kinds === undefined} onChange={(on) => toggle(k, on)}>
+          <Toggle key={k} on={kinds?.includes(k) ?? false} disabled={kinds === undefined} onChange={(on) => toggle(k, on)}>
             {TOOL_KIND_LABEL[k]} <span className="font-normal text-grave">· {count(k)}</span>
-          </Check>
+          </Toggle>
         ))}
       </div>
     </Tile>

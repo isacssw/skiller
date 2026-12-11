@@ -10,7 +10,7 @@ export const useCase = {
   steps: [
     'Open Skills: tdd is flagged "lock out of date".',
     'Click tdd and read the note under its source.',
-    'Open More and tick No source.',
+    'Open More and switch on No source.',
     'Click orphan: no source line at all.',
   ],
   expected: [
@@ -44,7 +44,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await page.locator('summary', { hasText: /^More/ }).click();
-  await page.getByLabel(/^No source/).check();
+  await page.getByRole('switch', { name: /^No source/ }).check();
   await assert.visible(page.getByTestId('no-source-note'), 'it says why a skill has no source');
   await assert.visible(row('orphan'), 'orphan is listed');
   await shot('no-source');

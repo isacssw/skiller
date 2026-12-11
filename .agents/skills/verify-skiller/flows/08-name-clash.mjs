@@ -13,7 +13,7 @@ export const useCase = {
     'Click Resolve… and choose Rename your copy.',
     'Pick ~/.claude/skills/handoff and name it end-of-day-note.',
     'Click Preview and read the exact rename.',
-    'Click Rename, then Done.',
+    'Click Rename: the dialog closes into a toast with Undo.',
     'Skills lists handoff and end-of-day-note, no longer marked.',
   ],
   expected: [
@@ -65,7 +65,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await dialog.getByRole('button', { name: 'Rename' }).click();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await assert.hidden(dialog, 'renamed: the dialog closes at once');
+  await assert.visible(page.getByRole('status', { name: 'Toast' }).getByRole('button', { name: 'Undo' }), 'into the toast, with Undo');
 
   await step();
   await nav(page, 'Skills').click();

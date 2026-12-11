@@ -14,7 +14,7 @@ export const useCase = {
     'Read the drift diff between the two versions.',
     'In Installs, click Resolve on the drifted Claude Code copy.',
     'Keep the ~/.agents copy and click Preview.',
-    'Read the plan (the other copy goes to the Trash), then click Resolve and Done.',
+    'Read the plan (the other copy goes to the Trash), then click Resolve: the dialog closes into a toast with Undo.',
     'Check that code-review no longer shows DRIFT.',
   ],
   expected: [
@@ -68,14 +68,14 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await assert.visible(dialog.getByText('Move ~/.claude/skills/code-review to the Trash'), 'the other copy goes to the Trash');
   await shot('plan');
   await dialog.getByRole('button', { name: 'Resolve' }).click();
-  await assert.visible(dialog.locator('[data-target="Claude Code"][data-status="done"]'), 'resolved');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await assert.hidden(dialog, 'resolved: the dialog closes at once');
+  await assert.visible(page.getByRole('status', { name: 'Toast' }).getByRole('button', { name: 'Undo' }), 'into the toast, with Undo');
 
   await step();
   await nav(page, 'Skills').click();
   await assert.hidden(row('code-review').getByText('DRIFT'), 'no more DRIFT');
   await page.locator('summary', { hasText: /^More/ }).click();
-  await page.getByLabel('Drift', { exact: true }).check();
+  await page.getByRole('switch', { name: 'Drift', exact: true }).check();
   await assert.visible(page.getByTestId('skills-empty'), 'Drift: nothing drifted any more');
   await say('One copy now. The other is in the Trash.');
   await shot('resolved');

@@ -66,6 +66,7 @@ const checks: [string, () => void][] = [
       [/(label=|>|['"`])Evals?\b/, 'Deep check'],
       [/\b(Eval Studio|Draft eval|Run eval)\b/, 'Deep check'],
       [/(label=|>|['"`])Overview\b/, 'Skills (its strip)'],
+      [/>\s*Does it fire\?/, 'CHECK_NAME (ui/check.logic.ts)'],
     ];
     for (const file of filesUnder('app/renderer', (f) => /\.tsx?$/.test(f))) {
       const code = read(file).split('\n').filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).map((line) => line.replace(/\s\/\/ .*$/, ''));
