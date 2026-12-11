@@ -66,8 +66,11 @@ export type SkillerApi = {
   planResolveDrift(input: { name: string; winner: string }): Promise<Plan>;
   /** Clash: rename your copy, or keep both (recorded, so it stops asking). */
   planResolveClash(input: { name: string; action: 'keep' } | { name: string; action: 'rename'; copy: string; newName: string }): Promise<Plan>;
-  /** Delete: remove Skiller's installs, and optionally move a source Skiller owns to the Trash. */
-  planDelete(input: { name: string; installs: boolean; source: boolean }): Promise<Plan>;
+  /**
+   * Delete: remove the skill from every agent (or only `dests`), whoever installed it, and with `source` move every
+   * copy of it to the Trash. Undo puts it all back.
+   */
+  planDelete(input: { name: string; installs: boolean; source: boolean; dests?: Destination[] }): Promise<Plan>;
   /** Runs a plan from a `plan…` call, exactly as previewed. Returns the result per operation. */
   applyPlan(planId: string): Promise<ActionView>;
   /** Runs an action's failed operations again. */
@@ -472,6 +475,8 @@ export type Plan = {
   workflows: string[];
   /** The skill to select once it is applied. */
   select: string | null;
+  /** Folders the plan moves to the Trash that sit inside a git repository: the app warns before it runs. */
+  repos: { path: string; repo: string; dirty: boolean }[];
 };
 
 export type OpResult = { ok: boolean; skipped: boolean; error: string | null };

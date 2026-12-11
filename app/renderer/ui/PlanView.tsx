@@ -2,9 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { ActionView, OpResult, Plan, PlannedOp } from '../../../src/engine/types.ts';
 import { bridge } from '../bridge.ts';
 import { Button } from './Button.tsx';
-import { cx } from './cx.ts';
 import { Dialog } from './Dialog.tsx';
-import { groupByTarget, opLine, runnable, type TargetStatus } from './plan.logic.ts';
+import { groupByTarget, opLine, runnable, tilde, type TargetStatus } from './plan.logic.ts';
 import { Eyebrow } from './Tile.tsx';
 import { SkillsTouch } from './StateMark.tsx';
 
@@ -12,34 +11,76 @@ const STATUS: Record<TargetStatus, { word: string; className: string }> = {
   planned: { word: '', className: '' },
   done: { word: 'done', className: 'text-bone' },
   failed: { word: 'failed', className: 'text-blood-hot' },
-  skipped: { word: 'nothing to do', className: 'text-grave' },
+  skipped: { word: '', className: 'text-grave' },
 };
 
-/** The exact operations, grouped by target. With `results`, each target says done, failed or nothing to do. */
+/**
+ * The exact operations, grouped by target. What a plan only explains (a skip: "left alone") folds away under one
+ * line, so the list says what will change. With `results`, each target says done or failed.
+ */
 export function PlanOps({ ops, results, home }: { ops: PlannedOp[]; results?: OpResult[]; home: string }) {
+  const groups = groupByTarget(ops, results);
+  const acting = groups.map((g) => ({ ...g, rows: g.rows.filter((r) => r.op.kind !== 'skip') })).filter((g) => g.rows.length > 0);
+  const left = groups.flatMap((g) => g.rows.filter((r) => r.op.kind === 'skip').map((r) => ({ ...r, target: g.target })));
   return (
-    <ul className="space-y-2" aria-label={results ? 'Result' : 'What will happen'}>
-      {groupByTarget(ops, results).map((g) => (
-        <li key={g.target} className="rounded-xl border border-line p-3" data-testid="plan-target" data-target={g.target} data-status={g.status}>
-          <div className="mb-1 flex items-center justify-between text-xs font-medium text-bone">
-            {g.target}
-            {g.status !== 'planned' ? <span className={STATUS[g.status].className} data-testid="target-status">{STATUS[g.status].word}</span> : null}
-          </div>
-          <ul className="space-y-1">
-            {g.rows.map(({ op, index, result }) => (
-              <li key={index} className={cx('selectable text-xs break-all', op.kind === 'skip' ? 'text-grave' : 'font-semibold text-fog')} data-testid="plan-op">
-                {op.kind === 'skip' ? '— ' : '• '}{opLine(op, home)}
-                {result && !result.ok ? <div className="mt-0.5 font-medium text-blood-hot" data-testid="op-error">{result.error}</div> : null}
-              </li>
-            ))}
+    <div className="space-y-2">
+      <ul className="space-y-2" aria-label={results ? 'Result' : 'What will happen'}>
+        {acting.map((g) => (
+          <li key={g.target} className="rounded-xl border border-line p-3" data-testid="plan-target" data-target={g.target} data-status={g.status}>
+            <div className="mb-1 flex items-center justify-between text-xs font-medium text-bone">
+              {g.target}
+              {g.status !== 'planned' && STATUS[g.status].word ? <span className={STATUS[g.status].className} data-testid="target-status">{STATUS[g.status].word}</span> : null}
+            </div>
+            <ul className="space-y-1">
+              {g.rows.map(({ op, index, result }) => (
+                <li key={index} className="selectable text-xs break-all text-fog" data-testid="plan-op">
+                  {opLine(op, home)}
+                  {result && !result.ok ? <div className="mt-0.5 font-medium text-blood-hot" data-testid="op-error">{result.error}</div> : null}
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      {left.length > 0 ? (
+        <details className="text-xs text-grave" data-testid="plan-left-alone">
+          <summary className="no-drag inline-flex min-h-7 cursor-pointer items-center hover:text-fog">Left alone ({left.length})</summary>
+          <ul className="mt-1 space-y-1">
+            {left.map(({ op, index, target }) => <li key={index} className="selectable break-all" data-testid="plan-op" data-target={target}><span className="text-fog">{target}</span> · {opLine(op, home)}</li>)}
           </ul>
-        </li>
-      ))}
-    </ul>
+        </details>
+      ) : null}
+    </div>
   );
 }
 
-/** What a plan also tells you: notes, the files it changes, the workflows that use the skill. */
+/**
+ * What to know before it runs, said once and short: a folder inside a git repository, and the skills that call this
+ * one (they break when it goes). The list of callers folds away.
+ */
+export function PlanWarnings({ plan, home }: { plan: Plan; home: string }) {
+  const breaks = plan.kind === 'delete' && plan.workflows.length > 0;
+  if (plan.repos.length === 0 && !breaks) return null;
+  return (
+    <div className="space-y-2 border-l-4 border-blood pl-3 text-xs text-bone" data-testid="plan-warnings">
+      {plan.repos.map((r) => (
+        <p key={r.path} data-testid="plan-repo">
+          {tilde(r.path, home)} is in the git repo {tilde(r.repo, home)}. It shows there as deleted{r.dirty ? '; the repo has uncommitted changes' : ''}.
+        </p>
+      ))}
+      {breaks ? (
+        <details data-testid="plan-workflows">
+          <summary className="no-drag inline-flex min-h-7 cursor-pointer items-center">{callers(plan.workflows.length)}</summary>
+          <p className="mt-1 text-fog">{plan.workflows.join(', ')}</p>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+const callers = (n: number): string => `${n === 1 ? '1 skill uses' : `${n} skills use`} this. ${n === 1 ? 'It' : 'They'}'ll break.`;
+
+/** What a plan also tells you: notes and the files it changes. */
 function PlanNotes({ plan }: { plan: Plan }) {
   return (
     <div className="space-y-2 text-sm">
@@ -47,10 +88,8 @@ function PlanNotes({ plan }: { plan: Plan }) {
       {plan.changedFiles.length > 0 ? (
         <p className="text-fog" data-testid="plan-files"><span className="font-medium text-bone">Changed files:</span> {plan.changedFiles.map((f) => `${f.path} (${f.change})`).join(', ')}</p>
       ) : null}
-      {plan.kind === 'save' || plan.kind === 'apply-draft' || plan.kind === 'delete' || plan.kind === 'resolve-clash' ? (
-        <p className="text-fog" data-testid="plan-workflows">
-          <span className="font-medium text-bone">Called by:</span> {plan.workflows.length > 0 ? plan.workflows.join(', ') : 'none'}
-        </p>
+      {plan.kind !== 'delete' && plan.workflows.length > 0 ? (
+        <p className="text-fog" data-testid="plan-workflows"><span className="font-medium text-bone">Used by:</span> {plan.workflows.join(', ')}</p>
       ) : null}
     </div>
   );
@@ -59,9 +98,12 @@ function PlanNotes({ plan }: { plan: Plan }) {
 /** A request to preview and run a plan, from any screen: the App shows it in a PlanDialog. */
 export type PlanRequest = { load: () => Promise<Plan>; verb: string; intro?: ReactNode };
 
+/** Plans and runs in one go, for a change Undo can take back at once (Remove from one agent): no preview. */
+export const runNow = async (load: () => Promise<Plan>): Promise<ActionView> => bridge().api.applyPlan((await load()).id);
+
 /**
- * Preview, then run: loads the plan, shows exactly what will happen, runs it on `verb`, then shows the result per
- * target with Retry failed.
+ * Preview, then run: loads the plan and shows exactly what will change. Once it runs cleanly the dialog closes and
+ * the app's toast says what happened, with Undo. Only a failure keeps it open, with Retry failed.
  */
 export function PlanDialog({ load, verb, home, onApplied, onClose, intro }: {
   load: () => Promise<Plan>; verb: string; home: string; onApplied: (action: ActionView) => void; onClose: () => void; intro?: ReactNode;
@@ -74,9 +116,10 @@ export function PlanDialog({ load, verb, home, onApplied, onClose, intro }: {
 
   const run = (go: () => Promise<ActionView>) => {
     setBusy(true);
-    go().then((a) => { setAction(a); onApplied(a); }, (e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setBusy(false));
+    go().then((a) => { onApplied(a); if (a.failed === 0) onClose(); else setAction(a); }, (e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setBusy(false));
   };
   const title = action ? action.title : plan?.title ?? 'Preview';
+  const nothing = plan !== undefined && runnable(plan) === 0;
   return (
     <Dialog label={plan?.title ?? 'Preview'} onClose={onClose}>
       <h2 className="mb-1 text-lg font-semibold">{title}</h2>
@@ -85,24 +128,26 @@ export function PlanDialog({ load, verb, home, onApplied, onClose, intro }: {
       {!plan && !error ? <p className="my-3 text-sm text-fog">Working out what to do…</p> : null}
       {plan ? (
         <div className="mt-3 space-y-4">
+          <PlanWarnings plan={plan} home={home} />
           <PlanNotes plan={plan} />
+          {nothing && !action ? <p className="text-sm text-fog" data-testid="plan-nothing">Nothing to change.</p> : null}
           <div>
-            <Eyebrow>{action ? (action.failed > 0 ? `Result: ${action.failed} failed` : 'Result') : 'Nothing is written until ' + verb + '.'}</Eyebrow>
+            {action ? <Eyebrow>{`${action.failed} failed`}</Eyebrow> : null}
             <PlanOps ops={action?.ops ?? plan.ops} results={action?.results} home={home} />
           </div>
         </div>
       ) : null}
       <div className="mt-5 flex items-center justify-end gap-3">
-        {plan && !action ? <SkillsTouch writes className="mr-auto" /> : null}
+        {plan && !action && !nothing ? <SkillsTouch writes className="mr-auto" /> : null}
         {action ? (
           <>
-            {action.failed > 0 ? <Button tone="handle" disabled={busy} onClick={() => run(() => bridge().api.retryFailed(action.id))}>Retry failed</Button> : null}
-            <Button tone="primary" onClick={onClose}>Done</Button>
+            <Button tone="handle" disabled={busy} onClick={() => run(() => bridge().api.retryFailed(action.id))}>Retry failed</Button>
+            <Button tone="primary" onClick={onClose}>Close</Button>
           </>
         ) : (
           <>
-            <Button tone="ghost" onClick={onClose}>Cancel</Button>
-            {plan ? <Button tone="primary" disabled={busy || runnable(plan) === 0} onClick={() => run(() => bridge().api.applyPlan(plan.id))}>{busy ? 'Working…' : verb}</Button> : null}
+            <Button tone="ghost" onClick={onClose}>{nothing ? 'Close' : 'Cancel'}</Button>
+            {plan && !nothing ? <Button tone={plan.kind === 'delete' ? 'danger' : 'primary'} disabled={busy} onClick={() => run(() => bridge().api.applyPlan(plan.id))}>{busy ? 'Working…' : verb}</Button> : null}
           </>
         )}
       </div>

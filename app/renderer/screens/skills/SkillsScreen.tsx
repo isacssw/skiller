@@ -6,8 +6,10 @@ import type { SkillSelect, SkillsFocus } from '../../shell/nav.logic.ts';
 import { Badge, Button, Check, Icon, InfoTip, Input, PageHeader, Segmented, Select, StateMark, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { SkillDrawer } from './SkillDrawer.tsx';
+import { syncButton } from './sync.logic.ts';
+import { SyncDialog } from './SyncDialog.tsx';
 import { checkCell, hasScore, stripCounts, usageSources, usesText } from '../../ui/index.ts';
-import { ALL_AGENTS, blurb, agentsCell, quietColumns, type Scope } from './skills.logic.ts';
+import { ALL_AGENTS, blurb, agentsCell, DRAWER_LAYOUT, drawerLayout, isDrawerLayout, quietColumns, type DrawerLayout, type Scope } from './skills.logic.ts';
 import { teamBadge, teamRowsFor } from './team.logic.ts';
 import { TeamDrawer } from './TeamDrawer.tsx';
 
@@ -54,6 +56,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
   const [show, setShow] = useState<Show>('all');
   const [usage, setUsage] = useState<UsageView>();
   const [checks, setChecks] = useState<CheckSummary[]>([]);
+  const [syncing, setSyncing] = useState(false);
+  const [layout] = useState(readLayout);
   const focusNames = useMemo(() => (focus && focus.names.length > 0 ? new Set(focus.names) : null), [focus]);
   // Only your skills unless Settings › Folders turns on a kind of tool skill.
   const [toolKinds, setToolKinds] = useState<ToolSkillKind[]>([]);
@@ -184,8 +188,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
   }, [open]);
 
   return (
-    <div className="flex h-full">
-      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', open && behindDrawer)} aria-label="Skill map">
+    <div className="relative flex h-full">
+      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', open && (drawerName ? drawerLayout(layout, false).list : behindDrawer))} aria-label="Skill map">
         <PageHeader
           title="Skills"
           summary={
@@ -199,7 +203,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
             </p>
           }
         >
-          {missing > 0 ? <Button onClick={() => onPlan({ verb: 'Sync', load: () => bridge().api.planSync({}) })}>Sync {missing} missing {missing === 1 ? 'link' : 'links'}</Button> : null}
+          {missing > 0 ? <Button tone="ghost" onClick={() => setSyncing(true)} title="Some agents can't load some of your skills yet" data-testid="sync-open">{syncButton(missing)}</Button> : null}
           <Button tone="primary" onClick={onAdd}><Icon name="plus" />Add skill</Button>
         </PageHeader>
         {(kind === 'yours' && scope !== 'team' && counts.skills > 0) || inbox.count > 0 ? (
@@ -307,6 +311,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
       {drawerName ? (
         <SkillDrawer
           key={drawerName}
+          layout={layout}
           name={drawerName}
           skill={skill}
           scan={scan}
@@ -325,6 +330,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
           onTeam={onTeam}
         />
       ) : null}
+      {syncing ? <SyncDialog home={scan.home} onApplied={(a) => onApplied(a)} onClose={() => setSyncing(false)} /> : null}
       {!drawerName && teamRow && team ? (
         <TeamDrawer key={`team:${teamRow.name}`} row={teamRow} team={team} onClose={closeDrawer} onPlan={onPlan} onTeam={onTeam} />
       ) : null}
@@ -343,8 +349,14 @@ function builtInSource(s: Skill): string {
 }
 
 /** Columns a narrow list drops (a small window, or the drawer open): the drawer shows them for the open skill. */
-const MID = '@max-[46rem]:hidden';
-const NARROW = '@max-[30rem]:hidden';
+const MID = '@max-[52rem]:hidden';
+const NARROW = '@max-[34rem]:hidden';
+
+/** DRAWER_LAYOUT, unless this Mac tried another (`skiller.drawerLayout` in local storage, for comparing them). */
+function readLayout(): DrawerLayout {
+  try { const v = localStorage.getItem('skiller.drawerLayout'); if (isDrawerLayout(v)) return v; } catch { /* storage off: the default */ }
+  return DRAWER_LAYOUT;
+}
 
 /** One count in the strip over Skills, which filters the list to it. */
 function StripTile({ label, value, on, onClick, tip }: { label: string; value: number; on: boolean; onClick: () => void; tip?: ReactNode }) {

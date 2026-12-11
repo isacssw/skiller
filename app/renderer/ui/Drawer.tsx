@@ -11,7 +11,8 @@ export const drawerClass = (width: string): string => cx('flex shrink-0 flex-col
 export const behindDrawer = 'max-[1100px]:hidden';
 
 /** The drawer's close control: × beside a screen, ← Back when the drawer is the whole view. */
-export function DrawerClose({ onClose, label = 'Close detail' }: { onClose: () => void; label?: string }) {
+export function DrawerClose({ onClose, label = 'Close detail', full = false }: { onClose: () => void; label?: string; full?: boolean }) {
+  if (full) return <button type="button" onClick={onClose} className="no-drag inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] font-medium text-fog hover:bg-ink hover:text-bone">← Back</button>;
   return (
     <>
       <button type="button" onClick={onClose} aria-label={label} className="no-drag grid size-7 shrink-0 place-items-center rounded-lg text-grave hover:bg-ink hover:text-bone max-[1100px]:hidden"><Icon name="close" /></button>

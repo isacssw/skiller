@@ -19,7 +19,6 @@ after(() => {
   for (const h of homes) { try { chmodSync(join(h, '.codex/skills'), 0o755); } catch { /* not made read-only */ } rmSync(h, { recursive: true, force: true }); }
 });
 
-const runnable = (p: Plan) => p.ops.filter((o) => o.kind !== 'skip');
 const opsOf = (p: Plan, home: string) => p.ops.map((o) => {
   const t = (s: string) => s.replace(realpathSync(home), '~').replace(home, '~');
   switch (o.kind) {
@@ -350,10 +349,10 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     const add = await api.applyPlan((await api.planAdd({ fetchId: f.id, picks: [{ name: 'write-a-prd' }], dests: ['shared', 'claude-code'] })).id);
     assert.equal(add.failed, 0);
 
-    // Remove Skiller's installs only: the links go, the source stays and Sync puts it back.
+    // Remove from every agent: the links go, the source stays and Sync puts it back.
     const removeInstalls = await api.planDelete({ name: 'write-a-prd', installs: true, source: false });
     assert.deepEqual(opsOf(removeInstalls, home), ['~/.agents: unlink ~/.agents/skills/write-a-prd', 'Claude Code: unlink ~/.claude/skills/write-a-prd']);
-    assert.match(removeInstalls.notes[0] ?? '', /source stays in ~\/\.skiller\/sources\/write-a-prd/);
+    assert.match(removeInstalls.notes[0] ?? '', /stays in ~\/\.skiller\/sources\/write-a-prd/);
     await api.applyPlan(removeInstalls.id);
     assert.equal(existsSync(join(home, '.agents/skills/write-a-prd')), false);
     assert.ok(existsSync(join(home, '.skiller/sources/write-a-prd/SKILL.md')));
@@ -394,12 +393,38 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     for (const path of after.keys()) assert.ok(before.has(path) || named.test(path), `${path} is new but not in any plan`);
   });
 
-  test('a skill Skiller did not install: nothing to remove, its installs and source stay read-only', async () => {
+  test('a skill Skiller did not install: Delete takes every link and its source, warns about its repo, and Undo puts it back', async () => {
     const plan = await api.planDelete({ name: 'architect', installs: true, source: true });
-    assert.equal(runnable(plan).length, 0);
-    assert.deepEqual(plan.ops.map((o) => [o.target, o.kind === 'skip' ? o.reason.split(':')[0] : o.kind]), [
-      ['~/.agents', "Not Skiller's install"], ['Claude Code', "Not Skiller's install"], ['Source', 'Skiller did not make this source'],
-    ]);
+    assert.deepEqual(opsOf(plan, home), ['~/.agents: unlink ~/.agents/skills/architect', 'Claude Code: unlink ~/.claude/skills/architect', 'Source: trash ~/src/stack/skills/architect']);
+    assert.deepEqual(plan.repos.map((r) => r.repo.replace(realpathSync(home), '~')), ['~/src/stack'], 'the source sits in a git repository');
     assert.deepEqual(plan.workflows, ['bald-mode']);
+    const done = await api.applyPlan(plan.id);
+    assert.equal(done.failed, 0);
+    assert.equal(existsSync(join(home, '.agents/skills/architect')), false);
+    assert.ok(existsSync(join(home, '.Trash/architect/SKILL.md')), 'the source is in the (fixture) Trash');
+    assert.ok(done.canUndo);
+    const undone = await api.undo(done.id);
+    assert.equal(undone.failed, 0);
+    assert.equal(readlinkSync(join(home, '.agents/skills/architect')), join(home, 'src/stack/skills/architect'));
+    assert.ok(existsSync(join(home, 'src/stack/skills/architect/SKILL.md')), 'the source is back');
+  });
+
+  test('Remove from agents: links go, a folder that is the skill itself stays; one agent alone with dests', async () => {
+    const all = await api.planDelete({ name: 'grill-me', installs: true, source: false });
+    assert.deepEqual(opsOf(all, home), ['~/.agents: skip', 'Claude Code: unlink ~/.claude/skills/grill-me'], 'grill-me lives in ~/.agents/skills: only the Claude Code link can go without deleting it');
+    assert.match(all.ops[0]?.kind === 'skip' ? all.ops[0].reason : '', /The skill itself lives in ~\/\.agents\/skills\/grill-me/);
+    const link = join(home, '.claude/skills/tdd');
+    const linkBefore = lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+    const one = await api.planDelete({ name: 'tdd', installs: true, source: false, dests: ['shared'] });
+    assert.deepEqual(opsOf(one, home), ['~/.agents: unlink ~/.agents/skills/tdd']);
+    assert.equal(one.title, 'Remove tdd from ~/.agents');
+    assert.match(one.notes[0] ?? '', /stays in ~\/src\/stack\/skills\/tdd/);
+    await assert.rejects(api.planDelete({ name: 'tdd', installs: true, source: true, dests: ['shared'] }), /Pick agents only to remove installs/);
+    const applied = await api.applyPlan(one.id);
+    assert.equal(applied.failed, 0);
+    assert.equal(existsSync(join(home, '.agents/skills/tdd')), false);
+    assert.equal(lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink() ?? false, linkBefore, 'no other agent folder was touched');
+    await api.undo(applied.id);
+    assert.ok(lstatSync(join(home, '.agents/skills/tdd')).isSymbolicLink());
   });
 });

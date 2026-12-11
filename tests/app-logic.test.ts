@@ -6,7 +6,7 @@ import type { AppRelease, AppUpdatePhase, AppUpdateView } from '../src/app-updat
 import type { Workflow, WorkflowNode } from '../src/core/types.ts';
 import type { ActionView, PlannedOp, SkillEvidence } from '../src/engine/types.ts';
 import { diffCount, diffLines, diffParts } from '../app/renderer/ui/diff.logic.ts';
-import { approveBlock, canApprove, elapsed, failedTasks, fixGoal, isLong, latestStep, proposalBusy, proposalLine, proposalMilestones, skillRoles, workingSince, skillPickerRows, backToRun } from '../app/renderer/ui/edit-proposal.logic.ts';
+import { approveBlock, canApprove, elapsed, failedTasks, fixGoal, isLong, latestStep, proposalBusy, proposalLine, proposalMilestones, skillRoles, workingLine, workingSince, skillPickerRows, backToRun } from '../app/renderer/ui/edit-proposal.logic.ts';
 import { inboxNow, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
@@ -656,7 +656,8 @@ test('an edit the agent proposes: where it is, when Approve is offered, the goal
   const agent = { label: 'T3 Code', model: null, status: 'running' as const, error: null, entries: [], live: null, waiting: [], costUsd: null, link: null };
   const diff = { path: 'SKILL.md', change: 'modified' as const, before: 'a', after: 'b', binary: false };
   const drafting = { status: 'drafting' as const, agent, error: null, stale: null, files: [] };
-  assert.equal(proposalLine({ ...drafting, agent: { ...agent, label: 'Claude Code via T3 Code' } }), 'Claude Code via T3 Code, read-only on a copy of the skill.');
+  assert.equal(proposalLine({ ...drafting, agent: { ...agent, label: 'Claude Code via T3 Code' } }), '', 'while it works, the working mark says who');
+  assert.equal(workingLine('Claude Code', '0:42'), 'Claude Code is working · 0:42');
   // Milestones from what the session reports: reading until the reply starts, writing, then ready.
   const states = (p: Parameters<typeof proposalMilestones>[0]) => proposalMilestones(p)?.map((m) => `${m.label}:${m.state}`);
   const asked = { role: 'user' as const, runId: 'r', text: 'Fix it', at: '' };

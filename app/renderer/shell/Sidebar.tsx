@@ -1,18 +1,26 @@
 import { useEffect, useState } from 'react';
 import type { TeamStatus } from '../../../src/engine/types.ts';
-import { BrandMark, cx, Icon, type IconName, WORDS } from '../ui/index.ts';
-import { SCREENS, type Screen } from './nav.logic.ts';
+import { BrandMark, cx, Icon, type IconName, when, WORDS } from '../ui/index.ts';
+import { checkedAgo, rescanTip, SCREENS, type Screen } from './nav.logic.ts';
 import { teamTile } from './team.logic.ts';
 import { UpdateRow } from './UpdateRow.tsx';
 
 /** Skills is the one place; Settings sits in the footer. A skill's Map, a Deep check and the Inbox open from Skills. */
 const PLACES = SCREENS.filter((s) => s.id !== 'settings');
 
-export function Sidebar({ screen, onScreen, onTeamSettings, team, scannedAt, home, loading, onRescan, onQuickJump, onConnect, onTeamRetry }: {
+export function Sidebar({ screen, onScreen, onTeamSettings, team, scannedAt, home, folders, loading, onRescan, onQuickJump, onConnect, onTeamRetry }: {
   screen: Screen; onScreen: (screen: Screen) => void; onTeamSettings: () => void;
   team: TeamStatus | undefined; onConnect: () => void; onTeamRetry: () => void;
-  scannedAt?: string; home?: string; loading: boolean; onRescan: () => void; onQuickJump: () => void;
+  scannedAt?: string; home?: string; folders?: { path: string; exists: boolean; kind: string }[]; loading: boolean; onRescan: () => void; onQuickJump: () => void;
 }) {
+  // "2 min ago" ages while the window is open.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => { setNow(Date.now()); }, [scannedAt]);
+  const tip = rescanTip(folders ?? [], home ?? '');
   const item = (on: boolean) => cx(
     'no-drag flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-medium',
     on ? 'bg-ink-hot text-bone' : 'text-fog hover:bg-ink hover:text-bone',
@@ -51,8 +59,8 @@ export function Sidebar({ screen, onScreen, onTeamSettings, team, scannedAt, hom
           Settings
         </button>
         <div className="flex h-8 items-center gap-2 px-2.5 text-[11px] text-grave">
-          {scannedAt ? <span title={home} data-testid="scanned-at">{loading ? 'Scanning…' : `Scanned ${new Date(scannedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}</span> : null}
-          <button type="button" onClick={onRescan} disabled={loading} aria-label="Rescan" title="Rescan" className="no-drag ml-auto rounded-md p-1 text-grave hover:bg-ink hover:text-bone disabled:opacity-40">
+          {scannedAt ? <span className="truncate" title={when(scannedAt)} data-testid="scanned-at">{loading ? 'Checking your skills…' : checkedAgo(scannedAt, now)}</span> : null}
+          <button type="button" onClick={onRescan} disabled={loading} aria-label="Rescan" title={tip} className="no-drag ml-auto grid size-8 shrink-0 place-items-center rounded-md text-grave hover:bg-ink hover:text-bone disabled:opacity-40">
             <Icon name="rescan" />
           </button>
         </div>

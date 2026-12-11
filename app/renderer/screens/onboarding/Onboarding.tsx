@@ -4,7 +4,7 @@ import type { AgentSettingsView, CheckView, OnboardingStep, Overview, UsageView 
 import type { SkillSelect } from '../../shell/nav.logic.ts';
 import { bridge } from '../../bridge.ts';
 import { BrandMark, Button, Icon, cx, errorText, WORDS } from '../../ui/index.ts';
-import { capLine, headline, outcome, progress, splitLine } from '../../ui/index.ts';
+import { CHECK_NAME, Working, capLine, headline, outcome, progress, splitLine } from '../../ui/index.ts';
 import {
   REVEAL_MAX, STEPS, STEP_LABEL, USED_MAX, agentChoices, agentRows, agentsFound, checkPicks, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, listWords, nextStep, prevStep,
   rankByUse, skillReveal, stepAnnouncement, stepIndex, type AgentChoice, type AgentRow,
@@ -454,7 +454,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
   const act = (p: Promise<CheckView>) => { setChoosing(false); setFailed(undefined); p.then(setView, (e: unknown) => setFailed(errorText(e))); };
   const later = () => onDone({ to: 'skills' });
   if (!scan && error) return <><Primary label="Finish" run={later} /><ScanFailed error={error} loading={loading} onRescan={onRescan} /></>;
-  if (!scan || !usageRead) return <><Primary label="Draft 6 prompts" run={() => {}} disabled /><H>Does it fire?</H><Looking text={READING} /></>;
+  if (!scan || !usageRead) return <><Primary label="Draft 6 prompts" run={() => {}} disabled /><H>{CHECK_NAME}</H><Looking text={READING} /></>;
   if (yours.length === 0) {
     return (
       <>
@@ -478,8 +478,8 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
   return (
     <>
       <Primary label={primary.label} run={primary.run} disabled={primary.disabled ?? false} later={later} />
-      <H>Does it fire?</H>
-      {result ? null : <p className="mt-2 text-pretty text-[14px] text-fog">Three should fire it, three shouldn’t. About a minute.</p>}
+      <H>{CHECK_NAME}</H>
+      {result ? null : <p className="mt-2 text-pretty text-[14px] text-fog" data-testid="tour-check-intro">Test your skill: your agent gets three requests it’s for and three it isn’t. About a minute.</p>}
       {!started ? (
         <div role="radiogroup" aria-label="Skill to check" className="mt-6 space-y-1.5" data-testid="tour-picks">
           {picks.map((name, i) => (
@@ -495,7 +495,8 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
       {view?.blocked && !result ? <p className="mt-4 border-l-4 border-blood pl-2 text-[13px] text-bone" data-testid="tour-check-blocked">{view.blocked}</p> : null}
       {view?.drafting?.status === 'failed' ? <p role="alert" className="mt-4 text-[13px] text-blood-hot">{view.drafting.error}</p> : null}
       {failed ? <p role="alert" className="mt-4 text-[13px] text-blood-hot">{failed}</p> : null}
-      {drafting ? <p className="mt-6 flex items-center gap-2.5 text-[13px] text-fog" role="status" data-testid="tour-drafting"><span className="tour-breathe size-1.5 rounded-full bg-fog" />{view?.agent ?? 'Your agent'} is writing prompts for {chosen}…</p> : null}
+      {drafting ? <p className="mt-6" data-testid="tour-drafting"><Working className="text-[13px]">{view?.agent ?? 'Your agent'} is writing test requests for {chosen}…</Working></p> : null}
+      {running && view?.latest ? <p className="mt-6" data-testid="tour-running"><Working className="text-[13px]">Testing {chosen} · {progress(view.latest)}</Working></p> : null}
       {result ? (
         <div className="tour-rise mt-6" data-testid="tour-result">
           <div className="flex items-baseline gap-3">
@@ -513,7 +514,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
             const o = r ? outcome(r) : null;
             return (
               <li key={p.id} className="flex items-start gap-3 px-4 py-2 text-[12px]" data-prompt={p.id} data-outcome={r?.state ?? 'none'}>
-                <span className={cx('w-16 shrink-0', p.should ? 'text-fog' : 'text-grave')}>{p.should ? 'should' : 'shouldn’t'}</span>
+                <span className={cx('w-24 shrink-0', p.should ? 'text-fog' : 'text-grave')}>{p.should ? 'should use it' : 'leave it alone'}</span>
                 <span className="min-w-0 flex-1 text-bone">“{p.text}”</span>
                 {o ? <span className={cx('shrink-0 font-medium', o.tone === 'right' ? 'text-bone' : o.tone === 'wrong' ? 'text-blood-hot' : 'text-grave')}>{o.glyph} {o.word}</span> : null}
               </li>

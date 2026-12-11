@@ -238,8 +238,8 @@ export function createLifecycle(ctx: LifecycleContext) {
 
   // --- Planning
 
-  const plan = (kind: PlanKind, title: string, skills: string[], ops: PlannedOp[], extra: Partial<Pick<Plan, 'notes' | 'changedFiles' | 'workflows' | 'select'>> = {}): Plan => {
-    const p: Plan = { id: randomUUID(), kind, title, skills, ops, notes: extra.notes ?? [], changedFiles: extra.changedFiles ?? [], workflows: extra.workflows ?? [], select: extra.select ?? null };
+  const plan = (kind: PlanKind, title: string, skills: string[], ops: PlannedOp[], extra: Partial<Pick<Plan, 'notes' | 'changedFiles' | 'workflows' | 'select' | 'repos'>> = {}): Plan => {
+    const p: Plan = { id: randomUUID(), kind, title, skills, ops, notes: extra.notes ?? [], changedFiles: extra.changedFiles ?? [], workflows: extra.workflows ?? [], select: extra.select ?? null, repos: extra.repos ?? [] };
     plans.set(p.id, p);
     return p;
   };
@@ -484,40 +484,68 @@ export function createLifecycle(ctx: LifecycleContext) {
     });
   };
 
-  const planDelete = async ({ name, installs, source }: { name: string; installs: boolean; source: boolean }): Promise<Plan> => {
+  /**
+   * Delete or remove any skill of yours, whoever put it there: every link and folder each agent loads it from (only
+   * the agents in `dests`, when given), and with `source` every copy of it on disk. Everything goes to the Trash or is
+   * unlinked, with a backup for Undo. A copy inside a git repository is named in `repos`, so the app can warn first.
+   */
+  const planDelete = async ({ name, installs, source, dests }: { name: string; installs: boolean; source: boolean; dests?: Destination[] }): Promise<Plan> => {
     const { skill, entry } = yours(name);
     if (!installs && !source) throw new Error('Choose what to remove.');
-    if (source && !installs && entry && entry.installs.length > 0) throw new Error('Remove the installs too: links to a source in the Trash would break.');
+    if (source && !installs) throw new Error('Remove the installs too: links to a source in the Trash would break.');
+    if (dests !== undefined && (!Array.isArray(dests) || source)) throw new Error('Pick agents only to remove installs; Delete takes the skill from every agent.');
+    const only = dests === undefined ? null : DESTINATIONS.filter((d) => dests.includes(d));
+    const wanted = (agent: Destination): boolean => only === null || only.includes(agent);
     const ops: PlannedOp[] = [];
-    const mine = new Set(entry?.installs.map((i) => i.path) ?? []);
-    if (installs) {
-      for (const i of entry?.installs ?? []) {
-        const target = DEST_LABEL[i.dest];
-        const stat = lstatOrNull(i.path);
-        if (!stat) { ops.push({ kind: 'skip', path: i.path, reason: 'already gone', skill: name, target, effect: { type: 'uninstall', path: i.path } }); continue; }
-        if (stat.isSymbolicLink()) {
-          const to = readlinkSync(i.path);
-          if (realOrNull(i.path) === realOrNull(entry?.source ?? '')) ops.push({ kind: 'unlink', path: i.path, to, skill: name, target, effect: { type: 'uninstall', path: i.path } });
-          else ops.push({ kind: 'skip', path: i.path, reason: `Now links to ${tilde(to)}. Left alone.`, skill: name, target });
-        } else if (i.how === 'copy') {
-          ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: { type: 'uninstall', path: i.path } });
-        } else {
-          ops.push({ kind: 'skip', path: i.path, reason: 'Now a folder, not Skiller\'s link. Left alone.', skill: name, target });
-        }
-      }
-      for (const c of skill?.copies ?? []) {
-        for (const i of c.installs.filter((x) => (x.kind === 'user' || x.kind === 'synced') && !mine.has(x.path))) {
-          ops.push({ kind: 'skip', path: i.path, reason: `Not Skiller's install: move ${tilde(i.path)} to the Trash yourself${i.kind === 'synced' ? ', or remove it on claude.ai' : ''}.`, skill: name, target: DEST_LABEL[i.agent] });
-        }
+    const managed = new Set(entry?.installs.map((i) => i.path) ?? []);
+    const uninstall = (path: string): PlannedOp['effect'] => (managed.has(path) ? { type: 'uninstall', path } : undefined);
+    const copies = (skill?.copies ?? []).filter(isYourCopy);
+    const sources = new Map<string, { label: string; repo: Copy['repo'] }>();
+    for (const c of copies) sources.set(c.realPath, { label: 'Source', repo: c.repo });
+    const lockSource = entry && existsSync(entry.source) ? realOrNull(entry.source) ?? entry.source : null;
+    if (lockSource && !sources.has(lockSource)) sources.set(lockSource, { label: 'Source', repo: undefined });
+    const seen = new Set<string>();
+    for (const c of copies) {
+      for (const i of c.installs) {
+        if (!wanted(i.agent) || seen.has(i.path)) continue;
+        seen.add(i.path);
+        const target = DEST_LABEL[i.agent];
+        if (i.kind === 'synced') { ops.push({ kind: 'skip', path: i.path, reason: 'claude.ai syncs this copy: remove it on claude.ai.', skill: name, target }); continue; }
+        if (i.kind !== 'user') continue;
+        if (i.via === 'symlink') { ops.push({ kind: 'unlink', path: i.path, to: readlinkSync(i.path), skill: name, target, effect: uninstall(i.path) }); continue; }
+        // A folder in an agent's own skills folder is the skill itself: it goes with the source, or stays.
+        const real = realOrNull(i.path) ?? i.path;
+        const self = sources.get(real);
+        if (source && self) { self.label = target; continue; }
+        if (self) ops.push({ kind: 'skip', path: i.path, reason: `The skill itself lives in ${tilde(i.path)}. Delete it to remove it here.`, skill: name, target });
+        else ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: uninstall(i.path) });
       }
     }
+    // Installs Skiller recorded that the scan didn't see as yours (a broken link, a copy it made).
+    for (const i of entry?.installs ?? []) {
+      if (!wanted(i.dest) || seen.has(i.path)) continue;
+      seen.add(i.path);
+      const target = DEST_LABEL[i.dest];
+      const stat = lstatOrNull(i.path);
+      if (!stat) { ops.push({ kind: 'skip', path: i.path, reason: 'already gone', skill: name, target, effect: { type: 'uninstall', path: i.path } }); continue; }
+      if (stat.isSymbolicLink()) ops.push({ kind: 'unlink', path: i.path, to: readlinkSync(i.path), skill: name, target, effect: { type: 'uninstall', path: i.path } });
+      else if (i.how === 'copy') ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: { type: 'uninstall', path: i.path } });
+      else ops.push({ kind: 'skip', path: i.path, reason: 'Now a folder, not Skiller\'s link. Left alone.', skill: name, target });
+    }
+    const repos: Plan['repos'] = [];
     if (source) {
-      if (entry?.owned) ops.push({ kind: 'trash', path: entry.source, skill: name, target: 'Source', effect: { type: 'drop' } });
-      else ops.push({ kind: 'skip', path: canonical(skill, entry), reason: 'Skiller did not make this source: it stays, read-only.', skill: name, target: 'Source' });
+      for (const [path, s] of sources) {
+        ops.push({ kind: 'trash', path, skill: name, target: s.label, effect: { type: 'drop' } });
+        if (s.repo) repos.push({ path, repo: s.repo.root, dirty: s.repo.dirty });
+      }
     }
-    return plan('delete', source ? `Delete ${name}` : `Remove Skiller's installs of ${name}`, [name], ops, {
+    const labels = only ? [...new Set(only.map((d) => DEST_LABEL[d]))].join(', ') : null;
+    const kept = !source && sources.size > 0 ? [...sources.keys()][0] : undefined;
+    return plan('delete', source ? `Delete ${name}` : labels ? `Remove ${name} from ${labels}` : `Remove ${name} from every agent`, [name], ops, {
       workflows: ctx.workflowsUsing(name),
-      notes: !source && entry?.owned ? [`The source stays in ${tilde(entry.source)}: Sync puts it back.`] : [],
+      notes: kept ? [`The skill stays in ${tilde(kept)}.`] : [],
+      repos,
+      ...(source ? {} : { select: name }),
     });
   };
 

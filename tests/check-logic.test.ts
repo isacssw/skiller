@@ -15,16 +15,16 @@ test('Run says its cap first; the score reads right of total, and before → aft
   assert.deepEqual(delta({ right: 6 }, { right: 5 }), { text: '▼ −1', tone: 'down' });
   assert.deepEqual(delta({ right: 5 }, { right: 5 }), { text: '= same', tone: 'same' });
   assert.equal(delta(null, { right: 5 }), null, 'one run: nothing to compare');
-  assert.equal(splitLine({ fires: { right: 1, of: 3 }, quiet: { right: 3, of: 3 }, errors: 0 }), 'fired 1/3 · stayed off 3/3');
-  assert.equal(splitLine({ fires: { right: 2, of: 2 }, quiet: { right: 0, of: 0 }, errors: 0 }), 'fired 2/2', 'no half with no prompts');
-  assert.equal(splitLine({ fires: { right: 1, of: 3 }, quiet: { right: 2, of: 3 }, errors: 1 }), 'fired 1/3 · stayed off 2/3 · 1 no answer', 'an error is said, never a pass');
+  assert.equal(splitLine({ fires: { right: 1, of: 3 }, quiet: { right: 3, of: 3 }, errors: 0 }), "Used it 1 of 3 times it should · left it alone 3 of 3 times it shouldn't");
+  assert.equal(splitLine({ fires: { right: 2, of: 2 }, quiet: { right: 0, of: 0 }, errors: 0 }), 'Used it 2 of 2 times it should', 'no half with no prompts');
+  assert.equal(splitLine({ fires: { right: 1, of: 3 }, quiet: { right: 2, of: 3 }, errors: 1 }), "Used it 1 of 3 times it should · left it alone 2 of 3 times it shouldn't · 1 got no answer", 'an error is said, never a pass');
 });
 
 test('each prompt: ✓ or ✗ with what the agent did; a should-load prompt left alone says missed', () => {
-  assert.deepEqual(outcome(result('fired', true, true)), { glyph: '✓', word: 'fired', tone: 'right' });
-  assert.deepEqual(outcome(result('fired', false, false)), { glyph: '✗', word: 'fired', tone: 'wrong' });
-  assert.deepEqual(outcome(result('quiet', true, false)), { glyph: '✗', word: 'missed', tone: 'wrong' });
-  assert.deepEqual(outcome(result('quiet', false, true)), { glyph: '✓', word: 'stayed off', tone: 'right' });
+  assert.deepEqual(outcome(result('fired', true, true)), { glyph: '✓', word: 'used it', tone: 'right' });
+  assert.deepEqual(outcome(result('fired', false, false)), { glyph: '✗', word: 'used it', tone: 'wrong' });
+  assert.deepEqual(outcome(result('quiet', true, false)), { glyph: '✗', word: 'missed it', tone: 'wrong' });
+  assert.deepEqual(outcome(result('quiet', false, true)), { glyph: '✓', word: 'left it alone', tone: 'right' });
   assert.equal(outcome(result('running', true, null)).word, 'checking');
   assert.equal(progress({ results: [{ state: 'fired' }, { state: 'running' }, { state: 'queued' }] as CheckResultView[] }), '1 of 3');
   assert.equal(canImprove({ last: { results: [{ right: false }] }, compares: [] } as never, true), true);
@@ -42,8 +42,8 @@ test('a run says where it ran: the agent, alone or with your other skills, and c
 
 test('compare answers: each side says whether it loaded the skill; the pick is one word on the row', () => {
   const a = { state: 'done' as const, loaded: true, seconds: 12, costUsd: 0.04, reason: null };
-  assert.equal(answerMeta(a, true), 'fired · $0.04');
-  assert.equal(answerMeta({ ...a, loaded: false }, true), 'missed · $0.04');
+  assert.equal(answerMeta(a, true), 'used it · $0.04');
+  assert.equal(answerMeta({ ...a, loaded: false }, true), 'missed it · $0.04');
   assert.equal(answerMeta({ ...a, loaded: false }, false), '$0.04', 'without the skill there is nothing to fire');
   assert.equal(answerMeta({ ...a, state: 'running' }, true), 'answering…');
   assert.equal(answerMeta({ ...a, state: 'error', reason: 'No answer within 2 min.' }, false), 'No answer within 2 min.');

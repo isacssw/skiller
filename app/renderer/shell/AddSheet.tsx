@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Destination } from '../../../src/engine/agents.ts';
 import type { ActionView, FetchResult, Plan, Settings } from '../../../src/engine/types.ts';
 import { bridge } from '../bridge.ts';
-import { Badge, Button, Check, Dialog, Eyebrow, Icon, Input, PlanOps, Segmented, cx, diffLines } from '../ui/index.ts';
+import { Badge, Button, Dialog, Eyebrow, Icon, Input, PlanOps, Segmented, Toggle, cx, diffLines } from '../ui/index.ts';
 import { ADD_DESTS, addPicks, defaultTicks, isSkillName, type Pick } from './add.logic.ts';
 import type { SkillSelect } from './nav.logic.ts';
 
@@ -34,11 +34,11 @@ function Dests({ dests, onChange }: { dests: Destination[]; onChange: (d: Destin
   return (
     <div>
       <Eyebrow>Install for</Eyebrow>
-      <div className="flex flex-wrap gap-5" role="group" aria-label="Install for">
+      <div className="flex flex-wrap gap-x-5 gap-y-1" role="group" aria-label="Install for">
         {ADD_DESTS.map((d) => (
-          <Check key={d.dest} checked={dests.includes(d.dest)} onChange={(on) => onChange(on ? [...dests, d.dest] : dests.filter((x) => x !== d.dest))}>
+          <Toggle key={d.dest} on={dests.includes(d.dest)} onChange={(on) => onChange(on ? [...dests, d.dest] : dests.filter((x) => x !== d.dest))}>
             <span className="font-medium text-bone">{d.label}</span>
-          </Check>
+          </Toggle>
         ))}
       </div>
     </div>
@@ -63,11 +63,11 @@ function useLivePlan(load: (() => Promise<Plan>) | null) {
 function Result({ action, home, busy, onRetry, onDone }: { action: ActionView; home: string; busy: boolean; onRetry: () => void; onDone: () => void }) {
   return (
     <div className="space-y-3" data-testid="add-result">
-      <Eyebrow>{action.failed > 0 ? `Result: ${action.failed} failed` : 'Result'}</Eyebrow>
+      <Eyebrow>{`${action.failed} failed`}</Eyebrow>
       <PlanOps ops={action.ops} results={action.results} home={home} />
       <div className="flex justify-end gap-3">
-        {action.failed > 0 ? <Button disabled={busy} onClick={onRetry}>Retry failed</Button> : null}
-        <Button tone="primary" onClick={onDone}>Done</Button>
+        <Button disabled={busy} onClick={onRetry}>Retry failed</Button>
+        <Button tone="primary" onClick={onDone}>Close</Button>
       </div>
     </div>
   );
@@ -103,7 +103,8 @@ function FromGitHub({ home, onApplied, onClose, onDone }: { home: string; onAppl
   const run = (go: () => Promise<ActionView>) => {
     setBusy(true);
     setRunError(undefined);
-    go().then((a) => { setAction(a); onApplied(a); }, (e: unknown) => setRunError(errorText(e))).finally(() => setBusy(false));
+    // A clean install closes into the app's toast (with Undo); only a failure stays, with Retry failed.
+    go().then((a) => { onApplied(a); if (a.failed === 0) { onClose(); if (a.select) onDone({ name: a.select }); } else setAction(a); }, (e: unknown) => setRunError(errorText(e))).finally(() => setBusy(false));
   };
 
   if (action) {
@@ -168,7 +169,7 @@ function FromGitHub({ home, onApplied, onClose, onDone }: { home: string; onAppl
           <p className="text-xs text-grave">One copy, linked into each agent.</p>
           {error ? <p role="alert" className="text-sm text-blood-hot">{error}</p> : null}
           {runError ? <p role="alert" className="text-sm text-blood-hot">{runError}</p> : null}
-          {plan ? <div><Eyebrow>What will happen</Eyebrow><PlanOps ops={plan.ops} home={home} /></div> : null}
+          {plan ? <details className="text-xs text-grave" data-testid="add-plan"><summary className="no-drag inline-flex min-h-7 cursor-pointer items-center hover:text-fog">What it writes</summary><div className="mt-2"><PlanOps ops={plan.ops} home={home} /></div></details> : null}
         </>
       ) : null}
       <div className="flex justify-end gap-3">
@@ -211,7 +212,7 @@ function NewSkill({ home, onApplied, onClose, onDone }: { home: string; onApplie
     const remember = asking ? bridge().api.updateSettings({ newSkillFolder: chosenFolder }) : Promise.resolve(settings);
     remember
       .then(() => bridge().api.applyPlan(p.id))
-      .then((a) => { setAction(a); onApplied(a); if (a.failed === 0 && a.select) { onClose(); onDone({ name: a.select, tab: 'content', edit: true }); } })
+      .then((a) => { onApplied(a); if (a.failed === 0) { onClose(); if (a.select) onDone({ name: a.select, tab: 'content', edit: true }); } else setAction(a); })
       .catch((e: unknown) => setRunError(errorText(e)))
       .finally(() => setBusy(false));
   };
@@ -242,7 +243,7 @@ function NewSkill({ home, onApplied, onClose, onDone }: { home: string; onApplie
       <Dests dests={dests} onChange={setDests} />
       {error ? <p role="alert" className="text-sm text-blood-hot">{error}</p> : null}
       {runError ? <p role="alert" className="text-sm text-blood-hot">{runError}</p> : null}
-      {plan ? <div><Eyebrow>What will happen</Eyebrow><PlanOps ops={plan.ops} home={home} /></div> : null}
+      {plan ? <details className="text-xs text-grave" data-testid="add-plan"><summary className="no-drag inline-flex min-h-7 cursor-pointer items-center hover:text-fog">What it writes</summary><div className="mt-2"><PlanOps ops={plan.ops} home={home} /></div></details> : null}
       <div className="flex justify-end gap-3">
         <Button tone="ghost" onClick={onClose}>Cancel</Button>
         <Button tone="primary" disabled={!plan || busy} onClick={() => plan && create(plan)}>{busy ? 'Creating…' : 'Create and edit'}</Button>

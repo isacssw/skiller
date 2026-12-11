@@ -213,6 +213,7 @@ export function App() {
         onTeamRetry={() => loadTeam(true)}
         scannedAt={scan?.scannedAt}
         home={scan?.home}
+        folders={scan?.locations}
         loading={loading}
         onRescan={() => rescan(true)}
         onQuickJump={() => setJumping(true)}

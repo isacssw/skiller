@@ -13,11 +13,11 @@ export const canApprove = (p: Pick<EditProposalView, 'status' | 'stale' | 'files
 
 /** One line for where the proposal is. */
 export function proposalLine(p: Pick<EditProposalView, 'status' | 'agent' | 'error' | 'stale' | 'files'>): string {
-  const who = `${p.agent.label}${p.agent.model ? ` (${p.agent.model})` : ''}`;
   switch (p.status) {
     case 'drafting':
-      if (p.agent.status === 'waiting') return `${who} is waiting on an answer in its own app.`;
-      return `${who}, read-only on a copy of the skill.`;
+      // While it works, the working mark says who and for how long; only a question waiting for you needs words.
+      if (p.agent.status === 'waiting') return `${p.agent.label} is waiting on an answer in its own app.`;
+      return '';
     case 'ready':
       if (p.stale) return p.stale;
       return ''; // the mark says it is proposed; the file list under it says what changed
@@ -134,3 +134,6 @@ export const skillPickerRows = (skills: string[], roles: { skill: string; role: 
 
 /** The link back to the run a proposal was asked from. */
 export const backToRun = (number: number): string => `← Back to run #${number}`;
+
+/** The working mark on the agent's edit: who, and for how long ("Claude Code is working · 0:42"). */
+export const workingLine = (label: string, clock: string): string => `${label} is working · ${clock}`;
