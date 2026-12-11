@@ -95,10 +95,10 @@ test('frontmatter blocks keep their paragraphs across blank lines', () => {
 test('a row\'s Remove runs at once only when it removes that one install; anything more asks first', () => {
   const unlink: PlannedOp = { kind: 'unlink', path: '/Users/you/.codex/skills/tdd', to: '/Users/you/src/stack/skills/tdd', skill: 'tdd', target: 'Codex' };
   const skip: PlannedOp = { kind: 'skip', path: '/Users/you/.cursor/skills/tdd', reason: 'Already gone.', skill: 'tdd', target: 'Cursor' };
-  const kept = 'The skill stays in ~/src/stack/skills/tdd.';
-  assert.equal(removeAsks({ ops: [unlink, skip], notes: [kept], workflows: [], repos: [] }), false, 'one link, the source stays: no question');
+  const kept = 'Its folder stays in ~/src/stack/skills/tdd.';
+  assert.equal(removeAsks({ ops: [unlink, skip], notes: [kept], workflows: [], repos: [], kept: '~/src/stack/skills/tdd' }), false, 'one link, the source stays: no question');
   assert.equal(removeAsks({ ops: [unlink, { ...unlink, path: '/Users/you/.claude/skills/tdd', target: 'Claude Code' }], notes: [kept], workflows: [], repos: [] }), true, 'a second agent goes too');
-  assert.equal(removeAsks({ ops: [unlink], notes: [kept, 'Codex and Cursor read it from there, so they stop too.'], workflows: [], repos: [] }), true, 'other agents stop: it says so first');
+  assert.equal(removeAsks({ ops: [unlink], notes: [kept, 'Codex and Cursor read it from there, so they stop too.'], workflows: [], repos: [], kept: '~/src/stack/skills/tdd' }), true, 'other agents stop: it says so first');
   assert.equal(removeAsks({ ops: [unlink], notes: [], workflows: ['bald-mode'], repos: [] }), true, 'a skill that calls it loses it');
 });
 

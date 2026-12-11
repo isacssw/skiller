@@ -248,8 +248,8 @@ export function createLifecycle(ctx: LifecycleContext) {
 
   // --- Planning
 
-  const plan = (kind: PlanKind, title: string, skills: string[], ops: PlannedOp[], extra: Partial<Pick<Plan, 'notes' | 'changedFiles' | 'workflows' | 'select' | 'repos'>> = {}): Plan => {
-    const p: Plan = { id: randomUUID(), kind, title, skills, ops, notes: extra.notes ?? [], changedFiles: extra.changedFiles ?? [], workflows: extra.workflows ?? [], select: extra.select ?? null, repos: extra.repos ?? [] };
+  const plan = (kind: PlanKind, title: string, skills: string[], ops: PlannedOp[], extra: Partial<Pick<Plan, 'notes' | 'changedFiles' | 'workflows' | 'select' | 'repos' | 'kept'>> = {}): Plan => {
+    const p: Plan = { id: randomUUID(), kind, title, skills, ops, notes: extra.notes ?? [], changedFiles: extra.changedFiles ?? [], workflows: extra.workflows ?? [], select: extra.select ?? null, repos: extra.repos ?? [], ...(extra.kept ? { kept: extra.kept } : {}) };
     plans.set(p.id, p);
     return p;
   };
@@ -593,7 +593,7 @@ export function createLifecycle(ctx: LifecycleContext) {
     // What else changes, said before it happens: an agent that reads a folder losing the skill stops too; with no agent
     // left loading it (and no source Skiller keeps), the skill leaves the list until it is installed again.
     const going = new Set(ops.filter((o) => o.kind === 'unlink' || o.kind === 'trash').map((o) => o.path));
-    const left = copies.flatMap((c) => c.installs.filter((i) => i.kind === 'user' && !going.has(i.path)));
+    const left = copies.flatMap((c) => c.installs.filter((i) => i.kind === 'user' && !going.has(i.path) && lstatOrNull(i.path) !== null));
     const riders: string[] = [];
     if (only !== null) {
       const lost = copies.flatMap((c) => c.installs.filter((i) => i.kind === 'user' && going.has(i.path)));
@@ -606,9 +606,11 @@ export function createLifecycle(ctx: LifecycleContext) {
     const stops = agentsInUse(scan).some((a) => loads(a.agent, before) && !loads(a.agent, left));
     if (!source && left.length === 0 && !entry) riders.push('No agent will load it, so it leaves Skiller\'s list. Undo brings it back.');
     return plan('delete', source ? `Delete ${name}` : labels ? `Remove ${name} from ${labels}` : `Remove ${name} from every agent`, [name], ops, {
-      // Callers lose it wherever an agent stops loading it: agents read different folders.
+      // Callers lose it wherever an agent stops loading it (agents read different folders); with every agent still
+      // loading it, none do.
       workflows: source || stops ? ctx.workflowsUsing(name) : [],
-      notes: [...(kept ? [`The skill stays in ${tilde(kept)}.`] : []), ...through, ...riders],
+      notes: [...(kept ? [`Its folder stays in ${tilde(kept)}.`] : []), ...through, ...riders],
+      ...(kept ? { kept: tilde(kept) } : {}),
       repos,
       ...(source ? {} : { select: name }),
     });

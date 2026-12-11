@@ -487,6 +487,8 @@ export type Plan = {
   select: string | null;
   /** Folders the plan moves to the Trash that sit inside a git repository: the app warns before it runs. */
   repos: { path: string; repo: string; dirty: boolean }[];
+  /** A removal that leaves the skill's folder: that folder. Its note comes first in `notes`, and is no news. */
+  kept?: string;
 };
 
 export type OpResult = { ok: boolean; skipped: boolean; error: string | null };

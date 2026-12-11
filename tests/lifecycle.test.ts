@@ -444,6 +444,7 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     assert.deepEqual(opsOf(one, home), ['~/.agents: unlink ~/.agents/skills/tdd', 'Claude Code: unlink ~/.claude/skills/tdd']);
     assert.equal(one.title, 'Remove tdd from ~/.agents, Claude Code');
     assert.match(one.notes[0] ?? '', /stays in ~\/src\/stack\/skills\/tdd/);
+    assert.equal(one.kept, '~/src/stack/skills/tdd', 'the folder that stays, as a field: a row\'s Remove keys on it, not on the words');
     assert.deepEqual(one.notes.slice(1), [
       'Claude Code loads it through ~/.agents/skills/tdd, so it goes too.',
       'Codex and Cursor read it from there, so they stop too.',
@@ -515,7 +516,7 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     const skip = plan.ops.find((o) => 'path' in o && o.path === copy);
     assert.equal(skip?.kind, 'skip', 'a drifted copy is not trashed');
     assert.match(skip?.kind === 'skip' ? skip.reason : '', /edits of its own/);
-    assert.equal(plan.notes[0], 'The skill stays in ~/src/stack/skills/deslop.');
+    assert.equal(plan.notes[0], 'Its folder stays in ~/src/stack/skills/deslop.');
     rmSync(copy, { recursive: true });
     await api.scan();
   });
