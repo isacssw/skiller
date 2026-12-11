@@ -194,16 +194,26 @@ export default async ({ page, assert, shot, run }) => {
   await dialog.getByRole('button', { name: 'Done' }).click();
   assert.ok(fs.readFileSync(at('.skiller/sources/write-a-prd/SKILL.md'), 'utf8').includes('three questions'), 'applied to the local copy');
 
-  // --- Open in editor (stubbed): on return, the changed files.
+  // --- Open in (stubbed apps, SKILLER_EDITORS): the first editor until one is picked; nothing shows until a file changes.
   await openSkill('write-a-prd');
   await tab('Content').click();
-  await detail.getByRole('button', { name: 'Open in editor' }).click();
-  await assert.visible(detail.getByRole('region', { name: 'Open in editor' }), 'Skiller says it opened the folder');
+  await detail.getByRole('button', { name: 'More apps' }).click();
+  const apps = detail.getByRole('menu', { name: 'Open in' }).getByRole('menuitem');
+  assert.equal((await apps.evaluateAll((els) => els.map((e) => e.getAttribute('data-app')))).join(','), 'cursor,vscode,zed,terminal,ghostty,finder', 'the picker lists the stubbed apps, Finder last');
+  assert.equal(await detail.getByRole('menu', { name: 'Open in' }).getByRole('menuitem', { name: 'Cursor' }).count(), 1, 'each app is named by its name, the first editor ticked');
+  await shot('open-in-menu');
+  await apps.filter({ hasText: 'Zed' }).click();
+  await assert.visible(detail.getByTestId('opened-in').getByText('Opened in Zed.'), 'a quiet note says where it opened');
+  await assert.visible(detail.getByRole('button', { name: 'Open in Zed' }), 'the picked app is the one shown next');
+  await page.waitForTimeout(3500);
+  assert.equal(await detail.getByTestId('editor-changes').count(), 0, 'no changes panel while nothing has changed');
   const opened = fs.readFileSync(path.join(run.dir, 'opened.log'), 'utf8').trim().split('\n');
-  assert.ok(opened.at(-1)?.endsWith('/.skiller/sources/write-a-prd'), 'the host was asked to open the source folder', opened.at(-1));
+  assert.equal(opened.at(-1)?.split('\t')[0], 'zed', 'the host was asked to open Zed', opened.at(-1));
+  assert.ok(opened.at(-1)?.endsWith('/.skiller/sources/write-a-prd'), 'and the source folder', opened.at(-1));
   fs.writeFileSync(at('.skiller/sources/write-a-prd/references/checklist.md'), '- [ ] Done\n');
-  await detail.getByRole('button', { name: 'Show changes' }).click();
-  await assert.visible(detail.getByTestId('editor-changes').getByText(/references\/checklist\.md/), 'the changed files are listed on return');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await assert.visible(detail.getByTestId('editor-changes').getByText(/references\/checklist\.md/), 'the changed files show once one changes');
+  assert.equal(await detail.getByTestId('opened-in').count(), 0, 'the changes replace the note');
   await shot('editor-changes');
 
   // --- Drift: two versions of review; keep one, the other goes to the Trash.
