@@ -30,7 +30,7 @@ function OneDiff({ diff: d, fold }: { diff: FileDiff; fold?: boolean }) {
     <div data-testid="file-diff" data-path={d.path}>
       <div className="mb-2 flex items-center gap-2">
         <Eyebrow className="mb-0">{d.path} · {d.change}{fold && !d.binary ? <span className="text-grave"> · +{n.added} −{n.removed}</span> : null}</Eyebrow>
-        {readable ? <IconToggle label={`Show ${d.path}`} value={view} options={DIFF_VIEWS} onChange={setView} className="ml-auto" /> : null}
+        {readable ? <IconToggle label="Diff or rendered" value={view} options={DIFF_VIEWS} onChange={setView} className="ml-auto" /> : null}
       </div>
       {d.binary ? <p className="text-xs text-fog">A binary file: Skiller doesn't show its bytes.</p>
         : readable && view === 'rendered' ? <MarkdownDocument text={d.after ?? ''} label={`${d.path} rendered`} className="max-h-[360px]" />

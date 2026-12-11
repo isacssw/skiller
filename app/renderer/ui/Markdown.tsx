@@ -14,9 +14,9 @@ const Spans = ({ spans }: { spans: Inline[] }) => (
   </>
 );
 
-// `doc`: a SKILL.md, headings sized h1 to h4; otherwise an agent's reply, where a heading is a bold line.
+// `doc`: a SKILL.md, headings sized h1 to h4; otherwise an agent's reply, where a heading is a bold line. A file's
+// headings are styled text, not heading elements: they sit inside a screen whose own headings name it.
 const HEADING = ['text-xl', 'text-[17px]', 'text-[15px]', 'text-[13px]'];
-const TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const;
 
 /** Markdown blocks as React elements. Text only: nothing from the source is rendered as HTML. */
 export function Blocks({ blocks, doc }: { blocks: MdBlock[]; doc?: boolean }) {
@@ -25,8 +25,7 @@ export function Blocks({ blocks, doc }: { blocks: MdBlock[]; doc?: boolean }) {
       {blocks.map((b, i) => {
         if (b.kind === 'heading') {
           if (!doc) return <p key={i} className="font-semibold text-bone"><Spans spans={b.text} /></p>;
-          const H = TAGS[Math.min(b.level, 6) - 1] ?? 'h6';
-          return <H key={i} className={cx('font-semibold text-bone', HEADING[b.level - 1] ?? 'text-[13px] text-fog', b.level <= 2 ? 'pt-2' : 'pt-1')}><Spans spans={b.text} /></H>;
+          return <p key={i} data-heading={b.level} className={cx('font-semibold text-bone', HEADING[b.level - 1] ?? 'text-[13px] text-fog', b.level <= 2 ? 'pt-2' : 'pt-1')}><Spans spans={b.text} /></p>;
         }
         if (b.kind === 'code') return <pre key={i} data-lang={b.lang} className={cx('overflow-x-auto rounded-lg font-mono whitespace-pre text-bone', doc ? 'border border-line bg-void px-3 py-2 text-[11px] leading-5' : 'bg-ink px-2 py-1 text-xs')}>{b.text}</pre>;
         if (b.kind === 'rule') return <hr key={i} className="border-line" />;
