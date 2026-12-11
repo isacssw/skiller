@@ -156,7 +156,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await assert.visible(page.getByTestId('skills-strip'), 'Skiller starts again, on Skills');
   const again = await openCheck(page, 'deslop');
   await again.getByLabel('Suites covering this skill').getByRole('button', { name: 'Suite', exact: true }).first().click();
-  await page.getByRole('button', { name: '← All deep checks' }).click();
+  await page.getByTestId('view-list').click();
   await page.getByRole('region', { name: 'Runs' }).locator(`[data-run="${runId(6)}"]`).getByRole('button', { name: 'Run #6' }).click();
   await page.locator('[data-cell="review-edge-case--1"]').click();
   const grade2 = page.getByRole('complementary', { name: 'Transcript' }).locator('[data-grade="root-cause"]');

@@ -106,7 +106,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await assert.visible(studioSummary.getByText(/^v1 · approved by /), 'Ana approves v1');
     await shot('owner-suite-approved');
 
-    await page.getByRole('button', { name: '← All deep checks' }).click();
+    await page.getByTestId('view-list').click();
     await teamEvals.getByRole('button', { name: 'Propose grill-me to acme' }).click();
     await assert.visible(teamEvals.getByRole('status').getByText('Published grill-me on acme as team suite v1.'), 'the owner\'s team suite publishes directly');
     await assert.visible(suiteRow.getByText('APPROVED'), 'acme has grill-me\'s suite, approved');

@@ -28,9 +28,10 @@ export function InfoTip({ label, children, className, side = 'below' }: { label:
         onFocus={() => { if (!pointer.current) setOpen(true); pointer.current = false; }}
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}
-        className="no-drag inline-flex size-4 items-center justify-center rounded-full border border-line-strong text-[10px] leading-none font-semibold text-grave hover:border-fog hover:text-bone"
+        className="group/tip no-drag -m-1 inline-flex size-6 items-center justify-center rounded-full"
       >
-        i
+        {/* A 16 px mark in a 24 px target. */}
+        <span aria-hidden className="inline-flex size-4 items-center justify-center rounded-full border border-line-strong text-[10px] leading-none font-semibold text-grave group-hover/tip:border-fog group-hover/tip:text-bone">i</span>
       </button>
       <span
         ref={tip}

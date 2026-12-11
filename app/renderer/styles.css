@@ -41,6 +41,12 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 /* Focus is always visible for keyboard users: a soft bone ring. Fields brighten their edge instead (field.ts), and
    map nodes draw their own ring in SVG. In the base layer, so those utilities win. */
 @layer base { :focus-visible { outline: 2px solid var(--color-bone); outline-offset: 2px; border-radius: 6px; } }
+/* Every pointer target is at least 24 x 24 px (WCAG 2.5.8), even a quiet text button or a disclosure's summary; a
+   checkbox's target is its label. journeys/layout.mjs checks it. In the base layer, so a control's own size wins. */
+@layer base {
+  button, summary, label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { min-height: 24px; }
+  button { min-width: 24px; }
+}
 
 /* An SVG control (a score point) draws its own ring on keyboard focus. */
 .focus-ring { stroke: transparent; }

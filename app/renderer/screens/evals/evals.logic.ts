@@ -470,10 +470,44 @@ export function trialsTotal(tasks: number, k: number, perTrial: StudioView['perT
   return cost ? `${head} ≈ ${cost}` : head;
 }
 
-/** Deep checks' counts: "1 suite · 2 runs · 3 team runs"; a zero is left out, never "no runs" beside a list of runs. */
+/** A full run up front, beside the action: "A full run: 9 trials ≈ $0.45, ~6 min", or when its cost will be known. */
+export function runCostLine(tasks: number, k: number, perTrial: StudioView['perTrial']): string {
+  const n = tasks * k;
+  const cost = /≈ (.*)$/.exec(trialsEstimate(tasks, k, perTrial))?.[1];
+  return `A full run: ${n} trial${n === 1 ? '' : 's'}${cost ? ` ≈ ${cost}` : ' · cost and time known after a Test draft'}`;
+}
+
+/** Deep checks' counts: "1 deep check · 2 runs · 3 team runs"; a zero is left out, never "no runs" beside a list of runs. */
 export function countsLine(suites: number, runs: number, teamRuns: number): string {
   const n = (k: number, word: string) => `${k} ${word}${k === 1 ? '' : 's'}`;
-  return [n(suites, 'suite'), runs ? n(runs, 'run') : '', teamRuns ? n(teamRuns, 'team run') : ''].filter(Boolean).join(' · ');
+  return [n(suites, 'deep check'), runs ? n(runs, 'run') : '', teamRuns ? n(teamRuns, 'team run') : ''].filter(Boolean).join(' · ');
+}
+
+/**
+ * Where deep checks live. `list`: this list of deep checks, in plain words, beside each skill's Check tab. `check-tab`:
+ * each skill's Check tab holds its deep check as a second step under the quick check, and this page is only the history
+ * of every run (option B in the #18 proposal). Flip it once the Check tab's Deep check step has landed.
+ */
+export const DEEP_CHECKS_HOME = 'list' as 'list' | 'check-tab';
+
+/** The view bar's way back to the list, from one deep check or run. */
+export const EVALS_LIST_LABEL: string = DEEP_CHECKS_HOME === 'check-tab' ? 'All runs' : 'All deep checks';
+
+/** What a deep check is, in one line, at the top of the list. */
+export const DEEP_CHECK_ABOUT = 'Your agent fixes small bugs in a sample repo with a skill. Tests and a judge grade each try.';
+
+/** What this deep check does, in one line, at the top of its page. */
+export const deepCheckPurpose = (title: string): string => `Your agent fixes small bugs in a sample repo with ${title}. Tests and a judge grade each try.`;
+
+/**
+ * A deep check's state in plain words, and the version Run runs (null: nothing approved to run). An approved version
+ * still runs while a newer draft waits for your OK.
+ */
+export function suiteState(s: Pick<EvalsView['suites'][number], 'status' | 'version' | 'approved'>): { word: string; waiting: boolean; runs: number | null } {
+  if (s.status === 'drafting') return { word: 'Your agent is writing it', waiting: false, runs: null };
+  if (s.status === 'retired') return { word: 'Retired', waiting: false, runs: null };
+  if (s.status === 'approved') return { word: 'Ready to run', waiting: false, runs: s.version };
+  return s.approved ? { word: 'Ready to run · changes wait for your OK', waiting: true, runs: s.approved } : { word: 'Waiting for your OK', waiting: true, runs: null };
 }
 
 /** Evals' headline: the latest run, how it went, and on what. Null with no runs yet. */
