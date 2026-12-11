@@ -1,5 +1,5 @@
-// The agent improves a skill and you review it (scripted agent, scratch home): while it works the proposal shows a
-// clock, its milestones and its latest step; Review the edit opens most of the window with only the changed lines (the
+// The agent improves a skill and you review it (scripted agent, scratch home): while it works the proposal shows one
+// working line, "<agent> is working · <clock>", with its latest step on hover; Review the edit opens most of the window with only the changed lines (the
 // rest folded, lines wrapped) under "The agent's edit to <skill>" with the goal as a small quoted line, and one Approve
 // and apply, white as soon as it can be clicked. The drawer widens for the proposal and keeps that one width from
 // drafting through ready to applied. Once applied, the note in
@@ -32,15 +32,17 @@ export default async ({ page, assert, shot }) => {
 
   const panel = detail.getByTestId('edit-proposal');
   await assert.visible(panel.getByTestId('proposal-clock'), 'while the agent works: a clock');
+  assert.ok(/^.+ is working · \d+:\d\d$/.test(await panel.getByTestId('proposal-clock').innerText()), 'one line: who is working, and for how long', await panel.getByTestId('proposal-clock').innerText());
+  await assert.visible(panel.getByTestId('proposal-working').locator('[data-working]'), 'said the way every agent at work is (Working)');
   const width = async () => (await detail.boundingBox())?.width ?? 0;
   const wide = await width();
   assert.ok(wide > 600, `the drawer widens while the proposal is open (${Math.round(wide)} px)`);
-  await assert.visible(panel.getByTestId('proposal-milestones').getByText(/Reading the skill/), 'and its milestones, from reading the skill');
+  assert.equal(await panel.getByTestId('proposal-milestones').count(), 0, 'no milestones trail');
   // The scripted agent can finish before its first step is read: then the step can't be seen here (the unit test has it).
-  const sawStep = await page.waitForFunction(() => document.querySelector('[data-testid="proposal-step"]')?.textContent
+  const sawStep = await page.waitForFunction(() => document.querySelector('[data-testid="proposal-working"]')?.getAttribute('title')
     || (document.querySelector('[data-testid="edit-proposal"]')?.getAttribute('data-status') !== 'drafting' && 'done'), null, { timeout: 30000 }).then((h) => h.jsonValue());
   if (sawStep === 'done') assert.inconclusive('its latest step: the scripted agent finished before a step was read');
-  else assert.ok(true, `and its latest step: "${sawStep}"`);
+  else assert.ok(true, `and its latest step, on hover: "${sawStep}"`);
   await shot('proposal-working');
 
   await page.waitForFunction(() => document.querySelector('[data-testid="edit-proposal"]')?.getAttribute('data-status') === 'ready', null, { timeout: 30000 });

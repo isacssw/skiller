@@ -1,9 +1,9 @@
 # Skiller features
 
-One file per user-facing feature. Sweep order: Skills home and shell, Does it fire?, skill map, skills lifecycle, the map, deep checks, scores, then the team.
+One file per user-facing feature. Sweep order: Skills home and shell, Does your agent use it?, skill map, skills lifecycle, the map, deep checks, scores, then the team.
 
 - [Skills home and shell](home.md): the strip (Used, Quiet, Checked), rows ranked by use, Sync missing, the sidebar, ⌘K, the views that open from a skill, and Settings.
-- [Does it fire?](check.md): a skill's Check tab: six prompts, one Run, the score, Improve and Re-check.
+- [Does your agent use it?](check.md): a skill's Check tab: six prompts, one Run the test, the score, Improve and Re-check.
 - [Skill map](skill-map.md): every installed skill, its copies, installs, agents, source, and drift.
 - [Skills lifecycle](skills.md): add from GitHub, create, edit, sync missing, resolve drift and clash, delete and undo.
 - [The map](workflow-map.md): a skill's Map tab opens it; the bug-fix playbook (bug-fix → opening-a-pr → babysit) and each skill's whole map: Map, List, Find, Focus, source lines, MISSING, keyboard.

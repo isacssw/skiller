@@ -184,7 +184,8 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await drawer.getByRole('button', { name: 'Save…' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await assert.hidden(dialog, 'it ran cleanly: the dialog closes at once, no result screen');
+  await assert.visible(page.getByRole('status', { name: 'Toast' }), 'and the toast says what happened');
   await skills.getByRole('row', { name: /^deslop\b/ }).click();
   await drawer.getByRole('tab', { name: 'Content' }).click();
   await assert.visible(drawer.getByTestId('evidence-stale').getByRole('button', { name: 'Re-run bug-fix' }), 'after the save, deslop\'s deep check is stale, with Re-run');

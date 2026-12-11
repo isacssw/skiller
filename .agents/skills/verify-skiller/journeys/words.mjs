@@ -85,6 +85,9 @@ export default async ({ page, assert, shot, run, log }) => {
       await page.getByTestId('check-run').waitFor({ timeout: 30000 }); await snap('check-drafted');
       await page.getByTestId('check-run').click();
       await page.getByTestId('check-score').waitFor({ timeout: 60000 }); await snap('check-score');
+      // Compare sits under a prompt's transcript: open the first prompt, then Compare.
+      await detail.locator('li[data-prompt]').first().locator('button').first().click();
+      await snap('check-transcript');
       await detail.getByTestId('compare-open').first().click();
       await page.waitForTimeout(4000); await snap('check-compare');
       await page.keyboard.press('Escape');

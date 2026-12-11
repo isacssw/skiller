@@ -180,7 +180,7 @@ export default async ({ page, assert, shot, run, log }) => {
         await page.getByTestId('check-score').waitFor({ timeout: 60000 }); await snap('03f-check-score');
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('tab', { name: 'Folders' }).click();
-        for (const kind of [/^Plugins/, /^Built into the tools/, /^Synced from claude\.ai/]) await page.getByRole('region', { name: 'Skills shown' }).getByLabel(kind).check();
+        for (const kind of [/^Plugins/, /^Built into the tools/, /^Synced from claude\.ai/]) await page.getByRole('region', { name: 'Skills shown' }).getByRole('switch', { name: kind }).check();
         await snap('02c-settings-skills-shown');
         await nav('Skills').click();
         await page.getByRole('radiogroup', { name: 'Whose' }).getByRole('radio', { name: /^From tools/ }).click(); await snap('03b-skills-built-in');

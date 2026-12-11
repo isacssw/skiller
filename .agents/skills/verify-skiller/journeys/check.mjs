@@ -1,6 +1,6 @@
-// "Does it fire?" on the fixture home with the scripted agent: Skills opens on the strip and the Used column (from the
+// "Does your agent use it?" (the quick check) on the fixture home with the scripted agent: Skills opens on the strip and the Used column (from the
 // seeded session logs), architect's Check tab drafts 6 prompts (3 should load it, 3 shouldn't), Run shows its cap
-// first, the score reads "4/6" with the split and each prompt's outcome and transcript, the row's Check cell says 4/6,
+// first (its cap one ⓘ away and on the button's hover), the score reads "4/6" with the split and each prompt's outcome and transcript, the row's Check cell says 4/6,
 // Improve… asks the agent, Review and apply, Re-check reads 4/6 → 6/6. A cancel keeps the prompts that finished.
 // Nothing is written to the skill folder by a check.
 import fs from 'node:fs';
@@ -19,33 +19,45 @@ export default async ({ page, assert, shot, run, log }) => {
   await assert.visible(table.getByRole('row', { name: 'architect' }).getByTestId('used-cell').getByText('3×'), 'architect: 3× in its Used cell');
   await shot('skills-home');
 
+  const skillFile = path.join(run.dir, 'home/src/stack/skills/architect/SKILL.md');
+  const skillMd = fs.readFileSync(skillFile, 'utf8');
   await table.getByRole('row', { name: 'architect' }).click();
   const detail = page.getByRole('complementary', { name: 'Skill detail' });
-  const skillMd = await detail.getByLabel('SKILL.md').innerText().catch(() => '');
   await detail.getByRole('tab', { name: 'Check' }).click();
   const check = detail.getByTestId('check');
-  await assert.visible(check.getByRole('heading', { name: 'Does it fire?' }).or(check.getByText('Does it fire?')).first(), 'the Check tab asks: Does it fire?');
+  await assert.visible(check.getByRole('heading', { name: 'Does your agent use it?' }), 'the Check tab asks: Does your agent use it?');
+  await assert.visible(check.getByTestId('check-intro').getByText('Test architect: your agent gets three requests it\'s for and three it isn\'t. About a minute.'), 'it says what the test does, and how long');
   await assert.visible(check.getByTestId('check-empty'), 'no prompts yet');
   await check.getByRole('button', { name: 'Draft 6 prompts' }).click();
   await assert.visible(check.getByLabel('Should load it'), 'the agent drafts prompts that should load it');
   assert.equal(await check.getByLabel('Should load it').getByRole('listitem').count(), 3, '3 should');
   assert.equal(await check.getByLabel("Shouldn't load it").getByRole('listitem').count(), 3, "3 shouldn't");
-  await assert.visible(check.getByTestId('check-cap').getByText('≤ 2 min each · ≤ $1'), 'Run shows the time and cost cap before you click');
+  await assert.visible(check.getByText('Should use it', { exact: true }), 'the lists are headed: Should use it');
+  await assert.visible(check.getByText('Should leave it alone', { exact: true }), 'and Should leave it alone');
+  assert.equal(await check.getByTestId('check-run').innerText(), 'Run the test', 'one button: Run the test');
+  assert.equal(await check.getByTestId('check-run').getAttribute('title'), '≤ 2 min each · ≤ $1', 'Run shows the time and cost cap on hover, before you click');
+  await assert.hidden(check.getByTestId('check-cap'), 'the cap is not a line of its own');
+  await check.getByRole('button', { name: 'About the check' }).hover();
+  await assert.visible(check.getByTestId('check-cap').getByText('≤ 2 min each · ≤ $1.'), 'the cap is one ⓘ away, with what the check does');
+  await page.mouse.move(0, 0);
   assert.equal(await check.getByRole('button', { name: /Approve/ }).count(), 0, 'no Approve step');
   await shot('check-drafted');
 
   await check.getByTestId('check-run').click();
   await assert.visible(check.getByTestId('check-score'), 'a score arrives', 60000);
   assert.equal(await check.getByTestId('check-score').innerText(), '4/6', 'fires 4/6 on the first run');
-  assert.equal(await check.getByTestId('check-split').innerText(), 'fired 1/3 · stayed off 3/3', 'the split leads: fired 1/3, stayed off 3/3');
-  assert.ok(/^Scripted agent · alone · \$\d+\.\d\d$/.test(await check.getByTestId('check-run-meta').innerText()), 'and names the agent it ran on, alone, and the cost', await check.getByTestId('check-run-meta').innerText());
+  assert.equal(await check.getByTestId('check-split').innerText(), "Used it 1 of 3 times it should · left it alone 3 of 3 times it shouldn't.", 'the split, in a sentence: used it 1 of 3, left it alone 3 of 3');
+  const runMeta = () => check.getByTestId('check-result').getAttribute('title');
+  assert.ok(/^Scripted agent · alone · \$\d+\.\d\d$/.test(await runMeta()), 'and names the agent it ran on, alone, and the cost, on hover', await runMeta());
+  assert.equal(await check.getByTestId('check-run-meta').count(), 0, 'not as a line of its own');
   await assert.hidden(check.getByText(/^Drafted by /), 'no "Drafted by" line: the agent is named on the score');
   assert.equal(await check.locator('li[data-right="false"]').count(), 2, 'two prompts marked wrong');
   assert.equal(await check.locator('li[data-outcome="fired"]').count(), 1, 'one prompt loaded the skill');
   await check.locator('li[data-outcome="fired"] button').first().click();
   await assert.visible(check.getByTestId('check-transcript').getByText('Loaded architect'), 'its transcript shows the load');
   await assert.visible(table.getByRole('row', { name: 'architect' }).getByTestId('check-cell').getByText('4/6'), 'the row\'s Check cell: 4/6');
-  if (skillMd) assert.equal(await detail.getByRole('tab', { name: 'Content' }).click().then(() => detail.getByLabel('SKILL.md').innerText()), skillMd, 'the check wrote nothing to the skill');
+  assert.equal(fs.readFileSync(skillFile, 'utf8'), skillMd, 'the check wrote nothing to the skill');
+  await detail.getByRole('tab', { name: 'Content' }).click();
   await detail.getByRole('tab', { name: 'Check' }).click();
   await shot('check-4-of-6');
 
@@ -63,27 +75,36 @@ export default async ({ page, assert, shot, run, log }) => {
   await page.waitForFunction(() => document.querySelector('[data-testid="check-score"]')?.textContent === '6/6', null, { timeout: 60000 });
   assert.equal(await check.getByTestId('check-score').innerText(), '6/6', 'Re-check: 6/6');
   assert.ok(/4\/6 →\s*6\/6\s*▲ \+2/.test(await check.getByTestId('check-result').innerText()), 'and reads 4/6 → 6/6 ▲ +2');
-  await assert.visible(table.getByRole('row', { name: 'architect' }).getByTestId('check-cell').getByText(/6\/6/), 'the row\'s Check cell: 6/6');
   await assert.hidden(check.getByTestId('edit-proposal'), 'the new score answers whether it helped: the edit\'s panel folds away');
+  // The drawer stays wide after the agent's edit, so the list beside it drops its Check column: close it to read the row.
+  await detail.getByRole('button', { name: 'Close detail' }).click();
+  await assert.visible(table.getByRole('row', { name: 'architect' }).getByTestId('check-cell').getByText(/6\/6/), 'the row\'s Check cell: 6/6');
+  await table.getByRole('row', { name: 'architect' }).click();
+  await detail.getByRole('tab', { name: 'Check' }).click();
+  await assert.visible(check.getByTestId('check-score').getByText('6/6'), 'reopened, the Check tab keeps the score');
   assert.equal(await check.getByRole('button', { name: 'Re-check' }).count(), 1, 'one Re-check');
   await shot('check-6-of-6');
-  assert.ok(/ · alone · /.test(await check.getByTestId('check-run-meta').innerText()), 'the run ran alone: only architect installed');
+  assert.ok(/ · alone · /.test(await runMeta()), 'the run ran alone: only architect installed');
 
-  // With my other skills: off by default; ticked, the next run installs your others beside it.
-  const others = check.getByTestId('check-others').getByRole('checkbox', { name: 'With my other skills', exact: true });
+  // With my other skills: a switch, off by default; on, the next run installs your others beside it.
+  const others = check.getByTestId('check-others').getByRole('switch', { name: 'With my other skills', exact: true });
   await assert.visible(others, 'Re-check offers: With my other skills');
   assert.equal(await others.isChecked(), false, 'off by default');
   await others.check();
   await shot('check-others');
   await check.getByTestId('check-rerun').click();
-  await page.waitForFunction(() => /with your \d+ skills/.test(document.querySelector('[data-testid="check-run-meta"]')?.textContent ?? ''), null, { timeout: 60000 });
-  const meta = await check.getByTestId('check-run-meta').innerText();
+  await page.waitForFunction(() => /with your \d+ skills/.test(document.querySelector('[data-testid="check-result"]')?.getAttribute('title') ?? ''), null, { timeout: 60000 });
+  const meta = await runMeta();
   assert.ok(/with your \d+ skills/.test(meta), `the run says your others were installed (${meta})`);
   assert.equal(await check.getByTestId('check-before').count(), 0, 'alone → with others is no before → after');
 
   // Compare answers: a should-load prompt answered with architect and without, side by side; you pick the better.
+  // It is one step in: open the prompt's transcript, and Compare is there.
   const row = check.getByLabel('Should load it').getByRole('listitem').first();
-  assert.equal(await row.getByTestId('compare-open').innerText(), 'Compare', 'one word on the row: Compare');
+  assert.equal(await row.getByTestId('compare-open').count(), 0, 'the row itself carries no Compare');
+  await row.locator('button').first().click();
+  await assert.visible(row.getByTestId('check-transcript'), 'a click opens the prompt\'s transcript');
+  assert.equal(await row.getByTestId('compare-open').innerText(), 'Compare answers with and without it', 'and Compare under it says what it does');
   await row.getByTestId('compare-open').click();
   const compare = row.getByTestId('check-compare');
   // Ticked, both sides get your others: it says so, with its limits.
@@ -93,7 +114,7 @@ export default async ({ page, assert, shot, run, log }) => {
   assert.equal(answers.length, 2, 'two answers, side by side');
   assert.ok(answers.every((a) => a.trim().length > 0), 'each side has an answer');
   assert.ok(answers[0] !== answers[1], `with and without answer differently (${answers.join(' | ')})`);
-  await assert.visible(compare.locator('[data-answer="with"]').getByTestId('answer-meta').getByText(/^fired/), 'the with side says the skill fired');
+  await assert.visible(compare.locator('[data-answer="with"]').getByTestId('answer-meta').getByText(/^used it/), 'the with side says the agent used it');
   await compare.getByTestId('compare-pick').getByRole('button', { name: 'With', exact: true }).click();
   await assert.visible(row.getByTestId('prompt-pick').getByText(/helps/), 'the pick marks the row: helps');
   await shot('check-compare');

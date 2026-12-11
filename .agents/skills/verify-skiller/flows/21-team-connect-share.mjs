@@ -107,7 +107,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run, atEnd 
   await page.getByRole('complementary', { name: 'Team skill detail' }).getByRole('button', { name: 'Get a copy' }).click();
   const plan = page.getByRole('dialog', { name: /Get a copy of review-guide/ });
   await plan.getByRole('button', { name: 'Get a copy' }).click();
-  await plan.getByRole('button', { name: 'Done' }).click();
+  await assert.hidden(plan, 'it ran cleanly: the dialog closes at once, no result screen');
+  await assert.visible(page.getByRole('status', { name: 'Toast' }), 'and the toast says what happened');
   await assert.visible(teamRow('review-guide').getByText('INSTALLED V1'), 'installed v1', 15000);
 
   await step('Ben, on his Mac: "Check the tests too."');
@@ -126,7 +127,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run, atEnd 
   await update.getByRole('button', { name: 'Apply' }).click();
   const apply = page.getByRole('dialog', { name: /Apply acme v2 of review-guide/ });
   await apply.getByRole('button', { name: 'Apply' }).click();
-  await apply.getByRole('button', { name: 'Done' }).click();
+  await assert.hidden(apply, 'it ran cleanly: the dialog closes at once, no result screen');
+  await assert.visible(page.getByRole('status', { name: 'Toast' }), 'and the toast says what happened');
 
   await step();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

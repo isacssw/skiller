@@ -11,21 +11,21 @@ export const useCase = {
   preconditions: 'The sample home plus standup-notes, a skill created earlier with Skiller (its source in ~/.skiller/sources, linked for ~/.agents and Claude Code).',
   steps: [
     'In Skills, open standup-notes, then Installs, and click Delete….',
-    'Choose Move the source to the Trash, and click Preview.',
-    'Read every path that will change, and the workflows that use it.',
-    'Click Delete, then Done: standup-notes leaves the list.',
+    'Keep Delete everywhere (the other choice is Remove from agents, which leaves its files).',
+    'Read every path that will change, in the dialog.',
+    'Click Delete: the dialog closes and standup-notes leaves the list.',
     'Click Undo on the toast: it comes back.',
     'Open its History tab.',
-    'Open architect (a skill Skiller did not make) and click Delete….',
+    'Open architect (a skill Skiller did not make), click Delete…, and compare Delete everywhere with Remove from agents.',
   ],
   expected: [
-    'Delete offers "Remove installs" (keep the source) or "Move the source to the Trash" (only for a source Skiller made).',
-    'The preview lists the exact links and folders; the source goes to the Trash, never erased.',
+    'Delete offers "Delete everywhere" (every agent stops loading it; its files go to the Trash) or "Remove from agents" (its files stay).',
+    'The dialog lists the exact links and folders; the source goes to the Trash, never erased.',
     'Undo restores the links and the source; History shows the delete marked undone.',
-    'For architect, its source stays read-only: Skiller only removes its own installs.',
+    'Any skill\'s source can go to the Trash, architect\'s too; Remove from agents leaves it where it is.',
   ],
   checks: [
-    'Nothing changes before Delete is clicked in the plan.',
+    'Nothing changes before Delete is clicked in the dialog.',
     'The toast\'s Undo works; so does History.',
   ],
 };
@@ -55,18 +55,20 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await assert.visible(del, 'the Delete dialog opens');
 
   await step();
-  await del.getByLabel('Move the source to the Trash').check();
+  const what = del.getByRole('radiogroup', { name: 'What to delete' });
+  await assert.visible(what.getByRole('radio', { name: 'Delete everywhere', checked: true }), 'Delete everywhere is the choice');
+  await assert.visible(what.getByRole('radio', { name: 'Remove from agents' }), 'Remove from agents is the other');
+  await assert.visible(del.getByTestId('delete-what').getByText('Every agent stops loading it, and its files go to the Trash.'), 'it says what Delete everywhere does');
   await shot('delete-choice');
-  await del.getByRole('button', { name: 'Preview' }).click();
 
   await step();
-  await assert.visible(dialog.getByText('Remove the link ~/.agents/skills/standup-notes'), 'the ~/.agents link');
-  await assert.visible(dialog.getByText('Move ~/.skiller/sources/standup-notes to the Trash'), 'and the source to the Trash');
+  await assert.visible(del.getByText('Remove the link ~/.agents/skills/standup-notes'), 'the ~/.agents link');
+  await assert.visible(del.getByText('Move ~/.skiller/sources/standup-notes to the Trash'), 'and the source to the Trash');
   await shot('delete-preview');
 
   await step();
-  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await del.getByTestId('delete-confirm').click();
+  await assert.hidden(dialog, 'deleted: the dialog closes at once');
   await assert.hidden(row('standup-notes'), 'standup-notes leaves the list');
 
   await step();
@@ -86,8 +88,11 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await row('architect').click();
   await detail.getByRole('tab', { name: 'Installs' }).click();
   await detail.getByRole('button', { name: 'Delete…' }).click();
-  await assert.visible(del.getByTestId('delete-source-note').getByText(/Skiller didn't make .*: it stays, read-only/), 'architect\'s source stays read-only');
-  await say('Skiller only ever trashes a source it made itself.');
+  await assert.visible(del.getByText(/^Move ~\/.+\/architect to the Trash$/), 'architect\'s source can go to the Trash too: the dialog names it');
+  await what.getByRole('radio', { name: 'Remove from agents' }).click();
+  await assert.visible(del.getByTestId('delete-what').getByText('Every agent stops loading it. Its files stay where they are.'), 'Remove from agents leaves its files');
+  await assert.hidden(del.getByText(/to the Trash$/), 'and sends nothing to the Trash');
+  await say('Delete sends files to the Trash, never erases them. Remove from agents leaves them where they are.');
   await shot('foreign-delete');
   await del.getByRole('button', { name: 'Cancel' }).click();
 });

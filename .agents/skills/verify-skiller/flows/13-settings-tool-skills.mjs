@@ -10,19 +10,19 @@ export const useCase = {
   steps: [
     'Open Skills: only your own skills are listed.',
     'Open Settings › Folders and read "Skills shown".',
-    'Tick Plugins, Built into the tools and Synced from claude.ai.',
+    'Switch on Plugins, Built into the tools and Synced from claude.ai.',
     'Back in Skills, switch Whose to From tools.',
     'Click skill-creator: it is read-only, with no Edit or Delete.',
-    'Untick the three kinds in Settings again.',
+    'Switch the three kinds off in Settings again.',
   ],
   expected: [
     'By default only your skills are listed, with no Whose switch.',
-    'With the kinds ticked, Whose shows Yours and From tools; From tools groups skills under "Came with <tool>".',
+    'With the kinds on, Whose shows Yours and From tools; From tools groups skills under "Came with <tool>".',
     'A tool\'s skill has a lock mark, no Edit, no Ask the agent and no Delete; it never shows DRIFT or a clash.',
-    'Unticking hides them again.',
+    'Switching them off hides them again.',
   ],
   checks: [
-    '"Yours" is always on and can\'t be unticked.',
+    '"Yours" is always shown: a line, not a switch.',
     'Each heading counts its skills.',
     'Antigravity\'s built-in skill is listed under Antigravity.',
   ],
@@ -47,12 +47,13 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Folders' }).click();
-  await assert.visible(shown.getByLabel(/^Yours/), 'Yours is always on');
-  assert.ok(await shown.getByLabel(/^Yours/).isDisabled(), 'and can\'t be unticked');
+  await assert.visible(shown.getByText(/^Yours · \d+ · always shown$/), 'Yours is always shown');
+  assert.equal(await shown.getByRole('switch', { name: /^Yours/ }).count(), 0, 'a line, not a switch: it can\'t be turned off');
+  for (const kind of kinds) await assert.visible(shown.getByRole('switch', { name: kind, checked: false }), `${kind}: a switch, off by default`);
   await shot('skills-shown');
 
   await step();
-  for (const kind of kinds) await shown.getByLabel(kind).check();
+  for (const kind of kinds) await shown.getByRole('switch', { name: kind }).check();
   await shot('ticked');
 
   await step();
@@ -75,10 +76,10 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Folders' }).click();
-  for (const kind of kinds) await shown.getByLabel(kind).uncheck();
+  for (const kind of kinds) await shown.getByRole('switch', { name: kind }).uncheck();
   await nav(page, 'Skills').click();
   await assert.visible(row('architect'), 'Skills is back', 30000);
-  await assert.hidden(whose, 'unticked: the Whose switch goes away', 15000);
+  await assert.hidden(whose, 'switched off: the Whose switch goes away', 15000);
   await assert.hidden(row('figma-use'), 'and the tool skills with it', 15000);
   await say('Only your skills again.');
 });

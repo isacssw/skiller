@@ -88,7 +88,8 @@ export default async ({ page, assert, shot, run, log }) => {
     const plan = page.getByRole('dialog', { name: /Get a copy of review-guide/ });
     await assert.visible(plan.getByText(/A copy for this Mac only/), 'Get a copy previews its plan first');
     await plan.getByRole('button', { name: 'Get a copy' }).click();
-    await plan.getByRole('button', { name: 'Done' }).click();
+    await assert.hidden(plan, 'it ran cleanly: the dialog closes at once, no result screen');
+    await assert.visible(page.getByRole('status', { name: 'Toast' }), 'and the toast says what happened');
     await assert.visible(teamRow('review-guide').getByText('INSTALLED V1'), 'review-guide is installed here at v1', 15000);
     assert.ok(fs.existsSync(path.join(run.dir, 'home/.agents/skills/review-guide/SKILL.md')), 'its copy is in the scratch home, linked for your agents');
 
@@ -110,7 +111,8 @@ export default async ({ page, assert, shot, run, log }) => {
     await update.getByRole('button', { name: 'Apply' }).click();
     const apply = page.getByRole('dialog', { name: /Apply acme v2 of review-guide/ });
     await apply.getByRole('button', { name: 'Apply' }).click();
-    await apply.getByRole('button', { name: 'Done' }).click();
+    await assert.hidden(apply, 'it ran cleanly: the dialog closes at once, no result screen');
+    await assert.visible(page.getByRole('status', { name: 'Toast' }), 'and the toast says what happened');
     await nav('Skills').click();
     await page.getByRole('radiogroup', { name: 'Scope' }).getByRole('radio', { name: 'Team' }).click();
     await assert.visible(teamRow('review-guide').getByText('INSTALLED V2'), 'after Apply: installed v2', 15000);
@@ -156,7 +158,8 @@ export default async ({ page, assert, shot, run, log }) => {
     await assert.visible(ud.getByText(/v2's files again, as v4/), 'Undo previews: v2\'s files again, as v4');
     await ud.getByRole('button', { name: 'Publish undo' }).click();
     await assert.visible(teamRow('review-guide').getByText('UPDATE V4'), 'the reversal is v4: an update for her v3 copy', 15000);
-    await assert.visible(teamRow('review-guide').getByText(/^v3 here$/), 'her copy is v3, with no local edits');
+    // With the drawer open the list drops its Loaded by column; the drawer says where the copy here stands.
+    await assert.visible(drawer.getByText(/^v3 here$/), 'her copy is v3, with no local edits');
     const audit = JSON.parse(fs.readFileSync(path.join(serverHome, '.skiller/server/audit.json'), 'utf8')).map((a) => a.what);
     assert.ok(audit.some((a) => /^published review-guide v4 directly as owner .*reversal/.test(a)), 'the audit log records the owner-published reversal', audit.slice(-2).join(' | '));
     await shot('after-undo');
@@ -178,7 +181,8 @@ export default async ({ page, assert, shot, run, log }) => {
     let plan2 = page.getByRole('dialog', { name: /Apply acme v4 of review-guide/ });
     await assert.visible(plan2.getByText(/Trash/).first(), 'Apply\'s plan says the old copy goes to the Trash');
     await plan2.getByRole('button', { name: 'Apply' }).click();
-    await plan2.getByRole('button', { name: 'Done' }).click();
+    await assert.hidden(plan2, 'it ran cleanly: the dialog closes at once, no result screen');
+    await assert.visible(page.getByRole('status', { name: 'Toast' }), 'and the toast says what happened');
     const v4 = fs.readFileSync(anaFile, 'utf8');
     assert.ok(v4.includes('Check the tests too.') && !v4.includes('ANA-LINE') && !v4.includes('LOCAL-EDIT'), 'the copy here is v4 (v2\'s files)');
     const trashed = (needle) => fs.existsSync(trash) && fs.readdirSync(trash, { recursive: true }).some((f) => String(f).endsWith('SKILL.md') && fs.readFileSync(path.join(trash, String(f)), 'utf8').includes(needle));
@@ -198,7 +202,8 @@ export default async ({ page, assert, shot, run, log }) => {
     await page.getByTestId('update-detail').getByRole('button', { name: 'Keep as a private fork' }).click();
     plan2 = page.getByRole('dialog', { name: /review-guide/ });
     await plan2.getByRole('button', { name: 'Keep as fork' }).click();
-    await plan2.getByRole('button', { name: 'Done' }).click();
+    await assert.hidden(plan2, 'it ran cleanly: the dialog closes at once, no result screen');
+    await assert.visible(page.getByRole('status', { name: 'Toast' }), 'and the toast says what happened');
     assert.ok(fs.readFileSync(anaFile, 'utf8').includes('MY-FORK'), 'the fork keeps her edit');
     await nav('Skills').click();
     await page.getByRole('radiogroup', { name: 'Scope' }).getByRole('radio', { name: 'Team' }).click();
