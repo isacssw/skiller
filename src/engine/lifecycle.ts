@@ -4,7 +4,7 @@
 // Skiller's lock as each operation succeeds.
 import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, constants, existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, unlinkSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parseFrontmatter } from '../core/frontmatter.ts';
 import { hashFolder } from '../core/hash.ts';
 import { SKIP_DIRS } from '../core/locations.ts';
@@ -555,7 +555,9 @@ export function createLifecycle(ctx: LifecycleContext) {
         const real = realOrNull(i.path);
         const hop = resolve(dirname(i.path), to);
         // A broken link (its target gone) still counts as this skill's when it points where the skill was.
-        const mine = real !== null ? sources.has(real) || real === realOrNull(entry?.source ?? '') : hop === entry?.source || sources.has(hop);
+        // Its parent folder resolved, so /var and /private/var spell the same place.
+        const spelled = (p: string): string => { const d = realOrNull(dirname(p)); return d ? join(d, basename(p)) : p; };
+        const mine = real !== null ? sources.has(real) || real === realOrNull(entry?.source ?? '') : spelled(hop) === spelled(entry?.source ?? '') || sources.has(spelled(hop));
         if (mine) ops.push({ kind: 'unlink', path: i.path, to, skill: name, target, effect: { type: 'uninstall', path: i.path } });
         else ops.push({ kind: 'skip', path: i.path, reason: `Now links to ${tilde(hop)}. Left alone.`, skill: name, target });
       } else if (i.how === 'copy') ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: { type: 'uninstall', path: i.path } });
