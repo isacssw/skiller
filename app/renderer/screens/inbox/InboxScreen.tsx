@@ -3,19 +3,38 @@ import type { InboxItem, ProposalView, TeamView } from '../../../../src/engine/t
 import { bridge } from '../../bridge.ts';
 import type { Target } from '../../shell/nav.logic.ts';
 import { Badge, Button, Eyebrow, FileDiffs, PageHeader, Segmented, TeamUpdate, TextArea, Tile, cx, errorText, when, type PlanRequest } from '../../ui/index.ts';
-import { KIND_WORD, inFilter, inboxCounts, inboxSummary, itemText, type InboxFilter } from './inbox.logic.ts';
+import { ACTION_WORD, KIND_WORD, inFilter, inboxCounts, inboxEmpty, inboxSummary, itemActions, itemMeta, itemSentence, type InboxAction, type InboxFilter } from './inbox.logic.ts';
 
-/** What you can act on: deep check drafts to approve, team proposals to review, team updates to apply. */
+/** What needs your OK: deep check drafts to approve, team proposals to review, team updates to apply. Each row says what it is and carries its actions. */
 export function InboxScreen({ team, onTeam, onPlan, onGo }: {
   team: TeamView | undefined; onTeam: () => void; onPlan: (request: PlanRequest) => void; onGo: (target: Target) => void;
 }) {
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [selected, setSelected] = useState<string>();
+  const [busy, setBusy] = useState<string>();
+  const [failed, setFailed] = useState<{ id: string; text: string }>();
   const items = team?.inbox ?? [];
   const counts = inboxCounts(items);
   const shown = items.filter((i) => inFilter(i, filter));
   const item = shown.find((i) => i.id === selected) ?? shown[0];
   const label = (word: string, n: number) => (n > 0 ? `${word} ${n}` : word);
+  const empty = inboxEmpty(team !== undefined && team.status.state !== 'unpaired');
+
+  const act = (i: InboxItem, a: InboxAction) => {
+    setSelected(i.id);
+    setFailed(undefined);
+    const run = (go: () => Promise<unknown>) => {
+      setBusy(i.id);
+      go().then(() => onTeam(), (e: unknown) => setFailed({ id: i.id, text: errorText(e) })).finally(() => setBusy(undefined));
+    };
+    if (a === 'open') return;
+    if (i.kind === 'eval-draft') {
+      if (a === 'approve-draft') onGo({ screen: 'evals', open: { kind: 'suite', id: i.suiteId, approve: true } });
+      else run(() => bridge().api.discardDraft({ suiteId: i.suiteId, version: i.version }));
+    } else if (i.kind === 'proposal' && (a === 'approve' || a === 'reject')) {
+      run(() => bridge().api.reviewProposal({ id: i.id, action: a }));
+    }
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -26,21 +45,44 @@ export function InboxScreen({ team, onTeam, onPlan, onGo }: {
         ]} />
       </PageHeader>
       {team?.offline && team.status.state !== 'unpaired' ? <p className="px-8 pb-3 text-sm font-medium text-blood-hot" data-testid="inbox-offline">{team.offline}</p> : null}
+      {items.length === 0 ? (
+        <div className="border-t border-line px-8 py-6">
+          <Tile className="max-w-2xl space-y-1.5 px-5 py-4 text-sm" role="region" aria-label="Inbox is empty" data-testid="inbox-empty">
+            <p className="font-medium text-bone">{empty.head}</p>
+            {empty.lines.map((l) => <p key={l} className="text-fog">{l}</p>)}
+          </Tile>
+        </div>
+      ) : (
       <div className="flex min-h-0 flex-1 border-t border-line">
-        <ul className="w-80 shrink-0 overflow-auto border-r border-line" aria-label="Inbox items">
+        <ul className="w-[22rem] shrink-0 overflow-auto border-r border-line" aria-label="Inbox items">
+          {shown.length === 0 ? <li className="px-5 py-4 text-sm text-grave">Nothing in this filter.</li> : null}
           {shown.map((i) => {
-            const t = itemText(i);
+            const meta = itemMeta(i);
             const on = item?.id === i.id;
+            const actions = itemActions(i);
             return (
-              <li key={i.id}>
+              <li key={i.id} className={cx('border-b border-line', on ? 'bg-ink shadow-[inset_2px_0_0_var(--color-bone)]' : 'hover:bg-ink/60')}>
                 <button type="button" onClick={() => setSelected(i.id)} aria-current={on ? 'true' : undefined} data-testid="inbox-item" data-kind={i.kind}
-                  className={cx('no-drag block w-full border-b border-line px-5 py-3 text-left', on ? 'bg-ink shadow-[inset_2px_0_0_var(--color-bone)]' : 'hover:bg-ink/60')}>
-                  <div className="flex items-center gap-2 text-sm font-medium text-bone">
-                    <span className="truncate">{t.title}</span>
-                    {i.act ? <span className="ml-auto size-1.5 shrink-0 rounded-full bg-bone" aria-label="Yours to act on" /> : null}
-                  </div>
-                  <div className="truncate text-xs text-grave">{t.line}</div>
+                  className="no-drag block w-full px-5 pt-3 pb-2 text-left">
+                  <span className="flex items-start gap-2">
+                    <span className="min-w-0 flex-1 text-sm text-bone" data-testid="inbox-sentence">{itemSentence(i)}</span>
+                    {i.act ? <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-bone" aria-label="Yours to act on" /> : null}
+                  </span>
+                  <span className="mt-1 flex flex-wrap gap-x-2 text-xs text-grave" data-testid="inbox-meta">
+                    <span className="whitespace-nowrap">{meta.kind}</span>
+                    {meta.at ? <span className="whitespace-nowrap">{when(meta.at)}</span> : null}
+                  </span>
                 </button>
+                {actions.length ? (
+                  <div className="flex flex-wrap items-center gap-2 px-5 pb-3" data-testid="inbox-actions">
+                    {actions.map((a) => (
+                      <Button key={a} size="sm" tone={a === 'approve' || a === 'approve-draft' ? 'primary' : a === 'reject' || a === 'discard-draft' ? 'ghost' : 'handle'}
+                        disabled={busy === i.id || ((a === 'approve' || a === 'reject') && team?.offline !== null && team?.offline !== undefined)}
+                        onClick={() => act(i, a)}>{ACTION_WORD[a]}</Button>
+                    ))}
+                  </div>
+                ) : null}
+                {failed?.id === i.id ? <p role="alert" className="px-5 pb-3 text-xs font-medium text-blood-hot">{failed.text}</p> : null}
               </li>
             );
           })}
@@ -49,6 +91,7 @@ export function InboxScreen({ team, onTeam, onPlan, onGo }: {
           {item && team ? <Detail key={item.id} item={item} team={team} onTeam={onTeam} onPlan={onPlan} onGo={onGo} /> : null}
         </section>
       </div>
+      )}
     </div>
   );
 }
@@ -58,10 +101,14 @@ function Detail({ item, team, onTeam, onPlan, onGo }: { item: InboxItem; team: T
     case 'proposal': return <ProposalDetail id={item.id} team={team} onTeam={onTeam} />;
     case 'update': return <TeamUpdate name={item.skill} offline={team.offline} refresh={team} onPlan={onPlan} />;
     case 'eval-draft': return (
-      <div className="space-y-3">
-        <h2 className="text-lg font-semibold">{itemText(item).title}</h2>
-        <p className="text-sm text-fog">The agent drafted v{item.version} on {when(item.createdAt)}. Only you approve it.</p>
-        <Button tone="primary" onClick={() => onGo({ screen: 'evals', open: { kind: 'suite', id: item.suiteId } })}>Open the deep check</Button>
+      <div className="max-w-2xl space-y-3">
+        <Eyebrow>Deep check draft · v{item.version} · {when(item.createdAt)}</Eyebrow>
+        <h2 className="text-lg font-semibold">{item.title}</h2>
+        <p className="text-sm text-fog">{itemSentence(item)} Nothing runs until you do.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button tone="primary" onClick={() => onGo({ screen: 'evals', open: { kind: 'suite', id: item.suiteId, approve: true } })}>Approve…</Button>
+          <Button tone="handle" onClick={() => onGo({ screen: 'evals', open: { kind: 'suite', id: item.suiteId } })}>Open the deep check</Button>
+        </div>
       </div>
     );
   }

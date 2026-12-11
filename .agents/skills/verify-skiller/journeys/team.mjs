@@ -47,16 +47,23 @@ export default async ({ page, assert, shot, run, log }) => {
     await nav('Skills').click();
     await assert.visible(is('inbox-count', '1'), 'Skills\' strip: the Inbox, 1 to act on');
     await toInbox();
-    await assert.visible(is('inbox-summary', '1 to act on'), 'Inbox: 1 to act on');
-    const item = page.getByTestId('inbox-item').filter({ hasText: '#1 Share · review-guide' });
-    await assert.visible(item, 'the item: #1 Share · review-guide, by Ben');
+    await assert.visible(is('inbox-summary', '1 needs your OK · deep check drafts and team changes land here'), 'Inbox: 1 needs your OK, and what lands here');
+    const item = page.getByTestId('inbox-item').filter({ hasText: '#1 Share' });
+    await assert.visible(item.getByTestId('inbox-sentence').getByText('Ben wants to share review-guide with the team.', { exact: true }), 'the item says what it is in a sentence');
+    const itemRow = page.locator('li', { has: item });
+    await assert.visible(itemRow.getByTestId('inbox-actions').getByRole('button', { name: 'Approve' }), 'with Approve on its row');
+    await assert.visible(itemRow.getByTestId('inbox-actions').getByRole('button', { name: 'Reject' }), 'and Reject');
+    const meta = await item.getByTestId('inbox-meta').evaluate((el) => [...el.children].map((c) => ({ w: c.scrollWidth, cw: c.clientWidth, r: c.getBoundingClientRect().right, box: el.getBoundingClientRect().right })));
+    assert.ok(meta.every((m) => m.w <= m.cw + 1 && m.r <= m.box + 1), 'its date line is whole, never clipped', JSON.stringify(meta));
     await item.click();
     const detail = page.getByTestId('proposal-detail');
     await assert.visible(detail.locator('[data-path="SKILL.md"]').getByText('Read the diff twice.'), 'the detail shows the files it adds');
     await shot('inbox');
     await detail.getByRole('button', { name: 'Approve' }).click();
     await assert.hidden(item, 'approved, #1 leaves the Inbox', 10000);
-    await assert.visible(is('inbox-summary', 'Nothing here.'), 'the count covers only what you can act on: nothing now');
+    await assert.visible(is('inbox-summary', 'Deep check drafts and team changes that need your OK land here.'), 'the count covers only what you can act on: nothing now');
+    await assert.visible(page.getByTestId('inbox-empty').getByText(/When a teammate shares a skill, suggests a change or the team updates one/), 'the empty Inbox says what will show up here');
+    await shot('inbox-empty');
 
     // --- Share from a skill's drawer: exactly which files leave this Mac.
     await nav('Skills').click();
@@ -88,14 +95,15 @@ export default async ({ page, assert, shot, run, log }) => {
     // --- Ben suggests a change; Ana approves it; Update v2 → Diff & update → Apply.
     assert.equal(peer('suggest', 'review-guide', 'Check the tests too.').number, 3, 'Ben suggests a change: #3');
     await toInbox();
-    const suggestion = page.getByTestId('inbox-item').filter({ hasText: '#3 Suggestion · review-guide' });
+    const suggestion = page.getByTestId('inbox-item').filter({ hasText: '#3 Suggestion' });
+    await assert.visible(suggestion.getByText('Ben suggested a change to review-guide.', { exact: true }), 'a suggestion says who suggested what', 15000);
     await suggestion.click();
     await assert.visible(page.getByTestId('proposal-detail').getByText('Check the tests too.'), 'the suggestion\'s diff', 15000);
-    await page.getByTestId('proposal-detail').getByRole('button', { name: 'Approve' }).click();
+    await page.locator('li', { has: suggestion }).getByTestId('inbox-actions').getByRole('button', { name: 'Approve' }).click();
     await assert.hidden(suggestion, 'approved, #3 leaves the Inbox', 10000);
-    await assert.visible(page.getByTestId('inbox-item').filter({ hasText: 'Update review-guide' }).getByText('team v2 · here v1'), 'and the update to v2 arrives in its place');
+    await assert.visible(page.getByTestId('inbox-item').filter({ hasText: 'The team updated review-guide' }).getByText('The team updated review-guide to v2. You have v1.'), 'and the update to v2 arrives in its place');
     await page.getByRole('radiogroup', { name: 'Inbox filter' }).getByRole('radio', { name: /^Updates/ }).click();
-    await page.getByTestId('inbox-item').filter({ hasText: 'Update review-guide' }).click();
+    await page.getByTestId('inbox-item').filter({ hasText: 'The team updated review-guide' }).click();
     const update = page.getByTestId('update-detail');
     await assert.visible(update.getByText('Check the tests too.'), 'Diff & update shows the change from your copy to v2');
     await shot('inbox-update');
@@ -126,12 +134,12 @@ export default async ({ page, assert, shot, run, log }) => {
     await assert.visible(teamRow('review-guide').getByText('INSTALLED V3'), 'her own change, published directly, is installed v3 here', 15000);
     assert.equal(await teamRow('review-guide').getByText(/local edits/).count(), 0, 'not v2 with local edits');
     await toInbox();
-    await assert.visible(page.getByTestId('inbox-item').filter({ hasText: 'Suggestion · review-guide' }).first(), 'the Inbox has loaded');
-    assert.equal(await page.getByTestId('inbox-item').filter({ hasText: 'Update review-guide' }).count(), 0, 'no Update item for her own change');
+    await assert.visible(page.getByTestId('inbox-item').filter({ hasText: 'a change to review-guide' }).first(), 'the Inbox has loaded');
+    assert.equal(await page.getByTestId('inbox-item').filter({ hasText: 'The team updated review-guide' }).count(), 0, 'no Update item for her own change');
     await shot('own-change-current');
 
     // --- Stale base: Ben's #4 was made on v2; the team is at v3. Approve is blocked, with what changed since.
-    await page.getByTestId('inbox-item').filter({ hasText: '#4 Suggestion · review-guide' }).click();
+    await page.getByTestId('inbox-item').filter({ hasText: '#4 Suggestion' }).click();
     const stale = page.getByTestId('stale-block');
     await assert.visible(stale.getByText(/moved on from v2 to v3.*Approve is blocked/), 'stale base: Approve is blocked, v2 → v3 named', 15000);
     await assert.visible(stale.getByText('ANA-LINE').first(), 'and the team\'s change since is shown');
@@ -158,8 +166,8 @@ export default async ({ page, assert, shot, run, log }) => {
     await page.getByRole('button', { name: 'Rescan' }).click();
     await toInbox();
     await page.getByRole('radiogroup', { name: 'Inbox filter' }).getByRole('radio', { name: /^Updates/ }).click();
-    const upd = page.getByTestId('inbox-item').filter({ hasText: 'Update review-guide' });
-    await assert.visible(upd.getByText('team v4 · here v3 · local edits'), 'the update says: team v4 · here v3 · local edits', 15000);
+    const upd = page.getByTestId('inbox-item').filter({ hasText: 'The team updated review-guide' });
+    await assert.visible(upd.getByText('The team updated review-guide to v4. You have v3, with your own edits.'), 'the update says: team v4, you have v3, with your own edits', 15000);
     await upd.click();
     const ud2 = page.getByTestId('update-detail');
     await assert.visible(ud2.getByTestId('local-edits'), 'Diff & update calls out the local edits');
@@ -180,12 +188,12 @@ export default async ({ page, assert, shot, run, log }) => {
     assert.equal(peer('suggest', 'review-guide', 'BEN-AGAIN').number, 7, 'Ben suggests again, on v4: #7');
     await toInbox();
     await page.getByRole('radiogroup', { name: 'Inbox filter' }).getByRole('radio', { name: /^All/ }).click();
-    await page.getByTestId('inbox-item').filter({ hasText: '#7 Suggestion · review-guide' }).click();
+    await page.getByTestId('inbox-item').filter({ hasText: '#7 Suggestion' }).click();
     await page.getByTestId('proposal-detail').getByRole('button', { name: 'Approve' }).click();
     fs.appendFileSync(anaFile, 'MY-FORK\n');
     await page.getByRole('button', { name: 'Rescan' }).click();
-    const upd5 = page.getByTestId('inbox-item').filter({ hasText: 'Update review-guide' });
-    await assert.visible(upd5.getByText('team v5 · here v4 · local edits'), 'the update to v5, over her edit', 15000);
+    const upd5 = page.getByTestId('inbox-item').filter({ hasText: 'The team updated review-guide' });
+    await assert.visible(upd5.getByText('The team updated review-guide to v5. You have v4, with your own edits.'), 'the update to v5, over her edit', 15000);
     await upd5.click();
     await page.getByTestId('update-detail').getByRole('button', { name: 'Keep as a private fork' }).click();
     plan2 = page.getByRole('dialog', { name: /review-guide/ });

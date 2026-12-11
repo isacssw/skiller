@@ -80,7 +80,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run, atEnd 
   await step();
   await nav(page, 'Skills').click();
   await page.getByTestId('inbox-strip').click();
-  const item = page.getByTestId('inbox-item').filter({ hasText: '#1 Share · review-guide' });
+  const item = page.getByTestId('inbox-item').filter({ hasText: '#1 Share' });
   await item.click();
   const detail = page.getByTestId('proposal-detail');
   await assert.visible(detail.locator('[data-path="SKILL.md"]').getByText('Read the diff twice.'), 'the files Ben shares');
@@ -114,10 +114,10 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run, atEnd 
   peer('suggest', 'review-guide', 'Check the tests too.');
   await nav(page, 'Skills').click();
   await page.getByTestId('inbox-strip').click();
-  const suggestion = page.getByTestId('inbox-item').filter({ hasText: 'Suggestion · review-guide' });
+  const suggestion = page.getByTestId('inbox-item').filter({ hasText: 'a change to review-guide' });
   await suggestion.click();
   await page.getByTestId('proposal-detail').getByRole('button', { name: 'Approve' }).click();
-  const updateItem = page.getByTestId('inbox-item').filter({ hasText: 'Update review-guide' });
+  const updateItem = page.getByTestId('inbox-item').filter({ hasText: 'The team updated review-guide' });
   await assert.visible(updateItem.getByText('team v2 · here v1'), 'an update arrives: team v2 · here v1', 15000);
   await updateItem.click();
   const update = page.getByTestId('update-detail');

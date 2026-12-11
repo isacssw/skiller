@@ -23,7 +23,7 @@ import { updateRow } from '../app/renderer/shell/update.logic.ts';
 import type { ScorePoint, SuiteContent } from '../src/engine/model.ts';
 import { connectProblem, teamTile } from '../app/renderer/shell/team.logic.ts';
 import { missingWords } from '../app/renderer/screens/settings/settings.logic.ts';
-import { inboxCounts, inboxSummary, inFilter, itemText } from '../app/renderer/screens/inbox/inbox.logic.ts';
+import { inboxCounts, inboxEmpty, inboxSummary, inFilter, itemActions, itemMeta, itemSentence } from '../app/renderer/screens/inbox/inbox.logic.ts';
 import { shareOff, teamActions, teamBadge, teamRowsFor } from '../app/renderer/screens/skills/team.logic.ts';
 import { memberControls, SERVER_DOCS_URL, stoppable, teamStatusLine } from '../app/renderer/screens/settings/team-settings.logic.ts';
 import { opensInBrowser } from '../src/links.ts';
@@ -444,12 +444,25 @@ test('the Inbox: filters, and counts that cover only what you can act on', () =>
   ];
   assert.deepEqual(inboxCounts(items), { all: 4, team: 1, evals: 2, updates: 1 });
   assert.deepEqual(items.filter((i) => inFilter(i, 'team')).map((i) => i.id), ['p1', 'p2']);
-  assert.deepEqual(itemText(items[0]!), { title: '#3 Suggestion · review-guide', line: 'on v1 · by Ben' });
-  assert.equal(itemText(items[1]!).line, 'on v1 · waiting for review');
-  assert.deepEqual(itemText(items[3]!), { title: 'Update tdd', line: 'team v3 · here v1 · local edits' });
-  assert.equal(itemText({ kind: 'proposal', id: 'p4', act: true, proposal: proposal({ kind: 'share', baseVersion: null, status: 'changes-requested', reviewerName: 'Ana' }), why: 'changes-requested' }).line, 'new to the team · Ana asked for changes');
-  assert.equal(inboxSummary(0), 'Nothing here.');
-  assert.equal(inboxSummary(1), '1 to act on');
+  assert.equal(itemSentence(items[0]!), 'Ben suggested a change to review-guide.');
+  assert.equal(itemSentence(items[1]!), 'Your suggestion for review-guide waits for an owner or admin.');
+  assert.equal(itemSentence(items[2]!), 'Ben proposed a deep check for review-guide.');
+  assert.equal(itemSentence(items[3]!), 'The team updated tdd to v3. You have v1, with your own edits.');
+  assert.equal(itemSentence(items[4]!), 'Your agent wrote test tasks for bug-fix. Approve them so Skiller can score it.');
+  assert.equal(itemSentence({ kind: 'proposal', id: 'p4', act: true, proposal: proposal({ kind: 'share', baseVersion: null, status: 'changes-requested', reviewerName: 'Ana' }), why: 'changes-requested' }),
+    'Ana asked for changes to your share of review-guide.');
+  assert.deepEqual(itemMeta(items[0]!), { kind: '#3 Suggestion', at: items[0]!.kind === 'proposal' ? items[0]!.proposal.createdAt : null });
+  assert.deepEqual(itemMeta(items[3]!), { kind: 'Team update', at: null }, 'an update has no date to show');
+  assert.deepEqual(itemMeta(items[4]!), { kind: 'Deep check draft · v2', at: 'x' });
+  assert.deepEqual(itemActions(items[0]!), ['approve', 'reject'], 'a teammate\'s proposal is reviewed on its row');
+  assert.deepEqual(itemActions(items[1]!), [], 'waiting on someone else: nothing to do');
+  assert.deepEqual(itemActions(items[3]!), ['open']);
+  assert.deepEqual(itemActions(items[4]!), ['approve-draft', 'discard-draft'], 'a draft: Approve… (its summary first) or Discard');
+  assert.equal(inboxSummary(0), 'Deep check drafts and team changes that need your OK land here.');
+  assert.equal(inboxSummary(1), '1 needs your OK · deep check drafts and team changes land here');
+  assert.equal(inboxSummary(2), '2 need your OK · deep check drafts and team changes land here');
+  assert.match(inboxEmpty(false).lines.join(' '), /Connect to a team in Settings/);
+  assert.doesNotMatch(inboxEmpty(true).lines.join(' '), /Connect/, 'connected: no nudge to connect');
 });
 
 test('team rows in Skills: the badge, and each action with the reason it is off', () => {
