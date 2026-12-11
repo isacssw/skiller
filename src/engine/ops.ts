@@ -3,17 +3,20 @@
 // see still point where the plan said are removed.
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import type { Op } from './types.ts';
+import { filesApp } from './editors.logic.ts';
+import type { EditorApp, Op } from './types.ts';
 
-/** What the app's host does for the engine: the Trash and opening a folder in your editor. */
+/** What the app's host does for the engine: the Trash, and the apps a folder can open in. */
 export type Host = {
   /** Moves `path` to the Trash. On a Mac, Electron's `shell.trashItem`. */
   trash(path: string): Promise<void>;
-  /** Opens `path` with the default app (your editor for a folder of text files). */
-  openPath(path: string): Promise<void>;
+  /** The apps on this machine a folder can open in, in the picker's order, the file manager last (editors.logic.ts). */
+  apps(): Promise<EditorApp[]>;
+  /** Opens the folder `path` in `app`, one of `apps()`. */
+  open(app: EditorApp, path: string): Promise<void>;
 };
 
-/** A host for tests and headless use: the Trash is `<home>/.Trash`, and opening a folder does nothing. */
+/** A host for tests and headless use: the Trash is `<home>/.Trash`, the file manager is the only app, and opening does nothing. */
 export function homeTrashHost(home: string): Host {
   return {
     trash: async (path) => {
@@ -23,7 +26,8 @@ export function homeTrashHost(home: string): Host {
       for (let n = 2; lstatOrNull(dest); n++) dest = join(trash, `${basename(path)} ${n}`);
       renameSync(path, dest);
     },
-    openPath: async () => {},
+    apps: async () => [{ ...filesApp(process.platform), icon: null }],
+    open: async () => {},
   };
 }
 

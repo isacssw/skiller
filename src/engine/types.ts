@@ -56,8 +56,13 @@ export type SkillerApi = {
   saveDraft(input: { name: string; content: string }): Promise<SkillDetail>;
   /** Applying a draft to the local copy. */
   planApplyDraft(name: string): Promise<Plan>;
-  /** Opens the skill's folder in your editor and remembers its files, to show what changed on return. */
-  openInEditor(name: string): Promise<{ opened: string }>;
+  /** The apps a skill's folder can open in, and the one the picker shows first (the last used while it is still here). */
+  editors(): Promise<EditorsView>;
+  /**
+   * Opens the skill's folder in `app` (an id from `editors()`; the picker's first one when left out), remembers it as
+   * the last used, and remembers the folder's files, to show what changed on return.
+   */
+  openInEditor(name: string, app?: string): Promise<{ opened: string; app: EditorApp }>;
   /** The files changed since `openInEditor`, and the workflows that use the skill. */
   editorChanges(name: string): Promise<{ files: FileChange[]; workflows: string[] }>;
   /** Links for your skills an agent can't load yet. `skills` and `dests` narrow it. */
@@ -236,7 +241,7 @@ export type ApiMethod = keyof SkillerApi;
 const METHODS: Record<ApiMethod, true> = {
   scan: true, workflows: true, workflow: true, createWorkflow: true, updateWorkflow: true, deleteWorkflow: true, restoreWorkflow: true, readSkillFile: true, overview: true, skills: true,
   library: true, skillDetail: true, settings: true, updateSettings: true, onboarding: true, setOnboarding: true, fetchRepo: true, planAdd: true, planCreate: true,
-  planSave: true, saveDraft: true, planApplyDraft: true, openInEditor: true, editorChanges: true, planSync: true,
+  planSave: true, saveDraft: true, planApplyDraft: true, editors: true, openInEditor: true, editorChanges: true, planSync: true,
   planResolveDrift: true, planResolveClash: true, planDelete: true, applyPlan: true, retryFailed: true, undo: true, history: true,
   proposeEdit: true, proposal: true, skillProposals: true, askProposal: true, discardProposal: true, planProposal: true,
   check: true, draftCheck: true, saveCheckPrompts: true, runCheck: true, compareAnswers: true, pickAnswer: true, cancelCheck: true, checks: true, usage: true,
@@ -425,6 +430,11 @@ type FoundSkill = {
 export type FetchResult = { id: string; url: string; display: string; commit: string; skills: FoundSkill[] };
 
 export type FileChange = { path: string; change: 'added' | 'modified' | 'removed' };
+
+/** An app a folder can open in. `path`: the `.app` on disk (null for the file manager and stubbed apps); `icon`: a data URL. */
+export type EditorApp = { id: string; name: string; kind: 'editor' | 'terminal' | 'files'; path: string | null; icon: string | null };
+/** The "Open in" picker: the apps on this machine, the file manager last, and the id of the one shown first. */
+export type EditorsView = { apps: EditorApp[]; chosen: string };
 
 /** One filesystem operation. Paths are absolute and always inside home. */
 export type Op =
