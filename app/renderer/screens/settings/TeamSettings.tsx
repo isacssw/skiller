@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AuditEvent, TeamDevice, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Badge, Button, Check, Select, Tile, cx, day, errorText, when, WORDS } from '../../ui/index.ts';
+import { Badge, Button, Select, Tile, Toggle, cx, day, errorText, when, WORDS } from '../../ui/index.ts';
 import { memberControls, stoppable, teamStatusLine } from './team-settings.logic.ts';
 
 const ago = (iso: string | null): string => {
@@ -62,7 +62,7 @@ export function TeamSettings({ team, onTeam }: { team: TeamView; onTeam: () => v
                   {evalsCell ? (
                     <td className="py-2 pr-4 pl-4 text-right">
                       {m.role === 'member' ? (
-                        <Check checked={c.allowed} disabled={busy || c.evals !== null} {...(c.evals ? { title: c.evals } : {})} onChange={(allowed) => act(() => bridge().api.setEvalAccess({ member: m.id, allowed }))}>Runs team deep checks</Check>
+                        <Toggle on={c.allowed} disabled={busy || c.evals !== null} {...(c.evals ? { title: c.evals } : {})} onChange={(allowed) => act(() => bridge().api.setEvalAccess({ member: m.id, allowed }))}>Runs team deep checks</Toggle>
                       ) : null}
                     </td>
                   ) : null}

@@ -64,9 +64,12 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run }) => {
   await assert.visible(found('write-a-prd'), 'write-a-prd found', 20000);
   await found('write-a-prd').getByRole('checkbox').check();
   const targets = add.getByRole('group', { name: 'Install for' });
-  for (const label of await targets.getByRole('checkbox').evaluateAll((cs) => cs.map((c) => c.getAttribute('aria-label') ?? c.closest('label')?.textContent?.trim() ?? ''))) {
-    if (!/^(Claude Code|Codex)$/.test(label) && label) await targets.getByLabel(label, { exact: true }).uncheck().catch(() => {});
+  for (const sw of await targets.getByRole('switch').all()) {
+    const on = (await sw.getAttribute('aria-checked')) === 'true';
+    const want = /^(Claude Code|Codex)\b/.test(((await sw.textContent()) ?? '').trim());
+    if (on !== want) await sw.click();
   }
+  await add.getByTestId('add-plan').locator('summary').click();
   await assert.visible(add.getByText(/Link ~\/\.codex\/skills\/write-a-prd/).first(), 'the plan links Codex directly');
 
   await step('Done outside Skiller: chmod 555 ~/.codex/skills');

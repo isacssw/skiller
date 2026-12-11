@@ -3,7 +3,7 @@ import type { Agent, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, CheckSummary, LibrarySkill, SkillEvidence, TeamView, ToolSkillKind, UsageView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import type { SkillSelect, SkillsFocus } from '../../shell/nav.logic.ts';
-import { Badge, Button, Check, Icon, InfoTip, Input, PageHeader, Segmented, Select, StateMark, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
+import { Badge, Button, Icon, InfoTip, Input, PageHeader, Segmented, Select, StateMark, Toggle, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { SkillDrawer } from './SkillDrawer.tsx';
 import { syncButton } from './sync.logic.ts';
@@ -239,8 +239,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
               More{driftOnly || noSourceOnly ? ` · ${Number(driftOnly) + Number(noSourceOnly)}` : ''}
             </summary>
             <div className="absolute top-9 right-0 z-20 w-64 space-y-2 rounded-xl border border-line-strong bg-panel p-3 shadow-2xl shadow-black">
-              <Check checked={driftOnly} onChange={setDriftOnly}>Drift</Check>
-              <Check checked={noSourceOnly} onChange={setNoSourceOnly}>No source{counts.orphans > 0 ? ` (${counts.orphans})` : ''}</Check>
+              <Toggle on={driftOnly} onChange={setDriftOnly}>Drift</Toggle>
+              <Toggle on={noSourceOnly} onChange={setNoSourceOnly}>No source{counts.orphans > 0 ? ` (${counts.orphans})` : ''}</Toggle>
             </div>
           </details>
           {focus ? (

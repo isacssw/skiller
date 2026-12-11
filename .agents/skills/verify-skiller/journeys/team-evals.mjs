@@ -118,14 +118,14 @@ export default async ({ page, assert, shot, run, log }) => {
     await teamWorkflow(1);
     await shot('team-workflow-owner');
 
-    // Settings › Team: with a subscription agent nobody else may run team deep checks, so Cal's checkbox is off, with why.
+    // Settings › Team: with a subscription agent nobody else may run team deep checks, so Cal's switch is off, with why.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('tab', { name: 'Team' }).click();
     const calRow = page.getByRole('region', { name: 'Team' }).locator('[data-testid="member-row"][data-member="cal"]');
-    const runsEvals = calRow.getByRole('checkbox', { name: 'Runs team deep checks' });
+    const runsEvals = calRow.getByRole('switch', { name: 'Runs team deep checks' });
     await assert.visible(runsEvals, 'Cal\'s row has Runs team evals');
     assert.ok(await runsEvals.isDisabled(), 'and it is disabled, not a box that ignores the click');
-    const why = (await calRow.locator('label').filter({ hasText: 'Runs team deep checks' }).getAttribute('title')) ?? '';
+    const why = (await runsEvals.getAttribute('title')) ?? '';
     assert.ok(/subscription/.test(why), 'its tooltip says why: a subscription agent', why);
     await assert.visible(page.getByTestId('eval-access-off').filter({ hasText: /subscription/ }), 'and the reason is written under the members');
     await shot('eval-access-off');

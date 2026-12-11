@@ -2,7 +2,6 @@
 export { Badge } from './Badge.tsx';
 export { BrandMark } from './BrandMark.tsx';
 export { Button } from './Button.tsx';
-export { Check } from './Check.tsx';
 export { cx } from './cx.ts';
 export { Icon, type IconName } from './Icon.tsx';
 export { Input } from './Input.tsx';
