@@ -270,9 +270,17 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
                 return (
                   <Fragment key={s.id}>
                   {heading ? (
-                    <tr className="border-b border-line bg-void" data-testid="harness-heading"><td colSpan={1 + Number(columns.used) + Number(columns.check) + Number(columns.agents) + Number(columns.source)} className="px-8 pt-5 pb-2 text-[11px] font-semibold tracking-wide text-grave uppercase">
-                      Came with {AGENT_LABEL[heading]} · {visible.filter((x) => x.builtIn === heading).length}
-                    </td></tr>
+                    // One cell per column, each hidden as its column is: a cell spanning a hidden column would halve the
+                    // name column in a narrow list, and a click on the right of a row would land on no row.
+                    <tr className="border-b border-line bg-void" data-testid="harness-heading">
+                      <td className="px-8 pt-5 pb-2 text-[11px] font-semibold tracking-wide text-grave uppercase">
+                        Came with {AGENT_LABEL[heading]} · {visible.filter((x) => x.builtIn === heading).length}
+                      </td>
+                      {columns.used ? <td className={NARROW} /> : null}
+                      {columns.check ? <td className={NARROW} /> : null}
+                      {columns.agents ? <td className={MID} /> : null}
+                      {columns.source ? <td className={MID} /> : null}
+                    </tr>
                   ) : null}
                   <Row id={s.id} name={s.name} description={s.description} selected={s.id === selected} onSelect={() => { setSelected(s.id); setTeamSelected(undefined); }}
                     badges={<>
