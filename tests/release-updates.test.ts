@@ -65,6 +65,24 @@ test('the newest installable release above the current one is picked; drafts and
   assert.ok(stable.kind === 'available' && stable.release.version === '0.1.0' && !stable.release.prerelease);
 });
 
+test('an installed 0.1.0-alpha.1 is offered 0.1.0-alpha.2, a prerelease, from the feed', async (t) => {
+  assert.equal(includePrereleases('0.1.0-alpha.1'), true, 'an alpha includes prereleases');
+  const feed = [gh('v0.1.0-alpha.2'), gh('v0.1.0-alpha.1'), gh('v0.0.9')];
+  const pick = pickUpdate(feed, { current: '0.1.0-alpha.1', arch: 'arm64', prereleases: includePrereleases('0.1.0-alpha.1') });
+  assert.ok(pick.kind === 'available' && pick.release.version === '0.1.0-alpha.2' && pick.release.prerelease);
+  // The updater the app runs reaches the same answer, on Linux too.
+  for (const platform of ['darwin', 'linux']) {
+    const assets = [asset('Skiller-0.1.0-alpha.2-arm64.dmg'), asset('Skiller-0.1.0-alpha.2-arm64.AppImage'), asset('SHA256SUMS')];
+    const updater = createAppUpdater({
+      current: '0.1.0-alpha.1', arch: 'arm64', platform, unavailable: null, dir: join(temp(t), 'updates'),
+      fetch: async () => new Response(JSON.stringify([gh('v0.1.0-alpha.2', { assets })])), feedUrl: 'feed', bundlePath: null,
+      quit: () => {}, openPath: async () => {},
+    });
+    const checked = await updater.check();
+    assert.ok(checked.state === 'available' && checked.release.version === '0.1.0-alpha.2', `${platform}: ${checked.state}`);
+  }
+});
+
 test('a release without a build for this Mac or without SHA256SUMS is skipped, and named when nothing else fits', () => {
   const intelOnly = gh('v0.1.0-alpha.3', { assets: [asset('Skiller-0.1.0-alpha.3.dmg'), asset('SHA256SUMS')] });
   assert.deepEqual(pickUpdate([intelOnly], { current: '0.1.0-alpha.2', arch: 'arm64', prereleases: true }), {
