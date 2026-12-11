@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Destination } from '../../../src/engine/agents.ts';
 import type { ActionView, FetchResult, Plan, Settings } from '../../../src/engine/types.ts';
 import { bridge } from '../bridge.ts';
-import { Badge, Button, Dialog, Eyebrow, Icon, Input, PlanOps, Segmented, Toggle, cx, diffLines } from '../ui/index.ts';
+import { Badge, Button, Dialog, Eyebrow, Icon, Input, PlanOps, Segmented, SkillMarkdown, Toggle, cx, diffLines } from '../ui/index.ts';
 import { ADD_DESTS, addPicks, defaultTicks, isSkillName, type Pick } from './add.logic.ts';
 import type { SkillSelect } from './nav.logic.ts';
 
@@ -148,7 +148,7 @@ function FromGitHub({ home, onApplied, onClose, onDone }: { home: string; onAppl
                       </div>
                     ) : null}
                     {open?.name === s.name && open.what === 'preview' ? (
-                      <pre className="selectable mt-2 max-h-64 overflow-auto rounded-xl border border-line p-3 font-mono text-[11px] text-fog" aria-label={`SKILL.md of ${s.name}`}>{s.skillMd}</pre>
+                      <div className="mt-2"><SkillMarkdown text={s.skillMd} label={`SKILL.md of ${s.name}`} className="max-h-64" /></div>
                     ) : null}
                     {open?.name === s.name && open.what === 'compare' && s.clash ? (
                       <div className="mt-2" aria-label={`Compare ${s.name}`}>

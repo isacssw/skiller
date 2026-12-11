@@ -72,9 +72,6 @@ export function skillChecks(text: string, name: string): Check[] {
   ];
 }
 
-/** The SKILL.md body below the frontmatter, for the preview. */
-export const body = (text: string): string => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
-
 /** An install's state in words. */
 export function stateWord(row: InstallRow): string {
   switch (row.state) {

@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Agent, Copy, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, EditorApp, EditProposalView, EvalsView, FileChange, InstallRow, Plan, SkillDetail, SkillEvidence, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, Dialog, DrawerClose, InfoTip, PlanOps, PlanWarnings, ProposalPanel, ProposeDialog, Segmented, SkillsTouch, StateMark, useDrawerFocus, Eyebrow, Input, Select, Tabs, Tile, cx, diffLines, errorText, runNow, tilde, day, when, type DiffLine, type PlanRequest } from '../../ui/index.ts';
+import { Button, Dialog, DrawerClose, InfoTip, MarkdownDocument, PlanOps, PlanWarnings, ProposalPanel, ProposeDialog, Segmented, SkillMarkdown, SkillsTouch, StateMark, useDrawerFocus, Eyebrow, Input, Select, Tabs, Tile, cx, diffLines, errorText, runNow, tilde, day, when, type DiffLine, type PlanRequest } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { CheckTab } from './CheckTab.tsx';
 import { isCoding } from '../../ui/index.ts';
 import { LOOK_EVERY_MS, OpenInMenu, sameChanges, stillLooking } from '../../ui/index.ts';
 import { ShareDialog } from './ShareDialog.tsx';
-import { blurb, body, failedTargets, drawerLayout, drawerWide, type DrawerLayout, installAction, installHint, mapTabLine, skillChecks, stateWord, suiteEvidenceLine } from './skills.logic.ts';
+import { blurb, failedTargets, drawerLayout, drawerWide, type DrawerLayout, installAction, installHint, mapTabLine, skillChecks, stateWord, suiteEvidenceLine } from './skills.logic.ts';
 import { shareOff } from './team.logic.ts';
 
 const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
@@ -621,8 +621,7 @@ function ContentTab({ detail, initialEdit, evidence, onEvals, onCheck, onPlan, o
         </div>
       ) : (
         <div>
-          <Eyebrow>SKILL.md{detail.draft !== null ? ' (applied copy; the draft differs)' : ''}</Eyebrow>
-          <pre className="selectable max-h-96 overflow-auto rounded-xl border border-line p-3 font-mono text-[11px] leading-5 whitespace-pre-wrap text-fog" aria-label="SKILL.md">{detail.content}</pre>
+          <SkillMarkdown text={detail.content} className="max-h-96" header={<Eyebrow className="mb-0">SKILL.md{detail.draft !== null ? ' (applied copy; the draft differs)' : ''}</Eyebrow>} />
         </div>
       )}
       <div>
@@ -636,10 +635,7 @@ function ContentTab({ detail, initialEdit, evidence, onEvals, onCheck, onPlan, o
 
 function SkillPreview({ text }: { text: string }) {
   return (
-    <div className="max-h-80 space-y-2 overflow-auto rounded-xl border border-line p-3 text-xs" aria-label="SKILL.md preview">
-      <p className="text-grave">What an agent sees first:</p>
-      <pre className="font-mono whitespace-pre-wrap text-bone">{body(text)}</pre>
-    </div>
+    <MarkdownDocument text={text} label="SKILL.md preview" className="max-h-80" />
   );
 }
 

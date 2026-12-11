@@ -37,7 +37,7 @@ import {
   agentName, clock, compareLine, compareTarget, draftMilestones, fixtureLine, gridLegend, rowTrial, rubricCount, rubricCountsLine, runPrimary, runSubtitle, summaryState,
   taskMeta, noReferenceLine, refGroups, taskWhyLine, trialsEstimate, turnStartedAt,
 } from '../app/renderer/screens/evals/evals.logic.ts';
-import { markdownBlocks } from '../app/renderer/ui/markdown.logic.ts';
+import { markdownBlocks, skillDocument, splitFrontmatter } from '../app/renderer/ui/markdown.logic.ts';
 
 const release: AppRelease = {
   version: '0.1.0-alpha.2', prerelease: true, notes: '', publishedAt: null, url: 'u',
@@ -1034,10 +1034,69 @@ test('the agent\'s Markdown: bold, inline code, lists and code blocks, as text o
   const blocks = markdownBlocks('I\'ve drafted **8 tasks** on `bug-fix-eval`.\n\n**The should cases:**\n- **Plain report:** a description.\n- Symptom only\n  wrapped line\n\n1. one\n2. two\n\n```\ncode <b>\n```');
   assert.deepEqual(blocks[0], { kind: 'paragraph', lines: [[{ kind: 'text', text: 'I\'ve drafted ' }, { kind: 'bold', text: '8 tasks' }, { kind: 'text', text: ' on ' }, { kind: 'code', text: 'bug-fix-eval' }, { kind: 'text', text: '.' }]] });
   assert.deepEqual(blocks[1], { kind: 'paragraph', lines: [[{ kind: 'bold', text: 'The should cases:' }]] });
-  assert.deepEqual(blocks[2], { kind: 'list', ordered: false, items: [[{ kind: 'bold', text: 'Plain report:' }, { kind: 'text', text: ' a description.' }], [{ kind: 'text', text: 'Symptom only' }, { kind: 'text', text: ' wrapped line' }]] });
-  assert.deepEqual(blocks[3], { kind: 'list', ordered: true, items: [[{ kind: 'text', text: 'one' }], [{ kind: 'text', text: 'two' }]] });
+  assert.deepEqual(blocks[2], { kind: 'list', ordered: false, items: [{ spans: [{ kind: 'bold', text: 'Plain report:' }, { kind: 'text', text: ' a description.' }], sub: [] }, { spans: [{ kind: 'text', text: 'Symptom only' }, { kind: 'text', text: ' wrapped line' }], sub: [] }] });
+  assert.deepEqual(blocks[3], { kind: 'list', ordered: true, items: [{ spans: [{ kind: 'text', text: 'one' }], sub: [] }, { spans: [{ kind: 'text', text: 'two' }], sub: [] }] });
   assert.deepEqual(blocks[4], { kind: 'code', text: 'code <b>' });
   assert.deepEqual(markdownBlocks('snake_case_name and a*b*c stay text'), [{ kind: 'paragraph', lines: [[{ kind: 'text', text: 'snake_case_name and a*b*c stay text' }]] }]);
+});
+
+test('a SKILL.md splits into its frontmatter fields, name and description first, and the Markdown below', () => {
+  const { frontmatter, body } = splitFrontmatter('---\nlicense: MIT\ndescription: "Turn an idea: into a PRD."\nname: write-a-prd\nwhen: >\n  folded\n  text\ntools:\n  - Read\n  - Bash\n---\n\n# Title\n');
+  assert.deepEqual(frontmatter, [
+    { key: 'name', value: 'write-a-prd' },
+    { key: 'description', value: 'Turn an idea: into a PRD.' },
+    { key: 'license', value: 'MIT' },
+    { key: 'when', value: 'folded text' },
+    { key: 'tools', value: 'Read, Bash' },
+  ]);
+  assert.equal(body, '\n# Title\n');
+  assert.deepEqual(splitFrontmatter('# No frontmatter\n---\n'), { frontmatter: null, body: '# No frontmatter\n---\n' });
+  assert.deepEqual(splitFrontmatter('---\nname: x---y\nnever closed\n'), { frontmatter: null, body: '---\nname: x---y\nnever closed\n' }, 'a --- inside a value does not close it');
+  assert.deepEqual(splitFrontmatter('---\r\nname: x\r\n---\r\nbody').frontmatter, [{ key: 'name', value: 'x' }]);
+});
+
+test('a SKILL.md body: headings by level, nested and task lists, fenced code, quotes, tables and rules', () => {
+  const md = [
+    '# One', '## Two ##', '### Three', '#### Four', '',
+    '- a', '  - a1', '    1. deep', '- [x] done', '- [ ] open', '',
+    '3. three', '4. four', '',
+    '```bash', 'echo "<b>hi</b>"', '  indented', '```', '',
+    '> quoted **bold**', '> more', '',
+    '| Key | Value |', '| :-- | --: |', '| `a` | [docs](https://example.com/x) |', '| b |', '',
+    '---', '',
+    'Text with <script>alert(1)</script> and ~~old~~.',
+  ].join('\n');
+  const { frontmatter, blocks } = skillDocument(md);
+  assert.equal(frontmatter, null);
+  assert.deepEqual(blocks.filter((b) => b.kind === 'heading').map((b) => b.kind === 'heading' && [b.level, b.text[0]?.text]), [[1, 'One'], [2, 'Two'], [3, 'Three'], [4, 'Four']]);
+  assert.deepEqual(blocks[4], { kind: 'list', ordered: false, items: [
+    { spans: [{ kind: 'text', text: 'a' }], sub: [{ kind: 'list', ordered: false, items: [
+      { spans: [{ kind: 'text', text: 'a1' }], sub: [{ kind: 'list', ordered: true, items: [{ spans: [{ kind: 'text', text: 'deep' }], sub: [] }] }] },
+    ] }] },
+    { spans: [{ kind: 'text', text: 'done' }], task: true, sub: [] },
+    { spans: [{ kind: 'text', text: 'open' }], task: false, sub: [] },
+  ] });
+  assert.deepEqual(blocks[5], { kind: 'list', ordered: true, start: 3, items: [{ spans: [{ kind: 'text', text: 'three' }], sub: [] }, { spans: [{ kind: 'text', text: 'four' }], sub: [] }] });
+  assert.deepEqual(blocks[6], { kind: 'code', text: 'echo "<b>hi</b>"\n  indented', lang: 'bash' });
+  assert.deepEqual(blocks[7], { kind: 'quote', blocks: [{ kind: 'paragraph', lines: [[{ kind: 'text', text: 'quoted ' }, { kind: 'bold', text: 'bold' }], [{ kind: 'text', text: 'more' }]] }] });
+  assert.deepEqual(blocks[8], { kind: 'table', align: ['left', 'right'], head: [[{ kind: 'text', text: 'Key' }], [{ kind: 'text', text: 'Value' }]], rows: [
+    [[{ kind: 'code', text: 'a' }], [{ kind: 'link', text: 'docs', href: 'https://example.com/x' }]],
+    [[{ kind: 'text', text: 'b' }], []],
+  ] });
+  assert.deepEqual(blocks[9], { kind: 'rule' });
+  assert.deepEqual(blocks[10], { kind: 'paragraph', lines: [[{ kind: 'text', text: 'Text with <script>alert(1)</script> and ' }, { kind: 'strike', text: 'old' }, { kind: 'text', text: '.' }]] }, 'HTML stays text');
+  assert.equal(blocks.length, 11);
+});
+
+test('a list item\'s code fence and a blank line between items stay in the list', () => {
+  const blocks = markdownBlocks('1. Run it:\n\n   ```\n   pnpm test\n   ```\n\n2. Read it.\nAfter.');
+  assert.deepEqual(blocks, [
+    { kind: 'list', ordered: true, items: [
+      { spans: [{ kind: 'text', text: 'Run it:' }], sub: [{ kind: 'code', text: 'pnpm test' }] },
+      { spans: [{ kind: 'text', text: 'Read it.' }], sub: [] },
+    ] },
+    { kind: 'paragraph', lines: [[{ kind: 'text', text: 'After.' }]] },
+  ]);
 });
 
 test('the Ask dialog names each skill\'s role in the workflow you built, so the one to fix is picked by what failed', () => {

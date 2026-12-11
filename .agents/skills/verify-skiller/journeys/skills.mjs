@@ -89,7 +89,7 @@ export default async ({ page, assert, shot, run }) => {
   await found('tdd').getByRole('button', { name: 'Compare' }).click();
   await assert.visible(found('tdd').getByText('+ Write the failing test first.'), 'Compare shows the content difference');
   await found('write-a-prd').getByRole('button', { name: 'Preview SKILL.md' }).click();
-  await assert.visible(found('write-a-prd').getByLabel('SKILL.md of write-a-prd').getByText(/description: "Turn an idea into a PRD\."/), 'a read-only SKILL.md preview');
+  await assert.visible(found('write-a-prd').getByLabel('SKILL.md of write-a-prd').getByTestId('frontmatter').getByText('Turn an idea into a PRD.'), 'a read-only SKILL.md preview, rendered: its description in the frontmatter card');
   await assert.visible(add.getByText(/Link ~\/\.claude\/skills\/write-a-prd → ~\/\.skiller\/sources\/write-a-prd/), 'the preview names each destination');
   await assert.visible(add.getByText('Codex loads it from ~/.agents/skills: no link of its own needed.'), 'and says Codex needs no link of its own');
   await shot('add-preview');
