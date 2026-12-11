@@ -47,11 +47,12 @@ export const runnable = (plan: Plan): number => plan.ops.filter((o) => o.kind !=
 
 const PAST: Record<string, string> = {
   Apply: 'Applied', Save: 'Saved', Create: 'Created', Install: 'Installed', Resolve: 'Resolved', Keep: 'Kept', Rename: 'Renamed',
-  Delete: 'Deleted', Remove: 'Removed', Get: 'Got',
+  Delete: 'Deleted', Remove: 'Removed', Get: 'Got', Link: 'Linked',
 };
 
 /** An action's title ("Save deslop") as what happened ("Saved deslop"). */
 function happened(title: string): string {
+  // Actions saved before Sync was renamed still read well.
   const sync = /^Sync missing: (.+)$/.exec(title);
   if (sync) return `Synced the missing ${sync[1] ?? ''}`;
   const [verb = '', ...rest] = title.split(' ');

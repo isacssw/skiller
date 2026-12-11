@@ -218,7 +218,8 @@ test('a toast says what happened as a sentence', () => {
   assert.equal(actionLine(a), "Applied the agent's edit to diagnosing-bugs.");
   assert.equal(actionLine({ ...a, title: 'Save deslop' }), 'Saved deslop.');
   assert.equal(actionLine({ ...a, title: 'Undo: Save deslop' }), 'Undid “Save deslop”.');
-  assert.equal(actionLine({ ...a, title: 'Sync missing: 3 links' }), 'Synced the missing 3 links.');
+  assert.equal(actionLine({ ...a, title: 'Link 3 skills into Codex' }), 'Linked 3 skills into Codex.');
+  assert.equal(actionLine({ ...a, title: 'Sync missing: 3 links' }), 'Synced the missing 3 links.', 'an older action in History');
   assert.equal(actionLine({ ...a, title: 'Delete tdd', failed: 2 }), 'Deleted tdd, but 2 steps failed.');
   assert.equal(actionLine({ ...a, title: 'Nothing to sync' }), 'Nothing to sync.');
 });

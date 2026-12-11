@@ -419,9 +419,11 @@ export function createLifecycle(ctx: LifecycleContext) {
     for (const entry of lockOnly(scan, lock).filter((e) => wanted(e.name))) {
       ops.push(...linkOps(entry.name, entry.source, agents.map((a) => a.agent), entry.provenance));
     }
-    const links = ops.filter((o) => o.kind === 'link').length;
-    return plan('sync', links === 0 ? 'Nothing to sync' : `Sync missing: ${links} link${links === 1 ? '' : 's'}`, [...new Set(ops.map((o) => o.skill))], ops, {
-      notes: links === 0 && ops.length === 0 ? ['Every agent already loads every skill.'] : [],
+    const linking = ops.filter((o) => o.kind === 'link');
+    const named = new Set(linking.map((o) => o.skill)).size;
+    const into = [...new Set(linking.map((o) => o.target))].join(', ');
+    return plan('sync', linking.length === 0 ? 'Nothing to sync' : `Link ${named} skill${named === 1 ? '' : 's'} into ${into}`, [...new Set(ops.map((o) => o.skill))], ops, {
+      notes: linking.length === 0 && ops.length === 0 ? ['Every agent already loads every skill.'] : [],
       select: skills?.length === 1 ? skills[0] ?? null : null,
     });
   };
@@ -540,6 +542,27 @@ export function createLifecycle(ctx: LifecycleContext) {
       else if (i.how === 'copy') ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: { type: 'uninstall', path: i.path } });
       else ops.push({ kind: 'skip', path: i.path, reason: 'Now a folder, not Skiller\'s link. Left alone.', skill: name, target });
     }
+    // Removing from some agents: an agent whose link goes through a path that goes would be left with a broken link,
+    // so it goes too, and the plan says why.
+    const through: string[] = [];
+    const picked = new Set(only ?? []);
+    if (only !== null) {
+      const gone = new Set(ops.filter((o) => o.kind === 'unlink' || o.kind === 'trash').map((o) => o.path));
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const c of copies) {
+          for (const i of c.installs) {
+            if (seen.has(i.path) || i.kind !== 'user' || i.via !== 'symlink') continue;
+            const to = readlinkSync(i.path);
+            const hop = resolve(dirname(i.path), to);
+            if (!gone.has(hop)) continue;
+            seen.add(i.path); gone.add(i.path); picked.add(i.agent); grew = true;
+            ops.push({ kind: 'unlink', path: i.path, to, skill: name, target: DEST_LABEL[i.agent], effect: uninstall(i.path) });
+            through.push(`${DEST_LABEL[i.agent]} loads it through ${tilde(hop)}, so it goes too.`);
+          }
+        }
+      }
+    }
     const repos: Plan['repos'] = [];
     if (source) {
       for (const [path, s] of sources) {
@@ -547,11 +570,11 @@ export function createLifecycle(ctx: LifecycleContext) {
         if (s.repo) repos.push({ path, repo: s.repo.root, dirty: s.repo.dirty });
       }
     }
-    const labels = only ? [...new Set(only.map((d) => DEST_LABEL[d]))].join(', ') : null;
+    const labels = only ? [...new Set(DESTINATIONS.filter((d) => picked.has(d)).map((d) => DEST_LABEL[d]))].join(', ') : null;
     const kept = !source && sources.size > 0 ? [...sources.keys()][0] : undefined;
     return plan('delete', source ? `Delete ${name}` : labels ? `Remove ${name} from ${labels}` : `Remove ${name} from every agent`, [name], ops, {
       workflows: ctx.workflowsUsing(name),
-      notes: kept ? [`The skill stays in ${tilde(kept)}.`] : [],
+      notes: [...(kept ? [`The skill stays in ${tilde(kept)}.`] : []), ...through],
       repos,
       ...(source ? {} : { select: name }),
     });

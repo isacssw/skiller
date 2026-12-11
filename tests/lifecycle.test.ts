@@ -306,6 +306,7 @@ describe('sync missing, drift and clash on the fixture', () => {
     assert.deepEqual(o.reach.agents.map((a) => [a.agent, a.missing]), [['claude-code', []], ['codex', ['pdf']], ['cursor', []]], 'Codex\'s own pdf plugin is not yours');
     const plan = await api.planSync({});
     assert.deepEqual(opsOf(plan, home), ['Codex: link ~/.codex/skills/pdf -> ~/.claude/skills/pdf']);
+    assert.equal(plan.title, 'Link 1 skill into Codex');
     const result = await api.applyPlan(plan.id);
     assert.equal(result.failed, 0);
     assert.equal((await api.overview()).reach.agents.find((a) => a.agent === 'codex')?.missing.length, 0);
@@ -429,18 +430,22 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     const all = await api.planDelete({ name: 'grill-me', installs: true, source: false });
     assert.deepEqual(opsOf(all, home), ['~/.agents: skip', 'Claude Code: unlink ~/.claude/skills/grill-me'], 'grill-me lives in ~/.agents/skills: only the Claude Code link can go without deleting it');
     assert.match(all.ops[0]?.kind === 'skip' ? all.ops[0].reason : '', /The skill itself lives in ~\/\.agents\/skills\/grill-me/);
-    const link = join(home, '.claude/skills/tdd');
-    const linkBefore = lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+    // ~/.claude/skills/tdd links to ../../.agents/skills/tdd: removing ~/.agents alone would leave Claude Code a broken link.
     const one = await api.planDelete({ name: 'tdd', installs: true, source: false, dests: ['shared'] });
-    assert.deepEqual(opsOf(one, home), ['~/.agents: unlink ~/.agents/skills/tdd']);
-    assert.equal(one.title, 'Remove tdd from ~/.agents');
+    assert.deepEqual(opsOf(one, home), ['~/.agents: unlink ~/.agents/skills/tdd', 'Claude Code: unlink ~/.claude/skills/tdd']);
+    assert.equal(one.title, 'Remove tdd from ~/.agents, Claude Code');
     assert.match(one.notes[0] ?? '', /stays in ~\/src\/stack\/skills\/tdd/);
+    assert.equal(one.notes[1], 'Claude Code loads it through ~/.agents/skills/tdd, so it goes too.');
+    // Claude Code alone: its link goes, ~/.agents keeps its own.
+    const cc = await api.planDelete({ name: 'tdd', installs: true, source: false, dests: ['claude-code'] });
+    assert.deepEqual(opsOf(cc, home), ['Claude Code: unlink ~/.claude/skills/tdd']);
     await assert.rejects(api.planDelete({ name: 'tdd', installs: true, source: true, dests: ['shared'] }), /Pick agents only to remove installs/);
     const applied = await api.applyPlan(one.id);
     assert.equal(applied.failed, 0);
-    assert.equal(existsSync(join(home, '.agents/skills/tdd')), false);
-    assert.equal(lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink() ?? false, linkBefore, 'no other agent folder was touched');
+    assert.equal(lstatSync(join(home, '.agents/skills/tdd'), { throwIfNoEntry: false }), undefined);
+    assert.equal(lstatSync(join(home, '.claude/skills/tdd'), { throwIfNoEntry: false }), undefined, 'no broken link left behind');
     await api.undo(applied.id);
     assert.ok(lstatSync(join(home, '.agents/skills/tdd')).isSymbolicLink());
+    assert.ok(existsSync(join(home, '.claude/skills/tdd/SKILL.md')), 'Undo puts both links back, and they resolve');
   });
 });
