@@ -134,6 +134,8 @@ export function App() {
     if (target.screen === 'evals') setEvalsVisit((n) => n + 1);
     setScreen(target.screen);
   };
+  // A click on an update notification opens Settings › General, where About shows the update. `go` only sets state.
+  useEffect(() => bridge().appUpdate.onOpen(() => { setSettingsTab('general'); go({ screen: 'settings' }); }), []);
   // ⌘K lists your skills, and a tool's only when Settings › Folders shows its kind.
   const [toolKinds, setToolKinds] = useState<ToolSkillKind[]>([]);
   useEffect(() => {

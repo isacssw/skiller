@@ -48,7 +48,7 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 @keyframes skiller-rise { from { opacity: 0; transform: translateY(6px); } }
 [role="dialog"][aria-modal="true"] { animation: skiller-pop 140ms ease-out; }
 [data-scrim] { animation: skiller-fade 140ms ease-out; }
-[role="status"][aria-label="Toast"] { animation: skiller-rise 160ms ease-out; }
+[role="status"][aria-label="Toast"], [data-testid="update-notice"] { animation: skiller-rise 160ms ease-out; }
 /* The first-launch tour (screens/onboarding): each step rises in, its rows one after another; the welcome's mark pops,
    its name flickers on like a failing bulb, and a cut of blood draws under it once. A dark vignette frames every step. */
 @keyframes skiller-flicker { 0% { opacity: 0; } 8% { opacity: .85; } 12% { opacity: .1; } 20% { opacity: .9; } 24% { opacity: .35; } 34%, 100% { opacity: 1; } }
