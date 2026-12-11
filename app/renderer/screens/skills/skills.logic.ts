@@ -96,8 +96,8 @@ export function installAction(row: InstallRow, shipsOwn: boolean): 'install' | '
 }
 
 /** A one-agent Remove runs at once, unless it does more than that row says (other agents, callers, the list): then it asks. */
-export function removeAsks(plan: Pick<Plan, 'ops' | 'notes' | 'workflows'>): boolean {
-  return plan.ops.filter((o) => o.kind !== 'skip').length > 1 || plan.workflows.length > 0 || plan.notes.some((n) => !n.startsWith('The skill stays in '));
+export function removeAsks(plan: Pick<Plan, 'ops' | 'notes' | 'workflows' | 'repos'>): boolean {
+  return plan.ops.filter((o) => o.kind !== 'skip').length > 1 || plan.workflows.length > 0 || plan.repos.length > 0 || plan.notes.some((n) => !n.startsWith('The skill stays in '));
 }
 
 /** Why a row has no Remove, in a few words. */

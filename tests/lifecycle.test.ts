@@ -477,6 +477,22 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     assert.ok(lstatSync(link).isSymbolicLink(), 'the link to architect is still there');
   });
 
+  test('Remove from agents still removes Skiller\'s link when its target is gone', async () => {
+    await api.applyPlan((await api.planCreate({ name: 'brk', description: 'Breaks.', dests: ['claude-code', 'codex'] })).id);
+    const source = join(home, '.skiller/sources/brk');
+    const kept = join(home, '.codex/skills/brk');
+    rmSync(kept);
+    cpSync(source, kept, { recursive: true });
+    rmSync(source, { recursive: true });
+    const link = join(home, '.claude/skills/brk');
+    assert.equal(existsSync(link), false, 'the link is broken');
+    await api.scan();
+    const plan = await api.planDelete({ name: 'brk', installs: true, source: false });
+    assert.equal(plan.ops.find((o) => 'path' in o && o.path === link)?.kind, 'unlink', 'a broken link to where the skill was goes');
+    await api.applyPlan(plan.id);
+    assert.throws(() => lstatSync(link), 'the link is gone');
+  });
+
   test('Remove from one agent takes a copied folder to the Trash, never the skill itself', async () => {
     const copy = join(home, '.codex/skills/deslop');
     cpSync(join(home, 'src/stack/skills/deslop'), copy, { recursive: true });

@@ -553,8 +553,11 @@ export function createLifecycle(ctx: LifecycleContext) {
         // Only a link that still points at this skill: one repointed since (to another skill) is left alone.
         const to = readlinkSync(i.path);
         const real = realOrNull(i.path);
-        if (real !== null && (sources.has(real) || real === realOrNull(entry?.source ?? ''))) ops.push({ kind: 'unlink', path: i.path, to, skill: name, target, effect: { type: 'uninstall', path: i.path } });
-        else ops.push({ kind: 'skip', path: i.path, reason: `Now links to ${tilde(resolve(dirname(i.path), to))}. Left alone.`, skill: name, target });
+        const hop = resolve(dirname(i.path), to);
+        // A broken link (its target gone) still counts as this skill's when it points where the skill was.
+        const mine = real !== null ? sources.has(real) || real === realOrNull(entry?.source ?? '') : hop === entry?.source || sources.has(hop);
+        if (mine) ops.push({ kind: 'unlink', path: i.path, to, skill: name, target, effect: { type: 'uninstall', path: i.path } });
+        else ops.push({ kind: 'skip', path: i.path, reason: `Now links to ${tilde(hop)}. Left alone.`, skill: name, target });
       } else if (i.how === 'copy') ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: { type: 'uninstall', path: i.path } });
       else ops.push({ kind: 'skip', path: i.path, reason: 'Now a folder, not Skiller\'s link. Left alone.', skill: name, target });
     }
@@ -593,8 +596,9 @@ export function createLifecycle(ctx: LifecycleContext) {
     const left = copies.flatMap((c) => c.installs.filter((i) => i.kind === 'user' && !going.has(i.path)));
     const riders: string[] = [];
     if (only !== null) {
+      const lost = copies.flatMap((c) => c.installs.filter((i) => i.kind === 'user' && going.has(i.path)));
       const readers = agentsInUse(scan).filter((a) => !picked.has(a.agent) && !left.some((i) => READS_FROM[a.agent].includes(i.agent))
-        && READS_FROM[a.agent].some((d) => d !== a.agent && picked.has(d)));
+        && lost.some((i) => i.agent !== a.agent && READS_FROM[a.agent].includes(i.agent)));
       if (readers.length > 0) riders.push(`${readers.map((a) => a.label).join(' and ')} ${readers.length === 1 ? 'reads' : 'read'} it from there, so ${readers.length === 1 ? 'it stops' : 'they stop'} too.`);
     }
     const loads = (agent: keyof typeof READS_FROM, from: { agent: Destination }[]): boolean => from.some((i) => READS_FROM[agent].includes(i.agent));

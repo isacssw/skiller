@@ -272,7 +272,7 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onChanged }: { de
                     {failed[row.label] ? 'failed' : shipsOwn(row) ? 'loads its own' : stateWord(row)}
                   </span>
                   <span className="ml-auto flex gap-1.5">
-                    {row.state === 'drifted' ? <Button size="sm" tone="primary" onClick={() => setDialog('drift')}>Resolve</Button> : null}
+                    {row.state === 'drifted' ? <Button size="sm" tone="handle" onClick={() => setDialog('drift')}>Resolve</Button> : null}
                     {action === 'install' ? <Button size="sm" onClick={() => install(row)}>Install</Button> : null}
                     {action === 'remove' ? <Button size="sm" tone="ghost" disabled={removing !== undefined} onClick={() => remove(row)} data-testid="install-remove">{removing === row.dest ? 'Removing…' : 'Remove'}</Button> : null}
                   </span>
@@ -483,9 +483,12 @@ function DeleteDialog({ detail, home, preset, onClose, onApplied }: { detail: Sk
           <Segmented label="What to delete" value={what} onChange={setWhat} options={[{ value: 'delete', label: 'Delete everywhere' }, { value: 'remove', label: 'Remove from agents' }]} />
         </div>
       )}
-      <p className="mt-2 text-xs text-fog" data-testid="delete-what">
-        {what === 'delete' ? 'Every agent stops loading it, and its files go to the Trash.' : 'Links and copies in agents\' folders go. The skill\'s own folder stays.'}
-      </p>
+      {/* A row's Remove that asks first: its notes say what stays and what else goes. */}
+      {preset ? null : (
+        <p className="mt-2 text-xs text-fog" data-testid="delete-what">
+          {what === 'delete' ? 'Every agent stops loading it, and its files go to the Trash.' : 'Links and copies in agents\' folders go. The skill\'s own folder stays.'}
+        </p>
+      )}
       {plan && plan.notes.length > 0 ? (
         <ul className="mt-2 space-y-1 text-xs text-fog" data-testid="delete-notes">{plan.notes.map((n) => <li key={n}>{n}</li>)}</ul>
       ) : null}
