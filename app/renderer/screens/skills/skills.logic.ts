@@ -84,16 +84,15 @@ export function stateWord(row: InstallRow): string {
   }
 }
 
-/** A present install Skiller didn't make: read-only. */
 /**
  * What an agent's row offers: Install where it's missing, Remove where a link or a copy of its own loads it. Not for
  * the folder that is the skill itself (Delete takes that), an agent that reads another folder (remove it there), or
- * a copy claude.ai syncs.
+ * a copy claude.ai syncs, or a drifted copy (it holds edits: Resolve first).
  */
 export function installAction(row: InstallRow, shipsOwn: boolean): 'install' | 'remove' | null {
   if (row.state === 'missing') return row.dest !== 'shared' && !shipsOwn ? 'install' : null;
   if (row.note === 'synced from claude.ai') return null;
-  return row.state === 'linked' || row.state === 'copied' || row.state === 'drifted' ? 'remove' : null;
+  return row.state === 'linked' || row.state === 'copied' ? 'remove' : null;
 }
 
 /** Why a row has no Remove, in a few words. */

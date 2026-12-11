@@ -56,8 +56,18 @@ export function splitFrontmatter(text: string): { frontmatter: Frontmatter | nul
     if (!kv) continue;
     let value = (kv[2] ?? '').trim();
     const block: string[] = [];
-    while (i + 1 < lines.length && /^(\s+\S|-\s)/.test(lines[i + 1] ?? '')) block.push((lines[++i] ?? '').trim());
-    if (/^[>|][-+]?$/.test(value)) value = block.join(value.startsWith('|') ? '\n' : ' ');
+    const scalar = /^[>|][-+]?$/.test(value);
+    // A `>` or `|` block may hold blank lines between its paragraphs: they belong to it while indented lines follow.
+    const more = (j: number) => { while (j < lines.length && (lines[j] ?? '').trim() === '') j++; return j < lines.length && /^\s+\S/.test(lines[j] ?? ''); };
+    while (i + 1 < lines.length) {
+      const next = lines[i + 1] ?? '';
+      if (/^(\s+\S|-\s)/.test(next)) block.push(next.trim());
+      else if (scalar && next.trim() === '' && more(i + 2)) block.push('');
+      else break;
+      i++;
+    }
+    if (scalar && value.startsWith('|')) value = block.join('\n');
+    else if (scalar) value = block.join('\n').split(/\n{2,}/).map((para) => para.replaceAll('\n', ' ')).join('\n');
     else if (block.length > 0 && block.every((b) => b.startsWith('- '))) value = [value, ...block.map((b) => unquote(b.slice(2).trim()))].filter(Boolean).join(', ');
     else if (block.length > 0) value = [value, ...block].filter(Boolean).join(' ');
     fields.push({ key: kv[1] ?? '', value: unquote(value) });

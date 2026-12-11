@@ -457,7 +457,7 @@ test('the Inbox: filters, and counts that cover only what you can act on', () =>
   assert.deepEqual(itemMeta(items[4]!), { kind: 'Deep check draft · v2', at: 'x' });
   assert.deepEqual(itemActions(items[0]!), ['approve', 'reject'], 'a teammate\'s proposal is reviewed on its row');
   assert.deepEqual(itemActions(items[1]!), [], 'waiting on someone else: nothing to do');
-  assert.deepEqual(itemActions(items[3]!), ['open']);
+  assert.deepEqual(itemActions(items[3]!), [], 'an update opens from its row: no Open button that does the same');
   assert.deepEqual(itemActions(items[4]!), ['approve-draft', 'discard-draft'], 'a draft: Approve… (its summary first) or Discard');
   assert.equal(inboxSummary(0), 'Deep check drafts and team changes that need your OK land here.');
   assert.equal(inboxSummary(1), '1 needs your OK · deep check drafts and team changes land here');

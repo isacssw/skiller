@@ -13,6 +13,8 @@ export function InboxScreen({ team, onTeam, onPlan, onGo }: {
   const [selected, setSelected] = useState<string>();
   const [busy, setBusy] = useState<string>();
   const [failed, setFailed] = useState<{ id: string; text: string }>();
+  // Discard drops the draft for good: the first click asks, the second discards.
+  const [confirming, setConfirming] = useState<string>();
   const items = team?.inbox ?? [];
   const counts = inboxCounts(items);
   const shown = items.filter((i) => inFilter(i, filter));
@@ -27,10 +29,10 @@ export function InboxScreen({ team, onTeam, onPlan, onGo }: {
       setBusy(i.id);
       go().then(() => onTeam(), (e: unknown) => setFailed({ id: i.id, text: errorText(e) })).finally(() => setBusy(undefined));
     };
-    if (a === 'open') return;
     if (i.kind === 'eval-draft') {
       if (a === 'approve-draft') onGo({ screen: 'evals', open: { kind: 'suite', id: i.suiteId, approve: true } });
-      else run(() => bridge().api.discardDraft({ suiteId: i.suiteId, version: i.version }));
+      else if (confirming !== i.id) setConfirming(i.id);
+      else { setConfirming(undefined); run(() => bridge().api.discardDraft({ suiteId: i.suiteId, version: i.version })); }
     } else if (i.kind === 'proposal' && (a === 'approve' || a === 'reject')) {
       run(() => bridge().api.reviewProposal({ id: i.id, action: a }));
     }
@@ -39,10 +41,10 @@ export function InboxScreen({ team, onTeam, onPlan, onGo }: {
   return (
     <div className="flex h-full flex-col">
       <PageHeader title="Inbox" summary={<p className="mt-1 text-[13px] text-grave" data-testid="inbox-summary">{inboxSummary(counts.all)}</p>}>
-        <Segmented label="Inbox filter" value={filter} onChange={setFilter} options={[
+        {items.length > 0 ? <Segmented label="Inbox filter" value={filter} onChange={setFilter} options={[
           { value: 'all', label: label('All', counts.all) }, { value: 'team', label: label('Team', counts.team) },
           { value: 'evals', label: label('Deep checks', counts.evals) }, { value: 'updates', label: label('Updates', counts.updates) },
-        ]} />
+        ]} /> : null}
       </PageHeader>
       {team?.offline && team.status.state !== 'unpaired' ? <p className="px-8 pb-3 text-sm font-medium text-blood-hot" data-testid="inbox-offline">{team.offline}</p> : null}
       {items.length === 0 ? (
@@ -76,9 +78,9 @@ export function InboxScreen({ team, onTeam, onPlan, onGo }: {
                 {actions.length ? (
                   <div className="flex flex-wrap items-center gap-2 px-5 pb-3" data-testid="inbox-actions">
                     {actions.map((a) => (
-                      <Button key={a} size="sm" tone={a === 'approve' || a === 'approve-draft' ? 'primary' : a === 'reject' || a === 'discard-draft' ? 'ghost' : 'handle'}
+                      <Button key={a} size="sm" tone={a === 'reject' || a === 'discard-draft' ? 'quiet-danger' : 'handle'}
                         disabled={busy === i.id || ((a === 'approve' || a === 'reject') && team?.offline !== null && team?.offline !== undefined)}
-                        onClick={() => act(i, a)}>{ACTION_WORD[a]}</Button>
+                        onClick={() => act(i, a)} data-testid={`inbox-${a}`}>{a === 'discard-draft' && confirming === i.id ? 'Discard for good?' : ACTION_WORD[a]}</Button>
                     ))}
                   </div>
                 ) : null}

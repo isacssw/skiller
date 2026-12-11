@@ -174,7 +174,9 @@ export function createLifecycle(ctx: LifecycleContext) {
   /** The copy your agents load: the source Skiller recorded, else your first copy. */
   const canonical = (skill: Skill | undefined, entry: LockEntry | undefined): string | null => {
     if (entry && existsSync(entry.source)) return realOrNull(entry.source) ?? entry.source;
-    return skill?.copies.find(isYourCopy)?.realPath ?? null;
+    // With no lock: the copy agents link to is the source; a folder copied into one agent is not.
+    const mine = skill?.copies.filter(isYourCopy) ?? [];
+    return (mine.find((c) => c.installs.some((i) => i.via === 'symlink')) ?? mine[0])?.realPath ?? null;
   };
 
   const yours = (name: string): { skill: Skill | undefined; entry: LockEntry | undefined; lock: Lock; scan: ScanResult } => {
@@ -514,6 +516,7 @@ export function createLifecycle(ctx: LifecycleContext) {
     for (const c of copies) sources.set(c.realPath, { label: 'Source', repo: c.repo });
     const lockSource = entry && existsSync(entry.source) ? realOrNull(entry.source) ?? entry.source : null;
     if (lockSource && !sources.has(lockSource)) sources.set(lockSource, { label: 'Source', repo: undefined });
+    const canon = canonical(skill, entry) ?? copies[0]?.realPath ?? null;
     const seen = new Set<string>();
     for (const c of copies) {
       for (const i of c.installs) {
@@ -522,12 +525,14 @@ export function createLifecycle(ctx: LifecycleContext) {
         const target = DEST_LABEL[i.agent];
         if (i.kind === 'synced') { ops.push({ kind: 'skip', path: i.path, reason: 'claude.ai syncs this copy: remove it on claude.ai.', skill: name, target }); continue; }
         if (i.kind !== 'user') continue;
-        if (i.via === 'symlink') { ops.push({ kind: 'unlink', path: i.path, to: readlinkSync(i.path), skill: name, target, effect: uninstall(i.path) }); continue; }
-        // A folder in an agent's own skills folder is the skill itself: it goes with the source, or stays.
+        const stat = lstatOrNull(i.path);
+        if (!stat) { ops.push({ kind: 'skip', path: i.path, reason: 'Already gone.', skill: name, target }); continue; }
+        if (stat.isSymbolicLink()) { ops.push({ kind: 'unlink', path: i.path, to: readlinkSync(i.path), skill: name, target, effect: uninstall(i.path) }); continue; }
+        // A folder in an agent's own skills folder: the skill itself goes with the source, or stays; another copy goes.
         const real = realOrNull(i.path) ?? i.path;
         const self = sources.get(real);
         if (source && self) { self.label = target; continue; }
-        if (self) ops.push({ kind: 'skip', path: i.path, reason: `The skill itself lives in ${tilde(i.path)}. Delete it to remove it here.`, skill: name, target });
+        if (real === canon) ops.push({ kind: 'skip', path: i.path, reason: `The skill itself lives in ${tilde(i.path)}. Delete it to remove it here.`, skill: name, target });
         else ops.push({ kind: 'trash', path: i.path, skill: name, target, effect: uninstall(i.path) });
       }
     }
@@ -552,7 +557,7 @@ export function createLifecycle(ctx: LifecycleContext) {
         grew = false;
         for (const c of copies) {
           for (const i of c.installs) {
-            if (seen.has(i.path) || i.kind !== 'user' || i.via !== 'symlink') continue;
+            if (seen.has(i.path) || i.kind !== 'user' || !lstatOrNull(i.path)?.isSymbolicLink()) continue;
             const to = readlinkSync(i.path);
             const hop = resolve(dirname(i.path), to);
             if (!gone.has(hop)) continue;

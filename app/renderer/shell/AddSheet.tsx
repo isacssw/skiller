@@ -169,7 +169,7 @@ function FromGitHub({ home, onApplied, onClose, onDone }: { home: string; onAppl
           <p className="text-xs text-grave">One copy, linked into each agent.</p>
           {error ? <p role="alert" className="text-sm text-blood-hot">{error}</p> : null}
           {runError ? <p role="alert" className="text-sm text-blood-hot">{runError}</p> : null}
-          {plan ? <details className="text-xs text-grave" data-testid="add-plan"><summary className="no-drag inline-flex min-h-7 cursor-pointer items-center hover:text-fog">What it writes</summary><div className="mt-2"><PlanOps ops={plan.ops} home={home} /></div></details> : null}
+          {plan ? <details className="text-xs text-grave" data-testid="add-plan"><summary className="disclose no-drag inline-flex min-h-7 cursor-pointer items-center hover:text-fog">What it writes</summary><div className="mt-2"><PlanOps ops={plan.ops} home={home} /></div></details> : null}
         </>
       ) : null}
       <div className="flex justify-end gap-3">
@@ -243,7 +243,7 @@ function NewSkill({ home, onApplied, onClose, onDone }: { home: string; onApplie
       <Dests dests={dests} onChange={setDests} />
       {error ? <p role="alert" className="text-sm text-blood-hot">{error}</p> : null}
       {runError ? <p role="alert" className="text-sm text-blood-hot">{runError}</p> : null}
-      {plan ? <details className="text-xs text-grave" data-testid="add-plan"><summary className="no-drag inline-flex min-h-7 cursor-pointer items-center hover:text-fog">What it writes</summary><div className="mt-2"><PlanOps ops={plan.ops} home={home} /></div></details> : null}
+      {plan ? <details className="text-xs text-grave" data-testid="add-plan"><summary className="disclose no-drag inline-flex min-h-7 cursor-pointer items-center hover:text-fog">What it writes</summary><div className="mt-2"><PlanOps ops={plan.ops} home={home} /></div></details> : null}
       <div className="flex justify-end gap-3">
         <Button tone="ghost" onClick={onClose}>Cancel</Button>
         <Button tone="primary" disabled={!plan || busy} onClick={() => plan && create(plan)}>{busy ? 'Creating…' : 'Create and edit'}</Button>

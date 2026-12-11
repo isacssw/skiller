@@ -71,6 +71,13 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 .tour-breathe { animation: skiller-breathe 1400ms ease-in-out infinite; }
 .tour-glow { background: radial-gradient(closest-side, color-mix(in srgb, var(--color-blood) 9%, transparent), transparent); animation: skiller-fade 1600ms ease-out both; }
 .tour-vignette { background: radial-gradient(ellipse at 50% 30%, transparent 40%, #00000099 100%); }
+/* A <summary> laid out as flex loses its ▸: .disclose draws one, turned when the <details> is open. */
+.disclose { list-style: none; }
+.disclose::-webkit-details-marker { display: none; }
+.disclose::before { content: '▸'; display: inline-block; width: 0.9em; flex: none; color: var(--color-grave); transition: transform 120ms; }
+details[open] > .disclose::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .disclose::before { transition: none; } }
+
 /* An agent at work (ui/Working.tsx): a small orb of spirit light that breathes and drifts, and a glint that passes
    along its words. Playful, never gory. */
 @keyframes skiller-haunt { 0%, 100% { transform: translate(0, 0) scale(1); opacity: .9; } 30% { transform: translate(.5px, -1px) scale(1.12); opacity: 1; } 60% { transform: translate(-.5px, .5px) scale(.94); opacity: .75; } }

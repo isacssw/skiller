@@ -124,7 +124,7 @@ function EvalsList({ untested, onOpen, team, onTeam }: { untested: number; onOpe
                     </td>
                     {oneWhere ? null : <td className="px-4 py-1.5 text-fog">{s.where}</td>}
                     <td className="px-4 py-1.5 text-right whitespace-nowrap">
-                      {st.waiting ? <Button size="sm" tone={st.runs === null ? 'primary' : 'ghost'} onClick={(e) => { e.stopPropagation(); onOpen({ kind: 'suite', id: s.id, approve: true }); }}>Approve…</Button> : null}
+                      {st.waiting ? <Button size="sm" tone={st.runs === null ? 'handle' : 'ghost'} onClick={(e) => { e.stopPropagation(); onOpen({ kind: 'suite', id: s.id, approve: true }); }}>Approve…</Button> : null}
                       {st.runs !== null ? <Button size="sm" tone="handle" className="ml-2" disabled={going} title={going ? 'A run is going.' : undefined} onClick={(e) => { e.stopPropagation(); if (st.runs !== null) run(s.id, st.runs); }}>Run</Button> : null}
                     </td>
                   </tr>

@@ -3,7 +3,7 @@ import type { ActionView, OpResult, Plan, PlannedOp } from '../../../src/engine/
 import { bridge } from '../bridge.ts';
 import { Button } from './Button.tsx';
 import { Dialog } from './Dialog.tsx';
-import { groupByTarget, opLine, runnable, tilde, type TargetStatus } from './plan.logic.ts';
+import { groupByTarget, opLine, repoWarning, runnable, type TargetStatus } from './plan.logic.ts';
 import { Eyebrow } from './Tile.tsx';
 import { SkillsTouch } from './StateMark.tsx';
 
@@ -44,7 +44,7 @@ export function PlanOps({ ops, results, home }: { ops: PlannedOp[]; results?: Op
       </ul>
       {left.length > 0 ? (
         <details className="text-xs text-grave" data-testid="plan-left-alone">
-          <summary className="no-drag inline-flex min-h-7 cursor-pointer items-center hover:text-fog">Left alone ({left.length})</summary>
+          <summary className="disclose no-drag inline-flex min-h-7 cursor-pointer items-center hover:text-fog">Left alone ({left.length})</summary>
           <ul className="mt-1 space-y-1">
             {left.map(({ op, index, target }) => <li key={index} className="selectable break-all" data-testid="plan-op" data-target={target}><span className="text-fog">{target}</span> · {opLine(op, home)}</li>)}
           </ul>
@@ -64,13 +64,11 @@ export function PlanWarnings({ plan, home }: { plan: Plan; home: string }) {
   return (
     <div className="space-y-2 border-l-4 border-blood pl-3 text-xs text-bone" data-testid="plan-warnings">
       {plan.repos.map((r) => (
-        <p key={r.path} data-testid="plan-repo">
-          {tilde(r.path, home)} is in the git repo {tilde(r.repo, home)}. It shows there as deleted{r.dirty ? '; the repo has uncommitted changes' : ''}.
-        </p>
+        <p key={r.path} data-testid="plan-repo">{repoWarning(r, home)}</p>
       ))}
       {breaks ? (
         <details data-testid="plan-workflows">
-          <summary className="no-drag inline-flex min-h-7 cursor-pointer items-center">{callers(plan.workflows.length)}</summary>
+          <summary className="disclose no-drag inline-flex min-h-7 cursor-pointer items-center">{callers(plan.workflows.length)}</summary>
           <p className="mt-1 text-fog">{plan.workflows.join(', ')}</p>
         </details>
       ) : null}
@@ -99,7 +97,12 @@ function PlanNotes({ plan }: { plan: Plan }) {
 export type PlanRequest = { load: () => Promise<Plan>; verb: string; intro?: ReactNode };
 
 /** Plans and runs in one go, for a change Undo can take back at once (Remove from one agent): no preview. */
-export const runNow = async (load: () => Promise<Plan>): Promise<ActionView> => bridge().api.applyPlan((await load()).id);
+/** Plan and apply in one go; a plan with nothing to do says why instead of applying nothing. */
+export const runNow = async (load: () => Promise<Plan>): Promise<ActionView> => {
+  const plan = await load();
+  if (runnable(plan) === 0) throw new Error(plan.ops.find((o) => o.kind === 'skip')?.reason ?? 'Nothing to change.');
+  return bridge().api.applyPlan(plan.id);
+};
 
 /**
  * Preview, then run: loads the plan and shows exactly what will change. Once it runs cleanly the dialog closes and

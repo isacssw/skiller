@@ -59,18 +59,19 @@ export function itemMeta(i: InboxItem): { kind: string; at: string | null } {
  * the deep check with its Approve summary (approving binds what you saw); `discard-draft` drops the draft; `open`: the
  * detail beside the list holds the action (an update's diff, a resubmit).
  */
-export type InboxAction = 'approve' | 'reject' | 'approve-draft' | 'discard-draft' | 'open';
+export type InboxAction = 'approve' | 'reject' | 'approve-draft' | 'discard-draft';
 
 export function itemActions(i: InboxItem): InboxAction[] {
   if (!i.act) return [];
   switch (i.kind) {
     case 'eval-draft': return ['approve-draft', 'discard-draft'];
-    case 'update': return ['open'];
-    case 'proposal': return i.why === 'review' ? ['approve', 'reject'] : ['open'];
+    // An update or a change asked of you opens from the row itself: no button that does the same.
+    case 'update': return [];
+    case 'proposal': return i.why === 'review' ? ['approve', 'reject'] : [];
   }
 }
 
-export const ACTION_WORD: Record<InboxAction, string> = { approve: 'Approve', reject: 'Reject', 'approve-draft': 'Approve…', 'discard-draft': 'Discard', open: 'Open' };
+export const ACTION_WORD: Record<InboxAction, string> = { approve: 'Approve', reject: 'Reject', 'approve-draft': 'Approve…', 'discard-draft': 'Discard' };
 
 /** What lands in the Inbox, said once under its title, with how many need you. */
 export function inboxSummary(count: number): string {

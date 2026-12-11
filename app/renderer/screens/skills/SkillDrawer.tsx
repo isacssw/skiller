@@ -269,9 +269,7 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onChanged }: { de
                     {action === 'remove' ? <Button size="sm" tone="ghost" disabled={removing !== undefined} onClick={() => remove(row)} data-testid="install-remove">{removing === row.dest ? 'Removing…' : 'Remove'}</Button> : null}
                   </span>
                 </div>
-                <div className={cx('selectable mt-0.5 text-[11px] break-all text-grave', row.state !== 'via' && 'font-mono')}>
-                  {row.state === 'via' ? row.note?.replace(/^loads it from /, 'from ') : tilde(ownCopy(row)?.realPath ?? row.path, home)}
-                </div>
+                {row.state === 'via' ? null : <div className="selectable mt-0.5 font-mono text-[11px] break-all text-grave">{tilde(ownCopy(row)?.realPath ?? row.path, home)}</div>}
                 {row.state !== 'via' && row.note ? <div className="mt-0.5 text-[11px] text-grave">{row.note}</div> : null}
                 {installHint(row) ? <div className="mt-0.5 text-[11px] text-grave" data-testid="install-hint">{installHint(row)}</div> : null}
                 {failed[row.label] ? <div className="mt-0.5 text-[11px] font-medium text-blood-hot">{failed[row.label]}</div> : null}
@@ -457,6 +455,7 @@ function DeleteDialog({ detail, home, onClose, onApplied }: { detail: SkillDetai
     let live = true;
     setPlan(undefined);
     setError(undefined);
+    setResult(undefined);
     api.planDelete({ name: detail.name, installs: true, source: what === 'delete' }).then((p) => { if (live) setPlan(p); }, (e: unknown) => { if (live) setError(errorText(e)); });
     return () => { live = false; };
   }, [api, detail.name, what]);

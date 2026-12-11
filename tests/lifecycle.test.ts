@@ -2,7 +2,7 @@
 // (in-app, draft, external editor), sync missing, resolve drift and clash, delete (installs versus source), undo,
 // partial failure with Retry failed, and files the plans don't name left exactly as they were.
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -447,5 +447,19 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     await api.undo(applied.id);
     assert.ok(lstatSync(join(home, '.agents/skills/tdd')).isSymbolicLink());
     assert.ok(existsSync(join(home, '.claude/skills/tdd/SKILL.md')), 'Undo puts both links back, and they resolve');
+  });
+
+  test('Remove from one agent takes a copied folder to the Trash, never the skill itself', async () => {
+    const copy = join(home, '.codex/skills/deslop');
+    cpSync(join(home, 'src/stack/skills/deslop'), copy, { recursive: true });
+    await api.scan();
+    const plan = await api.planDelete({ name: 'deslop', installs: true, source: false, dests: ['codex'] });
+    assert.deepEqual(opsOf(plan, home), ['Codex: trash ~/.codex/skills/deslop'], 'a copy of its own: it goes');
+    const applied = await api.applyPlan(plan.id);
+    assert.equal(applied.failed, 0);
+    assert.equal(existsSync(copy), false);
+    assert.ok(existsSync(join(home, 'src/stack/skills/deslop/SKILL.md')), 'the source is untouched');
+    await api.undo(applied.id);
+    assert.ok(existsSync(join(copy, 'SKILL.md')), 'Undo brings the copy back');
   });
 });
