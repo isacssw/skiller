@@ -2,12 +2,14 @@
 // SKILLER_HOME points the scan at another home folder (tests and verify drives use a fake one).
 // `--smoke` opens the window, waits for the first scan to show, then quits: 0 when it showed, 1 otherwise (CI).
 // macOS and Linux (an AppImage): the platform differences are the window frame, the updater's file and its swap.
-import { appendFileSync, mkdtempSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { appendFileSync, existsSync, mkdtempSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, ipcMain, nativeImage, net, shell } from 'electron';
 import { localFeed, releasesUrl, type AppUpdateView } from '../../src/app-updates.ts';
+import { detectApps, openCommand } from '../../src/engine/editors.logic.ts';
 import { createEngine } from '../../src/engine/index.ts';
 import { opensInBrowser } from '../../src/links.ts';
 import { homeTrashHost, type Host } from '../../src/engine/ops.ts';
@@ -35,17 +37,34 @@ const smoke = process.argv.includes('--smoke');
 if (smoke) app.setPath('userData', mkdtempSync(join(tmpdir(), 'skiller-smoke-')));
 
 /**
- * The engine's host. On your real home: the macOS Trash and your default app for a folder. On a fake home
- * (SKILLER_HOME, tests and drives): `<home>/.Trash`. SKILLER_OPEN_STUB names a file that records each folder the app
- * would open instead of opening it (verify drives).
+ * The engine's host. On your real home: the macOS Trash, and the apps on this Mac to open a folder in (editors.logic.ts).
+ * On a fake home (SKILLER_HOME, tests and drives): `<home>/.Trash`, and SKILLER_EDITORS (`cursor,vscode`) names the
+ * apps instead of looking. SKILLER_OPEN_STUB names a file that records `<app id>\t<folder>` for each folder the app
+ * would open, instead of opening it (verify drives).
  */
 // The account's own home from the user database: drives also set HOME to the fake one.
 const fakeHome = Boolean(process.env.SKILLER_HOME) && process.env.SKILLER_HOME !== userInfo().homedir;
 const openStub = process.env.SKILLER_OPEN_STUB;
+/** Each app's icon as a data URL, by its path: read once. */
+const appIcons = new Map<string, string | null>();
+const iconOf = async (path: string | null): Promise<string | null> => {
+  if (!path) return null;
+  if (!appIcons.has(path)) appIcons.set(path, await app.getFileIcon(path, { size: 'small' }).then((i) => (i.isEmpty() ? null : i.toDataURL()), () => null));
+  return appIcons.get(path) ?? null;
+};
 const host: Host = {
   trash: fakeHome ? homeTrashHost(home).trash : (path) => shell.trashItem(path),
-  openPath: async (path) => {
-    if (openStub) { appendFileSync(openStub, `${path}\n`); return; }
+  apps: async () => {
+    const found = detectApps({ platform: process.platform, userHome: userInfo().homedir, exists: existsSync, stub: fakeHome ? process.env.SKILLER_EDITORS : undefined });
+    return Promise.all(found.map(async (a) => ({ ...a, icon: await iconOf(a.path) })));
+  },
+  open: async (target, path) => {
+    if (openStub) { appendFileSync(openStub, `${target.id}\t${path}\n`); return; }
+    const command = openCommand(target, path);
+    if (command) {
+      await new Promise<void>((done, fail) => { execFile(command.file, command.args, (error) => (error ? fail(new Error(`Couldn't open ${target.name}.`)) : done())); });
+      return;
+    }
     const error = await shell.openPath(path);
     if (error) throw new Error(error);
   },

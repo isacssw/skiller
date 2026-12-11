@@ -13,12 +13,13 @@ import { isRecord, isString, readJsonOrNull } from '../lib/guards.ts';
 import { AGENTS, DEST_FOLDER, DEST_LABEL, DESTINATIONS, READS_FROM, type AgentDef, type Destination } from './agents.ts';
 import { fetchRepo, parseRepoAddress, SKILL_NAME, type Fetched } from './fetch.ts';
 import type { Provenance } from './model.ts';
+import { chooseApp } from './editors.logic.ts';
 import { inverse, lstatOrNull, runOp, type Host, type Trace } from './ops.ts';
 import { isYourCopy, isYours } from './records.ts';
 import { readLock, readSettings, skillerDir, sourcesDir, writeJsonAtomic, writeLock, writeSettings, writeTextAtomic, type Lock, type LockEntry } from './store.ts';
 import {
   TOOL_SKILL_KINDS,
-  type ActionView, type ClashCopy, type FetchResult, type FileChange, type InstallRow, type LibrarySkill, type Op, type OpResult, type Plan, type PlanKind, type PlannedOp, type Settings, type SkillDetail,
+  type ActionView, type ClashCopy, type EditorApp, type EditorsView, type FetchResult, type FileChange, type InstallRow, type LibrarySkill, type Op, type OpResult, type Plan, type PlanKind, type PlannedOp, type Settings, type SkillDetail,
 } from './types.ts';
 import { HERE, IS_MAC } from '../lib/platform.ts';
 
@@ -37,6 +38,13 @@ export type LifecycleContext = {
 type ActionRecord = Omit<ActionView, 'failed' | 'canUndo'> & { traces: (Trace | null)[]; lockBefore: Lock; settingsBefore: Settings };
 
 const HISTORY_MAX = 200;
+
+/** The app Open in used last: `<home>/.skiller/editor.json`, apart from settings.json so an Undo never changes it. */
+const editorFile = (home: string): string => join(skillerDir(home), 'editor.json');
+const readLastEditor = (home: string): string | null => {
+  const saved = readJsonOrNull(editorFile(home), isRecord);
+  return isString(saved?.app) ? saved.app : null;
+};
 
 const isActionRecord = (v: unknown): v is ActionRecord =>
   isRecord(v) && isString(v.id) && isString(v.at) && isString(v.kind) && isString(v.title) && Array.isArray(v.skills)
@@ -830,13 +838,21 @@ export function createLifecycle(ctx: LifecycleContext) {
     planAdd, planCreate, planSave, planEdit, planApplyDraft, planSync, planResolveDrift, planResolveClash, planDelete, planTeamCopy, planTeamApply, planFork,
     saveDraft,
 
-    openInEditor: async (name: string): Promise<{ opened: string }> => {
+    editors: async (): Promise<EditorsView> => {
+      const apps = await host.apps();
+      return { apps, chosen: chooseApp(apps, readLastEditor(home)).id };
+    },
+    openInEditor: async (name: string, appId?: string): Promise<{ opened: string; app: EditorApp }> => {
       const { skill, entry } = yours(name);
       const source = canonical(skill, entry);
       if (!source) throw new Error('No copy on disk.');
+      const apps = await host.apps();
+      const app = appId === undefined ? chooseApp(apps, readLastEditor(home)) : apps.find((a) => a.id === appId);
+      if (!app) throw new Error(`${String(appId)} isn't installed here.`);
       editorSnapshots.set(name, fileHashes(source));
-      await host.openPath(source);
-      return { opened: source };
+      await host.open(app, source);
+      writeJsonAtomic(editorFile(home), { version: 1, app: app.id });
+      return { opened: source, app };
     },
     editorChanges: async (name: string): Promise<{ files: FileChange[]; workflows: string[] }> => {
       const before = editorSnapshots.get(name);

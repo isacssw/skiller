@@ -23,6 +23,8 @@ export { usePopover } from './popover.ts';
 export { FileDiffs } from './FileDiffs.tsx';
 export { ProposalPanel, ProposeDialog } from './EditProposal.tsx';
 export { EditMenu } from './EditMenu.tsx';
+export { OpenInMenu } from './OpenInMenu.tsx';
+export { LOOK_EVERY_MS, sameChanges, stillLooking } from './open-in.logic.ts';
 export { runSkills } from './skill-roles.logic.ts';
 export { failedTasks, fixGoal, latestStep } from './edit-proposal.logic.ts';
 export { PlanDialog, PlanOps, PlanWarnings, runNow, type PlanRequest } from './PlanView.tsx';

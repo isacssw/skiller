@@ -6,6 +6,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
+import { detectApps } from '../src/engine/editors.logic.ts';
 import { createEngine } from '../src/engine/index.ts';
 import { cloneProblem, parseRepoAddress } from '../src/engine/fetch.ts';
 import type { Plan, SkillerApi } from '../src/engine/types.ts';
@@ -188,7 +189,8 @@ describe('create, edit, draft and the external editor', () => {
     home = newHome();
     makeFixtureHome(home);
     opened = [];
-    api = createEngine({ home, host: { trash: async () => { throw new Error('not in this test'); }, openPath: async (p) => { opened.push(p); } } });
+    const apps = detectApps({ platform: 'darwin', userHome: '/Users/you', exists: () => false, stub: 'zed,cursor,terminal' }).map((a) => ({ ...a, icon: null }));
+    api = createEngine({ home, host: { trash: async () => { throw new Error('not in this test'); }, apps: async () => apps, open: async (app, p) => { opened.push(`${app.id}\t${p}`); } } });
   });
 
   test('the first create asks where new skills live; the answer is remembered', async () => {
@@ -262,9 +264,23 @@ describe('create, edit, draft and the external editor', () => {
     assert.equal((await api.skillDetail('write-a-prd')).draft, null);
   });
 
+  test('Open in: the first editor until one is picked, then the last one used; an app not here is refused', async () => {
+    assert.deepEqual(await api.editors().then((v) => [v.apps.map((a) => a.id), v.chosen]), [['cursor', 'zed', 'terminal', 'finder'], 'cursor']);
+    const first = await api.openInEditor('write-a-prd');
+    assert.equal(first.app.name, 'Cursor');
+    await api.openInEditor('write-a-prd', 'terminal');
+    assert.equal((await api.editors()).chosen, 'terminal');
+    assert.deepEqual(opened, [`cursor\t${first.opened}`, `terminal\t${first.opened}`]);
+    await assert.rejects(api.openInEditor('write-a-prd', 'xcode'), /xcode isn't installed here/);
+    // A restart: a new engine on the same home still opens the last one used.
+    const again = createEngine({ home, host: { trash: async () => {}, apps: async () => [{ id: 'terminal', name: 'Terminal', kind: 'terminal', path: null, icon: null }, { id: 'finder', name: 'Finder', kind: 'files', path: null, icon: null }], open: async () => {} } });
+    assert.equal((await again.editors()).chosen, 'terminal');
+    opened.length = 0;
+  });
+
   test('Open in editor opens the folder through the host; on return Skiller lists the changed files', async () => {
-    const { opened: dir } = await api.openInEditor('write-a-prd');
-    assert.deepEqual(opened, [dir]);
+    const { opened: dir } = await api.openInEditor('write-a-prd', 'zed');
+    assert.deepEqual(opened, [`zed\t${dir}`]);
     writeFileSync(join(dir, 'references/prd.md'), '# PRD template\n\n- Problem\n');
     writeFileSync(join(dir, 'references/checklist.md'), '- [ ] Done\n');
     const changes = await api.editorChanges('write-a-prd');

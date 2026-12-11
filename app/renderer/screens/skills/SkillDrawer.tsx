@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Agent, Copy, ScanResult, Skill } from '../../../../src/core/types.ts';
-import type { ActionView, EditProposalView, EvalsView, FileChange, InstallRow, Plan, SkillDetail, SkillEvidence, TeamView } from '../../../../src/engine/types.ts';
+import type { ActionView, EditorApp, EditProposalView, EvalsView, FileChange, InstallRow, Plan, SkillDetail, SkillEvidence, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import { Button, Dialog, DrawerClose, InfoTip, PlanOps, PlanWarnings, ProposalPanel, ProposeDialog, Segmented, SkillsTouch, StateMark, useDrawerFocus, Eyebrow, Input, Select, Tabs, Tile, cx, diffLines, errorText, runNow, tilde, day, when, type DiffLine, type PlanRequest } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { CheckTab } from './CheckTab.tsx';
 import { isCoding } from '../../ui/index.ts';
+import { LOOK_EVERY_MS, OpenInMenu, sameChanges, stillLooking } from '../../ui/index.ts';
 import { ShareDialog } from './ShareDialog.tsx';
 import { blurb, body, failedTargets, drawerLayout, drawerWide, type DrawerLayout, installAction, installHint, mapTabLine, skillChecks, stateWord, suiteEvidenceLine } from './skills.logic.ts';
 import { shareOff } from './team.logic.ts';
@@ -489,7 +490,7 @@ function DeleteDialog({ detail, home, onClose, onApplied }: { detail: SkillDetai
 
 // --- Content
 
-function ContentTab({ detail, home, initialEdit, evidence, onEvals, onCheck, onPlan, onApplied, onUndo, onProposal, onChanged }: {
+function ContentTab({ detail, initialEdit, evidence, onEvals, onCheck, onPlan, onApplied, onUndo, onProposal, onChanged }: {
   detail: SkillDetail; home: string; initialEdit: boolean; evidence: SkillEvidence | undefined; onEvals: (open: EvalOpen) => void; onCheck: () => void; onPlan: (r: PlanRequest) => void;
   onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void; onChanged: () => void;
   /** Where the proposal shown here is, each time that changes: the drawer widens for it. */
@@ -498,7 +499,7 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onCheck, onP
   const [editing, setEditing] = useState(initialEdit && !detail.readOnly);
   const [text, setText] = useState(detail.draft ?? detail.content);
   const [preview, setPreview] = useState(false);
-  const [opened, setOpened] = useState<string>();
+  const [opened, setOpened] = useState<{ app: string; at: number }>();
   const [changes, setChanges] = useState<{ files: FileChange[]; workflows: string[] }>();
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState<string>();
@@ -528,19 +529,32 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onCheck, onP
   const valid = checks.every((c) => c.ok);
   const dirty = text !== (detail.draft ?? detail.content);
 
+  // After Open in: Skiller looks for changed files when the window gets focus again, and every few seconds while it
+  // has focus, for a few minutes. Nothing shows until a file has changed.
+  const seen = useRef<FileChange[]>(undefined);
+  const changedRef = useRef(onChanged);
+  changedRef.current = onChanged;
   const lookForChanges = useCallback(() => {
-    api.editorChanges(detail.name).then((c) => { setChanges(c); if (c.files.length > 0) onChanged(); }, (e: unknown) => setError(errorText(e)));
-  }, [api, detail.name, onChanged]);
-  // Back from the editor: the window gets focus again.
+    api.editorChanges(detail.name).then((c) => {
+      if (c.files.length === 0 || sameChanges(seen.current, c.files)) return;
+      seen.current = c.files;
+      setChanges(c);
+      changedRef.current();
+    }, () => {});
+  }, [api, detail.name]);
   useEffect(() => {
     if (!opened) return;
     window.addEventListener('focus', lookForChanges);
-    return () => window.removeEventListener('focus', lookForChanges);
+    const timer = window.setInterval(() => {
+      if (!stillLooking(opened.at, Date.now())) window.clearInterval(timer);
+      else if (document.hasFocus()) lookForChanges();
+    }, LOOK_EVERY_MS);
+    return () => { window.removeEventListener('focus', lookForChanges); window.clearInterval(timer); };
   }, [opened, lookForChanges]);
 
-  const openEditor = () => {
+  const openEditor = (app: EditorApp) => {
     setError(undefined);
-    api.openInEditor(detail.name).then((r) => { setOpened(r.opened); setChanges(undefined); }, (e: unknown) => setError(errorText(e)));
+    api.openInEditor(detail.name, app.id).then((r) => { seen.current = undefined; setOpened({ app: r.app.name, at: Date.now() }); setChanges(undefined); }, (e: unknown) => setError(errorText(e)));
   };
   const save = () => {
     setError(undefined);
@@ -558,7 +572,7 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onCheck, onP
       {detail.imported ? <p className="text-xs text-fog">Imported from {detail.sourceLabel}: edits save as a draft, then Apply locally.</p> : null}
       <div className="flex flex-wrap gap-2">
         {!editing && !detail.readOnly ? <Button size="sm" onClick={() => { setText(detail.draft ?? detail.content); setEditing(true); }}>Edit SKILL.md</Button> : null}
-        {detail.source && !detail.readOnly ? <Button size="sm" tone="ghost" onClick={openEditor}>Open in editor</Button> : null}
+        {detail.source && !detail.readOnly ? <OpenInMenu onOpen={openEditor} /> : null}
         {detail.draft !== null ? <Button size="sm" tone="primary" onClick={() => onPlan({ verb: 'Apply locally', load: () => api.planApplyDraft(detail.name) })}>Apply locally</Button> : null}
         {canPropose && !editing ? <Button size="sm" onClick={() => setProposing(true)} title="You approve the diff first.">Ask the agent to improve…</Button> : null}
       </div>
@@ -575,19 +589,12 @@ function ContentTab({ detail, home, initialEdit, evidence, onEvals, onCheck, onP
       ) : null}
       {detail.draft !== null && !editing ? <p className="text-xs text-fog" data-testid="draft-pending">A draft is waiting.</p> : null}
       {error ? <p role="alert" className="text-xs font-medium text-blood-hot">{error}</p> : null}
-      {opened ? (
-        <Tile className="space-y-2 text-xs" role="region" aria-label="Open in editor">
-          <p className="text-fog">Opened {tilde(opened, home)} in your editor. When you're back, Skiller shows what changed.</p>
-          <Button size="sm" onClick={lookForChanges}>Show changes</Button>
-          {changes ? (
-            changes.files.length === 0 ? <p className="text-grave" data-testid="editor-changes">No files changed yet.</p> : (
-              <div data-testid="editor-changes">
-                <p className="font-medium text-bone">{changes.files.length === 1 ? '1 file changed' : `${changes.files.length} files changed`}:</p>
-                <ul>{changes.files.map((f) => <li key={f.path} className="text-fog">{f.path} <span className="text-grave">({f.change})</span></li>)}</ul>
-                {changes.workflows.length > 0 ? <p className="mt-1 text-fog">Called by {changes.workflows.join(', ')}</p> : null}
-              </div>
-            )
-          ) : null}
+      {opened && !changes ? <p className="text-xs text-grave" data-testid="opened-in">Opened in {opened.app}.</p> : null}
+      {changes ? (
+        <Tile className="space-y-1 text-xs" role="region" aria-label="Editor changes" data-testid="editor-changes">
+          <p className="font-medium text-bone">{changes.files.length === 1 ? '1 file changed' : `${changes.files.length} files changed`}</p>
+          <ul>{changes.files.map((f) => <li key={f.path} className="text-fog">{f.path} <span className="text-grave">({f.change})</span></li>)}</ul>
+          {changes.workflows.length > 0 ? <p className="text-fog">Called by {changes.workflows.join(', ')}</p> : null}
         </Tile>
       ) : null}
       {editing ? (
