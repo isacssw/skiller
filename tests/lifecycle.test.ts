@@ -488,6 +488,8 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     const link = join(home, '.claude/skills/brk');
     assert.equal(existsSync(link), false, 'the link is broken');
     await api.scan();
+    const one = await api.planDelete({ name: 'brk', installs: true, source: false, dests: ['claude-code'] });
+    assert.equal(one.ops.find((o) => 'path' in o && o.path === link)?.kind, 'unlink', 'from that one agent too');
     const plan = await api.planDelete({ name: 'brk', installs: true, source: false });
     assert.equal(plan.ops.find((o) => 'path' in o && o.path === link)?.kind, 'unlink', 'a broken link to where the skill was goes');
     await api.applyPlan(plan.id);
