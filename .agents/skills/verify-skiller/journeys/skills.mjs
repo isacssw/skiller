@@ -357,7 +357,7 @@ export default async ({ page, assert, shot, run }) => {
   await detail.getByRole('button', { name: 'Delete…' }).click();
   await assert.visible(del.getByText(/^Move ~\/.+ to the Trash$/), 'Delete everywhere can trash its source too: the plan names it');
   await assert.visible(del.getByTestId('plan-repo').getByText(/is in the git repo ~\/.+\. It shows there as deleted/), 'it says the source is in a git repo, where it shows as deleted');
-  await assert.visible(del.getByTestId('plan-workflows').getByText("1 skill calls it and won't find it."), 'and that bald-mode, which calls it, loses it');
+  await assert.visible(del.getByTestId('plan-workflows').getByText('1 skill calls it. It breaks in the agents that lose it.'), 'and that bald-mode, which calls it, loses it');
   await shot('delete-foreign');
   await del.getByRole('button', { name: 'Cancel' }).click();
 

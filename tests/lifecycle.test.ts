@@ -503,4 +503,10 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     rmSync(copy, { recursive: true });
     await api.scan();
   });
+
+  test('Removing a skill from one agent names its callers: that agent loses it though another still loads it', async () => {
+    const plan = await api.planDelete({ name: 'architect', installs: true, source: false, dests: ['claude-code'] });
+    assert.ok(plan.ops.some((o) => o.kind === 'unlink'), 'Claude Code\'s link goes');
+    assert.ok(plan.workflows.includes('bald-mode'), 'bald-mode calls architect, and Claude Code loses it');
+  });
 });

@@ -597,10 +597,13 @@ export function createLifecycle(ctx: LifecycleContext) {
         && READS_FROM[a.agent].some((d) => d !== a.agent && picked.has(d)));
       if (readers.length > 0) riders.push(`${readers.map((a) => a.label).join(' and ')} ${readers.length === 1 ? 'reads' : 'read'} it from there, so ${readers.length === 1 ? 'it stops' : 'they stop'} too.`);
     }
+    const loads = (agent: keyof typeof READS_FROM, from: { agent: Destination }[]): boolean => from.some((i) => READS_FROM[agent].includes(i.agent));
+    const before = copies.flatMap((c) => c.installs.filter((i) => i.kind === 'user'));
+    const stops = agentsInUse(scan).some((a) => loads(a.agent, before) && !loads(a.agent, left));
     if (!source && left.length === 0 && !entry) riders.push('No agent will load it, so it leaves Skiller\'s list. Undo brings it back.');
     return plan('delete', source ? `Delete ${name}` : labels ? `Remove ${name} from ${labels}` : `Remove ${name} from every agent`, [name], ops, {
-      // Callers break only where no agent loads it any more.
-      workflows: source || left.length === 0 ? ctx.workflowsUsing(name) : [],
+      // Callers lose it wherever an agent stops loading it: agents read different folders.
+      workflows: source || stops ? ctx.workflowsUsing(name) : [],
       notes: [...(kept ? [`The skill stays in ${tilde(kept)}.`] : []), ...through, ...riders],
       repos,
       ...(source ? {} : { select: name }),
