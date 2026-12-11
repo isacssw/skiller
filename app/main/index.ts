@@ -3,20 +3,22 @@
 // `--smoke` opens the window, waits for the first scan to show, then quits: 0 when it showed, 1 otherwise (CI).
 // macOS and Linux (an AppImage): the platform differences are the window frame, the updater's file and its swap.
 import { execFile } from 'node:child_process';
-import { appendFileSync, existsSync, mkdtempSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, ipcMain, nativeImage, net, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, net, Notification, shell } from 'electron';
 import { localFeed, releasesUrl, type AppUpdateView } from '../../src/app-updates.ts';
 import { detectApps, openCommand } from '../../src/engine/editors.logic.ts';
 import { createEngine } from '../../src/engine/index.ts';
 import { opensInBrowser } from '../../src/links.ts';
 import { homeTrashHost, type Host } from '../../src/engine/ops.ts';
+import { writeJsonAtomic } from '../../src/engine/store.ts';
 import { CHANNELS } from '../bridge.ts';
 import { createAppUpdater } from './app-updater.ts';
 import { appImageEnvFixes } from './appimage-env.logic.ts';
 import { registerApi } from './router.ts';
+import { createUpdateNotificationTracker, NO_NOTICES, readNoticeState, type UpdateNoticeState } from './update-notifications.logic.ts';
 
 const outDir = fileURLToPath(new URL('..', import.meta.url));
 /** assets/brand sits beside app/ in the checkout and in the packaged app folder (electron-builder.yml `files`). */
@@ -81,7 +83,42 @@ engine.followTeam(() => {
 const feed = localFeed(process.env.SKILLER_UPDATES_FEED);
 
 let window: BrowserWindow | null = null;
+
+// Update notices: what was told and dismissed, in the app's own userData folder (not ~/.skiller), so a check every
+// 6 hours never repeats a notification and a dismissed card stays dismissed.
+const noticesPath = join(app.getPath('userData'), 'update-notices.json');
+const readNotices = (): UpdateNoticeState => {
+  try { return readNoticeState(JSON.parse(readFileSync(noticesPath, 'utf8'))); } catch { return NO_NOTICES; }
+};
+const saveNotices = (patch: Partial<UpdateNoticeState>): void => {
+  try { writeJsonAtomic(noticesPath, { ...readNotices(), ...patch }); } catch (error) { console.error('[skiller] could not save update notices:', error); }
+};
+const notifier = createUpdateNotificationTracker({ getNotified: () => readNotices().notified, setNotified: (version) => saveNotices({ notified: version }) });
+const windowFocused = (): boolean => Boolean(window && !window.isDestroyed() && window.isVisible() && window.isFocused());
+/** Brings the window up on Settings › General, where About shows the update. */
+const openUpdates = (): void => {
+  if (!window || window.isDestroyed()) return;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+  window.webContents.send(CHANNELS.updateOpen);
+};
+// Electron drops a notification that nothing references before it's clicked.
+const shown = new Set<Notification>();
+const notify = (view: AppUpdateView): void => {
+  const plan = notifier.onUpdate(view, { windowFocused: windowFocused() });
+  if (!plan || !Notification.isSupported()) return;
+  const notification = new Notification({ title: plan.title, body: plan.body });
+  const done = (): void => { shown.delete(notification); };
+  notification.on('click', () => { done(); openUpdates(); });
+  notification.on('close', done);
+  notification.on('failed', (_event, error) => { done(); console.error('[skiller] could not show an update notification:', error); });
+  shown.add(notification);
+  notification.show();
+};
+
 const pushUpdate = (view: AppUpdateView): void => {
+  if (!smoke) notify(view);
   if (window && !window.isDestroyed()) window.webContents.send(CHANNELS.updateChanged, view);
 };
 
@@ -111,6 +148,8 @@ ipcMain.handle(CHANNELS.updateDownload, () => updater.download());
 ipcMain.handle(CHANNELS.updateCancel, () => updater.cancel());
 ipcMain.handle(CHANNELS.updateInstall, () => updater.install());
 ipcMain.handle(CHANNELS.updateOpenInstaller, () => updater.openInstaller());
+ipcMain.handle(CHANNELS.updateDismissed, () => readNotices().dismissed);
+ipcMain.handle(CHANNELS.updateDismiss, (_event, key: unknown) => { if (typeof key === 'string') saveNotices({ dismissed: key }); });
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({

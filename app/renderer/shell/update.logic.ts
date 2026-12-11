@@ -2,7 +2,7 @@
 import type { AppUpdateView } from '../../../src/app-updates.ts';
 import { MAC, type PlatformWords } from '../ui/platform.logic.ts';
 
-export type UpdateAction = 'check' | 'download' | 'cancel' | 'install' | 'openInstaller';
+type UpdateAction = 'check' | 'download' | 'cancel' | 'install' | 'openInstaller';
 
 export interface UpdateRow {
   /** One short line under the version. */
@@ -40,4 +40,55 @@ export function updateRow(view: AppUpdateView, w: PlatformWords = MAC): UpdateRo
       action: view.release && view.stage !== 'install' && view.stage !== 'check' ? { kind: 'download', label: 'Try again' } : { kind: 'check', label: 'Check again' },
     };
   }
+}
+
+/** The card a dismissal hides: one release in one state, so a download that finishes shows the card again. */
+export function noticeKey(view: AppUpdateView): string | null {
+  return view.state === 'available' || view.state === 'ready' ? `${view.state}:${view.release.version}` : null;
+}
+
+export interface UpdateNotice {
+  /** One short line: `Skiller 0.1.0-alpha.2 is out`. */
+  title: string;
+  /** A second line, only when the title isn't enough (progress, a hand install, an error). */
+  line?: string;
+  action?: UpdateRow['action'];
+  /** Offers Dismiss; `noticeKey` names what it hides. */
+  dismissible: boolean;
+}
+
+/**
+ * The sidebar card: a newer Skiller that's out, downloading or ready, and a failed download. None on Settings, where
+ * About shows the full row, nor once dismissed for that release and state.
+ */
+export function updateNotice(view: AppUpdateView, { dismissed, onSettings }: { dismissed: string | null; onSettings: boolean }, w: PlatformWords = MAC): UpdateNotice | null {
+  if (onSettings) return null;
+  const key = noticeKey(view);
+  if (key && key === dismissed) return null;
+  const row = updateRow(view, w);
+  switch (view.state) {
+    case 'available': return { title: `Skiller ${view.release.version} is out`, action: row.action, dismissible: true };
+    case 'ready': return {
+      title: `Skiller ${view.release.version} is ready`,
+      ...(view.install.kind === 'replace' ? {} : { line: row.line }),
+      action: row.action,
+      dismissible: true,
+    };
+    case 'downloading':
+    case 'verifying':
+    case 'installing': return { title: `Skiller ${view.release.version}`, line: row.line, action: row.action, dismissible: false };
+    case 'error': return row.tone === 'blood' ? { title: 'Update failed', line: row.line, action: row.action, dismissible: false } : null;
+    case 'unavailable':
+    case 'idle':
+    case 'checking':
+    case 'up-to-date':
+    case 'no-build': return null;
+  }
+}
+
+/** The dot on the sidebar's Settings while a newer Skiller waits there, and what it says to a screen reader. */
+export function settingsUpdateDot(view: AppUpdateView | undefined): string | null {
+  if (view?.state === 'available') return 'Update available';
+  if (view?.state === 'ready') return 'Update ready';
+  return null;
 }

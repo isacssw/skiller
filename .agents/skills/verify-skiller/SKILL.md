@@ -62,6 +62,7 @@ node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/veri
 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/compare.mjs --label after
 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/team.mjs --label after
 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/team-evals.mjs --label after
+VERIFY_UPDATES_FEED=http://127.0.0.1:47615/releases node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/updates.mjs --label after --app <older Skiller.app>   # setup in the journey's header
 VERIFY_TOUR=1 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/onboarding.mjs --label after
 VERIFY_VIEWPORT=960x600 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/layout.mjs --label after
 VERIFY_VIEWPORT=960x600 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/keyboard.mjs --label after

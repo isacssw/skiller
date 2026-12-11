@@ -137,6 +137,13 @@ const bridge: SkillerBridge = {
       ipcRenderer.on(CHANNELS.updateChanged, handler);
       return () => { ipcRenderer.removeListener(CHANNELS.updateChanged, handler); };
     },
+    dismissed: () => ipcRenderer.invoke(CHANNELS.updateDismissed),
+    dismiss: (key) => ipcRenderer.invoke(CHANNELS.updateDismiss, key),
+    onOpen: (listener) => {
+      const handler = () => listener();
+      ipcRenderer.on(CHANNELS.updateOpen, handler);
+      return () => { ipcRenderer.removeListener(CHANNELS.updateOpen, handler); };
+    },
   },
 };
 

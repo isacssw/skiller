@@ -114,6 +114,8 @@ const APP = {
     // Mac, so a real T3 Code never decides what the tour shows.
     ...(process.env.VERIFY_TOUR === '1' ? { SKILLER_T3: path.join(run.dir, 't3-stand-in/t3') } : {}),
     ...(GIVEN_HOME ? { HOME: REAL_HOME } : {}),
+    // VERIFY_UPDATES_FEED: a releases list on 127.0.0.1 (journeys/updates.mjs), so the updater finds a newer release.
+    ...(process.env.VERIFY_UPDATES_FEED ? { SKILLER_UPDATES_FEED: process.env.VERIFY_UPDATES_FEED } : {}),
   }),
 
   scratch: ['user-data', 'home'],
