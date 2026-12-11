@@ -3,7 +3,7 @@ import type { EvalSuite, EvalTask, RubricCriterion, SuiteContent } from '../../.
 import type { ApprovalSummary, StudioView, TestPlanView, TestView } from '../../../../src/engine/types.ts';
 import type { WaitingQuestion } from '../../../../src/engine/agent/backend.ts';
 import { bridge } from '../../bridge.ts';
-import { Badge, Button, Dialog, Eyebrow, InfoTip, Input, Markdown, PageHeader, Segmented, SkillsTouch, StateMark, TextArea, Tile, cx, latestStep } from '../../ui/index.ts';
+import { Badge, Button, Dialog, Eyebrow, InfoTip, Input, Markdown, PageHeader, Segmented, SkillsTouch, StateMark, TextArea, Tile, Working, cx, latestStep } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import {
   CHECK_LABEL, TEST_DRAFT_HELP, agentName, approvalCheckLines, qaProofLine, applyEdit, clock, contentOf, conversationText, draftMilestones, duration, fixtureLine, limitsLine, money, passPolicyLine, rubricCount, testRepoLines,
@@ -27,17 +27,18 @@ function useNow(ticking: boolean): number {
 }
 
 /** How long the agent's current turn has run, and what it is doing now: "3:05 · Read SKILL.md". `clockOnly`: just the time. */
-function Working({ agent, clockOnly }: { agent: StudioView['agent']; clockOnly?: boolean }) {
+function AgentWorking({ agent, clockOnly }: { agent: StudioView['agent']; clockOnly?: boolean }) {
   const working = agent.status === 'running';
   const now = useNow(working);
   const started = turnStartedAt(agent);
   const step = clockOnly ? null : latestStep(agent);
-  return (
+  const line = (
     <span data-testid="agent-working">
       {started !== null ? <span className="tabular-nums">{clock(now - started)}</span> : 'Starting…'}
       {started !== null && !clockOnly ? <> · {step ?? 'working'}</> : null}
     </span>
   );
+  return working ? <Working className="inline-flex">{line}</Working> : line;
 }
 
 /**
@@ -205,7 +206,7 @@ function DraftProgress({ view }: { view: StudioView }) {
               <li key={m.label} data-state={m.state} className={cx(m.state === 'done' ? 'text-fog' : m.state === 'now' ? 'font-medium text-bone' : 'text-grave')}>
                 <span aria-hidden className="inline-block w-5">{m.state === 'done' ? '✓' : m.state === 'now' ? '▸' : '○'}</span>{m.label}
                 {m.log && a.link ? <span className="font-normal text-fog"> · <a href={a.link} target="_blank" rel="noreferrer" className="text-bone underline underline-offset-2" data-testid="live-log">live log ↗</a></span> : null}
-                {m.state === 'now' ? <span className="font-normal text-fog"> · <Working agent={a} clockOnly={m.label.startsWith('Writing')} /></span> : null}
+                {m.state === 'now' ? <span className="font-normal text-fog"> · <AgentWorking agent={a} clockOnly={m.label.startsWith('Writing')} /></span> : null}
               </li>
             ))}
           </ol>
@@ -249,10 +250,10 @@ function AgentPane({ view, onHide, onAnswer, onAsk, onEnd }: {
         {a.live ? (
           <li className="rounded-xl border border-line px-3 py-2 text-sm text-fog">
             {a.live.reply ? <Markdown text={conversationText({ role: 'assistant', text: a.live.reply }).text} /> : null}
-            {a.status === 'waiting' ? null : <p className="text-xs text-grave"><Working agent={a} /></p>}
+            {a.status === 'waiting' ? null : <p className="text-xs text-grave"><AgentWorking agent={a} /></p>}
           </li>
         ) : null}
- {!a.live && a.status === 'running' ? <li className="rounded-xl border border-line px-3 py-2 text-xs text-grave"><Working agent={a} /></li> : null}
+ {!a.live && a.status === 'running' ? <li className="rounded-xl border border-line px-3 py-2 text-xs text-grave"><AgentWorking agent={a} /></li> : null}
         {a.error ? <li role="alert" className="text-sm font-medium text-blood-hot">{a.error}</li> : null}
       </ol>
       {a.waiting.map((w) => <QuestionCard key={w.requestId} waiting={w} onAnswer={onAnswer} />)}
