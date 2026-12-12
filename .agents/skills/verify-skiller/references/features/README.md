@@ -1,9 +1,9 @@
 # Skiller journeys
 
 - [Skills home and shell](home.md) covers filters, quick jump, navigation and Settings.
-- [Installed copies](skill-map.md) covers agents, source and drift.
+- [Calls and installed copies](calls.md) covers the Calls line, agents, source and drift.
 - [Skills lifecycle](skills.md) covers writes, previews, failures and Undo.
-- [Does your agent use it?](check.md) covers the quick check and Fix it.
-- [Does it do the job?](evals.md) covers tasks and Tests in the sidebar.
-- [Results](scores.md) covers run history, comparison and transcripts.
+- [Does your agent use it?](check.md) covers the quick test (level 1 of the Test tab) and Fix it.
+- [Does it do the job?](work-test.md) covers the three tasks (level 2 of the Test tab) in the drawer.
+- [Tests and results](tests.md) covers the Tests place, the full-width result, Cancel and history.
 - [Team](team.md) covers pairing, sharing, reviews and offline use.

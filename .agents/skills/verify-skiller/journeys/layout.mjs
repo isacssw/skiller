@@ -148,7 +148,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await openCheck(page, 'bald-mode');
     await snap('01-test');
     await page.getByRole('button', { name: 'Test the work' }).click();
-    await page.getByText(/Done when/i).first().waitFor({ timeout: 30000 });
+    await page.getByTestId('work-test').getByLabel('Task 1 done when').waitFor({ timeout: 30000 });
     await snap('01-tasks');
     await page.keyboard.press('Escape');
 
@@ -184,8 +184,8 @@ export default async ({ page, assert, shot, run, log }) => {
       await step('tests', async () => {
         await openTests(page);
         await snap('06-tests');
-        await page.locator('[data-run]').first().click();
-        await page.getByTestId('run-status').waitFor();
+        await page.getByRole('region', { name: 'History' }).locator('[data-history^="job:"] [data-row-open]').first().click();
+        await page.getByTestId('result-line').waitFor();
         await snap('07-result');
       });
       await step('inbox', async () => { await nav('Skills').click(); await page.getByTestId('inbox-strip').click(); await settle(); await page.getByTestId('inbox-item').first().click(); await snap('08-inbox'); });
