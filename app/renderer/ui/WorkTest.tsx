@@ -12,7 +12,7 @@ import { InfoTip } from './InfoTip.tsx';
 import { Input } from './Input.tsx';
 import { TextArea } from './TextArea.tsx';
 import { Working } from './Working.tsx';
-import { capLine, chatLines, doneLine, isDirty, modeWord, progressLine, runLabel, runOff, taskInputs, taskMark, vsLine, whereLine, WORK_NAME } from './work-test.logic.ts';
+import { capLine, chatLines, doneLine, fixOffered, isDirty, modeWord, progressLine, runLabel, runOff, taskInputs, taskMark, vsLine, whereLine, WORK_NAME } from './work-test.logic.ts';
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave', up: 'text-bone', down: 'text-blood-hot', same: 'text-fog' } as const;
 
@@ -22,9 +22,13 @@ const seen = new Map<string, WorkTestView>();
 /**
  * @public Rendered in the skill drawer by its own change; exported now so both share one contract.
  * A skill's work test. `onRun` gets a run's id when one starts and when a result is opened, so the host can show
- * the run full width. `suiteId` picks a suite other than the skill's own.
+ * the run full width. `suiteId` picks a suite other than the skill's own. `onFix` opens the fix dialog on a run whose
+ * tasks are not all done, in the drawer; left out where the skill can't be edited or a fix is already open.
+ * `revision` changes when the skill does (a fix applied, an Undo): the test is read again, never run again by itself.
  */
-export function WorkTest({ name, onRun, suiteId }: { name: string; onRun: (id: string) => void; suiteId?: string | undefined }) {
+export function WorkTest({ name, onRun, onFix, suiteId, revision }: {
+  name: string; onRun: (id: string) => void; onFix?: ((runId: string) => void) | undefined; suiteId?: string | undefined; revision?: string | undefined;
+}) {
   const api = bridge().api;
   const key = `${name}\n${suiteId ?? ''}`;
   const [view, setShown] = useState<WorkTestView | undefined>(() => seen.get(key));
@@ -38,7 +42,7 @@ export function WorkTest({ name, onRun, suiteId }: { name: string; onRun: (id: s
   const read = useCallback(() => {
     api.workTest(suiteId ? { skill: name, suiteId } : { skill: name }).then((v) => { setView(v); setError(undefined); }, (e: unknown) => setError(errorText(e)));
   }, [api, name, suiteId, setView]);
-  useEffect(read, [read]);
+  useEffect(read, [read, revision]);
   const live = view?.state === 'running' || view?.state === 'drafting';
   useEffect(() => {
     if (!live) return;
@@ -82,7 +86,7 @@ export function WorkTest({ name, onRun, suiteId }: { name: string; onRun: (id: s
         </div>
       ) : null}
 
-      {view.latest ? <Result result={view.latest} onOpen={onRun} main /> : null}
+      {view.latest ? <Result result={view.latest} onOpen={onRun} onFix={onFix && fixOffered(view.latest) && !view.running ? onFix : undefined} main /> : null}
       {view.without ? <Result result={view.without} onOpen={onRun} main={!view.latest} /> : null}
 
       {view.state === 'empty' ? (
@@ -98,12 +102,13 @@ export function WorkTest({ name, onRun, suiteId }: { name: string; onRun: (id: s
       {tasks.length > 0 ? (
         <ol className="space-y-3" aria-label="Tasks">
           {tasks.map((t, i) => (
-            <li key={t.id} className="space-y-1.5 rounded-xl border border-line p-3" data-task={t.id}>
-              <Input aria-label={`Task ${i + 1} title`} value={t.title} disabled={view.state !== 'ready'} onChange={(e) => change(i, { title: e.target.value })} />
-              <TextArea aria-label={`Task ${i + 1} prompt`} rows={2} value={t.prompt} disabled={view.state !== 'ready'} onChange={(e) => change(i, { prompt: e.target.value })} />
-              <label className="flex items-center gap-2 text-xs text-grave">
-                <span className="shrink-0">Done when</span>
-                <Input aria-label={`Task ${i + 1} done when`} value={t.doneWhen} disabled={view.state !== 'ready'} onChange={(e) => change(i, { doneWhen: e.target.value })} />
+            <li key={t.id} className="flex flex-col gap-1.5 rounded-xl border border-line p-3" data-task={t.id}>
+              <Input aria-label={`Task ${i + 1} title`} className="block w-full font-medium" value={t.title} disabled={view.state !== 'ready'} onChange={(e) => change(i, { title: e.target.value })} />
+              {/* As tall as its text: the whole prompt reads without scrolling. */}
+              <TextArea aria-label={`Task ${i + 1} prompt`} className="block min-h-16 w-full resize-none! field-sizing-content" rows={3} value={t.prompt} disabled={view.state !== 'ready'} onChange={(e) => change(i, { prompt: e.target.value })} />
+              <label className="flex items-start gap-2 text-xs text-grave">
+                <span className="shrink-0 pt-2">Done when</span>
+                <TextArea aria-label={`Task ${i + 1} done when`} className="min-w-0 flex-1 resize-none! field-sizing-content" rows={1} value={t.doneWhen} disabled={view.state !== 'ready'} onChange={(e) => change(i, { doneWhen: e.target.value })} />
               </label>
               <p className="text-[11px] text-grave">{whereLine(t)}</p>
             </li>
@@ -124,6 +129,8 @@ export function WorkTest({ name, onRun, suiteId }: { name: string; onRun: (id: s
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <Button tone="primary" disabled={busy || off !== null} title={off ?? capLine(view.cap)} onClick={() => start(false)} data-testid="work-run">{runLabel(view.cap)}</Button>
+            {/* After an edit (a fix applied, or by hand) the work test waits for you: it costs real agent time. */}
+            {view.latest?.edited && !view.running ? <span className="text-xs text-bone" data-testid="work-edited">Edited since. Run again</span> : null}
             <Button tone="ghost" disabled={busy || off !== null} title={off ?? `The same tasks with ${name} left out`} onClick={() => start(true)} data-testid="work-run-without">Without the skill</Button>
             <button type="button" className="no-drag ml-auto text-xs text-grave underline-offset-2 hover:text-bone hover:underline" aria-expanded={chat} onClick={() => setChat(!chat)} data-testid="work-chat-link">
               {chat ? 'Hide the chat' : 'Change them with the agent'}
@@ -139,18 +146,20 @@ export function WorkTest({ name, onRun, suiteId }: { name: string; onRun: (id: s
   );
 }
 
-function Result({ result: r, onOpen, main }: { result: WorkTestResult; onOpen: (id: string) => void; main: boolean }) {
+function Result({ result: r, onOpen, onFix, main }: { result: WorkTestResult; onOpen: (id: string) => void; onFix?: ((runId: string) => void) | undefined; main: boolean }) {
   const vs = vsLine(r);
   return (
     <div data-testid={`work-result-${r.mode}`} data-mode={r.mode}>
-      <div className="flex items-baseline gap-3">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className={cx('font-semibold tabular-nums', main ? 'text-3xl text-bone' : 'text-lg text-fog')} data-testid="work-score">{doneLine(r)}</span>
         <span className="text-xs text-grave">{modeWord(r.mode).toLowerCase()}</span>
         {vs ? <span className={cx('text-sm font-semibold', TONE[vs.tone])} data-testid="work-vs">{vs.text}</span> : null}
-        <Button size="sm" tone="ghost" className="ml-auto" onClick={() => onOpen(r.runId)}>Open</Button>
+        <span className="ml-auto flex shrink-0 gap-2">
+          {onFix ? <Button size="sm" tone="primary" onClick={() => onFix(r.runId)} data-testid="work-fix">Fix it</Button> : null}
+          <Button size="sm" tone="ghost" onClick={() => onOpen(r.runId)}>Open</Button>
+        </span>
       </div>
       {r.partial && r.note ? <p className="mt-1 text-xs text-fog">{r.note}</p> : null}
-      {r.edited && r.mode === 'with' ? <p className="mt-2 border-l-4 border-blood pl-2 text-xs text-bone" data-testid="work-edited">Edited since. Run again.</p> : null}
       {main ? (
         <ul className="mt-2 space-y-1">
           {r.tasks.map((t) => {

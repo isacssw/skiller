@@ -2,7 +2,7 @@
 // run", why Run is off, and the drafting chat without Skiller's briefs.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { capLine, chatLines, doneLine, isDirty, runLabel, runOff, vsLine } from '../app/renderer/ui/work-test.logic.ts';
+import { capLine, chatLines, doneLine, fixOffered, isDirty, runLabel, runOff, vsLine } from '../app/renderer/ui/work-test.logic.ts';
 import type { WorkTask, WorkTestView } from '../src/engine/types.ts';
 
 const cap = { tasks: 3, trials: 3, usd: 3, minutesEach: 10 };
@@ -24,6 +24,15 @@ test('a result reads "2/3 done", against the last run, or as a new baseline when
   assert.deepEqual(vsLine({ vsLast: { runId: 'r', number: 1, done: 3, of: 3, delta: -1 }, newBaseline: false }), { text: 'vs last run ▼ −1', tone: 'down' });
   assert.deepEqual(vsLine({ vsLast: null, newBaseline: true }), { text: 'tasks changed: new baseline', tone: 'same' });
   assert.equal(vsLine({ vsLast: null, newBaseline: false }), null);
+});
+
+test('Fix it shows on a result with the skill whose tasks are not all done, until the skill changes', () => {
+  const r = { mode: 'with' as const, done: 2, of: 3, edited: false };
+  assert.equal(fixOffered(r), true);
+  assert.equal(fixOffered({ ...r, done: 3 }), false, 'all done: nothing to fix');
+  assert.equal(fixOffered({ ...r, edited: true }), false, 'edited since: run it again first');
+  assert.equal(fixOffered({ ...r, mode: 'without' }), false, 'a run without the skill fixes nothing');
+  assert.equal(fixOffered({ ...r, done: 0, of: 0 }), false);
 });
 
 test('Run waits for saved edits, a run going, the agent, and says why it can\'t run here', () => {

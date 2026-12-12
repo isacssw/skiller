@@ -5,7 +5,7 @@ import test from 'node:test';
 import type { AppRelease, AppUpdatePhase, AppUpdateView } from '../src/app-updates.ts';
 import type { ActionView, PlannedOp } from '../src/engine/types.ts';
 import { diffCount, diffLines, diffParts } from '../app/renderer/ui/diff.logic.ts';
-import { approveBlock, canApprove, elapsed, failedTasks, fixGoal, latestStep, proposalBusy, proposalLine, proposalMilestones, skillRoles, workingLine, workingSince, skillPickerRows, backToRun } from '../app/renderer/ui/edit-proposal.logic.ts';
+import { approveBlock, canApprove, elapsed, failedTasks, fixGoal, latestStep, proposalBusy, proposalLine, proposalMilestones, skillRoles, workingLine, workingSince, skillPickerRows, BACK_TO_RESULT } from '../app/renderer/ui/edit-proposal.logic.ts';
 import { inboxBadge, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
@@ -516,7 +516,7 @@ test('the Ask dialog picks the skill from one list of rows, each with its role, 
     { skill: 'grill-me', role: '', chosen: false },
   ]);
   assert.equal(rows.filter((r) => r.chosen).length, 1, 'one chosen');
-  assert.equal(backToRun(6), '← Back to run #6');
+  assert.equal(BACK_TO_RESULT, '← Back to the result', 'no run number as a name');
 });
 
 test('only your skills show unless a kind of tool skill is turned on', () => {

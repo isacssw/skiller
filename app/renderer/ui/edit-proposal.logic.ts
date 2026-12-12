@@ -129,8 +129,8 @@ export function skillRoles(skills: string[], built: Pick<BuiltWorkflow, 'entry' 
 export const skillPickerRows = (skills: string[], roles: { skill: string; role: string }[], chosen: string): { skill: string; role: string; chosen: boolean }[] =>
   skills.map((skill) => ({ skill, role: roles.find((r) => r.skill === skill)?.role ?? '', chosen: skill === chosen }));
 
-/** The link back to the run a proposal was asked from. */
-export const backToRun = (number: number): string => `← Back to run #${number}`;
+/** The link back to the result a proposal was asked from. */
+export const BACK_TO_RESULT = '← Back to the result';
 
 /** The working mark on the agent's edit: who, and for how long ("Claude Code is working · 0:42"). */
 export const workingLine = (label: string, clock: string): string => `${label} is working · ${clock}`;

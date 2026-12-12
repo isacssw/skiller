@@ -48,6 +48,8 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
   const [error, setError] = useState<string>();
   // The agent's proposal is the work in front of you: the drawer widens for it and keeps that width until it closes.
   const [proposalOpen, setProposalOpen] = useState(false);
+  // Fix it, asked from Tests (`fixRun`) or from the work test's result here: CheckTab opens the one fix dialog.
+  const [fixAsk, setFixAsk] = useState<{ runId: string } | undefined>(fixRun ? { runId: fixRun } : undefined);
   const onProposal = useCallback((status: EditProposalView['status']) => setProposalOpen((wide) => drawerWide(wide, status)), []);
   // Only the first read of a skill picks its tab.
   const opened = useRef<string>(undefined);
@@ -65,6 +67,7 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
   useEffect(reload, [reload, scan]);
   const home = scan.home;
   const canResolveDrift = skill?.drift && skill.copies.some((c) => c.installs.some((i) => i.kind === 'user'));
+  const editable = !!detail && !builtIn && !detail.readOnly && !detail.imported;
   const unreadable = detail?.builtIn && detail.content === '' ? detail.readOnly : null;
 
   return (
@@ -115,8 +118,8 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
           {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} initialEdit={initialEdit ?? false} evidence={evidence} onTest={() => chooseTab('check')} onPlan={onPlan} onChanged={() => { reload(); onChanged(); }} /> : null}
           {testOpened ? (
             <div className="space-y-6" hidden={tab !== 'check'}>
-              <CheckTab name={name} editable={!!detail && !builtIn && !detail.readOnly && !detail.imported} fixRun={fixRun} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
-              <WorkTest name={name} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} />
+              <CheckTab name={name} editable={editable} fixRun={fixAsk} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
+              <WorkTest name={name} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} onFix={editable && !proposalOpen ? (runId) => setFixAsk({ runId }) : undefined} revision={skill?.copies[0]?.hash ?? ''} />
             </div>
           ) : null}
           {tab === 'installs' ? <InstallsTab detail={detail} skill={skill} home={home} onPlan={onPlan} onApplied={(a) => onApplied(a)} onResolve={setDialog} onChanged={() => { reload(); onChanged(); }} /> : null}

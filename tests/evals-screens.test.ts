@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import type { Workflow } from '../src/core/types.ts';
 import type { ScorePoint } from '../src/engine/model.ts';
 import type { CheckSummary, EvalsView, RunRow, RunView } from '../src/engine/types.ts';
-import { failuresFirst, historyRows, scoreChips, tasksDone, testSkill, testsSummary, vsLastRun, waitingDrafts } from '../app/renderer/screens/evals/evals.logic.ts';
+import { failuresFirst, fixWanted, historyRows, scoreChips, tasksDone, testSkill, testsSummary, vsLastRun, waitingDrafts } from '../app/renderer/screens/evals/evals.logic.ts';
 import { DRAFT_SIZES, draftTasks } from '../app/renderer/ui/draft-size.logic.ts';
 import { runSkills } from '../app/renderer/ui/skill-roles.logic.ts';
 
@@ -18,6 +18,15 @@ test('a result counts tasks done, a task being done when most of its tries passe
   assert.deepEqual(tasksDone(grid.slice(0, 3)), { done: 2, of: 3, text: '2/3 done' });
   assert.equal(tasksDone([row('x', ['errored', 'errored'])]).text, '0/1 done', 'a task whose tries all errored is not done');
   assert.deepEqual(failuresFirst(grid).map((r) => r.task), ['b', 'd', 'a', 'c'], 'not done first, then errored tries, then the rest in order');
+});
+
+test('a finished result offers Fix it whenever a task is not done: failed, errored or never ran', () => {
+  const done = row('a', ['pass', 'pass', 'fail']);
+  assert.equal(fixWanted(false, [done]), false);
+  assert.equal(fixWanted(false, [done, row('b', ['fail', 'fail', 'pass'])]), true);
+  assert.equal(fixWanted(false, [done, row('e', ['errored', 'errored'])]), true);
+  assert.equal(fixWanted(false, [done, row('n', ['not-run'])]), true);
+  assert.equal(fixWanted(true, [row('b', ['fail'])]), false, 'not while it runs');
 });
 
 test('vs last run counts tasks that flipped, and a change of tasks, agent or model starts a new baseline', () => {
