@@ -12,7 +12,7 @@ import { InfoTip } from './InfoTip.tsx';
 import { Input } from './Input.tsx';
 import { TextArea } from './TextArea.tsx';
 import { Working } from './Working.tsx';
-import { capLine, chatLines, doneLine, fixOffered, isDirty, modeWord, progressLine, runLabel, runOff, taskInputs, taskMark, vsLine, whereLine, WORK_NAME } from './work-test.logic.ts';
+import { capLine, chatLines, doneLine, fixOffered, isDirty, modeWord, progressLine, runLabel, runOff, taskInputs, taskMark, taskWhyLine, vsLine, whereLine, WORK_NAME } from './work-test.logic.ts';
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave', up: 'text-bone', down: 'text-blood-hot', same: 'text-fog' } as const;
 
@@ -128,7 +128,7 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision }: {
       {view.tasks.length > 0 ? (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Button tone="primary" disabled={busy || off !== null} title={off ?? capLine(view.cap)} onClick={() => start(false)} data-testid="work-run">{runLabel(view.cap)}</Button>
+            <Button tone="handle" disabled={busy || off !== null} title={off ?? capLine(view.cap)} onClick={() => start(false)} data-testid="work-run">{runLabel(view.cap)}</Button>
             {/* After an edit (a fix applied, or by hand) the work test waits for you: it costs real agent time. */}
             {view.latest?.edited && !view.running ? <span className="text-xs text-bone" data-testid="work-edited">Edited since. Run again</span> : null}
             <Button tone="ghost" disabled={busy || off !== null} title={off ?? `The same tasks with ${name} left out`} onClick={() => start(true)} data-testid="work-run-without">Without the skill</Button>
@@ -155,7 +155,7 @@ function Result({ result: r, onOpen, onFix, main }: { result: WorkTestResult; on
         <span className="text-xs text-grave">{modeWord(r.mode).toLowerCase()}</span>
         {vs ? <span className={cx('text-sm font-semibold', TONE[vs.tone])} data-testid="work-vs">{vs.text}</span> : null}
         <span className="ml-auto flex shrink-0 gap-2">
-          {onFix ? <Button size="sm" tone="primary" onClick={() => onFix(r.runId)} data-testid="work-fix">Fix it</Button> : null}
+          {onFix ? <Button size="sm" tone="handle" onClick={() => onFix(r.runId)} data-testid="work-fix">Fix it</Button> : null}
           <Button size="sm" tone="ghost" onClick={() => onOpen(r.runId)}>Open</Button>
         </span>
       </div>
@@ -167,7 +167,7 @@ function Result({ result: r, onOpen, onFix, main }: { result: WorkTestResult; on
             return (
               <li key={t.id} className="flex gap-2 text-xs" data-outcome={t.outcome}>
                 <span aria-hidden className={cx('w-3 shrink-0 font-semibold', TONE[m.tone])}>{m.glyph}</span>
-                <span className="min-w-0"><span className="text-bone">{t.title}</span>{t.why ? <span className="text-grave"> · {t.why}</span> : null}</span>
+                <span className="min-w-0"><span className="text-bone">{t.title}</span>{t.why ? <span className="text-grave"> · {taskWhyLine(t.why)}</span> : null}</span>
               </li>
             );
           })}

@@ -28,12 +28,15 @@ test('a result reads "2/3 done", against the last run, or as a new baseline that
 });
 
 test('Fix it shows on a result with the skill whose tasks are not all done, until the skill changes', () => {
-  const r = { mode: 'with' as const, done: 2, of: 3, edited: false };
+  const t = (outcome: 'pass' | 'fail' | 'errored' | 'not-run') => ({ id: outcome, title: outcome, outcome, why: null });
+  const r = { mode: 'with' as const, done: 2, of: 3, edited: false, tasks: [t('pass'), t('pass'), t('fail')] };
   assert.equal(fixOffered(r), true);
   assert.equal(fixOffered({ ...r, done: 3 }), false, 'all done: nothing to fix');
   assert.equal(fixOffered({ ...r, edited: true }), false, 'edited since: run it again first');
   assert.equal(fixOffered({ ...r, mode: 'without' }), false, 'a run without the skill fixes nothing');
-  assert.equal(fixOffered({ ...r, done: 0, of: 0 }), false);
+  assert.equal(fixOffered({ ...r, done: 0, of: 0, tasks: [] }), false);
+  assert.equal(fixOffered({ ...r, done: 1, tasks: [t('pass'), t('not-run'), t('not-run')] }), false, 'cancelled with nothing failed: nothing to fix');
+  assert.equal(fixOffered({ ...r, done: 0, tasks: [t('errored'), t('errored'), t('errored')] }), false, 'errors give the agent nothing to fix');
 });
 
 test('Run waits for saved edits, a run going, the agent, and says why it can\'t run here', () => {

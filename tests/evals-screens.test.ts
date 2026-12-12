@@ -37,8 +37,8 @@ test('vs last run counts tasks that flipped, and a change of tasks, agent or mod
   assert.equal(vsLastRun(comparable([flip('off-by-one', 'pass')]))?.text, 'vs last run ▲ +1');
   assert.equal(vsLastRun(comparable([flip('off-by-one', 'pass')]))?.tip, 'off-by-one: now done', 'the tip names the task');
   assert.equal(vsLastRun(comparable([flip('a', 'fail'), flip('b', 'fail')]))?.text, 'vs last run ▼ −2');
-  assert.equal(vsLastRun(comparable([flip('a', 'pass'), flip('b', 'fail')]))?.text, 'vs last run: 1 up, 1 down');
-  assert.equal(vsLastRun(comparable([]))?.text, 'vs last run: same');
+  assert.equal(vsLastRun(comparable([flip('a', 'pass'), flip('b', 'fail')]))?.text, 'vs last run = 1 up, 1 down');
+  assert.equal(vsLastRun(comparable([]))?.text, 'vs last run = same');
   const not = (reason: string): RunView['compare'] => ({ comparable: false, first: false, reason });
   assert.equal(vsLastRun(not('Not directly comparable: run #3 is a different cohort (suite v2).'))?.text, 'tasks changed: new baseline');
   assert.equal(vsLastRun(not('Not directly comparable: run #3 is a different cohort (model a → b).'))?.text, 'model changed: new baseline');

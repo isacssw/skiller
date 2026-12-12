@@ -90,7 +90,7 @@ function ResultLine({ run, going, done }: { run: RunView; going: boolean; done: 
     <p className="-mt-4 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-lg text-fog tabular-nums" data-testid="result-line">
       {ended ? <span className="font-semibold text-bone" data-testid="result-done">{done}</span>
         : <span className={cx('font-semibold', run.status === 'errored' ? 'text-blood-hot' : 'text-bone')} data-testid="result-status">{runStatusWord(run.status, run.partial)} · {done}</span>}
-      {vs ? (
+      {vs && ended ? (
         <span className="inline-flex items-center gap-1 text-sm" data-testid="result-vs" data-move={vs.glyph}>
           <span aria-hidden className="text-grave">·</span>
           <span className={vs.tone === 'blood' ? 'text-blood-hot' : vs.tone === 'bone' ? 'text-bone' : undefined}>{vs.text}</span>

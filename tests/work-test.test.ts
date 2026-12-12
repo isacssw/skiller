@@ -117,7 +117,7 @@ describe('a work test on a skill that is not about code', NEEDS_SANDBOX, () => {
     assert.ok(w);
     assert.equal(w.mode, 'without');
     assert.equal(`${w.done}/${w.of}`, '0/3');
-    for (const t of w.tasks) assert.match(t.why ?? '', /^Not done: /);
+    for (const t of w.tasks) assert.match(t.why?.kind === 'reason' ? t.why.text : '', /^Not done: /);
     assert.equal(done.latest?.mode, 'with', 'the with-the-skill result stays the latest one');
     const view = await engine.run(w.runId);
     assert.equal(view.manifest.without, true);
