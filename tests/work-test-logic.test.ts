@@ -14,7 +14,7 @@ const view = (patch: Partial<WorkTestView> = {}): WorkTestView => ({
 
 test('Run says what it approves and its cap: the tasks and the most it spends', () => {
   assert.equal(runLabel(cap), 'Run 3 tasks · ≤ $3');
-  assert.equal(runLabel({ ...cap, trials: 1, usd: 0.05 }), 'Run 1 task · ≤ $0.05');
+  assert.equal(runLabel({ ...cap, tasks: 1, trials: 3, usd: 0.05 }), 'Run 1 task · ≤ $0.05');
   assert.equal(capLine(cap), '≤ 10 min each · stops at $3 of agent spend');
 });
 

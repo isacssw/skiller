@@ -892,23 +892,34 @@ export function createEvals(ctx: EvalsContext) {
   const whyText = (w: TaskWhy | undefined): string | null =>
     !w ? null : w.kind === 'check' ? `${w.check}: ${w.detail}` : w.kind === 'reason' ? w.text : `${w.criterion}: ${w.score}/4`;
 
+  /** Tasks done in a run: a task counts when every try of it scheduled ran and passed. */
+  const tasksDone = (run: Run): number => {
+    const trials = trialsOf(run);
+    return [...new Set(run.manifest.scheduled.map((x) => x.task))].filter((task) => {
+      const tries = trials.filter((t) => t.task === task);
+      return tries.length === run.manifest.scheduled.filter((x) => x.task === task).length && tries.every((t) => t.outcome === 'pass');
+    }).length;
+  };
+
   /** One run as a work test's result; `runs` is every run of its suite, newest first. */
   const resultOf = (run: Run, runs: Run[], skill: string): WorkTestResult => {
     const suite = readSuite(home, run.manifest.suite.id, run.manifest.suite.version);
     const trials = trialsOf(run);
     const going = isGoing(run);
-    const done = trials.filter((t) => t.outcome === 'pass').length;
-    const of = run.manifest.scheduled.length;
+    const done = tasksDone(run);
+    const of = new Set(run.manifest.scheduled.map((x) => x.task)).size;
     const counts = !going && run.status === 'complete' && !run.partial;
     const prev = counts ? runs.find((r) => r.manifest.number < run.manifest.number && !isGoing(r) && r.status === 'complete' && !r.partial && modeOf(r) === modeOf(run)) ?? null : null;
     const same = prev !== null && prev.manifest.suite.digest === run.manifest.suite.digest;
-    const prevDone = same && prev ? trialsOf(prev).filter((t) => t.outcome === 'pass').length : 0;
+    const prevDone = same && prev ? tasksDone(prev) : 0;
     const tested = run.manifest.revisions[skill];
     return {
       runId: run.manifest.id, number: run.manifest.number, mode: modeOf(run), status: run.status, partial: run.partial || run.status === 'interrupted', note: run.note,
       done, of, errored: trials.filter((t) => t.outcome === 'errored').length,
       tasks: [...new Set(run.manifest.scheduled.map((x) => x.task))].map((task) => {
-        const t = trials.find((x) => x.task === task);
+        const tries = trials.filter((x) => x.task === task);
+        // One try that isn't done decides the task; all done, it's done.
+        const t = tries.find((x) => x.outcome !== 'pass') ?? tries[0];
         const outcome = t?.outcome ?? (going ? 'queued' : 'not-run');
         return {
           id: task, title: suite?.tasks.find((x) => x.id === task)?.title ?? task, outcome,
@@ -916,7 +927,7 @@ export function createEvals(ctx: EvalsContext) {
         };
       }),
       spendUsd: run.spendUsd, at: run.updatedAt,
-      vsLast: same && prev ? { runId: prev.manifest.id, number: prev.manifest.number, done: prevDone, of: prev.manifest.scheduled.length, delta: done - prevDone } : null,
+      vsLast: same && prev ? { runId: prev.manifest.id, number: prev.manifest.number, done: prevDone, of: new Set(prev.manifest.scheduled.map((x) => x.task)).size, delta: done - prevDone } : null,
       newBaseline: prev !== null && !same,
       edited: tested !== undefined && revisionNow(skill) !== tested,
     };
@@ -963,7 +974,7 @@ export function createEvals(ctx: EvalsContext) {
       running: goingRun ? resultOf(goingRun, runs, skill) : null,
       latest: (() => { const r = finished.find((x) => modeOf(x) === 'with'); return r ? resultOf(r, runs, skill) : null; })(),
       without: (() => { const r = finished.find((x) => modeOf(x) === 'without'); return r ? resultOf(r, runs, skill) : null; })(),
-      history: finished.toReversed().map((r) => ({ runId: r.manifest.id, number: r.manifest.number, mode: modeOf(r), done: trialsOf(r).filter((t) => t.outcome === 'pass').length, of: r.manifest.scheduled.length, at: r.updatedAt })),
+      history: finished.toReversed().map((r) => ({ runId: r.manifest.id, number: r.manifest.number, mode: modeOf(r), done: tasksDone(r), of: new Set(r.manifest.scheduled.map((x) => x.task)).size, at: r.updatedAt })),
     };
   };
 

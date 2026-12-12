@@ -123,10 +123,10 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             {d && view.before ? <span className="text-2xl font-semibold tabular-nums text-grave" data-testid="check-before">{score(view.before)} →</span> : null}
             <span className={cx('font-semibold tabular-nums', headline(view.last).complete ? 'text-4xl text-bone' : 'text-2xl text-blood-hot')} data-testid="check-score">{headline(view.last).text}</span>
+            {headline(view.last).complete ? <span className="text-sm text-fog">right</span> : null}
             {d && view.before ? (
               <span className={cx('text-sm font-semibold', d.tone === 'up' ? 'text-bone' : d.tone === 'down' ? 'text-blood-hot' : 'text-fog')} data-testid="check-delta" data-tone={d.tone}>vs last run {d.text}</span>
             ) : null}
-            {headline(view.last).complete ? <span className="text-sm text-fog">right</span> : null}
             {canFix && !drafting ? <Button className="ml-auto" tone="primary" disabled={busy} onClick={() => setFix({})} data-testid="check-improve">Fix it</Button> : null}
           </div>
           <p className="mt-1 text-sm text-fog" data-testid="check-split">{splitLine(view.last)}.</p>
