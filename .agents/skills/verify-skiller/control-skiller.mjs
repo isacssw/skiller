@@ -53,7 +53,7 @@ const GIVEN_HOME = (() => {
 // `--app <Skiller.app>`: drive that packaged app (its own executable, bundle and fixtures) instead of the unpacked build.
 const PACKAGED_APP = (() => {
   const i = process.argv.indexOf('--app');
-  return i >= 0 && process.argv[i + 1] ? path.resolve(process.argv[i + 1]) : null;
+  return i >= 0 && process.argv[i + 1] ? fs.realpathSync(process.argv[i + 1]) : null;
 })();
 
 const APP = {
@@ -339,6 +339,10 @@ async function doctor({ pre = false } = {}) {
     if (rev) add('build revision', rev === head, `running ${rev}, checkout ${head}${dirty ? ' (+ uncommitted edits)' : ''}`);
     if (APP.bundle) {
       const pk = packaged();
+      if (!pk) {
+        const binary = path.join(REPO, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron');
+        add('Electron', fs.existsSync(binary), fs.existsSync(binary) ? 'installed' : 'missing binary, run node node_modules/electron/install.js');
+      }
       const bundle = pk ? pk.bundle : path.join(REPO, APP.bundle);
       if (!fs.existsSync(bundle)) add('bundle', false, `${pk ? bundle : APP.bundle} missing, ${pk ? 'pnpm app:package' : 'build'} first`);
       else {

@@ -1,11 +1,11 @@
 // Nothing cut off: every main screen on the score-history fixture plus a loopback team server, with a check on each
-// view for any control, label, map node or chart cut by a box that clips (overflow hidden, or scrolling sideways) or
+// view for any control, label, or chart cut by a box that clips (overflow hidden, or scrolling sideways) or
 // by the window's right edge. Ellipses that carry the full text in a title are on purpose and allowed. Run it once per
 // window size: VERIFY_VIEWPORT=1440x900, 1200x760 and 960x600 (see SKILL.md). The scripted agent only.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { openCheck, openDeepChecks, openMap } from './nav.mjs';
+import { openCheck, openTests } from './nav.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const { makeScoreHistory } = await import(pathToFileURL(path.join(REPO, 'tests/fixture-home.ts')).href);
@@ -144,20 +144,13 @@ export default async ({ page, assert, shot, run, log }) => {
   try {
     await page.getByRole('button', { name: 'Rescan' }).click();
     await assert.visible(page.getByTestId('skills-strip'), 'Skills shows');
-    // The bug-fix bubble, as in the polish screenshots: the map with the entry selected.
-    await openMap(page, 'bald-mode/playbooks/bug-fix.md');
-    await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'bug-fix workflow');
-    await page.locator('[data-node="doc:bald-mode/playbooks/bug-fix.md"]').click();
-    await snap('bubble-selected');
+    await snap('01-solo');
+    await openCheck(page, 'bald-mode');
+    await snap('01-test');
+    await page.getByRole('button', { name: 'Test the work' }).click();
+    await page.getByText(/Done when/i).first().waitFor({ timeout: 30000 });
+    await snap('01-tasks');
     await page.keyboard.press('Escape');
-    await page.locator('[data-node="doc:bald-mode/playbooks/bug-fix.md"]').waitFor({ state: 'visible' });
-    // Keyboard focus ring on the entry (the widest ring).
-    await page.locator('[data-node="doc:bald-mode/playbooks/bug-fix.md"]').focus();
-    await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowLeft');
-    await snap('bubble-focus-ring');
-    await page.getByRole('button', { name: 'Fit' }).click();
-    await snap('bubble-fit');
-    await page.getByRole('button', { name: 'Fit' }).click();
 
     fs.mkdirSync(path.join(benHome, '.agents/skills/review-guide'), { recursive: true });
     fs.writeFileSync(path.join(benHome, '.agents/skills/review-guide/SKILL.md'), '---\nname: review-guide\ndescription: "How we review pull requests."\n---\n\n# review-guide\n\nRead the diff twice.\n');
@@ -174,9 +167,7 @@ export default async ({ page, assert, shot, run, log }) => {
         await snap('03-skills-drawer');
         await page.keyboard.press('Escape');
         await openCheck(page, 'architect'); await snap('03d-check-empty');
-        await page.getByRole('button', { name: 'Draft 6 prompts' }).click();
-        await page.getByTestId('check-run').waitFor({ timeout: 30000 }); await snap('03e-check-drafted');
-        await page.getByTestId('check-run').click();
+        await page.getByRole('button', { name: /^Test it/ }).click();
         await page.getByTestId('check-score').waitFor({ timeout: 60000 }); await snap('03f-check-score');
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('tab', { name: 'Folders' }).click();
@@ -190,21 +181,12 @@ export default async ({ page, assert, shot, run, log }) => {
         await page.getByRole('radiogroup', { name: 'Whose' }).getByRole('radio', { name: /^Yours/ }).click();
       });
       await step('add', async () => { await page.getByRole('button', { name: /Add skill/ }).first().click(); await snap('04-add-sheet'); await page.keyboard.press('Escape'); });
-      await step('workflows', async () => {
-        await openMap(page, 'bald-mode/playbooks/bug-fix.md');
-        await page.getByRole('heading', { name: 'bug-fix', level: 1 }).waitFor();
-        await snap('05-map');
-        await page.locator('summary', { hasText: 'Legend' }).click(); await snap('05c-workflows-legend'); await page.locator('summary', { hasText: 'Legend' }).click();
-        await page.locator('[data-node="doc:bald-mode/playbooks/bug-fix.md"]').click();
-        await snap('05b-workflows-selected');
-        if (await page.locator('summary', { hasText: 'Legend' }).isVisible()) { await page.locator('summary', { hasText: 'Legend' }).click(); await snap('05d-workflows-selected-legend'); await page.keyboard.press('Escape'); }
-        await page.keyboard.press('Escape');
-      });
-      await step('deep-checks', async () => { await openDeepChecks(page); await snap('06-deep-checks'); });
-      await step('studio', async () => {
-        await page.getByRole('region', { name: 'Your deep checks' }).locator('[data-suite]').filter({ hasText: 'bug-fix' }).first().getByRole('button').first().click();
-        await page.getByRole('region', { name: 'Deep check' }).waitFor({ timeout: 10000 });
-        await page.waitForTimeout(1500); await snap('07-deep-check-studio');
+      await step('tests', async () => {
+        await openTests(page);
+        await snap('06-tests');
+        await page.locator('[data-run]').first().click();
+        await page.getByTestId('run-status').waitFor();
+        await snap('07-result');
       });
       await step('inbox', async () => { await nav('Skills').click(); await page.getByTestId('inbox-strip').click(); await settle(); await page.getByTestId('inbox-item').first().click(); await snap('08-inbox'); });
       await step('settings', async () => {
@@ -218,9 +200,6 @@ export default async ({ page, assert, shot, run, log }) => {
     fs.writeFileSync(path.join(run.dir, 'clip-report.json'), JSON.stringify(report, null, 2));
     fs.writeFileSync(path.join(run.dir, 'hit-report.json'), JSON.stringify(hits, null, 2));
   }
-  const bubble = report.filter((r) => r.shot.includes('bubble') || r.shot.includes('05'));
-  const nodeCuts = bubble.flatMap((r) => r.cut.filter((c) => c.includes('data-node') || c.startsWith('g ') || c.includes('svg')));
-  assert.equal(nodeCuts.length, 0, `no map node is cut on the map (${nodeCuts.slice(0, 3).join(' | ')})`);
   const all = report.flatMap((r) => r.cut.map((c) => `${r.shot}: ${c}`));
   assert.equal(all.length, 0, `nothing is cut on any screen at any size (${all.length}: ${all.slice(0, 4).join(' | ')})`);
   const small = [...new Set(hits.flatMap((h) => h.small))];

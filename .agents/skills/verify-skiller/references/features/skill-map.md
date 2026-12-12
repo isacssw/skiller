@@ -10,7 +10,7 @@
 
 ## How to get to it (user POV)
 
-Open Skiller: Skills is the start screen (or ⌘K to a skill). Click a row for its detail; it opens on Content, with Check, Map (a skill that calls others), Installs and History. A focused list shows `Showing: …` with a ✕ (`Show all skills`).
+Open Skiller: Skills is the start screen (or ⌘K to a skill). Click a row for its detail; it has Skill, Test and Agents tabs. A focused list shows `Showing: …` with a ✕ (`Show all skills`).
 
 ## Driving it with control-skiller
 
