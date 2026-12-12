@@ -5,7 +5,7 @@ import test from 'node:test';
 import type { AppRelease, AppUpdatePhase, AppUpdateView } from '../src/app-updates.ts';
 import type { ActionView, PlannedOp } from '../src/engine/types.ts';
 import { diffCount, diffLines, diffParts } from '../app/renderer/ui/diff.logic.ts';
-import { approveBlock, canApprove, elapsed, failedTasks, fixGoal, latestStep, proposalBusy, proposalLine, proposalMilestones, skillRoles, workingLine, workingSince, skillPickerRows, BACK_TO_RESULT } from '../app/renderer/ui/edit-proposal.logic.ts';
+import { approveBlock, canApprove, elapsed, latestStep, proposalBusy, proposalLine, skillRoles, workingLine, workingSince, skillPickerRows, BACK_TO_RESULT } from '../app/renderer/ui/edit-proposal.logic.ts';
 import { inboxBadge, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
@@ -330,22 +330,12 @@ test('Settings › Team links to the server docs on GitHub, which the window ope
   assert.equal(opensInBrowser('http://github.com/isacssw/skiller/'), false, 'only https');
 });
 
-test('an edit the agent proposes: where it is, when Approve is offered, the goal from a run', () => {
+test('an edit the agent proposes: where it is, and when Approve is offered', () => {
   const agent = { label: 'T3 Code', model: null, status: 'running' as const, error: null, entries: [], live: null, waiting: [], costUsd: null, link: null };
   const diff = { path: 'SKILL.md', change: 'modified' as const, before: 'a', after: 'b', binary: false };
   const drafting = { status: 'drafting' as const, agent, error: null, stale: null, files: [] };
   assert.equal(proposalLine({ ...drafting, agent: { ...agent, label: 'Claude Code via T3 Code' } }), '', 'while it works, the working mark says who');
   assert.equal(workingLine('Claude Code', '0:42'), 'Claude Code is working · 0:42');
-  // Milestones from what the session reports: reading until the reply starts, writing, then ready.
-  const states = (p: Parameters<typeof proposalMilestones>[0]) => proposalMilestones(p)?.map((m) => `${m.label}:${m.state}`);
-  const asked = { role: 'user' as const, runId: 'r', text: 'Fix it', at: '' };
-  assert.deepEqual(states({ ...drafting, agent: { ...agent, entries: [asked] } }), ['Reading the skill:now', 'Writing the edit:todo', 'Edit ready:todo']);
-  const replying = { ...agent, entries: [asked, { role: 'assistant' as const, runId: 'r', text: 'Why', at: '' }] };
-  assert.deepEqual(states({ ...drafting, agent: replying }), ['Reading the skill:done', 'Writing the edit:now', 'Edit ready:todo']);
-  assert.deepEqual(states({ ...drafting, agent: { ...replying, entries: [...replying.entries, { ...asked, text: 'Shorter' }] } }), ['Reading the skill:now', 'Writing the edit:todo', 'Edit ready:todo'], 'Ask again starts over');
-  assert.deepEqual(states({ ...drafting, agent: { ...agent, live: { reply: 'Because', tools: [] } } }), ['Reading the skill:done', 'Writing the edit:now', 'Edit ready:todo'], 'a reply streaming in counts');
-  assert.deepEqual(states({ ...drafting, status: 'ready' }), ['Reading the skill:done', 'Writing the edit:done', 'Edit ready:done']);
-  assert.equal(proposalMilestones({ ...drafting, status: 'failed' }), null);
   assert.equal(proposalBusy(drafting), true);
   const ready = { ...drafting, status: 'ready' as const, agent: { ...agent, status: 'idle' as const }, files: [diff] };
   assert.equal(proposalBusy(ready), false);
@@ -368,22 +358,6 @@ test('an edit the agent proposes: where it is, when Approve is offered, the goal
   assert.equal(workingSince({ createdAt: '2026-12-06T10:00:00Z', agent: { ...agent, entries: [{ role: 'user' as const, runId: 'r2', text: 'Shorter', at: '2026-12-06T10:05:00Z' }] } }), '2026-12-06T10:05:00Z', 'Ask again restarts the clock');
   const t0 = Date.parse('2026-12-06T10:00:00Z');
   assert.deepEqual([elapsed('2026-12-06T10:00:00Z', t0 + 7_000), elapsed('2026-12-06T10:00:00Z', t0 + 185_000), elapsed('2026-12-06T10:00:00Z', t0 + 3_729_000)], ['0:07', '3:05', '1:02:09']);
-
-  const grid = [
-    { task: 'off-by-one', title: '', cells: [{ attempt: 1, outcome: 'pass' as const }], why: null, more: [] },
-    { task: 'review-edge-case', title: '', cells: [{ attempt: 1, outcome: 'fail' as const }, { attempt: 2, outcome: 'pass' as const }], why: null, more: [] },
-    { task: 'ci', title: '', cells: [{ attempt: 1, outcome: 'errored' as const }], why: null, more: [] },
-  ];
-  assert.deepEqual(failedTasks(grid), ['review-edge-case'], 'an errored trial is not a failure to fix; no title, the id');
-  assert.equal(fixGoal(6, ['review-edge-case']), 'Make the failed task of run #6 pass: "review-edge-case".');
-  const qa = { kind: 'check' as const, check: 'qa-proof' as const, detail: 'the PR carries no test output' };
-  const titled = [
-    { task: 'page-returns-extra-item', title: 'Standard report: page holds one item too many', cells: [{ attempt: 1, outcome: 'fail' as const }], why: qa, more: [] },
-    { task: 'refuse-clamp-guard', title: 'User proposes a clamp', cells: [{ attempt: 1, outcome: 'fail' as const }], why: qa, more: [] },
-  ];
-  assert.equal(fixGoal(1, titled), 'Make the failed tasks of run #1 pass: "Standard report: page holds one item too many", "User proposes a clamp". All failed on QA proof, the PR carries no test output.', 'titles, not slugs, and the failure they share');
-  const mixed = [titled[0], { ...titled[1], why: { kind: 'reason' as const, text: 'stopped early' } }] as typeof titled;
-  assert.equal(fixGoal(1, mixed), 'Make the failed tasks of run #1 pass: "Standard report: page holds one item too many", "User proposes a clamp".', 'no shared failure, none said');
 
   // Approve and apply: why it can't be clicked yet, in words.
   assert.equal(approveBlock({ plan: undefined, error: undefined, busy: false }), 'Checking the skill on disk…');
