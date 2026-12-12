@@ -7,9 +7,9 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import type { LocationReport, Skill } from '../src/core/types.ts';
 import { createEngine } from '../src/engine/index.ts';
-import { ONBOARDING_STEPS, type AgentSettingsView } from '../src/engine/types.ts';
+import type { AgentSettingsView } from '../src/engine/types.ts';
 import {
-  STEPS, agentChoices, agentRows, agentsFound, checkPicks, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, listWords, nextStep, prevStep, rankByUse, skillReveal, stepAnnouncement,
+  STEPS, agentChoices, agentRows, agentsFound, checkPicks, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, listWords, nextStep, prevStep, rankByUse, skillReveal, stepAnnouncement, tourStart,
 } from '../app/renderer/screens/onboarding/onboarding.logic.ts';
 import { makeFixtureHome } from './fixture-home.ts';
 
@@ -51,14 +51,14 @@ describe('moving through it', () => {
     assert.deepEqual(await createEngine({ home }).onboarding(), { state: 'active', step: 'agents', show: true });
   });
 
-  test('skipped or done, it stays closed; Take the tour starts it again at the welcome', async () => {
+  test('skipped or done, it stays closed; Take the tour starts it again at Skills', async () => {
     const home = newHome();
     const api = createEngine({ home });
     await api.setOnboarding({ state: 'active', step: 'skills' });
     assert.deepEqual(await api.setOnboarding({ state: 'skipped' }), { state: 'skipped', step: 'skills', show: false });
     assert.equal((await createEngine({ home }).onboarding()).show, false);
-    assert.deepEqual(await api.setOnboarding({ state: 'active', step: 'welcome' }), { state: 'active', step: 'welcome', show: true });
-    assert.deepEqual(await api.setOnboarding({ state: 'done' }), { state: 'done', step: 'welcome', show: false });
+    assert.deepEqual(await api.setOnboarding({ state: 'active', step: 'skills' }), { state: 'active', step: 'skills', show: true });
+    assert.deepEqual(await api.setOnboarding({ state: 'done' }), { state: 'done', step: 'skills', show: false });
   });
 
   test('it lives in its own file, so an Undo (which puts settings.json back) never reopens or closes it', async () => {
@@ -105,13 +105,15 @@ const loc = (agent: LocationReport['agent'], kind: LocationReport['kind'], exist
 const skill = (name: string, builtIn?: Skill['builtIn']): Skill => ({ id: builtIn ? `${builtIn}/${name}` : name, name, description: '', copies: [], drift: false, clash: false, ...(builtIn ? { builtIn } : {}) });
 
 describe('what the steps show', () => {
-  test('the renderer\'s steps are the engine\'s, in order', () => {
-    assert.deepEqual(STEPS, ONBOARDING_STEPS);
-    assert.equal(nextStep('welcome'), 'skills');
+  test('the three-step tour starts at Skills, including a saved welcome', () => {
+    assert.deepEqual(STEPS, ['skills', 'agents', 'check']);
+    assert.equal(tourStart('welcome'), 'skills');
+    assert.equal(tourStart('agents'), 'agents');
+    assert.equal(nextStep('agents'), 'check');
     assert.equal(nextStep('skills'), 'agents');
     assert.equal(nextStep('check'), null, 'the tour ends on the check');
-    assert.equal(prevStep('welcome'), null);
-    assert.equal(stepAnnouncement('check'), 'Step 4 of 4: Test a skill');
+    assert.equal(prevStep('skills'), null);
+    assert.equal(stepAnnouncement('check'), 'Step 3 of 3: Test a skill');
   });
 
   test('agents: found ones first with your skills counted (a tool\'s left out); the shared folder is no agent', () => {

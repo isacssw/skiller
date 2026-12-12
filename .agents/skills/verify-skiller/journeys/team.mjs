@@ -39,15 +39,17 @@ export default async ({ page, assert, shot, run, log }) => {
 
     // --- Connect: the address and code, then the three words, then They match.
     await assert.visible(page.getByTestId('skills-strip'), 'the app starts on Skills');
+    await assert.hidden(nav('Inbox'), 'no Inbox before connecting');
     await connectApp({ page, assert, server, member: 'ana', shot });
+    await assert.visible(nav('Inbox'), 'connecting adds Inbox to the sidebar');
     await assert.visible(is('team-detail', 'up'), 'the Team tile says acme · up');
     await assert.visible(page.getByRole('status', { name: 'Toast' }).getByText('Connected. Nothing on this Mac was shared.'), 'connecting shared nothing');
 
     // --- Inbox: Ben's share to review, its diff, Approve.
     await nav('Skills').click();
     await assert.visible(is('inbox-count', '1'), 'Skills\' strip: the Inbox, 1 to act on');
-    await toInbox();
-    await assert.visible(is('inbox-summary', '1 needs your OK · deep check drafts and team changes land here'), 'Inbox: 1 needs your OK, and what lands here');
+    await nav('Inbox').click();
+    await assert.visible(is('inbox-summary', '1 needs your OK · test drafts and team changes land here'), 'Inbox: 1 needs your OK, and what lands here');
     const item = page.getByTestId('inbox-item').filter({ hasText: '#1 Share' });
     await assert.visible(item.getByTestId('inbox-sentence').getByText('Ben wants to share review-guide with the team.', { exact: true }), 'the item says what it is in a sentence');
     const itemRow = page.locator('li', { has: item });
@@ -61,7 +63,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await shot('inbox');
     await detail.getByRole('button', { name: 'Approve' }).click();
     await assert.hidden(item, 'approved, #1 leaves the Inbox', 10000);
-    await assert.visible(is('inbox-summary', 'Deep check drafts and team changes that need your OK land here.'), 'the count covers only what you can act on: nothing now');
+    await assert.visible(is('inbox-summary', 'Test drafts and team changes that need your OK land here.'), 'the count covers only what you can act on: nothing now');
     await assert.visible(page.getByTestId('inbox-empty').getByText(/When a teammate shares a skill, suggests a change or the team updates one/), 'the empty Inbox says what will show up here');
     await shot('inbox-empty');
 

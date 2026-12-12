@@ -99,13 +99,13 @@ export default async ({ page, assert, shot, run, log }) => {
     const next = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName);
     assert.ok(next !== rowName, `ArrowDown moves to the next row (${next})`);
 
-    // A skill's Check tab: Enter on the row, the tabs by the arrow keys, its buttons by Tab.
+    // A skill's Test tab: Enter on the row, the tabs by the arrow keys, its buttons by Tab.
     await k('Enter');
     await assert.visible(page.getByRole('complementary', { name: 'Skill detail' }), 'Enter opens the next row\'s drawer');
     await tabTo('[role="tab"][aria-selected="true"]', 'the selected drawer tab');
     await k('ArrowRight');
-    await assert.visible(page.getByRole('tab', { name: 'Check', selected: true }), 'ArrowRight picks the Check tab');
-    await tabs('Check tab', 4);
+    await assert.visible(page.getByRole('tab', { name: 'Test', selected: true }), 'ArrowRight picks the Test tab');
+    await tabs('Test tab', 4);
     await shot('check-tab-keyboard');
     // Escape on an ⓘ hides its tip first; the next Escape closes the drawer (below 1100 px it fills the pane).
     const onTip = await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'info-tip');
@@ -115,6 +115,10 @@ export default async ({ page, assert, shot, run, log }) => {
       await k('Escape');
     }
     await assert.hidden(page.getByRole('complementary', { name: 'Skill detail' }), 'Escape closes the drawer');
+
+    await go('Tests');
+    await assert.visible(page.getByRole('heading', { name: 'Tests', exact: true }), 'Tests by keyboard');
+    await tabs('Tests', 4);
 
     // Inbox: the strip's Inbox button, then Tab to an item, Enter opens it.
     await go('Skills');

@@ -11,12 +11,12 @@ import { Badge, Button, Eyebrow, Input, KIND_WORDS, Markdown, TOOL_KINDS, toolKi
 export type SettingsTab = 'general' | 'agent' | 'folders' | 'team';
 const TABS: { id: SettingsTab; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'agent', label: 'Agent' }, { id: 'folders', label: 'Folders' }, { id: 'team', label: 'Team' }];
 
-/** Takes the tour again from the welcome; a state that can't be saved is said, not swallowed. */
+/** Takes the tour again from Skills; a state that can't be saved is said, not swallowed. */
 function TourTile() {
   const [error, setError] = useState<string>();
   const start = () => {
     setError(undefined);
-    bridge().api.setOnboarding({ state: 'active', step: 'welcome' })
+    bridge().api.setOnboarding({ state: 'active', step: 'skills' })
       .then(() => window.dispatchEvent(new Event('skiller-tour')), (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
   return (

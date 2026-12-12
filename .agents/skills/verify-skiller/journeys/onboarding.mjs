@@ -1,6 +1,6 @@
-// The first-launch tour (run with VERIFY_TOUR=1, so the seed leaves it on): welcome; your skills, counted and ranked by
-// how often your agents loaded them; your agent, connected; then "Does your agent use it?" (step 4, Test a skill) on your most used skill: six prompts
-// drafted, one Run, a real score, and the tour ends on that skill's Check tab. A restart resumes where it was; done, it
+// The first-launch tour (run with VERIFY_TOUR=1, so the seed leaves it on): your skills, counted and ranked by
+// how often your agents loaded them; your agent, connected; then "Does your agent use it?" (step 3, Test a skill) on your most used skill: six prompts
+// drafted, one Run, a real score, and the tour ends on that skill's Test tab. A restart resumes where it was; done, it
 // stays closed; Settings › General starts it again and Esc skips it. Then the edge states on the same scratch home: no
 // agents and no skills, a skill folder Skiller can't read, and no agent to run the check. Scripted agent, offline.
 import fs from 'node:fs';
@@ -39,19 +39,11 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   const CODEX_NO_ADAPTER = { id: 'codex', name: 'Codex', command: 'codex-acp', needs: '/bin/sh', apiHosts: [] };
   fs.writeFileSync(agentFile, JSON.stringify({ agents: [...(CLAUDE ? [CLAUDE] : [NO_CLAUDE]), CODEX_NO_ADAPTER, ...NOBODY.slice(2)] }));
 
-  // --- 1 Welcome: the mark, the name, the question it answers; Begin.
   const t0 = Date.now();
-  await assert.visible(heading('Skiller'), 'a home Skiller has never used opens on the welcome');
-  await assert.visible(tour().getByText(/Which of your skills earn their place\?\s*Find out in a minute\./), 'the question it answers, in two short lines');
+  await at('skills', 'a fresh home opens on your skills');
   await assert.visible(page.getByRole('list', { name: 'Tour steps' }), 'and the steps as a rail at the top');
-  assert.equal(await page.getByRole('list', { name: 'Tour steps' }).getByRole('button').count(), 4, 'four steps');
+  assert.equal(await page.getByRole('list', { name: 'Tour steps' }).getByRole('button').count(), 3, 'three steps');
   assert.equal(await page.getByRole('navigation', { name: 'Places' }).count(), 0, 'the app waits behind the tour: no sidebar yet');
-  await settle();
-  await shot('01-welcome');
-  await page.keyboard.press('Enter');
-
-  // --- 2 Your skills: the count, and which your agents loaded in the last 30 days (the seeded session logs).
-  await at('skills', 'Enter begins: your skills');
   await assert.visible(heading('8 skills of yours'), 'your 8 skills, counted up');
   await assert.visible(page.getByTestId('tour-used-line').getByText(/^4\s*used in the last 30 days · 4\s*quiet$/), 'how many your agents used, and how many stayed quiet, in one line');
   const used = page.getByTestId('tour-used');
@@ -59,10 +51,10 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   assert.ok(/\+\d+ from your tools, hidden$/.test((await page.getByTestId('tour-tools').innerText()).trim()), 'the tools\' skills: counted, and hidden');
   await settle();
   assert.equal(await page.getByTestId('tour-count').textContent(), '8', 'the count lands on 8');
-  await shot('02-skills');
-  await primary().click();
+  await shot('01-skills');
+  await page.keyboard.press('Enter');
 
-  // --- 3 Your agent: pick the one you use; Connect makes it Settings › Agent's choice.
+  // --- 2 Your agent: pick the one you use; Connect makes it Settings › Agent's choice.
   await at('agents', 'Continue: your agent');
   await assert.visible(heading('Your agent'), 'it asks for your agent');
   const choices = page.getByRole('radiogroup', { name: 'Your agent' });
@@ -87,12 +79,12 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await page.getByRole('radiogroup', { name: 'Your agent' }).locator('[data-agent="acp:claude"]').getByRole('radio').focus();
   await page.keyboard.press('Enter');
   await at('check', 'Enter on the picked agent connects it: Test a skill');
-  await assert.visible(tour().getByRole('button', { name: 'Test a skill (now)' }), 'step 4 is labelled Test a skill');
+  await assert.visible(tour().getByRole('button', { name: 'Test a skill (now)' }), 'step 3 is labelled Test a skill');
   await assert.visible(tour().getByText('Does your agent use it?', { exact: true }), 'and asks: Does your agent use it?');
   const saved = JSON.parse(fs.readFileSync(agentFile, 'utf8'));
   assert.equal(`${saved.backend}:${saved.agent}`, 'acp:claude', 'Settings › Agent now has it (agent.json)');
 
-  // --- 4 Test a skill (Does your agent use it?): the most used skill, six prompts, one Run, a score; it ends on that skill's Check tab.
+  // --- 3 Test a skill (Does your agent use it?): the most used skill, six prompts, one Run, a score; it ends on that skill's Test tab.
   const picks = page.getByRole('radiogroup', { name: 'Skill to check' });
   await assert.visible(picks.getByRole('radio', { name: /bald-mode/ }), 'skills to check, most used first');
   assert.equal(await picks.getByRole('radio', { name: /bald-mode/ }).isChecked(), true, 'bald-mode picked');
@@ -123,14 +115,15 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await assert.visible(page.getByTestId('tour-split').getByText(/^Used it \d of 3 times it should · left it alone \d of 3 times it shouldn't$/), 'the split, in numbers');
   await assert.visible(primary().getByText('Open bald-mode'), 'the action opens the skill');
   const minutes = (Date.now() - t0) / 60000;
-  assert.ok(minutes < 10, `welcome to first result in ${minutes.toFixed(1)} min (under 10)`);
+  assert.ok(minutes < 10, `Skills to first result in ${minutes.toFixed(1)} min (under 10)`);
   await settle();
   await shot('06-check-result');
   await primary().click();
   await assert.hidden(tour(), 'the tour is over');
   const detail = page.getByRole('complementary', { name: 'Skill detail' });
   await assert.visible(detail.getByRole('heading', { name: 'bald-mode' }), 'it opens bald-mode');
-  await assert.visible(detail.getByTestId('check-score').getByText(scoreText), 'on its Check tab, with the same score');
+  await assert.visible(detail.getByRole('tab', { name: 'Test', selected: true }), 'the tour ends on Test');
+  await assert.visible(detail.getByTestId('check-score').getByText(scoreText), 'on its Test tab, with the same score');
   await shot('07-skill-check');
 
   // --- Done stays done; Settings starts it over; Esc skips.
@@ -140,7 +133,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await page.getByRole('button', { name: 'Settings' }).click();
   await assert.visible(page.getByRole('region', { name: 'Tour' }), 'Settings › General has the tour');
   await page.getByRole('region', { name: 'Tour' }).getByRole('button', { name: 'Take the tour' }).click();
-  await assert.visible(heading('Skiller'), 'Take the tour opens it at the welcome');
+  await at('skills', 'Take the tour starts again at Skills');
   await page.keyboard.press('Escape');
   await assert.visible(page.getByTestId('skills-strip'), 'Esc skips it, to Skills');
   await assert.visible(page.getByText('Tour skipped · Settings › General', { exact: true }), 'and says so');

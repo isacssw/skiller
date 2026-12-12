@@ -7,33 +7,24 @@ import { InboxScreen } from './screens/inbox/InboxScreen.tsx';
 import { Onboarding, type TourExit } from './screens/onboarding/Onboarding.tsx';
 import { SettingsScreen, type SettingsTab } from './screens/settings/SettingsScreen.tsx';
 import { SkillsScreen } from './screens/skills/SkillsScreen.tsx';
-import { EVALS_LIST_LABEL } from './screens/evals/evals.logic.ts';
 import { missingLinks } from './screens/skills/skills.logic.ts';
-import { WorkflowsScreen } from './screens/workflows/WorkflowsScreen.tsx';
 import { AddSheet } from './shell/AddSheet.tsx';
 import { ConnectDialog } from './shell/ConnectDialog.tsx';
-import { VIEW_LABEL, type CompareOpen, type EvalOpen, type Screen, type SkillSelect, type SkillsFocus, type Target } from './shell/nav.logic.ts';
+import { VIEW_LABEL, type EvalOpen, type Screen, type SkillSelect, type SkillsFocus, type Target } from './shell/nav.logic.ts';
 import { QuickJump } from './shell/QuickJump.tsx';
-import { inboxNow, inboxWords } from './shell/inbox.logic.ts';
+import { inboxBadge } from './shell/inbox.logic.ts';
 import { jumpItems } from './shell/quickjump.logic.ts';
 import { Sidebar } from './shell/Sidebar.tsx';
 import { Icon, PlanDialog, Toast, actionLine, type PlanRequest, WORDS } from './ui/index.ts';
 
 export function App() {
-  // Skills is home. A Map, a Deep check or the Inbox opens from a skill (or the strip) and goes back to it.
-  const [screen, setScreen] = useState<Screen>('skills');
+  const [destination, setDestination] = useState<Screen>('skills');
   const [back, setBack] = useState<string>();
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [focus, setFocus] = useState<SkillsFocus>();
-  const [entry, setEntry] = useState<string>();
-  const [compareOpen, setCompareOpen] = useState<CompareOpen>();
   const [evalOpen, setEvalOpen] = useState<EvalOpen>();
-  // Every visit to Evals opens it afresh: the sidebar's Evals goes back to the list from a suite or a run.
   const [evalsVisit, setEvalsVisit] = useState(0);
-  // Whether the deep checks show their list or one of them: the view bar leads back to the list from one.
   const [evalsPlace, setEvalsPlace] = useState<'list' | 'one'>('list');
-  /** Back to the list of deep checks, keeping the skill the view bar goes back to. */
-  const toEvalsList = () => { setEvalOpen(undefined); setEvalsVisit((n) => n + 1); };
   const [scan, setScan] = useState<ScanResult>();
   const [overview, setOverview] = useState<Overview>();
   const [error, setError] = useState<string>();
@@ -54,7 +45,7 @@ export function App() {
   // The first-launch tour: read once at start, and again when Settings › General starts it over.
   const [tour, setTour] = useState<OnboardingView>();
   useEffect(() => {
-    const read = () => { bridge().api.onboarding().then(setTour, () => setTour({ state: 'done', step: 'welcome', show: false })); };
+    const read = () => { bridge().api.onboarding().then(setTour, () => setTour({ state: 'done', step: 'skills', show: false })); };
     read();
     window.addEventListener('skiller-tour', read);
     return () => window.removeEventListener('skiller-tour', read);
@@ -66,14 +57,9 @@ export function App() {
     (sync ? api.teamSync() : api.teamView()).then(setTeam, () => {}).finally(() => { void api.overview().then(setOverview, () => {}); });
   }, []);
   const refreshTeam = useCallback(() => loadTeam(false), [loadTeam]);
-  // The eval draft open in Eval Studio is in front of you, not waiting in the Inbox. Opening, approving or leaving a
-  // suite reads the Inbox again, so the badge follows at once.
-  const [viewing, setViewing] = useState<string | null>(null);
-  const onViewing = useCallback((suite: { id: string; status: string | null } | null) => {
-    setViewing(suite?.id ?? null);
-    refreshTeam();
-  }, [refreshTeam]);
-  const inbox = inboxNow(team?.inbox, team?.count ?? overview?.inbox ?? 0, viewing);
+  const inbox = inboxBadge(team);
+  const paired = inbox !== undefined;
+  const screen = destination === 'inbox' && !paired ? 'skills' : destination;
   // The main process follows the team server's events and says when anything changed.
   useEffect(() => {
     loadTeam(false);
@@ -124,20 +110,16 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  /** Opens a view from a skill (its Map, a Deep check): the bar over it goes back to that skill. */
-  const from = (name: string | undefined, target: Target) => { go(target); setBack(name); };
-  const go = (target: Target) => {
-    setBack(undefined);
+  const go = (target: Target, fromSkill?: string) => {
+    setBack(fromSkill);
     setFocus(target.screen === 'skills' ? target.focus : undefined);
     const pick = target.screen === 'skills' ? target.select : undefined;
     // A new target drops the last pick: a jump's focus must not reopen the skill you came back to.
     setSelect((s) => (pick ? { ...pick, n: (s?.n ?? 0) + 1 } : undefined));
-    setEntry(target.screen === 'workflows' ? target.entry : undefined);
-    setCompareOpen(target.screen === 'workflows' ? target.compare : undefined);
     const opening = target.screen === 'evals' ? target.open : undefined;
     setEvalOpen(opening);
-    if (target.screen === 'evals') setEvalsVisit((n) => n + 1);
-    setScreen(target.screen);
+    if (target.screen === 'evals') { setEvalsPlace(opening ? 'one' : 'list'); setEvalsVisit((n) => n + 1); }
+    setDestination(target.screen);
   };
   // A click on an update notification opens Settings › General, where About shows the update. `go` only sets state.
   useEffect(() => bridge().appUpdate.onOpen(() => { setSettingsTab('general'); go({ screen: 'settings' }); }), []);
@@ -149,7 +131,7 @@ export function App() {
     window.addEventListener('skiller-settings', load);
     return () => window.removeEventListener('skiller-settings', load);
   }, []);
-  const items = useMemo(() => jumpItems(scan, toolKinds), [scan, toolKinds]);
+  const items = useMemo(() => jumpItems(scan, toolKinds, paired), [scan, toolKinds, paired]);
 
   const body = () => {
     if (error) return <div role="alert" className="p-10 text-sm text-blood-hot">Something went wrong: {error}</div>;
@@ -157,28 +139,13 @@ export function App() {
     switch (screen) {
       case 'skills': return (
         <SkillsScreen key={focus ? JSON.stringify(focus) : 'all'} scan={scan} focus={focus} select={select} onClearFocus={() => setFocus(undefined)} onAdd={() => setAdding(true)} onPlan={setRequest} onApplied={announce} onUndo={undo} onChanged={() => rescan(true)}
-          onEvals={(open, skill) => from(skill ?? (open.kind === 'draft' && open.target.kind === 'skill' ? open.target.id : select?.name), { screen: 'evals', open })}
-          onMap={(name) => from(name, { screen: 'workflows', entry: name })}
+          onEvals={(open, skill) => go({ screen: 'evals', open }, skill ?? (open.kind === 'draft' && open.target.kind === 'skill' ? open.target.id : select?.name))}
           onAgentSettings={() => { setSettingsTab('agent'); go({ screen: 'settings' }); }}
-          inbox={{ count: inbox.count, words: inboxWords(inbox.items, inbox.count) }} onInbox={() => go({ screen: 'inbox' })}
+          inbox={inbox ?? { count: 0, words: '' }} onInbox={() => go({ screen: 'inbox' })}
           missing={missingLinks(overview.reach.agents)} team={team} onTeam={refreshTeam} />
       );
-      case 'workflows': return (
-        <WorkflowsScreen
-          key={`${entry ?? 'default'}:${compareOpen?.after ?? ''}`}
-          scan={scan}
-          initialEntry={entry}
-          initialCompare={compareOpen}
-          onDraftEval={(id, tasks) => go({ screen: 'evals', open: { kind: 'draft', target: { kind: 'workflow', id }, ...(tasks ? { tasks } : {}) } })}
-          onOpenSuite={(id) => go({ screen: 'evals', open: { kind: 'suite', id } })}
-          onOpenRun={(id, trial) => go({ screen: 'evals', open: { kind: 'run', id, ...(trial ? { trial } : {}) } })}
-          onSkill={(name) => go({ screen: 'skills', select: { name, tab: 'content' } })}
-          onSkillHistory={(name) => go({ screen: 'skills', select: { name, tab: 'history' } })}
-          team={team}
-        />
-      );
-      case 'evals': return <EvalsScreen key={evalsVisit} untested={overview.evidence.untested} {...(evalOpen ? { open: evalOpen } : {})} team={team} onTeam={refreshTeam} onSkill={(name) => go({ screen: 'skills', select: { name, tab: 'content' } })} onViewing={onViewing} onPlace={setEvalsPlace}
-        onCompare={(c) => go({ screen: 'workflows', entry: c.entry, compare: { before: c.before, after: c.after } })} />;
+      case 'evals': return <EvalsScreen key={evalsVisit} {...(evalOpen ? { open: evalOpen } : {})} team={team} onTeam={refreshTeam}
+        onSkill={(name: string, options?: Pick<SkillSelect, 'suiteId' | 'fixRun'>) => go({ screen: 'skills', select: { name, tab: 'check', ...options } })} onPlace={setEvalsPlace} />;
       case 'inbox': return <InboxScreen team={team} onTeam={refreshTeam} onPlan={setRequest} onGo={go} />;
       case 'settings': return <SettingsScreen key={settingsTab} scan={scan} team={team} onTeam={refreshTeam} onConnect={() => setConnecting(true)} initialTab={settingsTab} />;
     }
@@ -226,19 +193,19 @@ export function App() {
         onQuickJump={() => setJumping(true)}
       />
       <main className="flex min-w-0 flex-1 flex-col">
-        {screen === 'workflows' || screen === 'evals' || screen === 'inbox' ? (
+        {(screen === 'evals' && evalsPlace === 'one') || screen === 'inbox' ? (
           <div className="flex h-11 shrink-0 items-center gap-1 border-b border-line px-5 text-[13px]" data-testid="view-bar">
             {/* Real targets: 32 px tall, never under a drag region (the bar has none). */}
             <button type="button" className="no-drag flex h-8 items-center gap-1.5 rounded-md px-2 font-medium text-fog hover:bg-ink hover:text-bone" data-testid="view-back"
-              onClick={() => go({ screen: 'skills', ...(back ? { select: { name: back, tab: screen === 'workflows' ? 'map' : 'check' } } : {}) })}>
+              onClick={() => go({ screen: 'skills', ...(back ? { select: { name: back, tab: 'check' } } : {}) })}>
               <Icon name="back" />{back ?? 'Skills'}
             </button>
             <span className="text-grave" aria-hidden>/</span>
-            {screen === 'evals' && evalsPlace === 'one' ? (
+            {screen === 'evals' ? (
               <>
-                <button type="button" className="no-drag flex h-8 items-center rounded-md px-2 font-medium text-fog hover:bg-ink hover:text-bone" data-testid="view-list" onClick={toEvalsList}>{EVALS_LIST_LABEL}</button>
+                <button type="button" className="no-drag flex h-8 items-center rounded-md px-2 font-medium text-fog hover:bg-ink hover:text-bone" data-testid="view-list" onClick={() => go({ screen: 'evals' })}>{VIEW_LABEL.evals}</button>
                 <span className="text-grave" aria-hidden>/</span>
-                <span className="px-2 text-bone">Deep check</span>
+                <span className="px-2 text-bone">Result</span>
               </>
             ) : <span className="px-2 text-bone">{VIEW_LABEL[screen]}</span>}
           </div>
