@@ -211,10 +211,11 @@ function parseGrade(reply: string, criterion: string): Grade {
 }
 
 /** One judge: a fresh session on `backend`, read-only, that grades one criterion. Unknown when it fails. */
-export async function judge(backend: AgentBackend, input: { task: EvalTask; criterion: RubricCriterion; transcript: string; diff: string; cwd: string; timeoutMs: number }): Promise<Grade> {
+export async function judge(backend: AgentBackend, input: { task: EvalTask; criterion: RubricCriterion; transcript: string; diff: string; cwd: string; timeoutMs: number; onCost?: (usd: number) => void }): Promise<Grade> {
   try {
     const id = await backend.start({ cwd: input.cwd, title: `grade ${input.criterion.id}`, brief: judgeBrief(input), access: 'read-only' });
     const state = await backend.wait(id, input.timeoutMs);
+    if (state.cost) input.onCost?.(state.cost.amount);
     if (state.status !== 'idle') return { grader: 'model', criterion: input.criterion.id, score: 'unknown', why: state.error ?? `The judge did not finish (${state.status}).` };
     return parseGrade(state.answer ?? '', input.criterion.id);
   } catch (error) {

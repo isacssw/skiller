@@ -175,6 +175,10 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     pickAnswer: checks.pickAnswer,
     cancelCheck: checks.cancelCheck,
     checks: checks.checks,
+    workTest: evals.workTest,
+    draftWorkTest: evals.draftWorkTest,
+    saveWorkTasks: evals.saveWorkTasks,
+    runWorkTest: evals.runWorkTest,
     usage: async () => {
       const u = await readUsage(home, { cache: usageCache });
       // Only names that are skills here: a typed `/compact` is a command, not a skill.
