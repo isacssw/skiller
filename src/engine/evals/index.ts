@@ -35,8 +35,8 @@ import {
   checkContent, CODE_CHECKS, DraftError, isSuiteId, latestSuite, NO_REPO, parseDraft, readSuite, runRefusal, saveContent, suiteDir, suiteFolders, suiteIdFor, suiteIds,
   suiteDigest, suiteLines, suiteVersions, writeSuite, type DraftContext,
 } from './suite.ts';
-import { defaultCap, parseWorkDraft, readWorkTasks, workContent, workDraftBrief, workReviseBrief, WORK_TASKS } from './work.ts';
-import { combineEvidence, compareWith, criterionScores, scorePoint, seriesMarks, suiteEvidence, taskTallies } from './scores.ts';
+import { defaultCap, parseWorkDraft, spendStop, readWorkTasks, workContent, workDraftBrief, workReviseBrief, WORK_TASKS } from './work.ts';
+import { baselineWhy, combineEvidence, compareWith, criterionScores, scorePoint, seriesMarks, suiteEvidence, taskTallies } from './scores.ts';
 import { checkReference, HARNESS_VERSION, runTrial, trialFolder, type TrialSkill } from './trial.ts';
 import { HERE, Here } from '../../lib/platform.ts';
 
@@ -603,7 +603,7 @@ export function createEvals(ctx: EvalsContext) {
 
   const rowOf = (r: Run): RunRow => ({
     id: r.manifest.id, number: r.manifest.number, suite: r.manifest.suite.id, version: r.manifest.suite.version, status: r.status, partial: r.partial,
-    createdAt: r.manifest.createdAt, counts: r.counts, spendUsd: r.spendUsd, agent: r.manifest.agent, model: r.manifest.model, host: r.manifest.host === 'mac' ? 'This Mac' : 'Team server',
+    createdAt: r.manifest.createdAt, counts: r.counts, spendUsd: r.spendUsd, agent: r.manifest.agent, model: r.manifest.model, host: r.manifest.host === 'mac' ? 'This Mac' : 'Team server', without: r.manifest.without === true,
     // The verdict the run page gives, so a list row never reads ✗ for a run that passed its policy.
     ...verdictOf(r),
   });
@@ -740,7 +740,7 @@ export function createEvals(ctx: EvalsContext) {
   const runLoop = async (run: Run, suite: EvalSuite, choice: AgentChoice, target: Resolved, signal: AbortSignal): Promise<void> => {
     const fixtureFor = (repo: string): string | undefined => (repo === NO_REPO ? emptyFixture() : fixtures()[repo]);
     const without = run.manifest.without === true;
-    for (const s of run.manifest.scheduled) {
+    for (const [i, s] of run.manifest.scheduled.entries()) {
       if (signal.aborted) break;
       const task = suite.tasks.find((t) => t.id === s.task);
       const fixtureDir = task ? fixtureFor(task.fixture.repo) : undefined;
@@ -760,7 +760,8 @@ export function createEvals(ctx: EvalsContext) {
       if (trial.outcome === 'errored') run.counts.infraErrors += 1;
       if (trial.costUsd !== null) run.spendUsd = (run.spendUsd ?? 0) + trial.costUsd;
       writeState(run);
-      if (run.spendUsd !== null && run.spendUsd >= suite.limits.spendUsd && (suite.judge === 'done-when' || run.spendUsd > suite.limits.spendUsd)) { run.note = `Stopped at the spend limit of $${suite.limits.spendUsd}.`; break; }
+      const capped = spendStop({ spendUsd: run.spendUsd, limitUsd: suite.limits.spendUsd, doneWhen: suite.judge === 'done-when', left: run.manifest.scheduled.length - i - 1 });
+      if (capped.stop) { run.note = capped.note; break; }
     }
     const finished = run.counts.completed + run.counts.infraErrors;
     if (signal.aborted || finished < run.counts.scheduled) {
@@ -909,9 +910,11 @@ export function createEvals(ctx: EvalsContext) {
     const done = tasksDone(run);
     const of = new Set(run.manifest.scheduled.map((x) => x.task)).size;
     const counts = !going && run.status === 'complete' && !run.partial;
-    const prev = counts ? runs.find((r) => r.manifest.number < run.manifest.number && !isGoing(r) && r.status === 'complete' && !r.partial && modeOf(r) === modeOf(run)) ?? null : null;
-    const same = prev !== null && prev.manifest.suite.digest === run.manifest.suite.digest;
-    const prevDone = same && prev ? tasksDone(prev) : 0;
+    // The result page's rule (scores.ts compareWith): the last complete run in the same cohort (suite version, so
+    // tasks and cap, agent, model, harness, graders) and mode, so the drawer and the page always say the same thing.
+    const compare = counts ? compareWith(scorePoint(run, suite, trials), trials, seriesOf(run.manifest.suite.id).filter((e) => e.point.run !== run.manifest.id)) : null;
+    const prev = compare?.comparable ? runs.find((r) => r.manifest.id === compare.with.run) ?? null : null;
+    const prevDone = prev ? tasksDone(prev) : 0;
     const tested = run.manifest.revisions[skill];
     return {
       runId: run.manifest.id, number: run.manifest.number, mode: modeOf(run), status: run.status, partial: run.partial || run.status === 'interrupted', note: run.note,
@@ -928,8 +931,8 @@ export function createEvals(ctx: EvalsContext) {
         };
       }),
       spendUsd: run.spendUsd, at: run.updatedAt,
-      vsLast: same && prev ? { runId: prev.manifest.id, number: prev.manifest.number, done: prevDone, of: new Set(prev.manifest.scheduled.map((x) => x.task)).size, delta: done - prevDone } : null,
-      newBaseline: prev !== null && !same,
+      vsLast: prev ? { runId: prev.manifest.id, number: prev.manifest.number, done: prevDone, of: new Set(prev.manifest.scheduled.map((x) => x.task)).size, delta: done - prevDone } : null,
+      newBaseline: baselineWhy(compare),
       edited: tested !== undefined && revisionNow(skill) !== tested,
     };
   };

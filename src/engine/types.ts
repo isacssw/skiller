@@ -682,6 +682,8 @@ export type RunRow = {
   verdict: 'pass' | 'fail' | null;
   /** A one-trial run: a smoke test, not evidence. */
   smoke: boolean;
+  /** A run without the skill: a baseline, never evidence about it. */
+  without: boolean;
 };
 
 type SuiteRow = {
@@ -1109,10 +1111,13 @@ export type WorkTestResult = {
   tasks: { id: string; title: string; outcome: TrialOutcome | 'not-run'; why: string | null }[];
   spendUsd: number | null;
   at: string;
-  /** Against the run before it in the same mode on the same tasks and cap: "2/3 done · vs last run ▲ +1". */
+  /** Against the last complete run in the same cohort and mode, as the result page compares: "2/3 done · vs last run ▲ +1". */
   vsLast: { runId: string; number: number; done: number; of: number; delta: number } | null;
-  /** The tasks or the cap changed since the run before it in this mode: this run starts a new baseline. */
-  newBaseline: boolean;
+  /**
+   * Why this run starts a new baseline, in a few words ("tasks changed", "agent changed", "last run stopped early"),
+   * by the result page's rule: no earlier complete run in the same cohort and mode. Null for a first run or a compared one.
+   */
+  newBaseline: string | null;
   /** The skill changed since this run: run it again to test the change. */
   edited: boolean;
 };

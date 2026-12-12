@@ -9,6 +9,7 @@ import { after, describe, test } from 'node:test';
 import { createEngine, type Engine } from '../src/engine/index.ts';
 import type { WorkTestView } from '../src/engine/types.ts';
 import { runLabel } from '../app/renderer/ui/work-test.logic.ts';
+import { vsLastRun } from '../app/renderer/screens/evals/evals.logic.ts';
 import { makeFixtureHome, makeScoreHistory, NEEDS_SANDBOX, withFakeAgent } from './fixture-home.ts';
 
 const homes: string[] = [];
@@ -101,7 +102,7 @@ describe('a work test on a skill that is not about code', NEEDS_SANDBOX, () => {
     assert.equal(r.status, 'complete');
     assert.equal(`${r.done}/${r.of}`, '3/3');
     assert.equal(r.vsLast, null);
-    assert.equal(r.newBaseline, false);
+    assert.equal(r.newBaseline, null);
     assert.equal(done.without, null);
     const view = await engine.run(r.runId);
     assert.equal(view.manifest.without, undefined);
@@ -127,18 +128,38 @@ describe('a work test on a skill that is not about code', NEEDS_SANDBOX, () => {
     assert.ok(trial.events.some((e) => e.kind === 'setup' && /^Without the skill/.test(e.text)));
     const evidence = (await engine.evidence()).find((e) => e.skill === skill);
     assert.equal(evidence?.state, 'pass', 'the skill\'s evidence comes from the run with it, not the baseline');
+    // A first run without the skill is compared with nothing: never "setup changed: new baseline" against a run with it.
+    assert.equal(view.compare?.comparable, false);
+    assert.equal(view.compare && !view.compare.comparable && view.compare.first, true, 'the first run without the skill is a first run');
+    assert.equal(w.vsLast, null);
+    assert.equal(w.newBaseline, null);
+    assert.equal((await engine.evals()).runs.find((x) => x.id === w.runId)?.without, true, 'the history row says it ran without the skill');
+    const scores = await engine.scores({ kind: 'skill', id: skill });
+    assert.deepEqual(scores.gaps.filter((g) => g.before === w.runId), [], 'switching to without the skill is no new baseline on the score over time');
+    // A second run without the skill compares with the first one without it, in the drawer and on the result page alike.
+    const again = await run(engine, skill, true);
+    const w2 = again.without;
+    assert.ok(w2 && w2.runId !== w.runId);
+    assert.equal(w2.vsLast?.runId, w.runId);
+    const page = await engine.run(w2.runId);
+    assert.equal(page.compare?.comparable && page.compare.with.run, w.runId);
+    assert.equal((await engine.evals()).runs.find((x) => x.id === done.latest?.runId)?.without, false);
   });
 
   test('a second run with the skill says vs last run; tasks edited after approval start a new baseline', async () => {
     const again = await run(engine, skill);
     assert.deepEqual(again.latest?.vsLast && { done: again.latest.vsLast.done, delta: again.latest.vsLast.delta }, { done: 3, delta: 0 });
+    const page = await engine.run(again.latest?.runId ?? '');
+    assert.equal(page.compare?.comparable && page.compare.with.run, again.latest?.vsLast?.runId, 'the drawer compares with the run the result page does');
     const tasks = again.tasks.map((t, i) => (i === 2 ? { ...t, prompt: `${t.prompt} Keep it short.` } : t));
     const edited = await engine.saveWorkTasks({ skill, tasks });
     const studio = await engine.studio(edited.suiteId);
     assert.deepEqual(studio.versions.map((v) => v.status), ['approved', 'draft'], 'an approved version stays; the edit is a new draft');
     const third = await run(engine, skill);
     assert.equal(third.latest?.vsLast, null);
-    assert.equal(third.latest?.newBaseline, true);
+    assert.equal(third.latest?.newBaseline, 'tasks changed');
+    const thirdPage = await engine.run(third.latest?.runId ?? '');
+    assert.equal(vsLastRun(thirdPage.compare)?.text, `${third.latest?.newBaseline}: new baseline`, 'the drawer and the result page say the same thing');
     assert.deepEqual((await engine.studio(edited.suiteId)).versions.map((v) => v.status), ['retired', 'approved']);
   });
 
@@ -159,7 +180,7 @@ describe('a work test on a skill that is not about code', NEEDS_SANDBOX, () => {
     assert.equal(v.tasks.length, 3);
     assert.equal(v.latest?.mode, 'with');
     assert.equal(v.without?.mode, 'without');
-    assert.deepEqual(v.history.map((h) => h.mode), ['with', 'without', 'with', 'with']);
+    assert.deepEqual(v.history.map((h) => h.mode), ['with', 'without', 'without', 'with', 'with']);
   });
 });
 

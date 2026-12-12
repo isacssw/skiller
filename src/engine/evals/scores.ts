@@ -165,13 +165,19 @@ export function scorePoint(run: Run, suite: EvalSuite | null, trials: Trial[]): 
   };
 }
 
-/** Gaps where the cohort changes and ticks where a skill changed revision, over points oldest first. */
+/** Runs with the skill and runs without it are two series: each compares only with its own. */
+const sameMode = (a: Pick<ScorePoint, 'without'>, b: Pick<ScorePoint, 'without'>): boolean => (a.without === true) === (b.without === true);
+
+/**
+ * Gaps where the cohort changes and ticks where a skill changed revision, over points oldest first. A point is set
+ * against the point before it in the same mode (with or without the skill), so switching modes is never a gap.
+ */
 export function seriesMarks(points: ScorePoint[]): { gaps: ScoreGap[]; ticks: ScoreTick[] } {
   const gaps: ScoreGap[] = [];
   const ticks: ScoreTick[] = [];
   for (let i = 1; i < points.length; i++) {
-    const prev = points[i - 1];
     const cur = points[i];
+    const prev = cur ? points.slice(0, i).findLast((p) => sameMode(p, cur)) : undefined;
     if (!prev || !cur) continue;
     if (prev.cohort !== cur.cohort) gaps.push({ before: cur.run, label: cohortChange(prev.cohort, cur.cohort) });
     for (const [skill, to] of Object.entries(cur.revisions)) {
@@ -201,9 +207,10 @@ export const taskPasses = (t: Pick<TaskTally, 'passed' | 'ran'>): boolean => t.r
 /**
  * Compares a run with the previous comparable one: the latest earlier complete run in the same cohort, never a one-trial
  * smoke test (partial runs compare against it too, and say so). Otherwise it says why the runs aren't directly comparable.
+ * Only runs of the same mode count: a run without the skill is never set against one with it, nor the other way.
  */
 export function compareWith(point: ScorePoint, trials: Trial[], earlier: { point: ScorePoint; trials: Trial[] }[]): Comparison {
-  const before = earlier.filter((e) => e.point.date < point.date || (e.point.date === point.date && e.point.number < point.number))
+  const before = earlier.filter((e) => sameMode(e.point, point) && (e.point.date < point.date || (e.point.date === point.date && e.point.number < point.number)))
     .sort((a, b) => b.point.number - a.point.number);
   const same = before.find((e) => e.point.cohort === point.cohort && e.point.status === 'complete' && !e.point.smoke);
   if (!same) {
@@ -231,6 +238,22 @@ export function compareWith(point: ScorePoint, trials: Trial[], earlier: { point
     with: { run: same.point.run, number: same.point.number, status: same.point.status },
     changed, was: { completion: same.point.completion, rubric: same.point.rubric }, flipped,
   };
+}
+
+/**
+ * Why a run that can't be compared starts a new baseline, in two or three words: "tasks changed", "agent changed",
+ * "last run stopped early". Null for a comparable run or a first one. The result page and the skill's work test both
+ * say it, so they never disagree.
+ */
+export function baselineWhy(c: Comparison | null): string | null {
+  if (!c || c.comparable || c.first) return null;
+  const cohort = /different cohort \((.*)\)\.?$/.exec(c.reason)?.[1];
+  if (cohort === undefined) return 'last run stopped early';
+  if (/suite v\d+|task set/.test(cohort)) return 'tasks changed';
+  if (/^model |· model /.test(cohort)) return 'model changed';
+  if (/backend|harness/.test(cohort)) return 'agent changed';
+  if (/graders/.test(cohort)) return 'grading changed';
+  return 'setup changed';
 }
 
 /** One suite's evidence about one skill. */

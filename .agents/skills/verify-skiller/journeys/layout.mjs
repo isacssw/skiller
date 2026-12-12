@@ -187,6 +187,30 @@ export default async ({ page, assert, shot, run, log }) => {
         await page.getByRole('region', { name: 'History' }).locator('[data-history^="job:"] [data-row-open]').first().click();
         await page.getByTestId('result-line').waitFor();
         await snap('07-result');
+        // A try's transcript opens like the app's drawers: beside the result when there is room, the whole view with
+        // ← Back under 1100 px. Either way the tasks keep their room and nothing scrolls sideways.
+        const result = page.getByRole('region', { name: 'Test result' });
+        await result.locator('[data-task] button[title]').first().click();
+        const transcript = page.getByRole('complementary', { name: 'Transcript' });
+        await transcript.waitFor();
+        await snap('07b-transcript');
+        const narrow = w < 1100;
+        if (narrow) {
+          await assert.hidden(result, `at ${size} the transcript is the whole view, the result behind it`);
+          await assert.visible(transcript.getByRole('button', { name: '← Back' }), `with ← Back at ${size}`);
+        } else {
+          await assert.visible(result, `at ${size} the transcript opens beside the result`);
+          const crowd = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Test result"] [data-task]')].filter((row) => {
+            const title = row.querySelector('button')?.getBoundingClientRect();
+            const tries = row.querySelector('[aria-label^="Tries of"]')?.getBoundingClientRect();
+            return title && tries && title.right > tries.left + 0.5;
+          }).length);
+          assert.equal(crowd, 0, `at ${size} no task title runs into its tries beside the transcript`);
+        }
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.body.scrollWidth > innerWidth), false, `at ${size} the page never scrolls sideways with the transcript open`);
+        await (narrow ? transcript.getByRole('button', { name: '← Back' }) : transcript.getByRole('button', { name: 'Close transcript' })).click();
+        await assert.hidden(transcript, `the transcript closes at ${size}`);
+        await assert.visible(result, 'back on the result');
       });
       await step('inbox', async () => { await nav('Skills').click(); await page.getByTestId('inbox-strip').click(); await settle(); await page.getByTestId('inbox-item').first().click(); await snap('08-inbox'); });
       await step('settings', async () => {

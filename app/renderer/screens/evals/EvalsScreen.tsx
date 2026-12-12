@@ -3,7 +3,7 @@ import type { CheckSummary, EvalsView, TeamView } from '../../../../src/engine/t
 import { bridge } from '../../bridge.ts';
 import { LiveDot, PageHeader, Tile, WORDS, arrowFocus, cx, when } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
-import { historyRows, money, runGoing, testsSummary, waitingDrafts, type HistoryRow, type Mark } from './evals.logic.ts';
+import { historyRows, historyTest, money, runGoing, testsSummary, waitingDrafts, type HistoryRow, type Mark } from './evals.logic.ts';
 import { TeamEvals } from './TeamEvals.tsx';
 import { TestResult } from './TestResult.tsx';
 import { usePoll } from './usePoll.ts';
@@ -69,10 +69,10 @@ function TestsList({ onOpen, team, onTeam, onSkill }: { onOpen: (runId: string) 
             </ul>
           </section>
         ) : null}
-        {view && rows.length === 0 ? (
+        {view && rows.length === 0 && drafts.length === 0 ? (
           <Tile className="max-w-2xl space-y-1 px-5 py-4 text-sm text-fog" role="region" aria-label="No tests yet">
             <p className="font-medium text-bone">No tests yet.</p>
-            <p>Open a skill and pick Test: first whether your agent picks it, then whether it does the job.</p>
+            <p>Open a skill and pick Test: first, does your agent use it? Then, does it do the job?</p>
           </Tile>
         ) : null}
         {rows.length ? (
@@ -87,7 +87,7 @@ function TestsList({ onOpen, team, onTeam, onSkill }: { onOpen: (runId: string) 
                   {rows.map((r) => (
                     <tr key={r.key} className="cursor-pointer border-b border-line last:border-0 hover:bg-ink/60" onClick={() => open(r)} data-history={r.key}>
                       <td className="px-4 py-1.5"><button type="button" data-row-open className="no-drag -ml-1.5 min-h-8 rounded-md px-1.5 font-medium text-bone hover:underline" onClick={(e) => { e.stopPropagation(); open(r); }}>{r.skill}</button></td>
-                      <td className="px-4 py-1.5 text-fog">{r.kind === 'job' ? 'Does the job' : 'Picks it'}</td>
+                      <td className="px-4 py-1.5 text-fog" data-testid="history-test">{historyTest(r)}</td>
                       <td className={cx('px-4 py-1.5 tabular-nums', r.mark.tone === 'blood' ? 'text-blood-hot' : 'text-fog')} data-testid="history-result"><span className="inline-flex items-center gap-1.5"><Glyph mark={r.mark} /><span>{r.result}</span></span></td>
                       <td className="px-4 py-1.5 text-right text-grave tabular-nums">{r.kind === 'job' && r.spendUsd !== null ? money(r.spendUsd) : ''}</td>
                       <td className="px-4 py-1.5 text-right text-grave whitespace-nowrap">{r.going ? 'now' : when(r.at)}</td>

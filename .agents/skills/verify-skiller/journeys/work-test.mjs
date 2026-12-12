@@ -101,13 +101,28 @@ export default async ({ page, assert, shot, relaunch }) => {
   // --- Without the skill: one opt-in click, its own result beside the first.
   await work.getByTestId('work-run-without').click();
   await assert.visible(result.getByTestId('result-done'), 'Without the skill opens its result full width too', 60000);
+  await assert.visible(result.getByTestId('result-subtitle').getByText(/^Does it do the job\? · without the skill · /), 'the full-width result says it ran without the skill');
+  await assert.hidden(result.getByTestId('result-vs'), 'the first run without the skill is set against nothing: no "setup changed: new baseline"');
+  await assert.hidden(page.getByRole('button', { name: 'Fix it', exact: true }), 'a run without the skill never offers Fix it, though no task was done');
+  const chips = page.getByRole('region', { name: 'Score over time' });
+  await assert.visible(chips.locator('[aria-current="true"]').getByTestId('score-without'), 'its chip in the score over time says without the skill');
+  await assert.hidden(chips.getByTestId('score-baseline'), 'and switching to without the skill is no new baseline');
+  await shot('result-without');
   await page.getByRole('button', { name: `Open ${skill}` }).click();
   work = page.getByRole('complementary', { name: 'Skill detail' }).getByTestId('work-test');
   const without = work.getByTestId('work-result-without');
   await assert.visible(without.getByText('without the skill'), 'the drawer shows the run without the skill, marked as such');
   await assert.visible(without.getByTestId('work-score').getByText('0/3 done'), 'without the skill: 0/3 done');
   await assert.visible(work.getByTestId('work-result-with').getByTestId('work-score').getByText('3/3 done'), 'and the run with the skill stays the main score');
+  await assert.hidden(without.getByTestId('work-vs'), 'nor does the drawer set it against the run with the skill');
   await shot('work-with-and-without');
+
+  // --- Tests › History says which run went without the skill.
+  await openTests(page);
+  const rows = page.getByRole('region', { name: 'History' }).locator('[data-history^="job:"]');
+  await assert.visible(rows.first().getByTestId('history-test').getByText('Does the job · without the skill'), 'History marks the run without the skill');
+  await assert.visible(rows.nth(1).getByTestId('history-test').getByText('Does the job', { exact: true }), 'and the run with it plainly');
+  await shot('tests-history-without');
 };
 
 async function eventuallyValue(locator, want, assert, msg, timeout = 30000) {

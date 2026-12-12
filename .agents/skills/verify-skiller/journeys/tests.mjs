@@ -28,7 +28,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
 
   // --- Tests before anything ran: says where to start, nothing else.
   await openTests(page);
-  await assert.visible(page.getByRole('region', { name: 'No tests yet' }).getByText('Open a skill and pick Test: first whether your agent picks it, then whether it does the job.'), 'Tests with nothing run says where to start');
+  await assert.visible(page.getByRole('region', { name: 'No tests yet' }).getByText('Open a skill and pick Test: first, does your agent use it? Then, does it do the job?'), 'Tests with nothing run says where to start');
   await assert.hidden(page.getByRole('region', { name: 'History' }), 'and has no History yet');
   await shot('tests-empty');
 
@@ -112,7 +112,20 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await assert.visible(transcript.getByRole('heading', { name: `${FAILS} · try 1` }), 'the task opens its failed try\'s transcript');
   await assert.visible(transcript.getByTestId('trial-summary').getByText('Failed', { exact: false }), 'the try says it failed');
   await assert.visible(transcript.getByRole('list', { name: 'Timeline' }).getByText('Edit test/pager.test.js').first(), 'the timeline shows the agent editing the test');
-  await assert.visible(transcript.locator('[data-grade]').first(), 'and the judge\'s grade with why');
+  await assert.visible(transcript.locator('[data-grade="done-when"]').getByText(/^Done when: /), 'and the judge\'s grade with why, named "Done when", never its id');
+  await assert.hidden(transcript.getByText('done-when:'), 'no raw "done-when:" label');
+  // Beside the result at this size: the tasks keep their room, the tries never run into a title, nothing scrolls sideways.
+  const crowd = await page.evaluate(() => {
+    const out = [];
+    for (const row of document.querySelectorAll('[aria-label="Test result"] [data-task]')) {
+      const title = row.querySelector('button')?.getBoundingClientRect();
+      const tries = row.querySelector('[aria-label^="Tries of"]')?.getBoundingClientRect();
+      if (title && tries && title.right > tries.left + 0.5) out.push(row.getAttribute('data-task'));
+    }
+    return { out, wide: document.documentElement.scrollWidth > innerWidth };
+  });
+  assert.equal(crowd.out.join(', '), '', 'with the transcript open, no task title runs into its tries');
+  assert.equal(crowd.wide, false, 'and the page never scrolls sideways');
   for (const name of ['Disagree', 'Add failure as task', 'Mark as fair test']) await assert.hidden(transcript.getByRole('button', { name }), `no ${name}: the transcript is read-only`);
   await shot('transcript');
   await transcript.getByRole('button', { name: 'Close transcript' }).click();

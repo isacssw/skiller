@@ -18,12 +18,13 @@ test('Run says what it approves and its cap: the tasks and the most it spends', 
   assert.equal(capLine(cap), '≤ 10 min each · stops at $3 of agent spend');
 });
 
-test('a result reads "2/3 done", against the last run, or as a new baseline when the tasks changed', () => {
+test('a result reads "2/3 done", against the last run, or as a new baseline that says what changed', () => {
   assert.equal(doneLine({ done: 2, of: 3 }), '2/3 done');
-  assert.deepEqual(vsLine({ vsLast: { runId: 'r', number: 1, done: 1, of: 3, delta: 1 }, newBaseline: false }), { text: 'vs last run ▲ +1', tone: 'up' });
-  assert.deepEqual(vsLine({ vsLast: { runId: 'r', number: 1, done: 3, of: 3, delta: -1 }, newBaseline: false }), { text: 'vs last run ▼ −1', tone: 'down' });
-  assert.deepEqual(vsLine({ vsLast: null, newBaseline: true }), { text: 'tasks changed: new baseline', tone: 'same' });
-  assert.equal(vsLine({ vsLast: null, newBaseline: false }), null);
+  assert.deepEqual(vsLine({ vsLast: { runId: 'r', number: 1, done: 1, of: 3, delta: 1 }, newBaseline: null }), { text: 'vs last run ▲ +1', tone: 'up' });
+  assert.deepEqual(vsLine({ vsLast: { runId: 'r', number: 1, done: 3, of: 3, delta: -1 }, newBaseline: null }), { text: 'vs last run ▼ −1', tone: 'down' });
+  assert.deepEqual(vsLine({ vsLast: null, newBaseline: 'tasks changed' }), { text: 'tasks changed: new baseline', tone: 'same' });
+  assert.deepEqual(vsLine({ vsLast: null, newBaseline: 'agent changed' }), { text: 'agent changed: new baseline', tone: 'same' });
+  assert.equal(vsLine({ vsLast: null, newBaseline: null }), null);
 });
 
 test('Fix it shows on a result with the skill whose tasks are not all done, until the skill changes', () => {
