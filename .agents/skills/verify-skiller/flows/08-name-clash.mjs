@@ -9,7 +9,7 @@ export const useCase = {
   preconditions: 'The sample home: ~/.agents/skills/handoff hands a task to another agent; ~/.claude/skills/handoff writes an end-of-day note.',
   steps: [
     'On Skills, handoff is marked "same name ×2". Open it.',
-    'On the Installs tab, read Same name ×2 and the two copies.',
+    'On the Agents tab, read Same name ×2 and the two copies.',
     'Click Resolve… and choose Rename your copy.',
     'Pick ~/.claude/skills/handoff and name it end-of-day-note.',
     'Click Preview and read the exact rename.',
@@ -41,7 +41,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await row.click();
 
   await step();
-  await detail.getByRole('tab', { name: 'Installs' }).click();
+  await detail.getByRole('tab', { name: 'Agents' }).click();
   await assert.visible(detail.getByText(/^Two different skills named handoff\. An agent that loads both sees two\.$/), 'the detail says what same name means');
   await assert.visible(detail.getByText('~/.agents/skills/handoff').first(), 'one copy in ~/.agents');
   await assert.visible(detail.getByText('~/.claude/skills/handoff').first(), 'one in ~/.claude');

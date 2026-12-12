@@ -5,7 +5,7 @@ export const useCase = {
   id: '05',
   title: 'Browse, filter and inspect skills',
   who: 'A developer who wants to know what a skill does, where it came from and which agents load it.',
-  goal: 'Find a skill quickly and read its source, content, installs and history.',
+  goal: 'Find a skill quickly and read its source, its SKILL.md, what it calls, which agents load it and its history.',
   preconditions: 'The sample home.',
   steps: [
     'Open Skills: one row per skill, with flags like "lock out of date" or "same name ×2".',
@@ -13,14 +13,14 @@ export const useCase = {
     'Clear Search and pick Agent: Antigravity.',
     'Reset Agent to All agents and open More › No source.',
     'Close More and click architect.',
-    'Open the Content tab: the SKILL.md as the agent reads it.',
-    'Open the Installs tab: each agent\'s install and the copy on disk.',
-    'Open the History tab, then press Escape.',
+    'Read its Skill tab: the SKILL.md as the agent reads it, and what it calls.',
+    'Open the Agents tab: each agent\'s install and the copy on disk.',
+    'Back on Skill, unfold History, then press Escape.',
   ],
   expected: [
     'Search and the filters narrow the list as you type or pick.',
     'architect\'s source is its git remote, as owner/repo.',
-    'Installs shows Claude Code and ~/.agents linking to the one copy.',
+    'Agents shows Claude Code and ~/.agents linking to the one copy.',
     'History says Skiller hasn\'t changed architect yet.',
   ],
   checks: [
@@ -73,20 +73,23 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await assert.visible(detail.getByTestId('drawer-source').getByText('example/stack', { exact: true }), 'its source is the git remote, as owner/repo');
 
   await step();
-  await detail.getByRole('tab', { name: 'Content' }).click();
+  assert.equal((await detail.getByRole('tab').allTextContents()).join(', '), 'Skill, Test, Agents', 'three tabs: Skill, Test, Agents');
+  await assert.visible(detail.getByRole('tab', { name: 'Skill', selected: true }), 'it opens on Skill');
   await assert.visible(detail.getByLabel('SKILL.md').getByText(/Name the boundary the change crosses/), 'the SKILL.md shows');
+  await assert.visible(detail.getByTestId('called-by').getByText(/^Called by .*bald-mode/), 'and which skills call it');
   await shot('content');
 
   await step();
-  await detail.getByRole('tab', { name: 'Installs' }).click();
+  await detail.getByRole('tab', { name: 'Agents' }).click();
   await detail.getByTestId('copy').getByText(/^Changed /).click();
   await assert.visible(detail.getByText(/Claude Code · user · symlink/), 'Claude Code install: a link');
   await assert.visible(detail.getByText(/~\/\.agents · user · symlink/), '~/.agents install: a link');
   await shot('installs');
 
   await step();
-  await detail.getByRole('tab', { name: 'History' }).click();
-  await assert.visible(detail.getByTestId('history-empty'), 'History: No changes yet');
+  await detail.getByRole('tab', { name: 'Skill' }).click();
+  await detail.locator('summary').filter({ hasText: /^History$/ }).click();
+  await assert.visible(detail.getByTestId('history-empty'), 'History, folded under Skill: No changes yet');
   await say('Skiller records every change it makes here, with Undo.');
   await page.keyboard.press('Escape');
   await assert.hidden(detail, 'Escape closes the detail');

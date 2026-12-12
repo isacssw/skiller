@@ -10,9 +10,9 @@ export const useCase = {
   goal: 'See the two versions side by side, keep one, and link every agent to it.',
   preconditions: 'The sample home plus code-review in ~/.agents/skills ("Read the diff twice.") and a different copy in ~/.claude/skills ("Read the diff once.").',
   steps: [
-    'On Skills, code-review is marked DRIFT. Open it, then the Installs tab.',
+    'On Skills, code-review is marked DRIFT. Open it: it opens on the Agents tab, where the fix is.',
     'Read the drift diff between the two versions.',
-    'In Installs, click Resolve on the drifted Claude Code copy.',
+    'Click Resolve drift… in the drawer\'s header (or Resolve on the drifted Claude Code row).',
     'Keep the ~/.agents copy and click Preview.',
     'Read the plan (the other copy goes to the Trash), then click Resolve: the dialog closes into a toast with Undo.',
     'Check that code-review no longer shows DRIFT.',
@@ -48,7 +48,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await assert.visible(row('code-review').getByText('DRIFT'), 'code-review shows DRIFT', 30000);
   await shot('drift-flag');
   await row('code-review').click();
-  await detail.getByRole('tab', { name: 'Installs' }).click();
+  await assert.visible(detail.getByRole('tab', { name: 'Agents', selected: true }), 'a drifted skill opens on Agents');
 
   await step();
   await assert.visible(page.getByLabel('Drift diff').getByText(/^[-+] Read the diff twice\.$/), 'the diff shows one version');
@@ -57,7 +57,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await assert.visible(installRow('claude-code').getByTestId('install-state').getByText('drifted'), 'Claude Code: drifted');
-  await installRow('claude-code').getByRole('button', { name: 'Resolve' }).click();
+  await assert.visible(installRow('claude-code').getByRole('button', { name: 'Resolve' }), 'the row offers Resolve too');
+  await detail.getByRole('button', { name: 'Resolve drift…' }).click();
 
   await step();
   const drift = page.getByRole('dialog', { name: 'Resolve drift' });

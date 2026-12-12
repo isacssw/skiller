@@ -3,9 +3,9 @@ import { flow } from './lib.mjs';
 
 export const useCase = {
   id: '14',
-  title: 'Choose the agent that runs your checks',
-  who: 'A developer about to check a skill for the first time.',
-  goal: 'See which agent Skiller uses for drafting, trials and grading, which agents are installed, and what the sandbox covers.',
+  title: 'Choose the agent that runs your tests',
+  who: 'A developer about to test a skill for the first time.',
+  goal: 'See which agent Skiller uses for drafting, running and judging tests, which agents are installed, and what the sandbox covers.',
   preconditions: 'The sample home. Skiller is set to the scripted demo agent ("Scripted agent"), so nothing real runs; no other agent is installed in the sandbox.',
   steps: [
     'Open Settings › Agent.',
