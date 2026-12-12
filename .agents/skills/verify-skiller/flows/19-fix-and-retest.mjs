@@ -55,7 +55,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await assert.visible(detail.getByRole('heading', { name: skill, exact: true }), 'Fix it opens tdd');
   assert.equal(await detail.getByRole('tab', { name: 'Test', exact: true }).getAttribute('aria-selected'), 'true', 'on its Test tab');
   const fix = page.getByRole('dialog', { name: 'Fix it' });
-  await assert.visible(fix.getByText(/the run's failed trials/), 'Fix it reads the run\'s failed tries');
+  await assert.visible(fix.getByText(/the run's failed tries/), 'Fix it reads the run\'s failed tries');
   await shot('fix-it');
 
   await step();

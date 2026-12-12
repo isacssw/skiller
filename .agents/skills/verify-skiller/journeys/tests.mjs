@@ -134,7 +134,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await assert.visible(detail.getByRole('heading', { name: skill, exact: true }), 'Fix it opens tdd\'s drawer');
   assert.equal(await detail.getByRole('tab', { name: 'Test', exact: true }).getAttribute('aria-selected'), 'true', 'on the Test tab');
   const fix = page.getByRole('dialog', { name: 'Fix it' });
-  await assert.visible(fix.getByText('It reads a copy of the skill and the run\'s failed trials and proposes a new version. You see the diff first.'), 'Fix it asks the agent with the run\'s failed tries');
+  await assert.visible(fix.getByText('It reads a copy of the skill and the run\'s failed tries and proposes a new version. You see the diff first.'), 'Fix it asks the agent with the run\'s failed tries');
   await shot('fix-it');
   await fix.getByRole('button', { name: 'Propose a fix' }).click();
   const proposal = detail.getByTestId('edit-proposal');
