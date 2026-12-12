@@ -110,13 +110,13 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
         {shared ? <p role="status" className="text-sm font-medium text-bone">{shared}</p> : null}
         {canResolveDrift ? <Button size="sm" tone="handle" onClick={() => setDialog('drift')}>Resolve drift…</Button> : null}
         {detail?.clash && !detail.clash.kept ? <Button size="sm" tone="handle" onClick={() => setDialog('clash')}>Resolve same name…</Button> : null}
-        <Tabs label="Skill tabs" value={tab} tabs={TABS} onChange={chooseTab} />
+        <Tabs label="Skill tabs" value={tab} tabs={builtIn ? TABS.filter((t) => t.id !== 'check') : TABS} onChange={chooseTab} />
         {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
         <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
           {tab === 'content' && !detail && !error ? <p className="text-xs text-grave" data-testid="content-loading">Reading SKILL.md…</p> : null}
           {tab === 'content' && unreadable ? <p className="text-xs text-fog" data-testid="content-unreadable">{unreadable}</p> : null}
           {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} initialEdit={initialEdit ?? false} evidence={evidence} onTest={() => chooseTab('check')} onPlan={onPlan} onChanged={() => { reload(); onChanged(); }} /> : null}
-          {testOpened ? (
+          {testOpened && !builtIn ? (
             <div className="space-y-6" hidden={tab !== 'check'}>
               <CheckTab name={name} editable={editable} fixRun={fixAsk} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
               <WorkTest name={name} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} onFix={editable && !proposalOpen ? (runId) => setFixAsk({ runId }) : undefined} revision={skill?.copies[0]?.hash ?? ''} />

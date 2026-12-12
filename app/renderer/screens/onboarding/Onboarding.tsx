@@ -446,7 +446,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
       <>
         <Primary label="Add a skill" run={() => onDone({ to: 'add' })} later={later} />
         <H>Add your first skill</H>
-        <p className="mt-2 text-[14px] text-fog">Then check whether your agent picks it.</p>
+        <p className="mt-2 text-[14px] text-fog">Then check whether your agent uses it.</p>
       </>
     );
   }
