@@ -82,7 +82,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   appendFileSync(path.join(run.dir, 'home/.agents/skills/tdd/SKILL.md'), '\nWrite the failing test before the fix.\n');
   await page.getByRole('button', { name: 'Rescan' }).click();
   work = (await openCheck(page, skill)).getByTestId('work-test');
-  await assert.visible(work.getByTestId('work-edited').getByText('Edited since. Run again.'), 'after tdd changed, its last result says to run again');
+  await assert.visible(work.getByTestId('work-edited').getByText(/^Edited since\. Run again\.?$/), 'after tdd changed, its last result says to run again');
   await runToEnd(3);
   await assert.visible(result.getByTestId('run-changed').getByText('Changed since last run: tdd'), 'the new result names the skill that changed since the last run');
   const vs = result.getByTestId('result-vs');
