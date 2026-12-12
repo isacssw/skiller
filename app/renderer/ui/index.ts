@@ -13,6 +13,7 @@ export { Dialog } from './Dialog.tsx';
 export { DrawerClose, behindDrawer, drawerClass, escapeClosesDrawer, useDrawerFocus } from './Drawer.tsx';
 export { Tabs } from './Tabs.tsx';
 export { InfoTip } from './InfoTip.tsx';
+export { Popover } from './Popover.tsx';
 export { LiveDot } from './LiveDot.tsx';
 export { Working } from './Working.tsx';
 export { arrowFocus } from './arrowKeys.ts';

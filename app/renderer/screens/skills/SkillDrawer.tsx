@@ -532,7 +532,7 @@ function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged }
               className="selectable h-80 w-full rounded-xl border border-line bg-void p-3 font-mono text-[11px] leading-5 text-bone focus:border-fog focus:outline-none" />
           )}
           {evidence?.suites.some((s) => s.state === 'pass' || s.state === 'fail') ? (
-            <p className="text-xs text-fog" data-testid="save-makes-stale">Tested by {evidence.suites.filter((s) => s.state === 'pass' || s.state === 'fail').map((s) => s.title).join(', ')}: saving makes that deep check stale until it runs again.</p>
+            <p className="text-xs text-fog" data-testid="save-makes-stale">Tested by {evidence.suites.filter((s) => s.state === 'pass' || s.state === 'fail').map((s) => s.title).join(', ')}: saving makes that result stale until it runs again.</p>
           ) : null}
           <ul aria-label="Frontmatter checks" className="space-y-0.5 text-xs">
             {checks.map((c) => <li key={c.label} className={c.ok ? 'text-fog' : 'font-medium text-blood-hot'} data-testid="fm-check" data-ok={c.ok}>{c.ok ? '✓' : '✕'} {c.label}</li>)}

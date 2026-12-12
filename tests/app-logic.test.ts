@@ -13,7 +13,6 @@ import { agentsCell, blurb, loadedBy, quietColumns, failedTargets, drawerWide, s
 import { addPicks, defaultTicks, isSkillName } from '../app/renderer/shell/add.logic.ts';
 import { JUMP_MAX, jumpItems, rankJump } from '../app/renderer/shell/quickjump.logic.ts';
 import { updateRow } from '../app/renderer/shell/update.logic.ts';
-import type { ScorePoint } from '../src/engine/model.ts';
 import { connectProblem, teamTile } from '../app/renderer/shell/team.logic.ts';
 import { missingWords } from '../app/renderer/screens/settings/settings.logic.ts';
 import { inboxCounts, inboxEmpty, inboxSummary, inFilter, itemActions, itemMeta, itemSentence } from '../app/renderer/screens/inbox/inbox.logic.ts';
