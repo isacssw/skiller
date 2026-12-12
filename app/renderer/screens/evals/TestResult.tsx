@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { RunView, ScoreView, TrialView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Badge, Button, Eyebrow, InfoTip, PageHeader, StateMark, Tile, cx, day, errorText } from '../../ui/index.ts';
-import { CELL, CHECK_LABEL, duration, eventBadge, failuresFirst, fixWanted, goingLine, money, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskWhyLine, tasksDone, testSkill, vsLastRun, type Mark } from './evals.logic.ts';
+import { Badge, Button, DrawerClose, Eyebrow, InfoTip, PageHeader, StateMark, Tile, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus } from '../../ui/index.ts';
+import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, eventBadge, failuresFirst, fixOff, fixWanted, goingLine, gradeLabel, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskWhyLine, tasksDone, testSkill, vsLastRun, type Mark } from './evals.logic.ts';
 import { usePoll } from './usePoll.ts';
 
 const TONE = { bone: 'text-bone', blood: 'text-blood-hot', fog: 'text-fog', grave: 'text-grave' } as const;
@@ -20,13 +20,30 @@ export function TestResult({ runId, initialTrial, onRun, onSkill }: {
   const [picked, setPicked] = useState<{ task: string; attempt: number } | undefined>(initialTrial);
   const [cancelling, setCancelling] = useState(false);
   const [failed, setFailed] = useState<string>();
+  // Fix it edits the skill: only one that is yours to edit (the drawer's rule), else the result says why not.
+  const skillName = run ? testSkill(run.target, Object.keys(run.manifest.revisions)) : null;
+  const [fixBlock, setFixBlock] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!skillName) return;
+    let stopped = false;
+    bridge().api.skillDetail(skillName).then((d) => { if (!stopped) setFixBlock(fixOff(d)); }, () => { if (!stopped) setFixBlock(fixOff(null)); });
+    return () => { stopped = true; };
+  }, [skillName]);
+  // Escape closes an open transcript, as it closes the app's other drawers.
+  useEffect(() => {
+    if (!picked) return;
+    const onKey = (e: KeyboardEvent) => { if (escapeClosesDrawer(e)) setPicked(undefined); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [picked]);
 
   if (!run) return <div className="p-10 font-semibold text-fog" role={error ? 'alert' : undefined}>{error ?? 'Reading the result…'}</div>;
   const m = run.manifest;
   const going = runGoing(run.status);
   const skill = testSkill(run.target, Object.keys(m.revisions));
   const done = tasksDone(run.grid);
-  const notDone = fixWanted(going, run.grid);
+  const without = m.without === true;
+  const notDone = fixWanted(going, run.grid, without);
   const cancel = () => {
     setCancelling(true);
     bridge().api.cancelRun(runId).then(set, (e: unknown) => setFailed(errorText(e))).finally(() => setCancelling(false));
@@ -34,10 +51,11 @@ export function TestResult({ runId, initialTrial, onRun, onSkill }: {
 
   return (
     <div className="flex h-full">
-      <section className="min-w-0 flex-1 overflow-auto pb-10" aria-label="Test result">
-        <PageHeader title={skill ?? m.suite.title} wrap summary={<p className="mt-1 text-[13px] text-fog">Does it do the job? · {day(m.createdAt)} · {m.agent}{m.model ? ` · ${m.model}` : ''}</p>}>
+      <section className={cx('min-w-0 flex-1 overflow-auto pb-10', picked && behindDrawer)} aria-label="Test result" data-without={without || undefined}>
+        <PageHeader title={skill ?? m.suite.title} wrap summary={<p className="mt-1 text-[13px] text-fog" data-testid="result-subtitle">{resultSubtitle(m, day)}</p>}>
           {going ? <Button tone="handle" onClick={cancel} disabled={cancelling}>{cancelling ? 'Cancelling…' : 'Cancel'}</Button> : null}
-          {notDone && skill && onSkill ? <Button tone="primary" onClick={() => onSkill(skill, { fixRun: runId })}>Fix it</Button> : null}
+          {notDone && skill && onSkill && fixBlock === null ? <Button tone="primary" onClick={() => onSkill(skill, { fixRun: runId })} data-testid="result-fix">Fix it</Button> : null}
+          {notDone && skill && fixBlock ? <span className="text-xs text-grave" data-testid="result-fix-off">Can't fix here <InfoTip label="Why Fix it is off">{fixBlock}</InfoTip></span> : null}
           {skill && onSkill ? <Button tone="ghost" onClick={() => onSkill(skill)}>Open {skill}</Button> : null}
         </PageHeader>
         <div className="space-y-5 px-8">
@@ -101,7 +119,7 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
               <span aria-hidden className={cx('w-4 pt-0.5 text-base font-semibold', ok ? 'text-bone' : ran ? 'text-blood-hot' : 'text-grave')}>{ok ? '✓' : ran ? '✗' : '○'}</span>
               <div className="min-w-0 flex-1">
                 <button type="button" disabled={first === null} onClick={() => { if (first !== null) onPick({ task: row.task, attempt: first }); }}
-                  className="no-drag text-left text-sm font-medium text-bone hover:underline disabled:no-underline" title={row.task}>{row.title}</button>
+                  className="no-drag max-w-full text-left text-sm font-medium break-words text-bone hover:underline disabled:no-underline" title={row.task}>{row.title}</button>
                 {why ? <p className="max-w-xl text-xs text-blood-hot" data-testid="task-why">{why}</p> : null}
               </div>
               <div className="flex shrink-0 gap-1" aria-label={`Tries of ${row.title}`}>
@@ -124,7 +142,7 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
   );
 }
 
-/** This test's runs, oldest first, as chips: the one on screen marked, a new baseline marked where the tasks or agent changed. */
+/** This test's runs, oldest first, as chips: the one on screen marked, runs without the skill said, a new baseline marked where the tasks or agent changed. */
 function ScoreOverTime({ target, runId, going, onRun }: { target: NonNullable<RunView['target']>; runId: string; going: boolean; onRun: (id: string) => void }) {
   const [view, setView] = useState<ScoreView>();
   useEffect(() => {
@@ -143,7 +161,7 @@ function ScoreOverTime({ target, runId, going, onRun }: { target: NonNullable<Ru
             {c.baseline ? <span className="text-[11px] text-grave" data-testid="score-baseline">new baseline</span> : null}
             <button type="button" data-point={c.run} data-hollow={c.hollow} aria-current={c.current || undefined} onClick={() => { if (!c.current) onRun(c.run); }}
               className={cx('no-drag inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs tabular-nums', c.current ? 'border-bone text-bone' : 'border-line text-fog hover:border-fog', c.hollow && 'border-dashed')}>
-              <Glyph mark={c.mark} />{c.text}<span className="text-grave">{c.date}</span>
+              <Glyph mark={c.mark} />{c.text}{c.without ? <span className="text-fog" data-testid="score-without">{WITHOUT_WORD}</span> : null}<span className="text-grave">{c.date}</span>
             </button>
           </li>
         ))}
@@ -156,16 +174,17 @@ function ScoreOverTime({ target, runId, going, onRun }: { target: NonNullable<Ru
 function Transcript({ runId, task, attempt, criteria, onClose }: { runId: string; task: string; attempt: number; criteria: Record<string, string>; onClose: () => void }) {
   const { value: t, error } = usePoll<TrialView>(() => bridge().api.trial({ runId, task, attempt }), (v) => v.outcome === 'running' || v.outcome === 'queued');
   const start = t?.startedAt ? Date.parse(t.startedAt) : null;
+  const drawer = useDrawerFocus();
   return (
-    <aside className="flex w-[520px] shrink-0 flex-col overflow-auto border-l border-line" aria-label="Transcript">
+    <aside ref={drawer} tabIndex={-1} className={cx(drawerClass('w-[520px]'), 'outline-none')} aria-label="Transcript">
       <div className="drag h-10 shrink-0" />
       <div className="space-y-4 px-6 pb-8">
         <div className="flex items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <Eyebrow className="mb-0.5">Transcript</Eyebrow>
-            <h2 className="text-lg font-semibold">{task} · try {attempt}</h2>
+            <h2 className="text-lg font-semibold break-words">{task} · try {attempt}</h2>
           </div>
-          <Button size="sm" tone="ghost" onClick={onClose} aria-label="Close transcript">✕</Button>
+          <DrawerClose onClose={onClose} label="Close transcript" />
         </div>
         {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
         {t ? (
@@ -183,7 +202,7 @@ function Transcript({ runId, task, attempt, criteria, onClose }: { runId: string
               <ul className="space-y-1 text-sm" aria-label="Grades">
                 {t.grades.map((g) => (
                   <li key={`${g.grader}-${g.criterion}`} data-grade={g.criterion}>
-                    <span className="font-medium text-bone">{criteria[g.criterion] ?? g.criterion}: {g.score === 'unknown' ? 'can\'t tell' : `${g.score} / 4`}</span> <span className="text-fog">· {g.why}</span>
+                    <span className="font-medium text-bone">{gradeLabel(g.criterion, criteria)}: {g.score === 'unknown' ? 'can\'t tell' : `${g.score} / 4`}</span> <span className="text-fog">· {g.why}</span>
                   </li>
                 ))}
               </ul>

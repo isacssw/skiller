@@ -227,7 +227,7 @@ export async function runTrial(input: TrialInput): Promise<Trial> {
         writeFileSync(join(judgeDir, 'README.md'), 'An empty folder for one judge.\n');
         const judgeBackend = backendFor(choice, { env: judgeEnv, spawn: (launch, cwd) => spawnSandboxed(launch, spec(launch), cwd) });
         try {
-          const grade = await judge(judgeBackend, { task, criterion, transcript, diff, cwd: judgeDir, timeoutMs: 5 * 60_000 });
+          const grade = await judge(judgeBackend, { task, criterion, transcript, diff, cwd: judgeDir, timeoutMs: 5 * 60_000, signal });
           event({ kind: 'grade', text: `${criterion.criterion}: ${grade.score === 'unknown' ? 'unknown' : `${grade.score}/4`}`, ok: null, detail: grade.why });
           return grade;
         } finally { await judgeBackend.close(); }
@@ -237,6 +237,7 @@ export async function runTrial(input: TrialInput): Promise<Trial> {
     // A work test: one judge says whether the task's "done when" is met, from the transcript, the agent's whole
     // answer and the diff. It runs only within the cap, and what it spends counts towards it.
     let notDone: string | null = null;
+    if (!stopped && signal.aborted) stopped = { outcome: 'cancelled', reason: 'Cancelled while it ran.' };
     if (!stopped && suite.judge === 'done-when') {
       if (input.spentBefore + (trial.costUsd ?? 0) >= suite.limits.spendUsd) {
         notDone = `Reached the $${suite.limits.spendUsd} cap before the judge could say whether it's done.`;
@@ -251,7 +252,7 @@ export async function runTrial(input: TrialInput): Promise<Trial> {
         let judgeUsd = 0;
         try {
           const grade = await judge(judgeBackend, {
-            task, criterion: doneWhenCriterion(task.expected), diff, cwd: judgeDir, timeoutMs: 5 * 60_000, onCost: (usd) => { judgeUsd = usd; },
+            task, criterion: doneWhenCriterion(task.expected), diff, cwd: judgeDir, timeoutMs: 5 * 60_000, onCost: (usd) => { judgeUsd = usd; }, signal,
             transcript: `${transcriptText(trial.events)}\n\nThe agent's whole answer:\n${answer.slice(0, 20_000)}`,
           });
           grades.push(grade);
@@ -266,6 +267,8 @@ export async function runTrial(input: TrialInput): Promise<Trial> {
       }
     }
     trial.grades = grades;
+    // Cancelled while a judge graded: the try is cancelled, never failed on a judge that was cut off.
+    if (!stopped && signal.aborted) stopped = { outcome: 'cancelled', reason: 'Cancelled while it ran.' };
     if (stopped) return finish(stopped.outcome, stopped.reason);
     const failed = checks.filter((c) => !c.passed);
     if (failed.length) return finish('fail', `Failed: ${failed.map((c) => c.check).join(', ')}`);

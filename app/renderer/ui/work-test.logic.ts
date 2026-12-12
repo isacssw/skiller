@@ -15,9 +15,12 @@ export const capLine = (cap: WorkTestView['cap']): string => `≤ ${cap.minutesE
 /** "2/3 done". */
 export const doneLine = (r: Pick<WorkTestResult, 'done' | 'of'>): string => `${r.done}/${r.of} done`;
 
-/** Against the run before it: "vs last run ▲ +1", "vs last run = same"; a new baseline when the tasks changed; null for a first run. */
+/**
+ * Against the last run it compares with (the result page's rule): "vs last run ▲ +1", "vs last run = same"; a new
+ * baseline with what changed ("agent changed: new baseline"); null for a first run.
+ */
 export function vsLine(r: Pick<WorkTestResult, 'vsLast' | 'newBaseline'>): { text: string; tone: 'up' | 'down' | 'same' } | null {
-  if (r.newBaseline) return { text: 'tasks changed: new baseline', tone: 'same' };
+  if (r.newBaseline) return { text: `${r.newBaseline}: new baseline`, tone: 'same' };
   if (!r.vsLast) return null;
   const d = r.vsLast.delta;
   return d > 0 ? { text: `vs last run ▲ +${d}`, tone: 'up' } : d < 0 ? { text: `vs last run ▼ −${-d}`, tone: 'down' } : { text: 'vs last run = same', tone: 'same' };

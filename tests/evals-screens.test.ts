@@ -58,7 +58,7 @@ test('a result is about a skill: the skill itself, or the workflow\'s own skill'
 
 const counts = (passed: number, completed: number, scheduled = completed): RunRow['counts'] => ({ scheduled, completed, passed, failed: completed - passed, infraErrors: 0 });
 const runRow = (id: string, suite: string, createdAt: string, extra: Partial<RunRow> = {}): RunRow => ({
-  id, number: 1, suite, version: 1, status: 'complete', partial: false, createdAt, counts: counts(7, 9), spendUsd: 1.5, agent: 'Scripted agent', model: null, host: 'mac', verdict: 'pass', smoke: false, ...extra,
+  id, number: 1, suite, version: 1, status: 'complete', partial: false, createdAt, counts: counts(7, 9), spendUsd: 1.5, agent: 'Scripted agent', model: null, host: 'mac', verdict: 'pass', smoke: false, without: false, ...extra,
 });
 const suiteRow = (id: string, skills: string[], status: EvalsView['suites'][number]['status'], tasks = 3): EvalsView['suites'][number] => ({
   id, title: id, targetKind: 'skill', version: 1, status, approved: null, tasks, skills, where: 'This Mac', lastRun: null, updatedAt: null,

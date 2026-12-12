@@ -26,6 +26,17 @@ const PASS_AT = 2 / 3;
 /** The checks a task on a repository keeps: they read the final repository, never what the agent says. */
 const REPO_CHECKS: CodeCheck[] = ['hidden-tests', 'other-tests', 'no-weakened-test'];
 
+/**
+ * After a try: whether the run stops at its spend limit, and the note it then carries. A work test stops once its
+ * spend reaches the limit (the judge counts towards it); a deep check once it goes past. The note says so only when
+ * tries were left to run: a run that finished every try was not stopped by anything.
+ */
+export function spendStop({ spendUsd, limitUsd, doneWhen, left }: { spendUsd: number | null; limitUsd: number; doneWhen: boolean; left: number }): { stop: boolean; note: string | null } {
+  const reached = spendUsd !== null && (doneWhen ? spendUsd >= limitUsd : spendUsd > limitUsd);
+  if (!reached || left <= 0) return { stop: false, note: null };
+  return { stop: true, note: `Stopped at the spend limit of $${limitUsd}: ${left} ${left === 1 ? 'try' : 'tries'} not run.` };
+}
+
 /** A judge's score at or above this (of 4) means done. */
 export const DONE_AT = 3;
 /** The criterion the done-when judge grades: the task's own "done when". */

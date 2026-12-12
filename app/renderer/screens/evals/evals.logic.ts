@@ -1,7 +1,7 @@
 // The Tests place's pure half: how a result reads (tasks done, vs last run), the history across skills, the task ×
 // try grid, the transcript's badges. No React, so tests import it.
 import type { CodeCheck, RunStatus, ScorePoint, TrialEvent, TrialOutcome } from '../../../../src/engine/model.ts';
-import type { CheckSummary, EvalsView, RunRow, RunView, ScoreView, TaskWhy } from '../../../../src/engine/types.ts';
+import type { CheckSummary, EvalsView, RunRow, RunView, ScoreView, SkillDetail, TaskWhy } from '../../../../src/engine/types.ts';
 
 /** Money as the agent reported it. Unknown is said, never shown as zero. */
 export const money = (usd: number | null | undefined): string => (usd === null || usd === undefined ? 'unknown' : `$${usd < 0.01 && usd > 0 ? usd.toFixed(3) : usd.toFixed(2)}`);
@@ -108,8 +108,35 @@ export const taskDone = (cells: { outcome: TrialOutcome | 'not-run' }[]): boolea
   return ran > 0 && passed * 2 > ran;
 };
 
-/** Fix it on a finished result: a task not done with a failed try the agent can read. Errors and tries that never ran give it nothing to fix. */
-export const fixWanted = (going: boolean, grid: RunView['grid']): boolean => !going && grid.some((row) => !taskDone(row.cells) && row.cells.some((c) => c.outcome === 'fail'));
+/**
+ * Fix it on a finished result: a task not done with a failed try the agent can read. Errors and tries that never ran
+ * give it nothing to fix, and a run without the skill tested no skill, so it never offers Fix it.
+ */
+export const fixWanted = (going: boolean, grid: RunView['grid'], without = false): boolean =>
+  !without && !going && grid.some((row) => !taskDone(row.cells) && row.cells.some((c) => c.outcome === 'fail'));
+
+/** The mode a run says beside its name: runs without the skill are always marked; runs with it, the usual case, are not. */
+export const WITHOUT_WORD = 'without the skill';
+
+/** The result's line under its title: "Does it do the job? · without the skill · 12 Dec · Claude · opus". */
+export function resultSubtitle(m: Pick<RunView['manifest'], 'createdAt' | 'agent' | 'model' | 'without'>, day: (iso: string) => string): string {
+  return ['Does it do the job?', ...(m.without ? [WITHOUT_WORD] : []), day(m.createdAt), m.agent, ...(m.model ? [m.model] : [])].join(' · ');
+}
+
+/**
+ * Why Fix it can't edit a skill, or null when it can: the drawer's rule (a built-in, a read-only copy, an imported
+ * skill whose edits go to a draft). A skill that isn't here can't be fixed either.
+ */
+export function fixOff(d: Pick<SkillDetail, 'builtIn' | 'readOnly' | 'imported'> | null): string | null {
+  if (!d) return 'This skill isn\'t here to fix.';
+  if (d.builtIn) return 'A built-in skill: your agent ships it, so Fix it can\'t edit it.';
+  if (d.readOnly) return d.readOnly;
+  if (d.imported) return 'Added from GitHub: edit it as a draft in its drawer.';
+  return null;
+}
+
+/** A grade's name in the transcript: the rubric's criterion, or "Done when" for a work test's judge. */
+export const gradeLabel = (criterion: string, criteria: Record<string, string>): string => criteria[criterion] ?? (criterion === 'done-when' ? 'Done when' : criterion);
 
 /** Tasks done of the tasks in the run: the result's one number, "2/3 done". */
 export function tasksDone(grid: RunView['grid']): { done: number; of: number; text: string } {
@@ -180,9 +207,9 @@ export function waitingDrafts(suites: EvalsView['suites']): { suiteId: string; s
     }));
 }
 
-/** One line of history across skills: a "does the job" run, or a skill's latest "picks it" check. Newest first. */
+/** One line of history across skills: a "does the job" run, or a skill's latest "uses it" check. Newest first. */
 export type HistoryRow =
-  | { kind: 'job'; key: string; runId: string; skill: string; title: string; result: string; mark: Mark; at: string; spendUsd: number | null; going: boolean }
+  | { kind: 'job'; key: string; runId: string; skill: string; title: string; result: string; mark: Mark; at: string; spendUsd: number | null; going: boolean; without: boolean }
   | { kind: 'picks'; key: string; skill: string; result: string; mark: Mark; at: string; going: boolean };
 
 /** A run's row: its tries while it goes, else how it ended. A stopped or errored run is never a pass. */
@@ -207,12 +234,12 @@ function picksResult(s: CheckSummary): { result: string; mark: Mark } | null {
   return { result, mark: s.running ? { glyph: '●', tone: 'fog' } : s.last.right === s.last.total && !s.last.errors ? { glyph: '✓', tone: 'bone' } : { glyph: '○', tone: 'fog' } };
 }
 
-/** Every test across skills, newest first: each "does the job" run and each skill's latest "picks it" check. */
+/** Every test across skills, newest first: each "does the job" run and each skill's latest "uses it" check. */
 export function historyRows(view: Pick<EvalsView, 'runs' | 'suites'>, checks: CheckSummary[]): HistoryRow[] {
   const suites = new Map(view.suites.map((s) => [s.id, s]));
   const jobs: HistoryRow[] = view.runs.map((r) => {
     const s = suites.get(r.suite);
-    return { kind: 'job', key: `job:${r.id}`, runId: r.id, skill: s ? suiteSkill(s) : r.suite, title: s?.title ?? r.suite, ...jobResult(r), at: r.createdAt, spendUsd: r.spendUsd, going: runGoing(r.status) };
+    return { kind: 'job', key: `job:${r.id}`, runId: r.id, skill: s ? suiteSkill(s) : r.suite, title: s?.title ?? r.suite, ...jobResult(r), at: r.createdAt, spendUsd: r.spendUsd, going: runGoing(r.status), without: r.without === true };
   });
   const picks: HistoryRow[] = checks.flatMap((s) => {
     const p = picksResult(s);
@@ -234,10 +261,16 @@ export function testsSummary(rows: HistoryRow[], drafts: number): string {
   ].join(' · ');
 }
 
-/** One point of a test's score over time, as a chip: its date, tries passed, and whether it is the one on screen. */
-export type ScoreChip = { run: string; date: string; text: string; mark: Mark; current: boolean; hollow: boolean; baseline: boolean };
+/** A history row's Test column: "Does the job", "Does the job · without the skill", or "Uses it". */
+export const historyTest = (r: HistoryRow): string => (r.kind === 'job' ? (r.without ? `Does the job · ${WITHOUT_WORD}` : 'Does the job') : 'Uses it');
 
-/** The test's score over time, oldest first; `baseline` marks a point where the tasks or agent changed. */
+/** One point of a test's score over time, as a chip: its date, tries passed, and whether it is the one on screen. */
+export type ScoreChip = { run: string; date: string; text: string; mark: Mark; current: boolean; hollow: boolean; baseline: boolean; without: boolean };
+
+/**
+ * The test's score over time, oldest first; `baseline` marks a point where the tasks or agent changed since the run
+ * before it in the same mode, and `without` a run without the skill.
+ */
 export function scoreChips(view: Pick<ScoreView, 'points' | 'gaps'>, current: string, day: (iso: string) => string): ScoreChip[] {
   const gaps = new Set(view.gaps.map((g) => g.before));
   return view.points.map((p: ScorePoint) => ({
@@ -248,6 +281,7 @@ export function scoreChips(view: Pick<ScoreView, 'points' | 'gaps'>, current: st
     current: p.run === current,
     hollow: p.status !== 'complete',
     baseline: gaps.has(p.run),
+    without: p.without === true,
   }));
 }
 
