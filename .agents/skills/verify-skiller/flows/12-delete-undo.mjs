@@ -10,13 +10,13 @@ export const useCase = {
   goal: 'Delete a skill knowing exactly what goes where, then change their mind and undo.',
   preconditions: 'The sample home plus standup-notes, a skill created earlier with Skiller (its source in ~/.skiller/sources, linked for ~/.agents and Claude Code).',
   steps: [
-    'In Skills, open standup-notes, then Installs, and click Delete….',
+    'In Skills, open standup-notes, then its ⋯ menu, and click Delete….',
     'Keep Delete everywhere (the other choice is Remove from agents, which leaves its files).',
     'Read every path that will change, in the dialog.',
     'Click Delete: the dialog closes and standup-notes leaves the list.',
     'Click Undo on the toast: it comes back.',
-    'Open its History tab.',
-    'Open architect (a skill Skiller did not make), click Delete…, and compare Delete everywhere with Remove from agents.',
+    'On its Skill tab, unfold History.',
+    'Open architect (a skill Skiller did not make), ⋯ › Delete…, and compare Delete everywhere with Remove from agents.',
   ],
   expected: [
     'Delete offers "Delete everywhere" (every agent stops loading it; its files go to the Trash) or "Remove from agents" (its files stay).',
@@ -50,7 +50,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await nav(page, 'Skills').click();
   await row('standup-notes').click();
-  await detail.getByRole('tab', { name: 'Installs' }).click();
+  await detail.locator('summary').filter({ hasText: /Skill actions/ }).click();
   await detail.getByRole('button', { name: 'Delete…' }).click();
   await assert.visible(del, 'the Delete dialog opens');
 
@@ -79,14 +79,15 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   if (await toast.isVisible().catch(() => false)) await toast.getByRole('button', { name: 'Dismiss' }).click();
   await row('standup-notes').click();
-  await detail.getByRole('tab', { name: 'History' }).click();
+  await detail.getByRole('tab', { name: 'Skill' }).click();
+  await detail.locator('summary').filter({ hasText: /^History$/ }).click();
   await assert.visible(detail.getByTestId('history-entry').filter({ hasText: 'Undo: Delete standup-notes' }), 'History has the undo');
   await assert.visible(detail.getByTestId('history-entry').filter({ hasText: /^Delete standup-notes/ }).getByText(/undone/), 'and the delete, marked undone');
   await shot('history');
 
   await step();
   await row('architect').click();
-  await detail.getByRole('tab', { name: 'Installs' }).click();
+  await detail.locator('summary').filter({ hasText: /Skill actions/ }).click();
   await detail.getByRole('button', { name: 'Delete…' }).click();
   await assert.visible(del.getByText(/^Move ~\/.+\/architect to the Trash$/), 'architect\'s source can go to the Trash too: the dialog names it');
   await what.getByRole('radio', { name: 'Remove from agents' }).click();

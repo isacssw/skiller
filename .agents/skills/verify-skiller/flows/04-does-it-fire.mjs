@@ -3,27 +3,27 @@ import { flow } from './lib.mjs';
 
 export const useCase = {
   id: '04',
-  title: 'Does your agent use it? Test a skill, improve it, test again',
+  title: 'Does your agent use it? Test a skill, fix it, test again',
   who: 'A developer who wrote a skill and isn\'t sure their agent ever picks it up.',
   goal: 'See how often the agent loads the skill when it should (and leaves it when it shouldn\'t), then make it better.',
   preconditions: 'The sample home with the scripted agent standing in for Claude Code.',
   steps: [
-    'Open architect and its Check tab: Does your agent use it? Click Draft 6 prompts.',
-    'Three requests it should use it for, three it should leave alone. Run the test shows its limits on hover. Click it.',
+    'Open architect and its Test tab: Does your agent use it? Test it shows its cap, ≤ $1.',
+    'Click Test it: the agent writes three requests it should use the skill for and three it should leave alone, then runs them.',
     'The score: 4/6. Open a prompt to see what the agent did.',
-    'Click Improve…: the agent proposes an edit from the misses. Review the edit.',
-    'Approve and apply. The score is now out of date.',
-    'Click Re-check.',
+    'Click Fix it, then Propose a fix: the agent proposes an edit from the misses.',
+    'Click Review the edit: only the changed lines.',
+    'Click Apply & re-test: the test runs again by itself.',
   ],
   expected: [
     'The first run reads 4/6 right: used it 1 of 3 times it should, left it alone 3 of 3 times it shouldn\'t.',
     'Each prompt says used it, missed it or left it alone, with its transcript.',
-    'After the edit, Re-check reads 4/6 → 6/6 ▲ +2, and the row\'s Check cell says 6/6.',
+    'After the edit the score reads 4/6 → 6/6 vs last run ▲ +2, and the row\'s Check cell says 6/6.',
   ],
   checks: [
-    'No test repository and no Approve step before a run.',
-    'The check writes nothing to the skill; only the approved edit does, with Undo.',
-    'The check runs in an empty folder in the sandbox.',
+    'One click drafts and runs: no test repository and no Approve step.',
+    'The test writes nothing to the skill; only the applied edit does, with Undo.',
+    'The test runs in an empty folder in the sandbox.',
   ],
 };
 
@@ -36,23 +36,21 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await table.getByRole('row', { name: 'architect' }).click();
-  await detail.getByRole('tab', { name: 'Check' }).click();
+  await detail.getByRole('tab', { name: 'Test', exact: true }).click();
+  await assert.visible(check.getByRole('heading', { name: 'Does your agent use it?' }), 'the Test tab asks: Does your agent use it?');
   await assert.visible(check.getByTestId('check-empty'), 'no prompts yet');
+  assert.equal(await check.getByTestId('check-run').innerText(), 'Test it · ≤ $1', 'Test it says its cap');
+  assert.equal(await check.getByTestId('check-run').getAttribute('title'), '≤ 2 min each · ≤ $1', 'and the time and cost cap on hover');
+  assert.equal(await check.getByRole('button', { name: /Approve/ }).count(), 0, 'no Approve step');
   await shot('check-empty');
-  await check.getByRole('button', { name: 'Draft 6 prompts' }).click();
 
   await step();
-  await assert.visible(check.getByLabel('Should load it'), 'the agent drafts the prompts', 30000);
+  await check.getByTestId('check-run').click();
+  await assert.visible(check.getByTestId('check-score'), 'one click drafts and scores the requests', 60000);
   assert.equal(await check.getByLabel('Should load it').getByRole('listitem').count(), 3, '3 should load it');
   assert.equal(await check.getByLabel("Shouldn't load it").getByRole('listitem').count(), 3, "3 shouldn't");
-  await assert.visible(check.getByText('Should use it', { exact: true }), 'the lists: Should use it');
-  await assert.visible(check.getByText('Should leave it alone', { exact: true }), 'and Should leave it alone');
-  assert.equal(await check.getByTestId('check-run').getAttribute('title'), '≤ 2 min each · ≤ $1', 'Run the test shows its limits on hover');
-  await shot('prompts');
-  await check.getByTestId('check-run').click();
 
   await step();
-  await assert.visible(check.getByTestId('check-score'), 'a score', 60000);
   assert.equal(await check.getByTestId('check-score').innerText(), '4/6', '4/6');
   assert.equal(await check.getByTestId('check-split').innerText(), "Used it 1 of 3 times it should · left it alone 3 of 3 times it shouldn't.", 'the split, in a sentence');
   await check.locator('li[data-outcome="fired"] button').first().click();
@@ -62,24 +60,30 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await check.getByTestId('check-improve').click();
+  const fix = page.getByRole('dialog', { name: 'Fix it' });
+  await assert.visible(fix, 'Fix it asks the agent for an edit');
+  await fix.getByRole('button', { name: 'Propose a fix' }).click();
   await page.waitForFunction(() => document.querySelector('[data-testid="edit-proposal"]')?.getAttribute('data-status') === 'ready', null, { timeout: 60000 });
+  await assert.visible(check.getByTestId('edit-proposal').getByRole('button', { name: 'Review the edit' }), 'the proposal is ready');
+
+  await step();
   await check.getByTestId('edit-proposal').getByRole('button', { name: 'Review the edit' }).click();
   const review = page.getByRole('dialog', { name: "Review the agent's edit" });
   await assert.visible(review, 'the edit opens for review');
+  await assert.visible(review.getByTestId('diff-folded'), 'only the changed lines, the rest folded');
   await shot('review');
 
   await step();
   await page.waitForFunction(() => !document.querySelector('[data-testid="approve-apply"]')?.hasAttribute('disabled'), null, { timeout: 10000 });
-  await review.getByRole('button', { name: 'Approve and apply' }).click();
-  await assert.visible(check.getByTestId('check-edited'), 'the score is out of date: Re-check');
-
-  await step();
-  await check.getByTestId('edit-proposal').getByTestId('proposal-rerun').click();
+  await review.getByRole('button', { name: 'Apply & re-test' }).click();
   await page.waitForFunction(() => document.querySelector('[data-testid="check-score"]')?.textContent === '6/6', null, { timeout: 60000 });
-  assert.ok(/4\/6 →\s*6\/6\s*▲ \+2/.test(await check.getByTestId('check-result').innerText()), '4/6 → 6/6 ▲ +2');
+  await assert.visible(check.getByTestId('check-result').getByText(/vs last run ▲ \+2/), 'vs last run ▲ +2');
+  const moved = (await check.getByTestId('check-result').innerText()).replace(/\s+/g, ' ');
+  assert.ok(/4\/6 → 6\/6 .*vs last run ▲ \+2/.test(moved), '4/6 → 6/6 vs last run ▲ +2, with no click to re-test', moved);
+  await assert.visible(check.getByTestId('edit-proposal').getByRole('button', { name: 'Undo' }), 'the edit still offers Undo');
+  await shot('six-of-six');
   // The drawer stays wide after the agent's edit, so the list drops its Check column: close it to read the row.
   await detail.getByRole('button', { name: 'Close detail' }).click();
   await assert.visible(table.getByRole('row', { name: 'architect' }).getByTestId('check-cell').getByText(/6\/6/), 'the row says 6/6');
   await say('Your agent now uses architect 6/6, up from 4/6.', 3500);
-  await shot('six-of-six');
 });
