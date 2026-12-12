@@ -107,6 +107,8 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   const compareOf = (p: CheckPrompt): CheckCompareView | undefined => view.compares.find((c) => c.prompt === p.id && c.text === p.text);
   const fixPending = !!proposal && (checkedAfter === null || (view.last?.number ?? 0) <= checkedAfter);
   const canFix = canImprove(view, editable) && !view.edited && !fixPending;
+  // One primary on the tab: an open edit (Review the edit) or the prompt form (Save prompts) owns it, then Fix it, then the run.
+  const runTone = proposal || editing ? 'handle' : 'primary';
   const cap = `≤ $${view.limits.spendUsd}`;
 
   return (
@@ -127,7 +129,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
             {d && view.before ? (
               <span className={cx('text-sm font-semibold', d.tone === 'up' ? 'text-bone' : d.tone === 'down' ? 'text-blood-hot' : 'text-fog')} data-testid="check-delta" data-tone={d.tone}>vs last run {d.text}</span>
             ) : null}
-            {canFix && !drafting ? <Button className="ml-auto" tone="primary" disabled={busy} onClick={() => setFix({})} data-testid="check-improve">Fix it</Button> : null}
+            {canFix && !drafting ? <Button className="ml-auto" tone={editing ? 'handle' : 'primary'} disabled={busy} onClick={() => setFix({})} data-testid="check-improve">Fix it</Button> : null}
           </div>
           <p className="mt-1 text-sm text-fog" data-testid="check-split">{splitLine(view.last)}.</p>
           <p className="mt-1 text-xs text-grave">{runMeta(view.last)}</p>
@@ -152,7 +154,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
           {view.drafting?.status === 'failed' ? <p role="alert" className="text-xs font-medium text-blood-hot" data-testid="check-draft-error">{view.drafting.error}</p> : null}
           {view.draftBlocked ?? view.blocked ? <Blocked text={view.draftBlocked ?? view.blocked ?? ''} onAgentSettings={onAgentSettings} /> : null}
           <div className="flex flex-wrap gap-2">
-            <Button tone="primary" disabled={busy || view.draftBlocked !== null || view.blocked !== null} onClick={test} title={capLine(view.limits)} data-testid="check-run">Test it · {cap}</Button>
+            <Button tone={runTone} disabled={busy || view.draftBlocked !== null || view.blocked !== null} onClick={test} title={capLine(view.limits)} data-testid="check-run">Test it · {cap}</Button>
             <Button tone="ghost" disabled={busy} onClick={() => setEditing(blankPrompts())}>Write my own</Button>
           </div>
         </div>
@@ -249,10 +251,10 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
           {view.blocked ? <Blocked text={view.blocked} onAgentSettings={onAgentSettings} /> : null}
           <div className="flex flex-wrap items-center gap-2">
             {!view.last ? (
-              <Button tone="primary" disabled={busy || view.blocked !== null} onClick={test} title={capLine(view.limits)} data-testid="check-run">Test it · {cap}</Button>
+              <Button tone={runTone} disabled={busy || view.blocked !== null} onClick={test} title={capLine(view.limits)} data-testid="check-run">Test it · {cap}</Button>
             ) : (
               <>
-                <Button tone={view.edited || view.promptsChanged ? 'primary' : 'handle'} disabled={busy || view.blocked !== null} onClick={test} title={capLine(view.limits)} data-testid="check-rerun">Re-check</Button>
+                <Button tone={(view.edited || view.promptsChanged) && !canFix ? runTone : 'handle'} disabled={busy || view.blocked !== null} onClick={test} title={capLine(view.limits)} data-testid="check-rerun">Re-check</Button>
               </>
             )}
             <Button tone="ghost" disabled={busy} onClick={() => setEditing(view.prompts)}>Edit</Button>
