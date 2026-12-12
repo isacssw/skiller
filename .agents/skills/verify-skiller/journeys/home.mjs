@@ -26,7 +26,9 @@ export default async ({ page, assert, shot, run }) => {
 
   // --- The fixture home: Skills is the first screen, ranked by use.
   await assert.visible(page.getByTestId('skills-strip'), 'Skills is the first screen, with the strip over it');
-  assert.equal(await places.getByRole('button').count(), 1, 'the sidebar has one place, Skills (no Overview, Workflows, Evals or Inbox)');
+  assert.equal(await places.getByRole('button').count(), 2, 'Skills and Tests in Places');
+  const tests = places.getByRole('button', { name: 'Tests' });
+  await assert.visible(tests, 'Tests has a sidebar button');
   await assert.visible(places.getByRole('button', { name: 'Skills' }).and(page.locator('[aria-current="page"]')), 'and marks it');
   await assert.visible(page.getByRole('button', { name: 'Settings' }), 'Settings sits in the footer');
   assert.equal(await page.getByTestId('team-tile').count(), 0, 'no Team tile until a team is connected');
@@ -46,29 +48,29 @@ export default async ({ page, assert, shot, run }) => {
   await page.getByTestId('strip-quiet').click();
   assert.equal(await rows.count(), 8, 'clicking it again shows all 8');
 
-  // A skill that calls others has a Map tab; its map opens with a back bar to the skill.
   await table.getByRole('row', { name: 'bald-mode' }).click();
-  await assert.visible(detail.getByRole('tab', { name: 'Map' }), 'bald-mode calls other skills: it has a Map tab');
-  await detail.getByRole('tab', { name: 'Map' }).click();
-  await shot('map-tab');
-  await detail.getByRole('button', { name: 'Open map', exact: true }).click();
-  await assert.visible(page.getByTestId('view-bar'), 'the map opens with a back bar');
-  await assert.visible(page.getByTestId('workflow-summary').getByText(/\d+ skills · \d+ docs · \d+ calls/), 'bald-mode\'s map');
-  await assert.visible(places.getByRole('button', { name: 'Skills' }).and(page.locator('[aria-current="page"]')), 'the sidebar still marks Skills: the map is part of a skill');
-  await shot('map-view');
-  await page.getByTestId('view-back').click();
-  await assert.visible(detail.getByRole('heading', { name: 'bald-mode' }), 'back returns to bald-mode');
-  await assert.visible(detail.getByRole('tab', { name: 'Map', selected: true }), 'on its Map tab, where you left');
-  await table.getByRole('row', { name: 'orphan' }).click();
-  assert.equal(await detail.getByRole('tab', { name: 'Map' }).count(), 0, 'orphan calls nothing: no Map tab');
+  await assert.visible(detail.getByRole('tab', { name: 'Skill', selected: true }), 'the Skill tab opens first');
+  await assert.visible(detail.getByTestId('skill-calls').filter({ hasText: /architect/ }), 'the skill lists the skills it calls');
+  assert.equal(await detail.getByRole('tab').count(), 3, 'the drawer has three tabs');
+  await assert.visible(detail.getByRole('tab', { name: 'Test' }), 'Test');
+  await assert.visible(detail.getByRole('tab', { name: 'Agents' }), 'Agents');
+  await shot('skill-calls');
   await page.keyboard.press('Escape');
+  await tests.click();
+  await assert.visible(tests.and(page.locator('[aria-current="page"]')), 'Tests is current');
+  assert.equal(await places.locator('[aria-current="page"]').count(), 1, 'only one current place');
+  await assert.visible(page.getByRole('heading', { name: 'Tests', exact: true }), 'Tests opens the list');
+  assert.equal(await page.getByTestId('view-bar').count(), 0, 'no breadcrumb on a top-level screen');
+  await shot('tests');
 
   // ⌘K jumps to a skill or a screen; there is no workflow kind any more.
   await page.keyboard.press('Meta+k');
   const jump = page.getByRole('dialog', { name: 'Quick jump' });
   await assert.visible(jump, '⌘K opens quick jump');
   const screens = await jump.getByRole('option').allInnerTexts().catch(() => []);
-  assert.ok(screens.length > 0 && screens.every((s) => /Skills|Settings/.test(s)), `with no query: the two screens (${screens.join(' / ')})`);
+  assert.ok(screens.length === 3 && ['Skills', 'Tests', 'Settings'].every((name, i) => screens[i].includes(name)), 'quick jump matches the sidebar');
+  await jump.getByLabel('Jump to').fill('Inbox');
+  assert.equal(await jump.getByRole('option').count(), 0, 'solo Quick jump has no Inbox');
   await jump.getByLabel('Jump to').fill('archi');
   await shot('quick-jump');
   await page.keyboard.press('Enter');

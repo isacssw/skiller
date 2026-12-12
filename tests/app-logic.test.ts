@@ -7,7 +7,7 @@ import type { Workflow, WorkflowNode } from '../src/core/types.ts';
 import type { ActionView, PlannedOp, SkillEvidence } from '../src/engine/types.ts';
 import { diffCount, diffLines, diffParts } from '../app/renderer/ui/diff.logic.ts';
 import { approveBlock, canApprove, elapsed, failedTasks, fixGoal, latestStep, proposalBusy, proposalLine, proposalMilestones, skillRoles, workingLine, workingSince, skillPickerRows, backToRun } from '../app/renderer/ui/edit-proposal.logic.ts';
-import { inboxNow, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
+import { inboxBadge, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
 import { agentsCell, blurb, loadedBy, quietColumns, failedTargets, drawerWide, mapTabLine, skillChecks, suiteEvidenceLine } from '../app/renderer/screens/skills/skills.logic.ts';
@@ -170,13 +170,14 @@ test('⌘K: screens with no query; then exact, prefix, word start, anywhere; cap
     copies: [{ realPath: `/h/${name}`, hash: 'x', modifiedAt: '', frontmatter: {}, lineage: 'user', installs: [{ path: `/h/${name}`, agent: 'shared' as const, kind: 'user' as const, via: 'folder' as const }] }],
   })) };
   const items = jumpItems(scan);
-  assert.deepEqual(rankJump(items, '').map((i) => i.label), ['Skills', 'Settings']);
+  assert.deepEqual(rankJump(items, '').map((i) => i.label), ['Skills', 'Tests', 'Settings']);
   assert.deepEqual(rankJump(items, 'tdd').map((i) => i.id), ['skill:tdd', 'skill:tdd-helper', 'skill:make-tdd']);
   assert.deepEqual(rankJump(items, 'sett').map((i) => i.target), [{ screen: 'settings' }]);
   assert.deepEqual(rankJump(items, 'grill')[0]?.target, { screen: 'skills', focus: { label: 'grill-me', names: ['grill-me'], select: 'grill-me' } });
-  assert.deepEqual(rankJump(items, 'deep').map((i) => i.target), [{ screen: 'evals' }], 'Deep checks, Maps and the Inbox are a typed name away');
-  assert.deepEqual(rankJump(items, 'inb').map((i) => i.target), [{ screen: 'inbox' }]);
-  assert.deepEqual(rankJump(items, 'map').map((i) => i.id), ['view:workflows']);
+  assert.deepEqual(rankJump(items, 'tests').map((i) => i.target), [{ screen: 'evals' }]);
+  assert.deepEqual(rankJump(items, 'inb'), []);
+  assert.deepEqual(rankJump(jumpItems(scan, [], true), 'inb').map((i) => i.target), [{ screen: 'inbox' }]);
+  assert.deepEqual(rankJump(items, 'map'), []);
   assert.equal(rankJump(items, 'zzz').length, 0);
   const many = jumpItems({ ...scan, skills: Array.from({ length: 50 }, (_, i) => ({ ...scan.skills[0]!, name: `lib-${i}` })) });
   assert.equal(rankJump(many, 'lib').length, JUMP_MAX);
@@ -197,20 +198,16 @@ test('a long diff shows its changes with a few lines around them; the rest folds
 test('the Inbox count in words: what waits, by kind, counting only what needs you', () => {
   const draft = (id: string): InboxItem => ({ kind: 'eval-draft', id, act: true, suiteId: id, title: id, version: 1, createdAt: '' });
   const proposal = (why: 'review' | 'changes-requested' | 'waiting', act: boolean): InboxItem => ({ kind: 'proposal', id: why, act, proposal: {} as Proposal, why });
-  assert.equal(inboxWords([draft('a'), draft('b')], 2), '2 deep check drafts to review');
+  const drafts = { inbox: [draft('a')], count: 1 };
+  assert.equal(inboxBadge(undefined), undefined);
+  assert.equal(inboxBadge({ ...drafts, status: { state: 'unpaired' } }), undefined, 'a local draft alone never shows Inbox');
+  const status = { state: 'offline', team: 'acme', member: { id: 'ana', name: 'Ana', role: 'owner' }, address: '', syncedAt: null, error: null } as const;
+  assert.deepEqual(inboxBadge({ ...drafts, status }), { count: 1, words: '1 test draft to review' }, 'a paired team keeps its Inbox offline');
+  assert.equal(inboxWords([draft('a'), draft('b')], 2), '2 test drafts to review');
   assert.equal(inboxWords([draft('a'), proposal('review', true), proposal('waiting', false), { kind: 'update', id: 'u', act: true, skill: 'tdd', from: 1, to: 2, edits: false }], 3),
-    '1 deep check draft to review, 1 team proposal to review, 1 team update', 'yours waiting on someone else is not counted');
+    '1 test draft to review, 1 team proposal to review, 1 team update', 'yours waiting on someone else is not counted');
   assert.equal(inboxWords([proposal('changes-requested', true)], 1), '1 of yours sent back with changes');
   assert.equal(inboxWords(undefined, 2), '2 waiting in the Inbox', 'before the Inbox is read: the number');
-
-  // The draft open in Eval Studio is in front of you: the badge leaves it out.
-  const items = [draft('fix-a-bug'), draft('tdd'), proposal('waiting', false)];
-  assert.deepEqual(inboxNow(items, 2, null), { items, count: 2 }, 'nothing open: as the Inbox has it');
-  const now = inboxNow(items, 2, 'fix-a-bug');
-  assert.equal(now.count, 1, 'the draft you are looking at does not count');
-  assert.equal(inboxWords(now.items, now.count), '1 deep check draft to review');
-  assert.equal(inboxNow(items, 2, 'approved-suite').count, 2, 'a suite that is no draft changes nothing');
-  assert.deepEqual(inboxNow(undefined, 3, 'fix-a-bug'), { items: undefined, count: 3 }, 'before the Inbox is read: the number');
 });
 
 test('a toast says what happened as a sentence', () => {
@@ -449,19 +446,19 @@ test('the Inbox: filters, and counts that cover only what you can act on', () =>
   assert.equal(itemSentence(items[1]!), 'Your suggestion for review-guide waits for an owner or admin.');
   assert.equal(itemSentence(items[2]!), 'Ben proposed a deep check for review-guide.');
   assert.equal(itemSentence(items[3]!), 'The team updated tdd to v3. You have v1, with your own edits.');
-  assert.equal(itemSentence(items[4]!), 'Your agent wrote test tasks for bug-fix. Approve them so Skiller can score it.');
+  assert.equal(itemSentence(items[4]!), 'Your agent wrote test tasks for bug-fix. Review them before you run the test.');
   assert.equal(itemSentence({ kind: 'proposal', id: 'p4', act: true, proposal: proposal({ kind: 'share', baseVersion: null, status: 'changes-requested', reviewerName: 'Ana' }), why: 'changes-requested' }),
     'Ana asked for changes to your share of review-guide.');
   assert.deepEqual(itemMeta(items[0]!), { kind: '#3 Suggestion', at: items[0]!.kind === 'proposal' ? items[0]!.proposal.createdAt : null });
   assert.deepEqual(itemMeta(items[3]!), { kind: 'Team update', at: null }, 'an update has no date to show');
-  assert.deepEqual(itemMeta(items[4]!), { kind: 'Deep check draft · v2', at: 'x' });
+  assert.deepEqual(itemMeta(items[4]!), { kind: 'Test draft', at: 'x' });
   assert.deepEqual(itemActions(items[0]!), ['approve', 'reject'], 'a teammate\'s proposal is reviewed on its row');
   assert.deepEqual(itemActions(items[1]!), [], 'waiting on someone else: nothing to do');
   assert.deepEqual(itemActions(items[3]!), [], 'an update opens from its row: no Open button that does the same');
-  assert.deepEqual(itemActions(items[4]!), ['approve-draft', 'discard-draft'], 'a draft: Approve… (its summary first) or Discard');
-  assert.equal(inboxSummary(0), 'Deep check drafts and team changes that need your OK land here.');
-  assert.equal(inboxSummary(1), '1 needs your OK · deep check drafts and team changes land here');
-  assert.equal(inboxSummary(2), '2 need your OK · deep check drafts and team changes land here');
+  assert.deepEqual(itemActions(items[4]!), ['open-draft', 'discard-draft'], 'a draft: Open or Discard');
+  assert.equal(inboxSummary(0), 'Test drafts and team changes that need your OK land here.');
+  assert.equal(inboxSummary(1), '1 needs your OK · test drafts and team changes land here');
+  assert.equal(inboxSummary(2), '2 need your OK · test drafts and team changes land here');
   assert.match(inboxEmpty(false).lines.join(' '), /Connect to a team in Settings/);
   assert.doesNotMatch(inboxEmpty(true).lines.join(' '), /Connect/, 'connected: no nudge to connect');
 });

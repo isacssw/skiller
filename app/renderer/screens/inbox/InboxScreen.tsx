@@ -5,7 +5,7 @@ import type { Target } from '../../shell/nav.logic.ts';
 import { Badge, Button, Eyebrow, FileDiffs, PageHeader, Segmented, TeamUpdate, TextArea, Tile, cx, errorText, when, type PlanRequest } from '../../ui/index.ts';
 import { ACTION_WORD, KIND_WORD, inFilter, inboxCounts, inboxEmpty, inboxSummary, itemActions, itemMeta, itemSentence, type InboxAction, type InboxFilter } from './inbox.logic.ts';
 
-/** What needs your OK: deep check drafts to approve, team proposals to review, team updates to apply. Each row says what it is and carries its actions. */
+/** What needs your OK: test drafts to review, team proposals to review, team updates to apply. Each row says what it is and carries its actions. */
 export function InboxScreen({ team, onTeam, onPlan, onGo }: {
   team: TeamView | undefined; onTeam: () => void; onPlan: (request: PlanRequest) => void; onGo: (target: Target) => void;
 }) {
@@ -30,7 +30,7 @@ export function InboxScreen({ team, onTeam, onPlan, onGo }: {
       go().then(() => onTeam(), (e: unknown) => setFailed({ id: i.id, text: errorText(e) })).finally(() => setBusy(undefined));
     };
     if (i.kind === 'eval-draft') {
-      if (a === 'approve-draft') onGo({ screen: 'evals', open: { kind: 'suite', id: i.suiteId, approve: true } });
+      if (a === 'open-draft') onGo({ screen: 'evals', open: { kind: 'suite', id: i.suiteId } });
       else if (confirming !== i.id) setConfirming(i.id);
       else { setConfirming(undefined); run(() => bridge().api.discardDraft({ suiteId: i.suiteId, version: i.version })); }
     } else if (i.kind === 'proposal' && (a === 'approve' || a === 'reject')) {
@@ -43,7 +43,7 @@ export function InboxScreen({ team, onTeam, onPlan, onGo }: {
       <PageHeader title="Inbox" summary={<p className="mt-1 text-[13px] text-grave" data-testid="inbox-summary">{inboxSummary(counts.all)}</p>}>
         {items.length > 0 ? <Segmented label="Inbox filter" value={filter} onChange={setFilter} options={[
           { value: 'all', label: label('All', counts.all) }, { value: 'team', label: label('Team', counts.team) },
-          { value: 'evals', label: label('Deep checks', counts.evals) }, { value: 'updates', label: label('Updates', counts.updates) },
+          { value: 'evals', label: label('Tests', counts.evals) }, { value: 'updates', label: label('Updates', counts.updates) },
         ]} /> : null}
       </PageHeader>
       {team?.offline && team.status.state !== 'unpaired' ? <p className="px-8 pb-3 text-sm font-medium text-blood-hot" data-testid="inbox-offline">{team.offline}</p> : null}
@@ -104,13 +104,10 @@ function Detail({ item, team, onTeam, onPlan, onGo }: { item: InboxItem; team: T
     case 'update': return <TeamUpdate name={item.skill} offline={team.offline} refresh={team} onPlan={onPlan} />;
     case 'eval-draft': return (
       <div className="max-w-2xl space-y-3">
-        <Eyebrow>Deep check draft · v{item.version} · {when(item.createdAt)}</Eyebrow>
+        <Eyebrow>Test draft · {when(item.createdAt)}</Eyebrow>
         <h2 className="text-lg font-semibold">{item.title}</h2>
-        <p className="text-sm text-fog">{itemSentence(item)} Nothing runs until you do.</p>
-        <div className="flex flex-wrap gap-2">
-          <Button tone="primary" onClick={() => onGo({ screen: 'evals', open: { kind: 'suite', id: item.suiteId, approve: true } })}>Approve…</Button>
-          <Button tone="handle" onClick={() => onGo({ screen: 'evals', open: { kind: 'suite', id: item.suiteId } })}>Open the deep check</Button>
-        </div>
+        <p className="text-sm text-fog">{itemSentence(item)}</p>
+        <Button tone="primary" onClick={() => onGo({ screen: 'evals', open: { kind: 'suite', id: item.suiteId } })}>Open test</Button>
       </div>
     );
   }

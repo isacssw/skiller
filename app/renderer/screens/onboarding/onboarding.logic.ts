@@ -4,16 +4,17 @@ import type { Agent, ScanResult } from '../../../../src/core/types.ts';
 import type { AgentCoverage, AgentSettingsView, OnboardingStep, UsageView } from '../../../../src/engine/types.ts';
 import { MAC, type PlatformWords } from '../../ui/platform.logic.ts';
 
-export const STEP_LABEL: Record<OnboardingStep, string> = { welcome: 'Welcome', skills: 'Your skills', agents: 'Your agent', check: 'Test a skill' };
+export type TourStep = Exclude<OnboardingStep, 'welcome'>;
+export const tourStart = (step: OnboardingStep): TourStep => step === 'welcome' ? 'skills' : step;
+export const STEP_LABEL: Record<TourStep, string> = { skills: 'Your skills', agents: 'Your agent', check: 'Test a skill' };
 
-/** The steps in order: the engine's ONBOARDING_STEPS (the renderer imports only types from src; a test keeps them equal). */
-export const STEPS: readonly OnboardingStep[] = ['welcome', 'skills', 'agents', 'check'];
+export const STEPS: readonly TourStep[] = ['skills', 'agents', 'check'];
 
-export const stepIndex = (step: OnboardingStep): number => STEPS.indexOf(step);
-export const nextStep = (step: OnboardingStep): OnboardingStep | null => STEPS[stepIndex(step) + 1] ?? null;
-export const prevStep = (step: OnboardingStep): OnboardingStep | null => STEPS[stepIndex(step) - 1] ?? null;
+export const stepIndex = (step: TourStep): number => STEPS.indexOf(step);
+export const nextStep = (step: TourStep): TourStep | null => STEPS[stepIndex(step) + 1] ?? null;
+export const prevStep = (step: TourStep): TourStep | null => STEPS[stepIndex(step) - 1] ?? null;
 /** What a screen reader hears when the step changes. */
-export const stepAnnouncement = (step: OnboardingStep): string => `Step ${stepIndex(step) + 1} of ${STEPS.length}: ${STEP_LABEL[step]}`;
+export const stepAnnouncement = (step: TourStep): string => `Step ${stepIndex(step) + 1} of ${STEPS.length}: ${STEP_LABEL[step]}`;
 
 /**
  * found: a skill folder it reads is on this Mac. denied: one is there but Skiller can't read it. `also`: the other
