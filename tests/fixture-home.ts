@@ -380,7 +380,7 @@ export function makeScoreHistory(home: string, now = new Date()): ScoreHistory {
     const status = seed.status ?? 'complete';
     write(join(dir, 'state.json'), JSON.stringify({
       status, partial: status === 'interrupted' && counts.completed > 0, counts, spendUsd: counts.completed * 0.05, pid: 0, updatedAt: day(seed.daysAgo - 0.01),
-      note: status === 'interrupted' ? `Cancelled: ${counts.completed} of ${counts.scheduled} trials finished. Kept as a partial run, which never counts as a pass.` : null,
+      note: status === 'interrupted' ? `Cancelled: ${counts.completed} of ${counts.scheduled} tries finished. Kept as a partial run, which never counts as a pass.` : null,
     }, null, 2));
     runs.push({ id, number });
   });

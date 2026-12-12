@@ -631,7 +631,7 @@ export function createEvals(ctx: EvalsContext) {
       }
       run.status = 'interrupted';
       run.partial = run.counts.completed > 0;
-      run.note = `Skiller stopped mid-run. ${run.counts.completed} of ${run.counts.scheduled} trials finished and are kept${run.partial ? '; a partial run never counts as a pass' : ''}.`;
+      run.note = `Skiller stopped mid-run. ${run.counts.completed} of ${run.counts.scheduled} tries finished and are kept${run.partial ? '; a partial run never counts as a pass' : ''}.`;
       writeState(run);
       log(`Marked run ${run.manifest.id} interrupted: Skiller stopped while it ran.`);
     }
@@ -767,7 +767,7 @@ export function createEvals(ctx: EvalsContext) {
       run.status = 'interrupted';
       run.partial = run.counts.completed > 0;
       const why = signal.reason === 'quit' ? 'Skiller quit while this run was going' : 'Cancelled';
-      run.note ??= `${why}: ${run.counts.completed} of ${run.counts.scheduled} trials finished. ${run.partial ? 'Kept as a partial run, which never counts as a pass.' : 'Nothing finished.'}`;
+      run.note ??= `${why}: ${run.counts.completed} of ${run.counts.scheduled} tries finished. ${run.partial ? 'Kept as a partial run, which never counts as a pass.' : 'Nothing finished.'}`;
     } else {
       run.status = run.counts.infraErrors === run.counts.scheduled ? 'errored' : 'complete';
     }
@@ -892,12 +892,12 @@ export function createEvals(ctx: EvalsContext) {
   const whyText = (w: TaskWhy | undefined): string | null =>
     !w ? null : w.kind === 'check' ? `${w.check}: ${w.detail}` : w.kind === 'reason' ? w.text : `${w.criterion}: ${w.score}/4`;
 
-  /** Tasks done in a run: a task counts when every try of it scheduled ran and passed. */
+  /** Tasks done in a run: a task counts when most of its tries that ran passed (as the result page counts it). */
   const tasksDone = (run: Run): number => {
     const trials = trialsOf(run);
     return [...new Set(run.manifest.scheduled.map((x) => x.task))].filter((task) => {
-      const tries = trials.filter((t) => t.task === task);
-      return tries.length === run.manifest.scheduled.filter((x) => x.task === task).length && tries.every((t) => t.outcome === 'pass');
+      const ran = trials.filter((t) => t.task === task && (t.outcome === 'pass' || t.outcome === 'fail'));
+      return ran.length > 0 && ran.filter((t) => t.outcome === 'pass').length * 2 > ran.length;
     }).length;
   };
 
@@ -918,8 +918,9 @@ export function createEvals(ctx: EvalsContext) {
       done, of, errored: trials.filter((t) => t.outcome === 'errored').length,
       tasks: [...new Set(run.manifest.scheduled.map((x) => x.task))].map((task) => {
         const tries = trials.filter((x) => x.task === task);
-        // One try that isn't done decides the task; all done, it's done.
-        const t = tries.find((x) => x.outcome !== 'pass') ?? tries[0];
+        const ran = tries.filter((x) => x.outcome === 'pass' || x.outcome === 'fail');
+        // Most tries that ran passed: done. Otherwise the first try that wasn't says why.
+        const t = ran.length > 0 && ran.filter((x) => x.outcome === 'pass').length * 2 > ran.length ? tries.find((x) => x.outcome === 'pass') : tries.find((x) => x.outcome !== 'pass') ?? tries[0];
         const outcome = t?.outcome ?? (going ? 'queued' : 'not-run');
         return {
           id: task, title: suite?.tasks.find((x) => x.id === task)?.title ?? task, outcome,

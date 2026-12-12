@@ -351,7 +351,7 @@ describe('cancel and restart', NEEDS_SANDBOX, () => {
     const r = await createEngine({ home }).run(started.manifest.id);
     assert.equal(r.status, 'interrupted');
     assert.equal(r.partial, true);
-    assert.match(r.note ?? '', /^Skiller quit while this run was going: \d+ of 15 trials finished\. Kept as a partial run/);
+    assert.match(r.note ?? '', /^Skiller quit while this run was going: \d+ of 15 tries finished\. Kept as a partial run/);
   });
 
   test('cancel keeps the finished trials as a partial run: interrupted, never complete', async () => {
@@ -391,7 +391,7 @@ setInterval(() => {}, 1000);
     const before = await createEngine({ home }).run(runId);
     assert.equal(before.status, 'interrupted');
     assert.equal(before.partial, true);
-    assert.match(before.note ?? '', /^Skiller stopped mid-run\. \d+ of \d+ trials finished and are kept/);
+    assert.match(before.note ?? '', /^Skiller stopped mid-run\. \d+ of \d+ tries finished and are kept/);
     const cells = before.grid.flatMap((g) => g.cells);
     assert.ok(cells.some((c) => c.outcome === 'pass'), 'the finished trial is kept');
     assert.ok(cells.some((c) => c.outcome === 'errored'), 'the trial in flight is marked errored, not running');
