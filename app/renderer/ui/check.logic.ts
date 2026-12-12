@@ -114,10 +114,6 @@ export function stripCounts(names: string[], usage: UsageView | undefined, check
 /** Where the uses come from, for the strip's ⓘ: "Claude Code (312 sessions), Codex (40)". */
 export const usageSources = (u: UsageView): string => u.sources.map((s, i) => `${s.label} (${s.sessions}${i === 0 ? ' sessions' : ''})`).join(', ');
 
-/** A skill about code, which the optional deep check (a bug fixed on a sample repository) fits. */
-export const isCoding = (name: string, description: string): boolean =>
-  /\b(code|coding|bugs?|tests?|testing|tdd|pull requests?|PRs?|repos?|repository|commits?|refactor\w*|debug\w*|CI|lint\w*|deploy\w*|review)\b/i.test(`${name.replace(/-/g, ' ')} ${description}`);
-
 /** The goal the agent gets when you press Improve on a check. */
 export const IMPROVE_GOAL = 'Load it for the requests it missed, and not for the ones that aren\'t its job.';
 
@@ -136,13 +132,3 @@ export const headline = (r: Pick<CheckRunView, 'right' | 'total' | 'errors'>): {
 /** What a comparison runs in, said on it: an empty folder, plus your other skills on both sides when ticked. */
 export const compareSetup = (others: number): string =>
   others > 0 ? `Your ${others} other skill${others === 1 ? '' : 's'} on both sides · empty folder, read and search only` : 'Empty folder, read and search only';
-
-/**
- * Whether the Check tab shows the edit's panel. An applied edit's panel stays until a Re-check after it answers
- * whether it helped (and the skill wasn't edited again); a new edit always shows. `checkedAfter` is the run number the
- * edit was applied on, null for an edit not yet applied.
- */
-export function editPanel(open: boolean, checkedAfter: number | null, lastRun: number, edited: boolean): { show: boolean; rechecks: boolean } {
-  const show = open && !(checkedAfter !== null && lastRun > checkedAfter && !edited);
-  return { show, rechecks: show && checkedAfter !== null };
-}

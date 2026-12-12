@@ -22,9 +22,12 @@ export default async ({ page, assert, shot }) => {
   assert.equal(await row('old-skill').count(), 0, '.trash is never listed');
   await shot('skill-map');
 
-  await row('architect').click();
   const detail = page.getByRole('complementary', { name: 'Skill detail' });
-  await detail.getByRole('tab', { name: 'Installs' }).click();
+  await row('bald-mode').click();
+  await assert.visible(detail.getByTestId('skill-calls').getByText(/^Calls:.*architect.*\(missing\)/), 'Skill lists installed and missing calls');
+  assert.equal((await detail.getByRole('tab').allTextContents()).join(', '), 'Skill, Test, Agents', 'the drawer has three tabs');
+  await row('architect').click();
+  await detail.getByRole('tab', { name: 'Agents' }).click();
   await assert.visible(detail.getByTestId('drawer-source').getByText('example/stack', { exact: true }), 'architect source is the git remote, as owner/repo');
   assert.equal(await detail.getByTestId('copy').count(), 1, 'architect is one copy');
   await detail.getByTestId('copy').getByText(/^Changed /).click(); // one copy folds to when it changed

@@ -120,7 +120,7 @@ export default async ({ page, assert, shot, run }) => {
   assert.ok(!fs.existsSync(at('RAN-INSTALL-SH')), "the repo's install.sh never ran");
   await shot('add-result');
   await assert.visible(detail.getByRole('heading', { name: 'write-a-prd' }), 'then the new skill is selected');
-  await tab('Installs').click();
+  await tab('Agents').click();
   await assert.visible(installRow('claude-code').getByTestId('install-state').getByText('linked'), 'Installs: Claude Code linked');
   await assert.visible(installRow('codex').getByTestId('install-state').getByText('loads it'), 'Installs: Codex loads it, from ~/.agents');
   const sourceLine = detail.getByTestId('drawer-source').locator('p').first();
@@ -189,7 +189,7 @@ export default async ({ page, assert, shot, run }) => {
   const deslopFile = at('src/stack/skills/deslop/SKILL.md');
   const deslopBefore = fs.readFileSync(deslopFile, 'utf8');
   await openSkill('deslop');
-  await tab('Content').click();
+  await tab('Skill').click();
   await detail.getByRole('button', { name: 'Edit SKILL.md' }).click();
   await detail.getByLabel('SKILL.md editor').fill(`${deslopBefore}\nAlso remove dead code.\n`);
   await detail.getByRole('button', { name: 'Save…' }).click();
@@ -203,7 +203,7 @@ export default async ({ page, assert, shot, run }) => {
 
   // --- An imported skill: Save draft, then Apply locally.
   await openSkill('write-a-prd');
-  await tab('Content').click();
+  await tab('Skill').click();
   await detail.getByRole('button', { name: 'Edit SKILL.md' }).click();
   const prd = await detail.getByLabel('SKILL.md editor').inputValue();
   await detail.getByLabel('SKILL.md editor').fill(prd.replace('Ask, then', 'Ask three questions, then'));
@@ -220,7 +220,7 @@ export default async ({ page, assert, shot, run }) => {
 
   // --- Open in (stubbed apps, SKILLER_EDITORS): the first editor until one is picked; nothing shows until a file changes.
   await openSkill('write-a-prd');
-  await tab('Content').click();
+  await tab('Skill').click();
   await detail.getByRole('button', { name: 'More apps' }).click();
   const apps = detail.getByRole('menu', { name: 'Open in' }).getByRole('menuitem');
   assert.equal((await apps.evaluateAll((els) => els.map((e) => e.getAttribute('data-app')))).join(','), 'cursor,vscode,zed,terminal,ghostty,finder', 'the picker lists the stubbed apps, Finder last');
@@ -248,11 +248,11 @@ export default async ({ page, assert, shot, run }) => {
   await rescan();
   await openSkill('review');
   await assert.visible(row('review').getByText('DRIFT'), 'review shows DRIFT');
-  await assert.visible(tab('Installs').and(page.locator('[aria-selected="true"]')), 'a drifted skill opens on Installs, where its fix is');
+  await assert.visible(tab('Agents').and(page.locator('[aria-selected="true"]')), 'a drifted skill opens on Installs, where its fix is');
   await assert.visible(page.getByLabel('Drift diff').getByText(/^[-+] Read the diff twice\.$/), 'the drift diff shows one version');
   await assert.visible(page.getByLabel('Drift diff').getByText(/^[-+] Read the diff once\.$/), 'and the other');
   await assert.visible(installRow('claude-code').getByTestId('install-state').getByText('drifted'), 'Installs: Claude Code drifted');
-  await installRow('claude-code').getByRole('button', { name: 'Resolve' }).click();
+  await detail.getByRole('button', { name: 'Resolve drift…' }).click();
   const drift = page.getByRole('dialog', { name: 'Resolve drift' });
   await drift.getByRole('radio', { name: /Keep ~\/\.agents\/skills\/review/ }).check();
   await drift.getByRole('button', { name: 'Preview' }).click();
@@ -294,7 +294,8 @@ export default async ({ page, assert, shot, run }) => {
 
   // --- Delete: installs versus source, then Undo; History keeps it.
   await openSkill('write-a-prd');
-  await tab('Installs').click();
+  await tab('Agents').click();
+  await detail.locator('summary').filter({ hasText: /Skill actions/ }).click();
   await detail.getByRole('button', { name: 'Delete…' }).click();
   const del = page.getByRole('dialog', { name: 'Delete' });
   const what = del.getByRole('radiogroup', { name: 'What to delete' });
@@ -312,14 +313,16 @@ export default async ({ page, assert, shot, run }) => {
   await assert.visible(row('write-a-prd'), 'Undo brings it back');
   assert.ok(isLink('.agents/skills/write-a-prd') && fs.existsSync(at('.skiller/sources/write-a-prd/references/checklist.md')), 'links and source restored');
   await openSkill('write-a-prd');
-  await tab('History').click();
+  await tab('Skill').click();
+  await detail.locator('summary').filter({ hasText: /^History$/ }).click();
   await assert.visible(detail.getByTestId('history-entry').filter({ hasText: 'Undo: Delete write-a-prd' }), 'History keeps the undo');
   await assert.visible(detail.getByTestId('history-entry').filter({ hasText: /^Delete write-a-prd/ }).getByText(/undone/), 'and the delete, marked undone');
   await shot('history');
 
   // Remove from agents: the source stays and the skill is listed as not installed.
   await openSkill('grill-harder');
-  await tab('Installs').click();
+  await tab('Agents').click();
+  await detail.locator('summary').filter({ hasText: /Skill actions/ }).click();
   await detail.getByRole('button', { name: 'Delete…' }).click();
   await what.getByRole('radio', { name: 'Remove from agents' }).click();
   await assert.visible(del.getByRole('heading', { name: 'Remove grill-harder from your agents' }), 'Remove from agents says what it does');
@@ -333,14 +336,14 @@ export default async ({ page, assert, shot, run }) => {
 
   // Remove from one agent: it runs at once, the drawer stays on Installs, and the toast's Undo puts it back.
   await openSkill('write-a-prd');
-  await tab('Installs').click();
+  await tab('Agents').click();
   assert.ok(isLink('.claude/skills/write-a-prd'), 'write-a-prd is linked into Claude Code');
   await installRow('claude-code').getByTestId('install-remove').click();
   await assert.visible(toast.getByText('Removed write-a-prd from Claude Code.'), 'Remove runs at once, into the toast');
   await assert.visible(toast.getByRole('button', { name: 'Undo' }), 'with Undo');
   await shot('removed-one');
   assert.ok(!isLink('.claude/skills/write-a-prd') && isLink('.agents/skills/write-a-prd'), 'only the Claude Code link went');
-  await assert.visible(tab('Installs').and(page.locator('[aria-selected="true"]')), 'the drawer stays on Installs');
+  await assert.visible(tab('Agents').and(page.locator('[aria-selected="true"]')), 'the drawer stays on Installs');
   await assert.visible(installRow('claude-code').getByRole('button', { name: 'Install' }), 'and Claude Code now offers Install');
   await toast.getByRole('button', { name: 'Undo' }).click();
   await assert.visible(toast.getByText(/^Undid /), 'Undo from the toast');
@@ -349,11 +352,12 @@ export default async ({ page, assert, shot, run }) => {
   // A skill Skiller didn't install: no read-only tag, each agent's row offers what it can do there, and Delete can
   // still trash its source (the plan names it first, and what that breaks).
   await openSkill('architect');
-  await tab('Installs').click();
+  await tab('Agents').click();
   await assert.visible(detail.getByTestId('install-remove').first(), 'an agent that loads architect through a link offers Remove');
   assert.equal(await detail.getByText(/read-only/).count(), 0, 'no read-only tag on its installs');
   await dismiss();
-  await tab('Installs').click();
+  await tab('Agents').click();
+  await detail.locator('summary').filter({ hasText: /Skill actions/ }).click();
   await detail.getByRole('button', { name: 'Delete…' }).click();
   await assert.visible(del.getByText(/^Move ~\/.+ to the Trash$/), 'Delete everywhere can trash its source too: the plan names it');
   await assert.visible(del.getByTestId('plan-repo').getByText(/is in the git repo ~\/.+\. It shows there as deleted/), 'it says the source is in a git repo, where it shows as deleted');
@@ -363,7 +367,7 @@ export default async ({ page, assert, shot, run }) => {
 
   // A skill that lives in an agent's own folder: that row says Delete removes it, not Remove.
   await openSkill('notes');
-  await tab('Installs').click();
+  await tab('Agents').click();
   await assert.visible(installRow('claude-code').getByTestId('install-hint').getByText('The skill itself lives here. Delete removes it.'), 'the source row says Delete removes it, instead of a Remove');
   assert.equal(await installRow('claude-code').getByTestId('install-remove').count(), 0, 'and has no Remove');
 

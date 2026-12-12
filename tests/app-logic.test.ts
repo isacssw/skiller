@@ -4,13 +4,13 @@ import { existsSync } from 'node:fs';
 import test from 'node:test';
 import type { AppRelease, AppUpdatePhase, AppUpdateView } from '../src/app-updates.ts';
 import type { Workflow, WorkflowNode } from '../src/core/types.ts';
-import type { ActionView, PlannedOp, SkillEvidence } from '../src/engine/types.ts';
+import type { ActionView, PlannedOp } from '../src/engine/types.ts';
 import { diffCount, diffLines, diffParts } from '../app/renderer/ui/diff.logic.ts';
 import { approveBlock, canApprove, elapsed, failedTasks, fixGoal, latestStep, proposalBusy, proposalLine, proposalMilestones, skillRoles, workingLine, workingSince, skillPickerRows, backToRun } from '../app/renderer/ui/edit-proposal.logic.ts';
 import { inboxBadge, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
-import { agentsCell, blurb, loadedBy, quietColumns, failedTargets, drawerWide, mapTabLine, skillChecks, suiteEvidenceLine } from '../app/renderer/screens/skills/skills.logic.ts';
+import { agentsCell, blurb, loadedBy, quietColumns, failedTargets, drawerWide, skillCalls, skillChecks } from '../app/renderer/screens/skills/skills.logic.ts';
 import { ALL_CHECKS, allChecksRow, baselineOff, changedLabel, changeFirst, detailsLabel, checkGlyph, checkWord, deltaBetter, deltaText, deltaTone, fixSkills, fromForm, metricText, nextStep, NOT_FULLY_SCORED, rowWhy, rubricNote, rubricRow, shownDelta, thresholdsNote, thresholdText, toForm, verdictLines, verdictText } from '../app/renderer/screens/workflows/compare.logic.ts';
 import { changedSince, completionText, emptyNext, emptyScore, gradedText, headline, layoutPlot, policyLine, primaryAction, rubricEyebrow, rubricText, tickLabel, verdictWord, whereRan } from '../app/renderer/screens/workflows/scores.logic.ts';
 import { addPicks, defaultTicks, isSkillName } from '../app/renderer/shell/add.logic.ts';
@@ -380,12 +380,6 @@ test('Skills\' Agents column names the agents that load a skill, not the folders
   const builtIn = { ...skill([at('claude-code', 'synced')]), builtIn: 'claude-code' as const } as Parameters<typeof agentsCell>[0];
   assert.equal(agentsCell(builtIn, all), 'Claude Code', 'a built-in skill names the agent that ships it, even where others read its folder');
   assert.equal(agentsCell(skill([at('claude-code', 'synced'), at('codex', 'system')]), all), 'Claude Code · Codex', 'a gap: the names (Cursor reads only your user installs elsewhere)');
-});
-
-test('a Deep check suite reads as one line: version, state, trials passed, rubric (its button names the run)', () => {
-  const suite = (id: string, state: SkillEvidence['state']) => ({ suiteId: id, title: id, targetKind: 'workflow' as const, version: 2, state, point: point(6, 'd'), agent: 'Scripted agent', tested: 'a', current: 'a' });
-  assert.equal(suiteEvidenceLine(suite('bug-fix', 'stale')), 'bug-fix v2 · Stale · 7/9 · rubric 78');
-  assert.equal(suiteEvidenceLine({ ...suite('tdd', 'pass'), point: null }), 'tdd v2 · Pass · no verdict yet');
 });
 
 test('Skills\' rows: a description is its first sentence; Loaded by and Source show only when a row says something', () => {
@@ -1197,9 +1191,10 @@ test('the drafting pane folds three or more quiet tool calls into one line', asy
   assert.deepEqual(folded.map((g) => ('run' in g ? g.label : 'one')), ['one', 'Read 3 files', 'one', 'one', 'one'], 'a question and short runs stay in view');
 });
 
-test('the Map tab counts the skills it calls as the map does, missing ones too', () => {
-  assert.equal(mapTabLine('bald-mode', 5, 2), 'bald-mode calls 7 skills · 2 missing.');
-  assert.equal(mapTabLine('router', 1, 0), 'router calls 1 skill.');
+test('Skill calls list names and marks missing skills', () => {
+  assert.equal(skillCalls(['architect', 'tdd'], ['unslop']), 'architect, tdd, unslop (missing)');
+  assert.equal(skillCalls([], ['unslop']), 'unslop (missing)');
+  assert.equal(skillCalls([], []), '');
 });
 
 test('Settings › Agent: a missing agent says nothing beside its badge; a missing adapter names the command', () => {
