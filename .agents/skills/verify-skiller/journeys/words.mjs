@@ -90,8 +90,8 @@ export default async ({ page, assert, shot, run, log }) => {
     await screen('tests', async () => {
       await openTests(page);
       await snap('tests');
-      await page.locator('[data-run]').first().click();
-      await page.getByTestId('run-status').waitFor();
+      await page.getByRole('region', { name: 'History' }).locator('[data-history^="job:"] [data-row-open]').first().click();
+      await page.getByTestId('result-line').waitFor();
       await snap('result');
     });
     await screen('settings', async () => {

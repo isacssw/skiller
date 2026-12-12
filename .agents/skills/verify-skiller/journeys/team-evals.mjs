@@ -34,7 +34,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await assert.hidden(page.getByTestId('team-tile'), `disconnected, before connecting as ${member}: no Team tile`);
     await connectApp({ page, assert, server, member });
   };
-  /** Runs grill-me's team suite on acme from Evals and waits for it to finish. */
+  /** Runs grill-me's team suite on acme from Tests and waits for it to finish. */
   const runOnAcme = async (who) => {
     await runButton.click();
     await assert.visible(page.locator('[data-testid="team-run-detail"][data-status="complete"]'), `${who}'s run on acme finishes: complete`, 90000);
@@ -67,7 +67,9 @@ export default async ({ page, assert, shot, run, log }) => {
     await assert.visible(teamEvals.getByTestId('team-agent-line').filter({ hasText: /subscription login \(Claude\): only the owner runs team deep checks/ }), 'the agent line: a subscription login, only the owner runs');
     assert.ok(await runButton.isEnabled(), 'Run on acme is on for the owner');
     await runOnAcme('Ana');
-    await assert.visible(teamEvals.getByTestId('team-run').filter({ hasText: 'Run #1' }).filter({ hasText: 'Ana' }), 'the team runs list run #1, by Ana');
+    await assert.visible(teamEvals.getByTestId('team-run').filter({ hasText: 'Ana' }), 'the team runs list Ana\'s run, by name, with no run number');
+    assert.equal(await teamEvals.getByTestId('team-run').count(), 1, 'one team run so far');
+    await assert.hidden(teamEvals.getByText(/Run #\d/), 'no run numbers name a team run');
     await shot('owner-ran-on-acme');
 
     // Settings › Team: with a subscription agent nobody else may run team deep checks, so Cal's switch is off, with why.
@@ -88,7 +90,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await assert.visible(suiteRow, 'Ben reads the team suite');
     assert.ok(await runButton.isDisabled(), 'Run on acme is off for an admin');
     await assert.visible(teamEvals.getByTestId('team-run-off').filter({ hasText: /subscription login \(Claude\).*only the owner runs team deep checks, so nobody else uses the owner's subscription/ }), 'the reason: only the owner uses the subscription');
-    await assert.visible(teamEvals.getByTestId('team-run').filter({ hasText: 'Run #1' }), 'and he reads the owner\'s result');
+    await assert.visible(teamEvals.getByTestId('team-run').filter({ hasText: 'Ana' }), 'and he reads the owner\'s result');
     await shot('admin-run-off');
 
     // --- The server's operator switches to an API-key agent. Cal, a member, is off until an admin allows him.
@@ -102,7 +104,8 @@ export default async ({ page, assert, shot, run, log }) => {
     assert.ok(ben('allow', 'cal').settings?.evalRunners.includes('cal'), 'Ben, an admin, allows Cal to run team deep checks');
     await assert.visible(suiteRow.getByRole('button', { name: 'Run on acme', disabled: false }), 'allowed: Run on acme turns on for Cal', 30000);
     await runOnAcme('Cal');
-    await assert.visible(teamEvals.getByTestId('team-run').filter({ hasText: 'Run #2' }).filter({ hasText: 'Cal' }), 'the team runs list run #2, by Cal');
+    await assert.visible(teamEvals.getByTestId('team-run').filter({ hasText: 'Cal' }), 'the team runs list Cal\'s run, by name');
+    assert.equal(await teamEvals.getByTestId('team-run').count(), 2, 'beside Ana\'s: two team runs');
     await shot('member-ran-on-acme');
 
     // --- Version mismatch: the server comes back speaking team protocol 2; this app speaks 1.

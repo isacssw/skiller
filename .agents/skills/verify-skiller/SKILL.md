@@ -11,7 +11,7 @@ Drive Skiller the way a user does and prove behavior with assertions and video. 
 node .agents/skills/verify-skiller/control-skiller.mjs --help
 ```
 
-Run output goes to `/tmp/skiller-<run-id>/`. It is never committed. `RUN_ID` picks the run; without it, commands use this checkout's latest run.
+Run output goes to `/tmp/<checkout folder>-<run-id>/` (`/tmp/skiller-<run-id>/` in a checkout named skiller). It is never committed. `RUN_ID` picks the run; without it, commands use this checkout's latest run. Give it `skiller` somewhere (`skiller-j-tests`): `home.mjs`, `skills.mjs` and `onboarding.mjs` refuse a home whose path lacks it.
 
 ## Launch
 
@@ -32,7 +32,7 @@ export RUN_ID=<id>
 - Real data: `VERIFY_REAL_HOME=1` leaves the scratch home empty and points `SKILLER_HOME` at your real home. Skiller only reads; the drive never writes there. Use it for screenshots of your real skills, with `journeys/real-home.mjs`.
 - Built-in agent: the seed sets the scripted ACP agent (`fixtures/fake-acp-agent`, `withFakeAgent` in `tests/fixture-home.ts`, 120 ms between steps) in `<run>/home/.skiller/agent.json`. No real agent, model or network. Trials run in Skiller's own `sandbox-exec`, which macOS can't nest, so the offline profile lets `/usr/bin/sandbox-exec` alone run outside it; Skiller's profile is stricter on the network (only the trial's own loopback ports).
 - Team server: `journeys/team.mjs` runs `skiller server` on 127.0.0.1 in the drive's sandbox (loopback is allowed already), with its home at `<run>/team-server`, and a second Mac at `<run>/team-ben`; `journeys/team-evals.mjs` uses `<run>/evals-server` (the scripted agent in its workspace) and `<run>/evals-ben`. Each process gets `HOME` set to its own home (`team/harness.mjs`).
-- Writes: `journeys/skills.mjs`, `journeys/home.mjs`, `journeys/check.mjs`, `journeys/evals.mjs` and `journeys/scores.mjs` write only to the scratch home (checks under `<run>/home/.skiller/checks`; deep checks: suites and runs under `<run>/home/.skiller/evals`). The app's Trash is `<run>/home/.Trash` and Open in editor is recorded in `<run>/opened.log`, never run.
+- Writes: `journeys/skills.mjs`, `journeys/home.mjs`, `journeys/check.mjs`, `journeys/work-test.mjs`, `journeys/tests.mjs` and `journeys/scores.mjs` write only to the scratch home (quick tests under `<run>/home/.skiller/checks`; work tests, their tasks and runs under `<run>/home/.skiller/evals`). The app's Trash is `<run>/home/.Trash` and Open in editor is recorded in `<run>/opened.log`, never run.
 - Network: offline. Every drive runs inside `sandbox-exec` (loopback and Unix sockets only) and prints `network from the app: refused (EPERM)`. A probe that gets through is INCONCLUSIVE. Skiller needs no network.
 - Roles and login: none.
 
@@ -53,18 +53,19 @@ Run first, and again whenever anything looks off. Every line must say `ok`:
 ```bash
 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/home.mjs --label after
 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/check.mjs --label after
-node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/skill-map.mjs --label after
+node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/calls.mjs --label after
 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/skills.mjs --label after
 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/edit-proposal.mjs --label after
-node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/evals.mjs --label after
+node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/work-test.mjs --label after
+node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/tests.mjs --label after
 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/scores.mjs --label after
-node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/compare.mjs --label after
 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/team.mjs --label after
 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/team-evals.mjs --label after
 VERIFY_UPDATES_FEED=http://127.0.0.1:47615/releases node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/updates.mjs --label after --app <older Skiller.app>   # setup in the journey's header
 VERIFY_TOUR=1 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/onboarding.mjs --label after
 VERIFY_TOUR=1 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/words.mjs --label after
-VERIFY_VIEWPORT=960x600 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/layout.mjs --label after
+node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/layout.mjs --label after
+VERIFY_VIEWPORT=960x600 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/layout.mjs --label after-960
 VERIFY_VIEWPORT=960x600 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/keyboard.mjs --label after
 VERIFY_REAL_HOME=1 node .agents/skills/verify-skiller/control-skiller.mjs drive .agents/skills/verify-skiller/journeys/real-home.mjs --label real
 node .agents/skills/verify-skiller/control-skiller.mjs snapshot      # ARIA tree, to find handles
@@ -83,13 +84,14 @@ export default async ({ page, assert, shot }) => {
 
 - A journey also gets `relaunch()`: it quits the app and starts it again on the same scratch home (no reseed) and returns the new page; the video carries on. Use it to prove what a restart keeps.
 - `assert.ok`, `assert.equal`, `assert.visible`, `assert.hidden` give PASS or FAIL. `assert.inconclusive` records a check that could not be made.
-- Sidebar: navigation `Places` includes Skills and Tests. Settings opens General, Folders, Agent and Team. Pair through Team before checking the Inbox.
-- Select a row in the Skills table. The Skill detail drawer has Skill, Test and Agents tabs. Check Calls and the History disclosure on Skill. Test covers both questions. Use Agents for drift, same-name conflicts and installs.
-- Quick test: use `check-score`, `check-split`, `check-delta` and `check-transcript`. After Fix it and Apply, wait for the new score. After a manual edit, check the Re-check offer.
-- Task test: use `journeys/evals.mjs` for the three tasks, cap and opt-in run without the skill. Open Tests to resume drafts or see past results.
-- Results: use `journeys/scores.mjs` for the score history, comparison, task inspection and transcripts.
+- The app does two jobs: your skills, and whether they work. There is no Map, workflow graph, builder, Eval Studio or Run page, and no rubric, threshold, grade review, Approve, suite version or run number anywhere.
+- Sidebar: navigation `Places` is Skills and Tests; Settings sits in the footer (General, Folders, Agent, Team). The Inbox shows in the sidebar only once paired; Team stays hidden until Settings › Team › Connect to a team…. `journeys/nav.mjs` has `openCheck(page, skill)` (a skill's Test tab) and `openTests(page)`.
+- Select a row in the Skills table. The `Skill detail` drawer has Skill, Test and Agents tabs. Skill has the `Calls:` line (`skill-calls`, missing calls as `<name> (missing)`) with History folded under it. Test holds both questions. Agents has drift, same-name clashes and installs.
+- Test, level 1, "Does your agent use it?" (`CheckTab.tsx`, region `Quick test`): `Test it · ≤ $1` (`check-run`) drafts and runs; then `check-score`, `check-split`, `check-delta` (`vs last run ▲ +N`), `check-transcript`, Fix it (`check-improve`) and Apply, which re-tests by itself. After a manual edit, `check-edited` and Re-check.
+- Test, level 2, "Does it do the job?" (`ui/WorkTest.tsx`, `work-test`): `Test the work` (`work-draft`) drafts three tasks, each with `Done when` (labels `Task N title|prompt|done when`); `work-save` after an edit; `Run 3 tasks · ≤ $3` (`work-run`) is the approval, its cap in `work-cap`; `Without the skill` (`work-run-without`) is opt-in; `Change them with the agent` (`work-chat-link`) opens `work-chat`. Results come back as `work-result-with` and `work-result-without`. Drive it with `journeys/work-test.mjs`.
+- Tests (`screens/evals/EvalsScreen.tsx`): `tests-summary`, the `Drafts waiting` region, `History` (`[data-history="job:<run>"]`, `history-result`). A run opens full width (`TestResult.tsx`, region `Test result`): Cancel while it goes, `result-done`, `result-vs`, `run-note`, `run-changed`, `Tasks` with tries (`data-cell`), `Score over time` (`data-point`), the `Transcript` aside, Fix it and `Open <skill>`. Drive it live with `journeys/tests.mjs` and on seeded history with `journeys/scores.mjs`.
 - Writes: a plan dialog (`PlanDialog`) shows the ops (skips folded under `plan-left-alone`, `Left alone (n)`), warnings `plan-repo` and `plan-workflows`, and its verb; a clean run closes it at once and the `Toast` says what happened, with `Undo`. Only a failure keeps it open: `N failed`, `Retry failed`, `Close`. The Add sheet's plan is behind `add-plan` (`What it writes`), its `Install for` agents are `switch`es, and Install or Create closes into the toast the same way.
-- Team: the dialog `Connect to a team` (`Server address`, `Pairing code`, `Continue`, test id `pair-words`, `They match`); test ids `team-row` (Skills, Team scope), `inbox-item` (`data-kind`), `proposal-detail`, `stale-block`, `update-detail`, `share-file`, `team-offline`; the aside `Team skill detail` (`Get a copy`, `Diff & update`, `Suggest change`, `Undo to v<N>`, `Stop sharing`); the radiogroup `Inbox filter`; the dialog `Share <name>`; regions `Team` (Settings, with `Connect to a team…` when not connected) and `Team evals` (the list of deep checks: `Run on <team>`, `Propose <suite> to <team>`, test ids `team-suite`, `team-run-off`, `team-run`, `team-run-detail` with `data-status`, `team-run-where`).
+- Team: the dialog `Connect to a team` (`Server address`, `Pairing code`, `Continue`, test id `pair-words`, `They match`); test ids `team-row` (Skills, Team scope), `inbox-item` (`data-kind`), `proposal-detail`, `stale-block`, `update-detail`, `share-file`, `team-offline`; the aside `Team skill detail` (`Get a copy`, `Diff & update`, `Suggest change`, `Undo to v<N>`, `Stop sharing`); the radiogroup `Inbox filter`; the dialog `Share <name>`; regions `Team` (Settings, with `Connect to a team…` when not connected) and `Team deep checks` (in Tests once paired: `Run on <team>`, `Propose <suite> to <team>`, test ids `team-suite`, `team-run-off`, `team-run`, `team-run-detail` with `data-status`, `team-run-where`).
 - Other homes in one drive: `journeys/home.mjs` empties the scratch home (`<run>/home`, never a real one), refills it (`makeLargeLibrary` in `tests/fixture-home.ts`, or nothing for an empty home) and clicks Rescan.
 - Waits: on observable end states, never fixed sleeps. The scan runs once at startup and takes about 2 s on a real home.
 - One-off journeys for a single task go in the run folder. Promote one into `journeys/` when it proves useful again.
@@ -123,12 +125,13 @@ Stops only what this run started (pids in the run folder), never by process name
 - `journeys/onboarding.mjs` (VERIFY_TOUR=1) covers skills, agent and test, including restart, skip and empty states.
 - `journeys/home.mjs` checks usage filters, navigation, a large library and the empty state.
 - `journeys/check.mjs` covers the quick test, the proposal and the new score.
-- `journeys/skill-map.mjs`: fixture skill map: one copy behind two folders, stale lock, no source, the `handoff` clash, Drift only, and the Built-in view (each agent's own, read-only, never drift or clash).
+- `journeys/calls.mjs`: the Calls line word for word, with `(missing)` calls after installed ones and none for a skill that calls nothing; then one copy behind two folders, stale lock, no source, the `handoff` clash, Drift only, and skills that came with a tool (each agent's own, read-only, never drift or clash). See [references/features/calls.md](references/features/calls.md).
 - `journeys/skills.mjs`: the skills lifecycle: Link to all agents (a skill only Claude Code loads), add from a local git repo by its GitHub URL, a clash under a new name, a partial failure and Retry failed, create, edit (in the app, a draft, an external editor), resolve drift (with its diff) and clash, Delete everywhere versus Remove from agents, Remove from one agent, Undo, History, and unrelated files untouched; every clean write closes into the toast. See [references/features/skills.md](references/features/skills.md).
-- `journeys/evals.mjs` covers the task test and the Tests list.
-- `journeys/scores.mjs` checks history using seeded runs with known outcomes.
+- `journeys/work-test.mjs` covers level 2 in the drawer: draft, edit and Save a `Done when`, relaunch and resume from Drafts waiting, the chat link, Run with its cap, the result back in the drawer, and Without the skill. See [references/features/work-test.md](references/features/work-test.md).
+- `journeys/tests.mjs` covers Tests and the full-width result live (tdd, one task scripted to fail): empty Tests, Cancel mid-run keeping finished tries, a new baseline, vs last run and its tip, a skill changed between runs, the score over time, a read-only transcript, History with spend, and Fix it into the drawer and back to the run. See [references/features/tests.md](references/features/tests.md).
+- `journeys/scores.mjs` checks the result on seeded runs with known outcomes (errored, stopped, a change of tasks, a fall).
 - `journeys/team.mjs`: the team: `skiller server` on loopback, Connect with the code and three words, a second Mac's share approved in the Inbox, Share from a drawer with its file list, Get a copy, a suggestion approved then Diff & update and Apply, offline (the server stopped) and reconnect. See [references/features/team.md](references/features/team.md).
-- `journeys/team-evals.mjs` covers paired test access and the team server.
+- `journeys/team-evals.mjs` covers Team deep checks once paired: who may run on the team server (owner, admin, member, subscription versus API key), team runs by who ran them, and the version mismatch.
 - `journeys/layout.mjs`: every main screen, its drawers, sheets and popovers, with a clipping check on each, and a hit check: every button, link and summary at least 24 x 24 px and none in a window drag region (`hit-report.json`); one window size per drive (`VERIFY_VIEWPORT`).
 - `journeys/keyboard.mjs` checks visible focus, keyboard navigation and Escape.
 - `team/harness.mjs`: the team journeys' server (`node src/cli.ts server …` with its own `HOME`), second Mac and Connect. `team/server-at.mjs`: the same server speaking another team protocol.
