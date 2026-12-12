@@ -189,7 +189,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
 
   return (
     <div className="relative flex h-full">
-      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', open && (drawerName ? drawerLayout(layout, false).list : behindDrawer))} aria-label="Skill map">
+      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', open && (drawerName ? drawerLayout(layout, false).list : behindDrawer))} aria-label="Skills">
         <PageHeader
           title="Skills"
           summary={
@@ -408,7 +408,7 @@ function Row({ id, name, description, selected, onSelect, badges, agents, source
       </td> : null}
       {columns.check ? <td className={cx('py-2.5 pl-4 text-xs', columns.agents || columns.source ? 'pr-4' : 'pr-8', NARROW)} data-testid="check-cell" aria-label={c.label} title={c.label}>
         {c.label === 'checking' ? <Working className="text-xs font-medium">{c.text}</Working>
-          : c.text ? <span className={cx('font-medium tabular-nums', c.text === 'deep fail' ? 'text-blood-hot' : 'text-bone')}>{c.text}</span> : null}
+          : c.text ? <span className={cx('font-medium tabular-nums', c.text === 'job fail' ? 'text-blood-hot' : 'text-bone')}>{c.text}</span> : null}
         {c.delta ? <span className={cx('ml-1.5 font-semibold', c.delta.tone === 'up' ? 'text-bone' : c.delta.tone === 'down' ? 'text-blood-hot' : 'text-grave')}>{c.delta.text.split(' ')[0]}</span> : null}
         {check?.edited ? <span className="ml-1.5 text-grave">· edited</span> : null}
       </td> : null}

@@ -46,6 +46,10 @@ export default async ({ page, assert, shot, log }) => {
   await row('architect').click();
   await assert.visible(detail.getByRole('heading', { name: 'architect' }), 'architect opens');
   await assert.visible(detail.getByTestId('drawer-description').getByText('Shape a change across a boundary.'), 'architect\'s own detail has loaded');
+  // Its SKILL.md says "Clean up with **deslop** after": a bold skill name is a call.
+  await assert.visible(detail.getByTestId('skill-calls').getByText('Calls: deslop', { exact: true }), 'architect calls deslop, named in bold in its SKILL.md');
+  await row('deslop').click();
+  await assert.visible(detail.getByText(/^Called by /), 'deslop\'s detail has loaded: who calls it');
   await assert.hidden(detail.getByTestId('skill-calls'), 'a skill that calls nothing has no Calls line');
   await row('architect').click();
   await detail.getByRole('tab', { name: 'Agents' }).click();
@@ -105,4 +109,5 @@ export default async ({ page, assert, shot, log }) => {
   await assert.visible(detail.getByRole('region', { name: 'Built-in skill' }).getByText(/synced from claude\.ai/), 'skill-creator: Claude Code ships it, synced from claude.ai');
   assert.equal(await detail.getByRole('button', { name: /Edit SKILL\.md|Ask the agent/ }).count(), 0, 'a tool\'s skill has no edit and no Ask the agent');
   assert.equal(await detail.getByRole('button', { name: 'Delete…' }).count(), 0, 'a built-in has no Delete');
+  assert.equal(await detail.getByRole('tab', { name: 'Test', exact: true }).count(), 0, 'a built-in has no Test tab: Skiller can\'t test a skill it can\'t name or edit');
 };
