@@ -13,7 +13,8 @@ const starting = new Map<string, AbortController>();
 export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgentSettings, revision, fixRun, onRun }: {
   name: string;
   editable: boolean;
-  fixRun?: string | undefined;
+  /** Asks for Fix it on a run (a level 2 result, here or from Tests): a new object each time it is asked. */
+  fixRun?: { runId: string } | undefined;
   onRun: (id: string) => void;
   onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void;
   onProposal: (status: EditProposalView['status']) => void;
@@ -28,7 +29,9 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   const [error, setError] = useState<string>();
   const [editing, setEditing] = useState<CheckPrompt[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const [fix, setFix] = useState<{ runId?: string } | null>(fixRun ? { runId: fixRun } : null);
+  const [fix, setFix] = useState<{ runId?: string } | null>(fixRun ? { runId: fixRun.runId } : null);
+  useEffect(() => { if (fixRun) setFix({ runId: fixRun.runId }); }, [fixRun]);
+  const fixRunId = fixRun?.runId;
   const [proposal, setProposal] = useState<EditProposalView>();
   const [busy, setBusy] = useState(false);
   // A new score can offer another fix while the previous edit still offers Undo.
@@ -52,11 +55,11 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
     if (!editable) return;
     let stopped = false;
     api.skillProposals(name).then((list) => {
-      const p = list.find((x) => x.status !== 'applied' && (!fixRun || x.runId === fixRun));
+      const p = list.find((x) => x.status !== 'applied' && (!fixRunId || x.runId === fixRunId));
       if (!stopped && p) setProposal((current) => current ?? p);
     }, () => {});
     return () => { stopped = true; };
-  }, [api, name, editable, fixRun]);
+  }, [api, name, editable, fixRunId]);
 
   const act = (p: Promise<CheckView>, after?: () => void) => {
     setBusy(true);
@@ -114,7 +117,6 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
           <span data-testid="check-about">Each request goes to {view.agent ?? 'your agent'} in a sandbox with only this skill (or your others too). ✓ when it uses the skill for a request it's for, or leaves it alone for one that isn't. It tests the pick, not the answer. <span data-testid="check-cap">{capLine(view.limits)}.</span></span>
         </InfoTip>
       </div>
-      {view.agent && !view.last ? <p className="text-xs text-fog">{view.agent}</p> : null}
 
       {view.last && !running ? (
         <div data-testid="check-result" title={runMeta(view.last)}>
@@ -142,7 +144,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
         </div>
       ) : null}
 
-      {view.latest?.status === 'cancelled' && !running ? <p className="text-xs text-fog" data-testid="check-cancelled">Run #{view.latest.number} was cancelled{view.last ? `; the score is from run #${view.last.number}` : ''}.</p> : null}
+      {view.latest?.status === 'cancelled' && !running ? <p className="text-xs text-fog" data-testid="check-cancelled">{view.last ? 'The last run was cancelled; the score is from the one before.' : 'The last run was cancelled.'}</p> : null}
 
       {none && !drafting ? (
         <div className="space-y-3" data-testid="check-empty">

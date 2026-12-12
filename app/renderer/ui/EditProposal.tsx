@@ -8,7 +8,7 @@ import { FileDiffs } from './FileDiffs.tsx';
 import { diffCount, diffLines } from './diff.logic.ts';
 import { TextArea } from './TextArea.tsx';
 import { Eyebrow, Tile } from './Tile.tsx';
-import { approveBlock, canApprove, elapsed, latestStep, proposalBusy, proposalLine, skillPickerRows, workingLine, workingSince, backToRun } from './edit-proposal.logic.ts';
+import { approveBlock, canApprove, elapsed, latestStep, proposalBusy, proposalLine, skillPickerRows, workingLine, workingSince, BACK_TO_RESULT } from './edit-proposal.logic.ts';
 import { Working } from './Working.tsx';
 import { cx } from './cx.ts';
 import { SkillsTouch, StateMark } from './StateMark.tsx';
@@ -113,7 +113,7 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
   initial: EditProposalView; onApplied: (a: ActionView) => void; onUndo: (actionId: string) => void; onGone: () => void;
   /** Where the proposal is, each time that changes: the drawer widens while one is open. */
   onStatus?: (status: EditProposalView['status']) => void;
-  /** Opens the run the proposal was asked from: "← Back to run #N" shows when it is given and the run is there. */
+  /** Opens the run the proposal was asked from: "← Back to the result" shows when it is given and the run is there. */
   onRun?: ((runId: string) => void) | undefined;
   /** Once applied, the evals that test the skill, each a button that runs it again: the step that answers "did it help?". */
   rerun?: { title: string; start: () => void }[];
@@ -148,14 +148,14 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
   const id = initial.id;
   const status = view.status;
   useEffect(() => { onStatus?.(status); }, [onStatus, status]);
-  // Asked from a run: its number, for the link back to it.
+  // Asked from a run: the link back to its result shows once the run is there.
   const runId = initial.runId;
-  const [runNumber, setRunNumber] = useState<number>();
+  const [runThere, setRunThere] = useState(false);
   const back = onRun !== undefined;
   useEffect(() => {
     if (!runId || !back) return;
     let stopped = false;
-    api.run(runId).then((r) => { if (!stopped) setRunNumber(r.manifest.number); }, () => {});
+    api.run(runId).then(() => { if (!stopped) setRunThere(true); }, () => {});
     return () => { stopped = true; };
   }, [api, runId, back]);
   // The diff is read against the skill on disk, so it empties once applied: what the agent changed is kept from before.
@@ -198,11 +198,11 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
     <Tile className="space-y-3 px-4 py-3 text-xs" role="region" aria-label="Agent's proposal" data-testid="edit-proposal" data-status={view.status}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          {runId && runNumber !== undefined && onRun ? (
-            <button type="button" className="no-drag mb-1 font-medium text-fog hover:text-bone" onClick={() => onRun(runId)} data-testid="proposal-run">{backToRun(runNumber)}</button>
+          {runId && runThere && onRun ? (
+            <button type="button" className="no-drag mb-1 font-medium text-fog hover:text-bone" onClick={() => onRun(runId)} data-testid="proposal-run">{BACK_TO_RESULT}</button>
           ) : null}
           <Eyebrow className="mb-0.5 flex items-center gap-2">
-            <span>The agent's edit{view.runId && runNumber === undefined ? ' · from a run' : ''}</span>
+            <span>The agent's edit{view.runId && !runThere ? ' · from a run' : ''}</span>
             {view.status === 'applied' ? <StateMark state="applied" /> : view.status === 'ready' ? <StateMark state="proposed">Proposed · not applied</StateMark> : null}
           </Eyebrow>
           {folded ? null : <p className="text-bone">{view.goal}</p>}

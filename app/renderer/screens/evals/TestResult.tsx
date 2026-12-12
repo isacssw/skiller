@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { RunView, ScoreView, TrialView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import { Badge, Button, Eyebrow, InfoTip, PageHeader, StateMark, Tile, cx, day, errorText } from '../../ui/index.ts';
-import { CELL, CHECK_LABEL, duration, eventBadge, failuresFirst, goingLine, money, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskWhyLine, tasksDone, testSkill, vsLastRun, type Mark } from './evals.logic.ts';
+import { CELL, CHECK_LABEL, duration, eventBadge, failuresFirst, fixWanted, goingLine, money, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskWhyLine, tasksDone, testSkill, vsLastRun, type Mark } from './evals.logic.ts';
 import { usePoll } from './usePoll.ts';
 
 const TONE = { bone: 'text-bone', blood: 'text-blood-hot', fog: 'text-fog', grave: 'text-grave' } as const;
@@ -26,7 +26,7 @@ export function TestResult({ runId, initialTrial, onRun, onSkill }: {
   const going = runGoing(run.status);
   const skill = testSkill(run.target, Object.keys(m.revisions));
   const done = tasksDone(run.grid);
-  const notDone = !going && run.grid.some((row) => !taskDone(row.cells));
+  const notDone = fixWanted(going, run.grid);
   const cancel = () => {
     setCancelling(true);
     bridge().api.cancelRun(runId).then(set, (e: unknown) => setFailed(errorText(e))).finally(() => setCancelling(false));

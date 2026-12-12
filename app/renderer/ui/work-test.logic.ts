@@ -35,6 +35,9 @@ export const progressLine = (r: Pick<WorkTestResult, 'tasks'>): string => {
 export const taskMark = (outcome: WorkTestResult['tasks'][number]['outcome']): { glyph: string; tone: 'right' | 'wrong' | 'quiet' } =>
   outcome === 'pass' ? { glyph: '✓', tone: 'right' } : outcome === 'fail' ? { glyph: '✗', tone: 'wrong' } : outcome === 'errored' ? { glyph: '!', tone: 'wrong' } : outcome === 'running' || outcome === 'queued' ? { glyph: '…', tone: 'quiet' } : { glyph: '–', tone: 'quiet' };
 
+/** Fix it on a result: a run with the skill, tasks not all done, and the skill not changed since (else run it again first). */
+export const fixOffered = (r: Pick<WorkTestResult, 'mode' | 'done' | 'of' | 'edited'>): boolean => r.mode === 'with' && !r.edited && r.of > 0 && r.done < r.of;
+
 /** Where a task runs, in words. */
 export const whereLine = (t: Pick<WorkTask, 'repo' | 'checks'>): string => (t.repo === null ? 'An empty folder · the judge decides' : `On ${t.repo} · its tests run too`);
 

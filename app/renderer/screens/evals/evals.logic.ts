@@ -108,6 +108,9 @@ export const taskDone = (cells: { outcome: TrialOutcome | 'not-run' }[]): boolea
   return ran > 0 && passed * 2 > ran;
 };
 
+/** Fix it on a finished result: any task not done, whether it failed, errored or never ran. */
+export const fixWanted = (going: boolean, grid: RunView['grid']): boolean => !going && grid.some((row) => !taskDone(row.cells));
+
 /** Tasks done of the tasks in the run: the result's one number, "2/3 done". */
 export function tasksDone(grid: RunView['grid']): { done: number; of: number; text: string } {
   const done = grid.filter((row) => taskDone(row.cells)).length;
