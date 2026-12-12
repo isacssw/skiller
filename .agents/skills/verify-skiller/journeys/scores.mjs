@@ -1,205 +1,79 @@
-// Runs and the score over time (slice 6) on the fixture home seeded with nine runs whose outcomes are known
-// (makeScoreHistory in tests/fixture-home.ts): the bug-fix
-// score strip (two plots on one date axis, the suite v2 gap, the tdd tick, a hollow partial run, Expand, the table);
-// the run inspector with compare and the map showing that run's revisions; the transcript viewer with Agree /
-// Disagree kept across a restart; Add failure as task and Validate; a skill's Deep check section on its Check tab,
-// and a save making the evidence stale with Re-run. The scripted agent only; nothing leaves loopback.
+// Tests and a result (the eval rework) on the fixture home seeded with nine runs whose outcomes are known
+// (makeScoreHistory in tests/fixture-home.ts): the Tests place lists every run across skills with spend, no run numbers
+// or versions as names; a result opens full width as tasks done and "vs last run"; a change of tasks is a new baseline;
+// the score over time sits on the result and moves between runs; a transcript is read-only; Fix it opens the skill.
+// The scripted agent only; nothing leaves loopback.
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { openCheck, openMap } from './nav.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const { makeScoreHistory } = await import(pathToFileURL(path.join(REPO, 'tests/fixture-home.ts')).href);
 
-export default async ({ page, assert, shot, run, relaunch }) => {
+export default async ({ page, assert, shot, run }) => {
   if (process.env.VERIFY_REAL_HOME === '1') return assert.inconclusive('runs on the fixture home only: it writes runs to the scratch home');
   const home = path.join(run.dir, 'home');
   if (!home.startsWith(run.dir)) throw new Error(`refusing to seed ${home}`);
   const history = makeScoreHistory(home);
   const runId = (n) => history.runs[n - 1].id;
-
-  const exact = (s) => new RegExp(`^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
   const nav = (name) => page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name, exact: true });
   await page.getByRole('button', { name: 'Rescan' }).click();
 
-  // --- bald-mode's map, on its bug-fix playbook: the score strip.
-  await openMap(page, 'bald-mode/playbooks/bug-fix.md');
-  await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'the map opens on bug-fix');
-  await assert.visible(page.getByRole('button', { name: 'Run deep check' }), 'an approved suite: the action is Run deep check');
-  const completion = page.getByRole('region', { name: 'Trials passed' });
-  const rubric = page.getByRole('region', { name: 'Rubric' });
-  await assert.visible(completion.getByTestId('score-completion').getByText(exact('7/9')), 'Trials passed plot: latest 7/9 trials');
-  await assert.visible(completion.getByText('Trials passed', { exact: true }), 'the plot names the number, with no parenthesis');
-  assert.equal(await page.getByTestId('score-caption').count(), 0, 'no caption restating the runs on the plot');
-  await assert.hidden(page.getByTestId('score-policy'), 'the pass policy is not an inline sentence');
-  const policy = completion.getByRole('button', { name: 'Pass policy' });
-  await policy.focus();
-  await assert.visible(page.getByTestId('score-policy').getByText(/^A run passes when at least 70% of trials pass every check\.$/), 'it is one ⓘ away beside Trials passed, by keyboard too');
-  assert.ok(await policy.getAttribute('aria-describedby'), 'and read to a screen reader');
+  // --- Tests: every run across skills, newest first, with spend.
+  await nav('Tests').click();
+  await assert.visible(page.getByRole('heading', { name: 'Tests', level: 1 }), 'Tests is a place in the sidebar');
+  await assert.visible(page.getByTestId('tests-summary').getByText('$2.70 spent on 9 runs'), 'the summary sums what the runs spent');
+  const historyTable = page.getByRole('region', { name: 'History' });
+  assert.equal(await historyTable.locator('tbody tr').count(), 9, 'nine runs in the history');
+  const row = (n) => historyTable.locator(`[data-history="job:${runId(n)}"]`);
+  await assert.visible(row(6).getByText('bald-mode', { exact: true }), 'run 6 is named by its skill');
+  await assert.visible(row(6).getByTestId('history-result').getByText('7/9 tries passed'), 'with how many tries passed');
+  await assert.visible(row(5).getByTestId('history-result').getByText(/^Stopped · 4 of 9 tries ran$/), 'a stopped run says how much ran, never a pass');
+  await assert.visible(row(8).getByTestId('history-result').getByText('Errored'), 'an errored run says so');
+  await assert.hidden(historyTable.getByText(/Run #\d|\bv\d\b/), 'no run number or version names anything');
+  await shot('tests-place');
+
+  // --- One result, full width: tasks done, vs last run, each task and its tries.
+  await row(6).getByRole('button', { name: 'bald-mode' }).click();
+  const result = page.getByRole('region', { name: 'Test result' });
+  await assert.visible(page.getByRole('heading', { name: 'bald-mode', level: 1 }), 'the result is named by its skill');
+  await assert.visible(result.getByTestId('result-done').getByText('2/3 done'), 'two of three tasks done');
+  const vs = result.getByTestId('result-vs');
+  await assert.visible(vs.getByText('vs last run ▼ −1'), 'one task fewer than the last comparable run');
+  assert.equal(await vs.getAttribute('data-move'), '▼', 'a fall is marked ▼');
+  await vs.getByRole('button', { name: 'Against the last run' }).focus();
+  await assert.visible(page.getByTestId('result-vs-tip').getByText('review-edge-case: no longer done'), 'the tip names the task that changed');
   await page.keyboard.press('Escape');
-  await assert.visible(rubric.getByTestId('score-rubric').getByText(exact('78/100')), 'Rubric plot: latest 78/100');
-  await assert.visible(rubric.getByText('Rubric', { exact: true }), 'every trial fully scored: no count to explain');
-  assert.equal(await completion.locator('[data-point]').count(), 6, 'six runs on the completion plot');
-  assert.equal(await rubric.locator('[data-point]').count(), 6, 'and on the rubric plot, on the same axis');
-  assert.equal(await completion.locator('[data-point="completion-5"]').getAttribute('data-hollow'), 'true', 'the partial run #5 is hollow');
-  assert.equal(await completion.locator('[data-point="completion-6"]').getAttribute('data-hollow'), 'false', 'a complete run is filled');
-  await assert.visible(completion.locator('[data-gap="suite v2"]'), 'a gap where the cohort changes: suite v2');
-  await assert.visible(completion.locator('[data-tick="tdd"]'), 'a tick where tdd changed revision');
-  assert.equal(await page.locator('[data-point="completion-6"]').getAttribute('aria-label'), 'Run #6: trials passed 7/9, pass', 'a point reads in words');
-  assert.equal(await page.locator('[data-point="rubric-4"]').getAttribute('aria-label'), 'Run #4: rubric 88 · a grade missing, 8 fully scored · 1 not fully scored · 0 not graded', 'an incomplete rubric says a grade is missing');
-  await shot('score-strip-compact');
-  await page.getByRole('button', { name: 'Expand' }).click();
-  await assert.visible(completion.getByText('#3'), 'Expand labels each run');
-  await shot('score-strip-expanded');
+  assert.equal(await result.locator('[data-task]').first().getAttribute('data-task'), 'review-edge-case', 'tasks not done come first');
+  await assert.visible(result.locator('[data-task="review-edge-case"]').getByTestId('task-why').getByText(/^Hidden tests fail: 1 pass, 1 fail$/), 'a task not done says why in a line');
+  assert.equal(await result.locator('[data-task="off-by-one"]').getAttribute('data-done'), 'true', 'a task whose tries passed is done');
+  await assert.hidden(result.getByText(/Run #\d|\bv\d\b|rubric|Approve|threshold/i), 'no run numbers, versions, rubric or threshold controls');
+  await shot('result-run-6');
 
-  await page.getByRole('radiogroup', { name: 'Score view' }).getByRole('radio', { name: 'Table' }).click();
-  const table = page.getByRole('table', { name: 'Score table' });
-  const row = (n) => table.locator(`[data-row-run="${n}"]`);
-  assert.equal(await table.locator('tbody tr').count(), 6, 'the table lists the same six runs');
-  const cells = async (n) => (await row(n).locator('td').allTextContents()).slice(2).join(' | ');
-  assert.equal(await cells(1), 'v1 | complete | 5/9 | 66 | 9 fully scored · 0 not fully scored · 0 not graded | 100% | 33% | FAIL', 'run #1: 5/9, rubric 66, pass@3 100%, pass^3 33%, FAIL');
-  assert.equal(await cells(2), 'v1 | complete | 7/9 | 78 | 9 fully scored · 0 not fully scored · 0 not graded | 100% | 67% | PASS', 'run #2: 7/9, rubric 78, PASS');
-  assert.equal(await cells(3), 'v1 | complete | 7/8 · 1 errored | 84 | 7 fully scored · 1 not fully scored · 0 not graded | 100% | 50% | PASS', 'run #3: 7/8 with 1 errored apart, rubric 84');
-  assert.equal(await cells(4), 'v2 | complete | 8/9 | 88 · a grade missing | 8 fully scored · 1 not fully scored · 0 not graded | 100% | 67% | INCOMPLETE', 'run #4: 8/9 but incomplete, never a pass');
-  assert.equal(await cells(5), 'v2 | partial | 4/4 | 90 | 4 fully scored · 0 not fully scored · 0 not graded | 100% | 100% | PARTIAL', 'run #5: partial, 4/4, never a pass');
-  assert.equal(await cells(6), 'v2 | complete | 7/9 | 78 | 9 fully scored · 0 not fully scored · 0 not graded | 100% | 67% | PASS', 'run #6: 7/9, rubric 78, PASS');
-  await shot('score-table');
-  await page.getByRole('radiogroup', { name: 'Score view' }).getByRole('radio', { name: 'Chart' }).click();
+  // --- Score over time on the result: six scored runs, run 5 stopped early, a new baseline where the tasks changed.
+  const score = page.getByRole('region', { name: 'Score over time' });
+  assert.equal(await score.locator('[data-point]').count(), 6, 'six runs over time; the errored one is left out');
+  assert.equal(await score.locator(`[data-point="${runId(6)}"]`).getAttribute('aria-current'), 'true', 'the result on screen is marked');
+  assert.equal(await score.locator(`[data-point="${runId(5)}"]`).getAttribute('data-hollow'), 'true', 'the run that stopped early is hollow');
+  await assert.visible(score.getByTestId('score-baseline'), 'a new baseline where the tasks changed');
+  await score.locator(`[data-point="${runId(4)}"]`).click();
+  await assert.visible(result.getByTestId('result-done').getByText('3/3 done'), 'run 4 opens: three of three done');
+  await assert.visible(result.getByTestId('result-vs').getByText('tasks changed: new baseline'), 'before / after across a change of tasks: a new baseline, not a fall');
+  await shot('result-run-4-baseline');
+  await page.getByRole('region', { name: 'Score over time' }).locator(`[data-point="${runId(2)}"]`).click();
+  await assert.visible(result.getByTestId('result-vs').getByText('vs last run ▲ +1'), 'run 2 did one task more than run 1');
 
-  // --- The run inspector, compare, and the map at that run's revisions.
-  const inspector = page.getByRole('complementary', { name: 'Run inspector' });
-  await page.locator('[data-point="completion-2"]').click();
-  await assert.visible(inspector.getByTestId('inspector-headline').getByText(exact('7/9 passed · rubric 78')), 'run #2 in the inspector: 7/9 passed · rubric 78');
-  await assert.visible(inspector.getByTestId('inspector-all-checks').getByText(exact('Trials passed: 7/9')), 'the inspector names the number');
-  await assert.visible(inspector.getByTestId('inspector-counts').getByText(exact('9 scheduled · 9 finished · 2 failed · 0 errored')), 'scheduled, finished, failed, errored');
-  await assert.visible(inspector.getByText('vs run #1 (same cohort)'), 'compared with run #1, same cohort');
-  await assert.visible(inspector.locator('[data-flipped="ci-lint-recover"]').getByText(exact('3/3 (was 1/3)')), 'ci-lint-recover flipped to pass: 3/3 (was 1/3)');
-  await assert.visible(page.getByTestId('viewing-run').getByText('Viewing run #2'), 'the map shows run #2: Viewing run #2');
-  await assert.visible(page.getByTestId('viewing-run').getByText(/Changed since: tdd [0-9a-f]{7} → [0-9a-f]{7}/), 'and says tdd changed since');
-  assert.equal(await page.locator('[data-node="skill:tdd"]').getAttribute('data-changed'), 'true', 'the map marks tdd CHANGED');
-  assert.equal(await page.locator('[data-node="skill:deslop"]').getAttribute('data-changed'), null, 'and only tdd');
-  await shot('inspector-run-2');
-
-  await page.locator('[data-point="completion-3"]').click();
-  await assert.visible(inspector.getByTestId('inspector-counts').getByText(exact('9 scheduled · 8 finished · 1 failed · 1 errored')), 'run #3: 1 errored, apart from the 1 failed');
-  await assert.visible(inspector.getByTestId('compare-changed').getByRole('button', { name: 'tdd · View change' }), 'run #3 vs #2: tdd changed, a link to what changed');
-  await assert.visible(inspector.getByTestId('compare-numbers').getByText(/^Trials passed \d+\/\d+ → \d+\/\d+/), 'the inspector compare names the number');
-  await assert.visible(inspector.locator('[data-flipped="review-edge-case"]').getByText(exact('2/3 (was 1/3)')), 'review-edge-case flipped to pass');
-  await page.locator('[data-point="completion-4"]').click();
-  await assert.visible(inspector.getByTestId('compare-none').getByText('Not directly comparable: run #3 is a different cohort (suite v2).'), 'run #4: not directly comparable across the cohort gap');
-  await assert.visible(inspector.getByTestId('inspector-why').getByText(/^Rubric incomplete/), 'and why it has no verdict');
-  await page.locator('[data-point="completion-6"]').click();
-  await assert.visible(inspector.getByText('vs run #4 (same cohort)'), 'run #6 compares with #4, skipping the partial #5');
-  await assert.visible(inspector.locator('[data-flipped="review-edge-case"]').getByText(exact('1/3 (was 2/3)')), 'review-edge-case flipped to fail');
-  await assert.visible(inspector.locator('[data-task-row="review-edge-case"]').getByText(/^Task failed; stage unknown\.$/), 'a failed task says the stage is unknown');
-  await assert.visible(page.getByTestId('viewing-run').getByText(/^Same revisions as today\.$/), 'run #6 ran today\'s revisions');
-  await shot('inspector-run-6');
-  await page.getByRole('button', { name: 'Back to current' }).click();
-  await assert.hidden(page.getByTestId('viewing-run'), 'Back to current leaves the run');
-  await assert.hidden(inspector, 'and closes the inspector');
-
-  // --- The transcript viewer: Agree / Disagree beside the grade.
-  await page.locator('[data-point="completion-6"]').click();
-  await inspector.getByRole('button', { name: 'Open transcript of review-edge-case trial 1: fail' }).click();
-  await assert.visible(page.getByRole('heading', { name: /^Run #6 · bug-fix v2$/ }), 'the transcript link opens run #6');
-  const results = page.getByRole('region', { name: 'Results' });
-  const line = page.getByTestId('run-summary');
-  await assert.visible(line.getByTestId('result-completion').getByText(/^\d of 9 trials passed$/), 'the verdict line: how many of the trials passed');
-  await assert.hidden(line.getByText(/errored/), 'no errored count when none errored');
-  assert.ok(/trials: 9 fully scored/.test((await line.getByTestId('rubric-counts').textContent()) ?? ''), 'the rubric\'s ⓘ gives its counts, in words');
-  assert.equal(await line.getByTestId('result-passk').count(), 0, 'the verdict line leaves out pass@3: the trials passed say it');
-  await assert.visible(page.locator('[data-grid-row="review-edge-case"]').getByTestId('task-why').getByText('Hidden tests fail: 1 pass, 1 fail'), 'a failed task says why in a line');
-  const editMenu = page.getByTestId('edit-menu');
-  await editMenu.getByText('Edit a skill').click();
-  const editSkills = page.getByRole('group', { name: 'Edit a skill of the workflow' }).getByRole('button');
-  assert.ok(await editSkills.count() > 1, 'beside Ask the agent, Edit offers every skill of the workflow', String(await editSkills.count()));
-  assert.equal(await editSkills.first().getAttribute('data-skill'), 'bald-mode', 'the entry skill first');
-  await assert.visible(editSkills.first().getByText(/^Starts the workflow: it holds the bug-fix playbook$/), 'with its role');
-  await assert.visible(page.locator('[data-skill="tdd"]').getByText(/^Called in bug-fix: /), 'and each other skill with the playbook line that calls it');
-  await shot('edit-menu');
-  await page.keyboard.press('Escape');
-  const criterionScores = results.getByTestId('criterion-scores');
-  const rootCause = criterionScores.locator('[data-criterion-score="root-cause"]');
-  await assert.visible(rootCause.getByTestId('criterion-met').getByText(/^\d\/9$/), 'Results score each criterion over the 9 trials');
-  await assert.visible(rootCause.getByTestId('criterion-average').getByText(/^[\d.]+$/), 'with its average');
-  await assert.visible(page.getByTestId('run-status').getByText('Pass', { exact: true }), 'the verdict line leads with Pass');
-  await assert.visible(line.getByTestId('result-completion').getByText('7 of 9 trials passed'), 'and what it counts');
-  const hidden = results.getByTestId('result-checks').locator('[data-check="hidden-tests"]');
-  await assert.visible(hidden.getByText(/hidden tests [0-8]\/9/), 'Results: each code check over the 9 trials');
-  assert.equal(await hidden.getAttribute('data-failed'), 'true', 'a check some trial failed is marked');
-  assert.equal(await page.locator('[data-grid-row]').first().getAttribute('data-grid-row'), 'review-edge-case', 'failures first');
+  // --- A transcript, read-only: no grade review, no growing the suite.
+  await page.getByRole('region', { name: 'Score over time' }).locator(`[data-point="${runId(6)}"]`).click();
+  await result.locator('[data-task="review-edge-case"]').getByRole('button', { name: 'review-edge-case', exact: true }).click();
   const transcript = page.getByRole('complementary', { name: 'Transcript' });
-  await assert.visible(transcript.getByRole('heading', { name: 'review-edge-case · trial 1' }), 'on that trial');
-  const grade = transcript.locator('[data-grade="root-cause"]');
-  await assert.visible(grade.getByText('Root cause and a minimal diff: 1 / 4'), 'the model grade and its score');
-  await grade.getByRole('button', { name: 'Disagree' }).click();
-  await grade.getByLabel('Note on Root cause and a minimal diff').fill('The diff names the root cause; 1 is too low.');
-  await grade.getByRole('button', { name: 'Save' }).click();
-  await assert.visible(grade.getByTestId('grade-review').getByText('YOU DISAGREE'), 'Disagree is kept beside the grade');
-  await assert.visible(grade.getByText('“The diff names the root cause; 1 is too low.”'), 'with the note');
-  await assert.visible(grade.getByText('Root cause and a minimal diff: 1 / 4'), 'and the original grade unchanged');
-  await shot('transcript-disagree');
-  await transcript.getByRole('button', { name: 'Add failure as task' }).click();
-  await assert.visible(page.getByTestId('suite-grown').getByText(/^Added review-edge-case-run-6-1 to v3, a draft/), 'Add failure as task grows the suite as a v3 draft');
-  assert.equal(await page.locator('[data-grid-row]').getByRole('button', { name: 'Mark as fair test' }).count(), 0, 'Mark as fair test is not on the task rows');
-  await page.locator('[data-grid-row="off-by-one"]').getByRole('button', { name: /^View trial/ }).click();
-  await assert.visible(transcript.getByRole('heading', { name: /^off-by-one · trial \d$/ }), 'View trial opens that task\'s trial');
-  await assert.visible(transcript.getByTestId('fair-test').getByText(/^It tests the right thing\. Saves a draft to approve\.$/), 'Mark as fair test sits in the trial, with a line of help');
-  await transcript.getByTestId('fair-test').getByRole('button', { name: 'Mark as fair test' }).click();
-  await assert.visible(page.getByTestId('suite-grown').getByText(/^Marked off-by-one as a fair test in v3, a draft/), 'Mark as fair test marks the task in the draft');
-  await assert.visible(page.locator('[data-grid-row="off-by-one"]').getByText('FAIR TEST'), 'and the task says FAIR TEST');
-  await shot('suite-grown');
+  await assert.visible(transcript.getByRole('heading', { name: 'review-edge-case · try 1' }), 'a task opens its first failed try');
+  await assert.visible(transcript.locator('[data-grade="root-cause"]').getByText('Root cause and a minimal diff: 1 / 4'), 'the judge\'s grade and why');
+  for (const name of ['Disagree', 'Add failure as task', 'Mark as fair test']) await assert.hidden(transcript.getByRole('button', { name }), `no ${name}`);
+  await shot('transcript');
+  await transcript.getByRole('button', { name: 'Close transcript' }).click();
 
-  // --- Restart: the review is on disk, beside the grade.
-  page = await relaunch();
-  const nav2 = (name) => page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name, exact: true });
-  await assert.visible(page.getByTestId('skills-strip'), 'Skiller starts again, on Skills');
-  const again = await openCheck(page, 'deslop');
-  await again.getByLabel('Suites covering this skill').getByRole('button', { name: 'Suite', exact: true }).first().click();
-  await page.getByTestId('view-list').click();
-  await page.getByRole('region', { name: 'Runs' }).locator(`[data-run="${runId(6)}"]`).getByRole('button', { name: 'Run #6' }).click();
-  await page.locator('[data-cell="review-edge-case--1"]').click();
-  const grade2 = page.getByRole('complementary', { name: 'Transcript' }).locator('[data-grade="root-cause"]');
-  await assert.visible(grade2.getByTestId('grade-review').getByText('YOU DISAGREE'), 'after a restart, the Disagree is still there');
-  await assert.visible(grade2.getByText('“The diff names the root cause; 1 is too low.”'), 'with its note');
-  await assert.visible(grade2.getByText('Root cause and a minimal diff: 1 / 4'), 'beside the original grade');
-  await shot('after-restart');
-
-  // --- Skills: a skill's Check tab carries its deep check results; a save makes them stale.
-  const skills = page.getByRole('table', { name: 'Skills' });
-  assert.equal(await skills.getByRole('columnheader', { name: 'Eval', exact: true }).count(), 0, 'no Eval column on Skills: a deep check lives in the skill');
-  const drawer = await openCheck(page, 'tdd');
-  const deep = drawer.getByRole('region', { name: 'Deep check' });
-  await assert.visible(deep.getByText('Deep check · Multiple suites (2)'), 'tdd\'s Check tab: its deep check, Multiple suites (2)');
-  await assert.visible(drawer.locator('[data-evidence="skill-tdd"]').getByText(/^tdd v1 · Pass · 3\/3 · rubric/), 'tdd\'s own suite: Pass 3/3');
-  await shot('skills-evidence');
-  await openCheck(page, 'grill-me');
-  await assert.visible(deep.getByText('Deep check · fail'), 'grill-me: fail');
-
-  await skills.getByRole('row', { name: /^deslop\b/ }).click();
-  await drawer.getByRole('tab', { name: 'Content' }).click();
-  await drawer.getByRole('button', { name: 'Edit SKILL.md' }).click();
-  await assert.visible(drawer.getByTestId('save-makes-stale'), 'before saving: saving makes its evidence stale');
-  await drawer.getByLabel('SKILL.md editor').fill('---\nname: deslop\ndescription: "Remove slop, stricter."\n---\n\n# deslop\n\nStricter now.\n');
-  await drawer.getByRole('button', { name: 'Save…' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await assert.hidden(dialog, 'it ran cleanly: the dialog closes at once, no result screen');
-  await assert.visible(page.getByRole('status', { name: 'Toast' }), 'and the toast says what happened');
-  await skills.getByRole('row', { name: /^deslop\b/ }).click();
-  await drawer.getByRole('tab', { name: 'Content' }).click();
-  await assert.visible(drawer.getByTestId('evidence-stale').getByRole('button', { name: 'Re-run bug-fix' }), 'after the save, deslop\'s deep check is stale, with Re-run');
-  await drawer.getByRole('tab', { name: 'Check' }).click();
-  await assert.visible(deep.getByText('Deep check · stale'), 'its Check tab says stale too');
-  await shot('stale-rerun');
-
-  // Re-run starts a run of the approved suite; cancel it to keep the drive short.
-  await nav2('Skills').click();
-  await skills.getByRole('row', { name: /^deslop\b/ }).click();
-  await drawer.getByRole('tab', { name: 'Content' }).click();
-  await drawer.getByTestId('evidence-stale').getByRole('button', { name: 'Re-run bug-fix' }).click();
-  await assert.visible(page.getByRole('heading', { name: /^Run #10 · bug-fix v2$/ }), 'Re-run starts run #10 of bug-fix v2');
-  await page.getByRole('button', { name: 'Cancel (keep finished trials)' }).click();
-  await assert.visible(page.getByTestId('run-status').getByText(/^Interrupted/), 'and it cancels', 60000);
-  await shot('rerun-cancelled');
+  // --- Fix it hands the run to the skill's Test tab.
+  await page.getByRole('button', { name: 'Fix it' }).click();
+  await assert.visible(page.getByRole('complementary', { name: 'Skill detail' }), 'Fix it opens bald-mode on its Test tab');
+  await shot('fix-it');
 };
