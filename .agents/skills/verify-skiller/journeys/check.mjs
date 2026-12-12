@@ -63,7 +63,7 @@ export default async ({ page, assert, shot, run, log }) => {
   await page.waitForFunction(() => !document.querySelector('[data-testid="approve-apply"]')?.hasAttribute('disabled'), null, { timeout: 10000 });
   await review.getByRole('button', { name: 'Apply & re-test' }).click();
   await page.waitForFunction(() => document.querySelector('[data-testid="check-score"]')?.textContent === '6/6', null, { timeout: 60000 });
-  assert.ok(/4\/6 →\s*6\/6\s*vs last run ▲ \+2/.test(await check.getByTestId('check-result').innerText()), 'Apply re-tests automatically and the score shows its change');
+  assert.ok(/4\/6 →\s*6\/6\s*right\s*vs last run ▲ \+2/.test(await check.getByTestId('check-result').innerText()), 'Apply re-tests automatically and the score shows its change');
   await assert.visible(panel.getByRole('button', { name: 'Undo' }), 'the edit still offers Undo');
   assert.equal(await check.getByRole('button', { name: 'Re-check' }).count(), 1, 'the score offers one Re-check');
   // The drawer stays wide after the agent's edit, so the list beside it drops its Check column: close it to read the row.
