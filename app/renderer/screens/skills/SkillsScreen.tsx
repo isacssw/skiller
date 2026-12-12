@@ -234,7 +234,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
             <option value="all">All agents</option>
             {AGENTS.map((a) => <option key={a} value={a}>{AGENT_LABEL[a]}</option>)}
           </Select>
-          <details ref={more} className="relative">
+          <details ref={more} data-popover className="relative">
             <summary className={cx('no-drag flex h-8 cursor-pointer list-none items-center rounded-lg border px-3 text-[13px] hover:text-bone [&::-webkit-details-marker]:hidden', driftOnly || noSourceOnly ? 'border-line-strong text-bone' : 'border-line text-fog')}>
               More{driftOnly || noSourceOnly ? ` · ${Number(driftOnly) + Number(noSourceOnly)}` : ''}
             </summary>

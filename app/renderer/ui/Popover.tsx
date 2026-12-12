@@ -12,7 +12,7 @@ export function Popover({ summary, label, children, className, summaryClassName,
   const ref = usePopover();
   const [open, setOpen] = useState(false);
   return (
-    <details ref={ref} className={cx('relative', className)} onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details ref={ref} data-popover className={cx('relative', className)} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className={cx('no-drag flex cursor-pointer list-none items-center [&::-webkit-details-marker]:hidden', summaryClassName)}>{summary}</summary>
       <div className={cx('absolute top-9 right-0 z-20 rounded-xl border border-line-strong bg-panel p-3 shadow-2xl shadow-black', panelClassName)} role="group" aria-label={label}>
         {open ? children : null}

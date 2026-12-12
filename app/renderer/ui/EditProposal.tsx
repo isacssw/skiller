@@ -62,7 +62,7 @@ export function ProposeDialog({ skills, runId, goal: initialGoal, fix, roles: gi
   return (
     <Dialog label={fix ? 'Fix it' : 'Ask the agent'} onClose={onClose}>
       <h2 className="text-lg font-semibold">{fix ? `Fix ${skill}` : skills.length === 1 ? `Ask the agent to improve ${skill}` : 'Ask the agent to propose a fix'}</h2>
-      <p className="mt-1 text-sm text-fog">It reads a copy of the skill{runId ? ' and the run\'s failed trials' : ''} and proposes a new version. You see the diff first.</p>
+      <p className="mt-1 text-sm text-fog">It reads a copy of the skill{runId ? ' and the run\'s failed tries' : ''} and proposes a new version. You see the diff first.</p>
       {skills.length > 1 ? <SkillPicker rows={skillPickerRows(skills, roles, skill)} onPick={(s) => { picked.current = true; setSkill(s); }} /> : null}
       <label className="mt-4 block text-xs text-fog">What should it do better?{fix ? ' (optional)' : null}
         <TextArea aria-label="Goal" rows={3} className="mt-1 w-full" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Say to write the failing test before the fix." />
