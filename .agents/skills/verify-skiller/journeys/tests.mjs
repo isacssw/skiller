@@ -57,6 +57,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   const kept = await result.locator('[data-cell][data-outcome="pass"], [data-cell][data-outcome="fail"]').count();
   assert.ok(kept >= 1, 'and keeps the tries that finished before Cancel', `${kept} kept`);
   await assert.visible(result.getByTestId('run-note').getByText(/^Cancelled: [12] of 3 tries finished\. Kept as a partial run, which never counts as a pass\.$/), 'a note says how much finished, kept as a partial run that never counts as a pass');
+  await assert.hidden(result.getByTestId('result-vs'), 'a stopped run is not compared with the last');
   await shot('result-cancelled');
 
   // --- Tests lists the stopped run with its spend.
@@ -86,7 +87,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await runToEnd(3);
   await assert.visible(result.getByTestId('run-changed').getByText('Changed since last run: tdd'), 'the new result names the skill that changed since the last run');
   const vs = result.getByTestId('result-vs');
-  await assert.visible(vs.getByText('vs last run: same'), 'the third run against the second: same');
+  await assert.visible(vs.getByText('vs last run = same'), 'the third run against the second: same');
   await vs.getByRole('button', { name: 'Against the last run' }).focus();
   await assert.visible(page.getByTestId('result-vs-tip').getByText('The same tasks were done as last run.'), 'its tip says so in words');
   await page.keyboard.press('Escape');
@@ -104,7 +105,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await assert.visible(result.getByTestId('result-vs').getByText('last run stopped early: new baseline'), 'a chip opens that run: the second, the baseline');
   assert.equal(await score.locator('[data-point]').nth(1).getAttribute('aria-current'), 'true', 'and marks it');
   await score.locator('[data-point]').last().click();
-  await assert.visible(result.getByTestId('result-vs').getByText('vs last run: same'), 'and back to the last');
+  await assert.visible(result.getByTestId('result-vs').getByText('vs last run = same'), 'and back to the last');
 
   // --- A try's transcript: read-only, with the judge's grade and why.
   await result.locator(`[data-task="${FAILS}"]`).getByRole('button', { name: 'Fix the pager off-by-one', exact: true }).click();

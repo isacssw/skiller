@@ -890,9 +890,6 @@ export function createEvals(ctx: EvalsContext) {
     return st === undefined || st === 'running' || st === 'waiting';
   };
 
-  const whyText = (w: TaskWhy | undefined): string | null =>
-    !w ? null : w.kind === 'check' ? `${w.check}: ${w.detail}` : w.kind === 'reason' ? w.text : `${w.criterion}: ${w.score}/4`;
-
   /** Tasks done in a run: a task counts when most of its tries that ran passed (as the result page counts it). */
   const tasksDone = (run: Run): number => {
     const trials = trialsOf(run);
@@ -927,7 +924,7 @@ export function createEvals(ctx: EvalsContext) {
         const outcome = t?.outcome ?? (going ? 'queued' : 'not-run');
         return {
           id: task, title: suite?.tasks.find((x) => x.id === task)?.title ?? task, outcome,
-          why: outcome === 'fail' ? whyText(whysOf(suite, trials, task)[0]) : outcome === 'errored' || outcome === 'cancelled' ? t?.reason ?? null : null,
+          why: outcome === 'fail' ? whysOf(suite, trials, task)[0] ?? null : (outcome === 'errored' || outcome === 'cancelled') && t?.reason ? { kind: 'reason', text: t.reason } : null,
         };
       }),
       spendUsd: run.spendUsd, at: run.updatedAt,

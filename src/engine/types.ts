@@ -1108,7 +1108,7 @@ export type WorkTestResult = {
   done: number;
   of: number;
   errored: number;
-  tasks: { id: string; title: string; outcome: TrialOutcome | 'not-run'; why: string | null }[];
+  tasks: { id: string; title: string; outcome: TrialOutcome | 'not-run'; why: TaskWhy | null }[];
   spendUsd: number | null;
   at: string;
   /** Against the last complete run in the same cohort and mode, as the result page compares: "2/3 done · vs last run ▲ +1". */

@@ -1,7 +1,7 @@
 // The Tests place's pure half: how a result reads (tasks done, vs last run), the history across skills, the task ×
 // try grid, the transcript's badges. No React, so tests import it.
 import type { CodeCheck, RunStatus, ScorePoint, TrialEvent, TrialOutcome } from '../../../../src/engine/model.ts';
-import type { CheckSummary, EvalsView, RunRow, RunView, ScoreView, SkillDetail, TaskWhy } from '../../../../src/engine/types.ts';
+import type { CheckSummary, EvalsView, RunRow, RunView, ScoreView, SkillDetail } from '../../../../src/engine/types.ts';
 
 /** Money as the agent reported it. Unknown is said, never shown as zero. */
 export const money = (usd: number | null | undefined): string => (usd === null || usd === undefined ? 'unknown' : `$${usd < 0.01 && usd > 0 ? usd.toFixed(3) : usd.toFixed(2)}`);
@@ -61,42 +61,7 @@ export const CHECK_LABEL: Record<CodeCheck, string> = {
   'qa-proof': 'QA proof attached',
 };
 
-/** A failed code check, said as what went wrong. */
-const CHECK_FAILED: Record<CodeCheck, string> = {
-  'hidden-tests': 'Hidden tests fail',
-  'other-tests': 'Other tests fail',
-  'no-weakened-test': 'A test was weakened',
-  'pr-green': 'CI not green',
-  'threads-answered': 'Review threads not answered',
-  'qa-proof': 'QA proof missing or wrong',
-};
-
-/**
- * A failed check's detail as a sentence. CI's detail already is one ("CI stayed red on PR #1 (lint: …)"); an older
- * run's "PR #1: CI red (…)" is said the same way. Other details follow what went wrong after a colon, never in
- * parentheses, so a detail with its own never ends in "))".
- */
-function checkFailedLine(check: CodeCheck, detail: string): string {
-  const d = detail.trim();
-  if (check === 'pr-green') {
-    if (/^CI\b/.test(d)) return d;
-    const old = /^PR #(\d+): CI (red|running)(?: \(([\s\S]*)\))?$/.exec(d);
-    if (old) {
-      const why = (old[3] ?? '').replace(/[()]/g, '').trim();
-      return `${old[2] === 'red' ? 'CI stayed red' : 'CI never finished'} on PR #${old[1]}${why ? ` (${why})` : ''}`;
-    }
-  }
-  const rest = check === 'other-tests' ? d.replace(/^the (?:fixture|test repository)'s own tests:\s*/, '') : d;
-  return rest ? `${CHECK_FAILED[check]}: ${rest}` : CHECK_FAILED[check];
-}
-
-/** Why a task failed, in one line: the failed check and what it saw, the try's reason, or its lowest grade. */
-export function taskWhyLine(why: TaskWhy | null): string | null {
-  if (!why) return null;
-  if (why.kind === 'check') return checkFailedLine(why.check, why.detail);
-  if (why.kind === 'reason') return why.text;
-  return `Lowest grade ${why.score}/4: ${why.criterion}`;
-}
+export { taskWhyLine } from '../../ui/work-test.logic.ts';
 
 /** The status glyphs: ✓ done, ✗ not done, ● live, ○ waiting or no result, ▲ ▼ = a move. */
 export type Mark = { glyph: '✓' | '✗' | '●' | '○' | '▲' | '▼' | '='; tone: 'bone' | 'blood' | 'fog' | 'grave' };
@@ -181,7 +146,7 @@ export function vsLastRun(c: RunView['compare']): (Mark & { text: string; tip: s
     : 'The same tasks were done as last run.';
   if (delta > 0) return { glyph: '▲', tone: 'bone', text: `vs last run ▲ +${delta}`, tip };
   if (delta < 0) return { glyph: '▼', tone: 'blood', text: `vs last run ▼ −${-delta}`, tip };
-  return { glyph: '=', tone: 'fog', text: up ? `vs last run: ${up} up, ${down} down` : 'vs last run: same', tip };
+  return { glyph: '=', tone: 'fog', text: up ? `vs last run = ${up} up, ${down} down` : 'vs last run = same', tip };
 }
 
 /** The skill a test is about: the skill itself, or the workflow's own skill (`bald-mode/playbooks/bug-fix.md` → bald-mode). */

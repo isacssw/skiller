@@ -1,6 +1,7 @@
 // "Does it do the job?" (WorkTest.tsx): the words a work test shows, from its view. Pure.
 import type { TranscriptEntry } from '../../../src/engine/agent/backend.ts';
-import type { WorkTask, WorkTaskInput, WorkTestResult, WorkTestView } from '../../../src/engine/types.ts';
+import type { CodeCheck } from '../../../src/engine/model.ts';
+import type { TaskWhy, WorkTask, WorkTaskInput, WorkTestResult, WorkTestView } from '../../../src/engine/types.ts';
 
 export const WORK_NAME = 'Does it do the job?';
 
@@ -38,8 +39,9 @@ export const progressLine = (r: Pick<WorkTestResult, 'tasks'>): string => {
 export const taskMark = (outcome: WorkTestResult['tasks'][number]['outcome']): { glyph: string; tone: 'right' | 'wrong' | 'quiet' } =>
   outcome === 'pass' ? { glyph: '✓', tone: 'right' } : outcome === 'fail' ? { glyph: '✗', tone: 'wrong' } : outcome === 'errored' ? { glyph: '!', tone: 'wrong' } : outcome === 'running' || outcome === 'queued' ? { glyph: '…', tone: 'quiet' } : { glyph: '–', tone: 'quiet' };
 
-/** Fix it on a result: a run with the skill, tasks not all done, and the skill not changed since (else run it again first). */
-export const fixOffered = (r: Pick<WorkTestResult, 'mode' | 'done' | 'of' | 'edited'>): boolean => r.mode === 'with' && !r.edited && r.of > 0 && r.done < r.of;
+/** Fix it on a result: a run with the skill, a task that failed (errors and tries never run give nothing to fix), and the skill not changed since. */
+export const fixOffered = (r: Pick<WorkTestResult, 'mode' | 'done' | 'of' | 'edited' | 'tasks'>): boolean =>
+  r.mode === 'with' && !r.edited && r.done < r.of && r.tasks.some((t) => t.outcome === 'fail');
 
 /** Where a task runs, in words. */
 export const whereLine = (t: Pick<WorkTask, 'repo' | 'checks'>): string => (t.repo === null ? 'An empty folder · the judge decides' : `On ${t.repo} · its tests run too`);
@@ -73,4 +75,41 @@ export function chatLines(entries: Pick<TranscriptEntry, 'role' | 'text'>[]): { 
     const text = e.text.replace(/```[\s\S]*?(```|$)/g, '').trim();
     return text ? [{ who: 'agent', text }] : [];
   });
+}
+
+/** A failed code check, said as what went wrong. */
+const CHECK_FAILED: Record<CodeCheck, string> = {
+  'hidden-tests': 'Hidden tests fail',
+  'other-tests': 'Other tests fail',
+  'no-weakened-test': 'A test was weakened',
+  'pr-green': 'CI not green',
+  'threads-answered': 'Review threads not answered',
+  'qa-proof': 'QA proof missing or wrong',
+};
+
+/**
+ * A failed check's detail as a sentence. CI's detail already is one ("CI stayed red on PR #1 (lint: …)"); an older
+ * run's "PR #1: CI red (…)" is said the same way. Other details follow what went wrong after a colon, never in
+ * parentheses, so a detail with its own never ends in "))".
+ */
+function checkFailedLine(check: CodeCheck, detail: string): string {
+  const d = detail.trim();
+  if (check === 'pr-green') {
+    if (/^CI\b/.test(d)) return d;
+    const old = /^PR #(\d+): CI (red|running)(?: \(([\s\S]*)\))?$/.exec(d);
+    if (old) {
+      const why = (old[3] ?? '').replace(/[()]/g, '').trim();
+      return `${old[2] === 'red' ? 'CI stayed red' : 'CI never finished'} on PR #${old[1]}${why ? ` (${why})` : ''}`;
+    }
+  }
+  const rest = check === 'other-tests' ? d.replace(/^the (?:fixture|test repository)'s own tests:\s*/, '') : d;
+  return rest ? `${CHECK_FAILED[check]}: ${rest}` : CHECK_FAILED[check];
+}
+
+/** Why a task failed, in one line: the failed check and what it saw, the try's reason, or its lowest grade. */
+export function taskWhyLine(why: TaskWhy | null): string | null {
+  if (!why) return null;
+  if (why.kind === 'check') return checkFailedLine(why.check, why.detail);
+  if (why.kind === 'reason') return why.text;
+  return `Lowest grade ${why.score}/4: ${why.criterion}`;
 }
