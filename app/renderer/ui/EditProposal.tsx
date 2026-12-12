@@ -117,7 +117,7 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
   onRun?: ((runId: string) => void) | undefined;
   /** Once applied, the evals that test the skill, each a button that runs it again: the step that answers "did it help?". */
   rerun?: { title: string; start: () => void }[];
-  /** The one re-run button's label ("Re-check"); else "Run the deep check again". */
+  /** The one re-run button's label ("Re-check"); else "Test again". */
   rerunLabel?: string;
   /** Changes when the skill changes (after Apply or Undo): the panel reads the proposal again. */
   revision?: string;
@@ -238,7 +238,7 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
       {view.status === 'applied' ? (
         <div className={cx('flex items-center gap-2', retest && 'justify-end')} data-testid="proposal-applied">
           {retest ? null : rerun.length ? <span className="text-fog" data-testid="proposal-next">See if it helped:</span> : <span className="mr-auto text-fog" data-testid="proposal-next">Next: Re-check.</span>}
-          {rerun.map((r, i) => <Button key={r.title} size="sm" tone="primary" className={i === rerun.length - 1 ? 'mr-auto' : undefined} onClick={r.start} data-testid="proposal-rerun">{rerun.length > 1 ? `Run ${r.title} again` : rerunLabel ?? 'Run the deep check again'}</Button>)}
+          {rerun.map((r, i) => <Button key={r.title} size="sm" tone="primary" className={i === rerun.length - 1 ? 'mr-auto' : undefined} onClick={r.start} data-testid="proposal-rerun">{rerun.length > 1 ? `Run ${r.title} again` : rerunLabel ?? 'Test again'}</Button>)}
           {undoId ? <Button size="sm" onClick={() => { setApplied(undefined); onUndo(undoId); }}>Undo</Button> : null}
         </div>
       ) : null}

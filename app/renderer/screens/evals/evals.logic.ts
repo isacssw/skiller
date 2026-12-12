@@ -253,5 +253,3 @@ export function goingLine(run: Pick<RunView, 'counts' | 'seconds'>): string {
   return `${run.counts.completed + run.counts.infraErrors} of ${run.counts.scheduled} tries done · ${duration(run.seconds)}`;
 }
 
-/** The view bar's way back to the list, from one result. */
-export const EVALS_LIST_LABEL = 'All tests';
