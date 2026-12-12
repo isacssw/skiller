@@ -88,7 +88,7 @@ function TestsList({ onOpen, team, onTeam, onSkill }: { onOpen: (runId: string) 
                     <tr key={r.key} className="cursor-pointer border-b border-line last:border-0 hover:bg-ink/60" onClick={() => open(r)} data-history={r.key}>
                       <td className="px-4 py-1.5"><button type="button" data-row-open className="no-drag -ml-1.5 min-h-8 rounded-md px-1.5 font-medium text-bone hover:underline" onClick={(e) => { e.stopPropagation(); open(r); }}>{r.skill}</button></td>
                       <td className="px-4 py-1.5 text-fog">{r.kind === 'job' ? 'Does the job' : 'Picks it'}</td>
-                      <td className={cx('px-4 py-1.5 tabular-nums', r.mark.tone === 'blood' ? 'text-blood-hot' : 'text-fog')} data-testid="history-result"><span className="inline-flex items-center gap-1.5"><Glyph mark={r.mark} />{r.result}</span></td>
+                      <td className={cx('px-4 py-1.5 tabular-nums', r.mark.tone === 'blood' ? 'text-blood-hot' : 'text-fog')} data-testid="history-result"><span className="inline-flex items-center gap-1.5"><Glyph mark={r.mark} /><span>{r.result}</span></span></td>
                       <td className="px-4 py-1.5 text-right text-grave tabular-nums">{r.kind === 'job' && r.spendUsd !== null ? money(r.spendUsd) : ''}</td>
                       <td className="px-4 py-1.5 text-right text-grave whitespace-nowrap">{r.going ? 'now' : when(r.at)}</td>
                     </tr>
