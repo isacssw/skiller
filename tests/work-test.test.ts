@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { createEngine, type Engine } from '../src/engine/index.ts';
 import type { WorkTestView } from '../src/engine/types.ts';
-import { makeFixtureHome, NEEDS_SANDBOX, withFakeAgent } from './fixture-home.ts';
+import { runLabel } from '../app/renderer/ui/work-test.logic.ts';
+import { makeFixtureHome, makeScoreHistory, NEEDS_SANDBOX, withFakeAgent } from './fixture-home.ts';
 
 const homes: string[] = [];
 const engines: Engine[] = [];
@@ -202,5 +203,19 @@ describe('the cap on Run', NEEDS_SANDBOX, () => {
     assert.match(r.note ?? '', /spend limit of \$0\.05/);
     assert.ok(r.tasks.some((t) => t.outcome === 'not-run'));
     assert.ok((r.spendUsd ?? 0) <= 0.05 + 0.04 + 1e-9, 'it stops within one task of the cap');
+  });
+});
+
+describe('an old deep check with three tries per task', () => {
+  test('counts tasks, not tries: one task reads n/1 done, and Run says 1 task', async () => {
+    const { home, engine } = newHome();
+    makeScoreHistory(home);
+    const v = await engine.workTest({ skill: 'tdd' });
+    assert.equal(v.cap.tasks, 1);
+    assert.equal(runLabel(v.cap), `Run 1 task · ≤ $${v.cap.usd}`);
+    assert.ok(v.latest, 'the seeded runs give a latest result');
+    assert.equal(v.latest.of, 1, 'one task, three tries: of 1');
+    assert.ok(v.latest.done <= 1);
+    for (const h of v.history) assert.equal(h.of, 1);
   });
 });

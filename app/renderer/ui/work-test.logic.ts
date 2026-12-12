@@ -8,7 +8,7 @@ const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n =
 const usd = (n: number): string => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
 /** The Run button: what it approves and the cap it runs under. "Run 3 tasks · ≤ $3". */
-export const runLabel = (cap: WorkTestView['cap']): string => `Run ${plural(cap.trials, 'task')} · ≤ ${usd(cap.usd)}`;
+export const runLabel = (cap: WorkTestView['cap']): string => `Run ${plural(cap.tasks, 'task')} · ≤ ${usd(cap.usd)}`;
 /** The cap in full, beside the button. */
 export const capLine = (cap: WorkTestView['cap']): string => `≤ ${cap.minutesEach} min each · stops at ${usd(cap.usd)} of agent spend`;
 
