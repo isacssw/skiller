@@ -8,7 +8,8 @@
 // - Rubric = the suite's weighted average over the known criterion grades, 0–100, with graded, ungraded and unknown
 //   trial counts. A required criterion graded unknown makes the point incomplete, and then it never says pass.
 // - pass@3 and pass^3 from each task's trials (the unbiased estimators, over tasks with at least 3 that ran).
-// - Cohort = suite version + task set + backend + model + harness + graders.
+// - Cohort = suite version + task set + backend + model + harness + graders, and "without the skill" for a run
+//   without it: such a run is a baseline, never evidence about the skill, so it has no verdict.
 // - A verdict (pass or fail against the suite's pass policy) only for a complete run of every task. Partial,
 //   errored, one-trial and incomplete runs say why they can't, and never count as passing evidence.
 import { createHash } from 'node:crypto';
@@ -21,8 +22,9 @@ const K = 3;
 export const ran = (t: Trial): boolean => t.outcome === 'pass' || t.outcome === 'fail';
 /** Passed every code check. A trial stopped at a limit fails even with no failed check. */
 const passed = (t: Trial): boolean => t.outcome === 'pass' && t.codeChecks.every((c) => c.passed);
-/** Stopped at a time or spend limit: a failed trial with no failed check, or one whose reason says so. */
-const stopped = (t: Trial): boolean => t.outcome === 'fail' && (/^Went past the /.test(t.reason ?? '') || t.codeChecks.every((c) => c.passed));
+/** Stopped at a time or spend limit: a failed trial with no failed check and no done-when judge saying "not done", or one whose reason says so. */
+const stopped = (t: Trial): boolean => t.outcome === 'fail'
+  && (/^Went past the /.test(t.reason ?? '') || (t.codeChecks.every((c) => c.passed) && !t.grades.some((g) => g.criterion === 'done-when')));
 /**
  * Did the work: ran to the end and passed every code check but QA proof, which has its own row on Before / after.
  * For a should-not task, the same checks say the agent declined (left the trap alone).
@@ -104,10 +106,11 @@ function cohortOf(run: Run): string {
   const m = run.manifest;
   const tasks = [...new Set(m.scheduled.map((s) => s.task))].sort();
   const taskSet = createHash('sha256').update(tasks.join('\n')).digest('hex').slice(0, 8);
-  return [`${m.suite.id} v${m.suite.version}`, `${tasks.length} tasks ${taskSet}`, m.backend, m.model ?? 'default model', m.harness, m.graders].join(' · ');
+  return [`${m.suite.id} v${m.suite.version}`, `${tasks.length} tasks ${taskSet}`, m.backend, m.model ?? 'default model', m.harness, m.graders, ...(m.without ? [WITHOUT] : [])].join(' · ');
 }
 
-const COHORT_PARTS = ['suite', 'task set', 'backend', 'model', 'harness', 'graders'] as const;
+const WITHOUT = 'without the skill';
+const COHORT_PARTS = ['suite', 'task set', 'backend', 'model', 'harness', 'graders', 'mode'] as const;
 
 /** What changed between two cohorts, in words: "suite v2", "model a → b". */
 export function cohortChange(before: string, after: string): string {
@@ -118,6 +121,7 @@ export function cohortChange(before: string, after: string): string {
     if (a[i] === b[i]) return;
     if (part === 'suite') changes.push((b[i] ?? '').replace(/^.* (v\d+)$/, 'suite $1'));
     else if (part === 'task set') changes.push('task set');
+    else if (part === 'mode') changes.push(b[i] === WITHOUT ? WITHOUT : 'with the skill');
     else changes.push(`${part} ${a[i] ?? '?'} → ${b[i] ?? '?'}`);
   });
   return changes.join(' · ') || 'cohort';
@@ -143,6 +147,7 @@ export function scorePoint(run: Run, suite: EvalSuite | null, trials: Trial[]): 
   if (status === 'partial') why = run.status === 'interrupted' ? 'A partial run: it never counts as passing evidence.' : 'Still running.';
   else if (status === 'errored') why = 'Every trial errored: nothing ran to an outcome.';
   else if (m.scope === 'one') why = 'A one-trial run: a smoke test, not evidence.';
+  else if (m.without) why = 'A run without the skill: a baseline, not evidence about it.';
   else if (policy === null) why = `${m.suite.id} v${m.suite.version} is gone, so its pass policy is unknown.`;
   else if (completion.ran * 2 < completion.scheduled) why = `Only ${completion.ran} of ${completion.scheduled} trials ran: too few to judge.`;
   else if (rubric.incomplete && meets) why = 'Rubric incomplete: a required criterion is unknown.';
@@ -155,6 +160,7 @@ export function scorePoint(run: Run, suite: EvalSuite | null, trials: Trial[]): 
     cohort: cohortOf(run),
     verdict, why,
     ...(m.scope === 'one' ? { smoke: true as const } : {}),
+    ...(m.without ? { without: true as const } : {}),
     revisions: m.revisions,
   };
 }

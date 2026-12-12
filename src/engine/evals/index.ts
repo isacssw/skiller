@@ -11,6 +11,7 @@
 //   runs/<id>/reviews.json        Agree / Disagree notes on model grades, beside the trials (which never change)
 import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { launchFor } from '../agent/agents.ts';
 import { userInfo } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import type { ScanResult, Skill } from '../../core/types.ts';
@@ -25,15 +26,16 @@ import { skillerDir, writeJsonAtomic } from '../store.ts';
 import { builtId, readBuiltWorkflow } from '../workflows.ts';
 import type {
   ApprovalSummary, EvalsSummary, EvalsView, EvalTarget, NeedRow, OverviewWorkflow, RunCompare, RunRow, RunView, ScoreView, SkillEvidence, StudioView, SuiteEvidence, TaskWhy, TestPlanView, TestView,
-  Thresholds, ThresholdsView, ThresholdValues, TrialView,
+  Thresholds, ThresholdsView, ThresholdValues, TrialView, WorkTask, WorkTaskInput, WorkTestResult, WorkTestView,
 } from '../types.ts';
 import { checkThresholds, compareSides, proposedThresholds, runMetrics } from './compare.ts';
 import { GRADERS_VERSION, plainCheckDetail } from './graders.ts';
 import { egressProxy, NO_SANDBOX, programDirs, SANDBOX_COVERS, SANDBOX_GAPS, SANDBOX_VERSION, sandboxAvailable, sandboxEnv, spawnSandboxed } from './sandbox.ts';
 import {
-  checkContent, CODE_CHECKS, DraftError, isSuiteId, latestSuite, parseDraft, readSuite, runRefusal, saveContent, suiteDir, suiteFolders, suiteIdFor, suiteIds,
+  checkContent, CODE_CHECKS, DraftError, isSuiteId, latestSuite, NO_REPO, parseDraft, readSuite, runRefusal, saveContent, suiteDir, suiteFolders, suiteIdFor, suiteIds,
   suiteDigest, suiteLines, suiteVersions, writeSuite, type DraftContext,
 } from './suite.ts';
+import { defaultCap, parseWorkDraft, readWorkTasks, workContent, workDraftBrief, workReviseBrief, WORK_TASKS } from './work.ts';
 import { combineEvidence, compareWith, criterionScores, scorePoint, seriesMarks, suiteEvidence, taskTallies } from './scores.ts';
 import { checkReference, HARNESS_VERSION, runTrial, trialFolder, type TrialSkill } from './trial.ts';
 import { HERE, Here } from '../../lib/platform.ts';
@@ -77,10 +79,12 @@ type Studio = {
   /** What was last written to conversation.json: each entry's length and the status, so a reply still streaming is saved again. */
   saved: string;
   link: string | null;
+  /** Drafting a work test: its replies are ```skiller-work blocks. */
+  work: boolean;
 };
 
 /** The session a drafting conversation belongs to, kept so Skiller finds a T3 thread again after it restarts. */
-type SavedSession = { backend: 't3' | 'acp'; id: string; link: string | null; target: EvalTarget };
+type SavedSession = { backend: 't3' | 'acp'; id: string; link: string | null; target: EvalTarget; work?: true };
 
 /** Trials a task needs in a complete run, every one passing, to pass reliably (and move to regression). */
 const K_RELIABLE = 3;
@@ -183,7 +187,7 @@ export function createEvals(ctx: EvalsContext) {
     const s = isRecord(file?.session) ? file.session : null;
     const kind = s && isRecord(s.target) ? s.target.kind : null;
     const target: EvalTarget | null = s && isRecord(s.target) && (kind === 'skill' || kind === 'workflow') && isString(s.target.id) ? { kind, id: s.target.id } : null;
-    let session: SavedSession | null = s && (s.backend === 't3' || s.backend === 'acp') && isString(s.id) && target ? { backend: s.backend, id: s.id, link: isString(s.link) ? s.link : null, target } : null;
+    let session: SavedSession | null = s && (s.backend === 't3' || s.backend === 'acp') && isString(s.id) && target ? { backend: s.backend, id: s.id, link: isString(s.link) ? s.link : null, target, ...(s.work === true ? { work: true as const } : {}) } : null;
     // Conversations saved before Skiller kept the session: a T3 thread's id is in its run ids (run:thread:<id>:ordinal:N).
     const legacy = /^run:thread:(.+):ordinal:\d+$/.exec(entries.findLast((e) => e.role === 'user')?.runId ?? '');
     if (!session && label === 'T3 Code' && legacy?.[1]) session = { backend: 't3', id: decodeURIComponent(legacy[1]), link: null, target: { kind: 'workflow', id: suiteId } };
@@ -225,6 +229,11 @@ export function createEvals(ctx: EvalsContext) {
     `Request: ${message}`,
   ].join('\n');
 
+  /** A work test's tasks as the person reads them. */
+  const workTasksOf = (suite: EvalSuite): WorkTask[] => suite.tasks.map((t) => ({ id: t.id, title: t.title, prompt: t.prompt, doneWhen: t.expected, repo: t.fixture.repo === NO_REPO ? null : t.fixture.repo, checks: t.codeChecks }));
+  const briefToRevise = (suite: EvalSuite, message: string): string =>
+    (suite.judge === 'done-when' ? workReviseBrief(workTasksOf(suite).map(({ checks: _checks, ...t }) => t), message) : reviseBrief(suite, message));
+
   const retryBrief = (error: string, message: string): string => [
     `[skiller:retry] Your last reply didn't become a draft. ${error}`,
     'Send the whole suite again in one ```skiller-suite block of valid JSON, using only the fixtures and reference folders that exist.',
@@ -232,7 +241,7 @@ export function createEvals(ctx: EvalsContext) {
   ].join('\n');
 
   /** A sandboxed (or, for T3, scratch-copy) session for drafting, in a folder with copies of the target's files. */
-  const openStudio = async (suiteId: string, r: Resolved, brief: (workdir: string) => string): Promise<Studio> => {
+  const openStudio = async (suiteId: string, r: Resolved, brief: (workdir: string) => string, work = false): Promise<Studio> => {
     const choice = chooseAgent(home);
     const workdir = trialFolder(`draft-${suiteId}`);
     for (const s of r.skills) cpSync(s.dir, join(workdir, 'target', s.name), { recursive: true, dereference: true });
@@ -262,11 +271,11 @@ export function createEvals(ctx: EvalsContext) {
       try { rmSync(workdir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* the temp folder is left; the start error matters */ }
       throw error;
     }
-    return attach(suiteId, r, choice, backend, sessionId, workdir, proxy.close, savedConversation(suiteId).entries);
+    return attach(suiteId, r, choice, backend, sessionId, workdir, proxy.close, savedConversation(suiteId).entries, work);
   };
 
-  const attach = (suiteId: string, r: Resolved, choice: AgentChoice, backend: AgentBackend, sessionId: string, workdir: string, closeProxy: () => Promise<void>, prior: TranscriptEntry[]): Studio => {
-    const studio: Studio = { suiteId, target: r, choice, backend, sessionId, workdir, closeProxy, consumed: 0, saved: '', prior, link: null, timer: setInterval(() => { void watch(studio); }, 300) };
+  const attach = (suiteId: string, r: Resolved, choice: AgentChoice, backend: AgentBackend, sessionId: string, workdir: string, closeProxy: () => Promise<void>, prior: TranscriptEntry[], work: boolean): Studio => {
+    const studio: Studio = { suiteId, target: r, choice, backend, sessionId, workdir, closeProxy, consumed: 0, saved: '', prior, link: null, work, timer: setInterval(() => { void watch(studio); }, 300) };
     studio.timer.unref();
     studios.set(suiteId, studio);
     return studio;
@@ -289,7 +298,7 @@ export function createEvals(ctx: EvalsContext) {
     for (const [name, dir] of Object.entries(fixtures())) cpSync(dir, join(workdir, 'fixtures', name), { recursive: true });
     const mine = encodeURIComponent(s.id);
     const prior = saved.entries.filter((e) => !e.runId.includes(mine) && !e.runId.includes(s.id));
-    const studio = attach(suiteId, target, { backend: 't3', model: saved.model, key: 't3', label: 'T3 Code' }, backend, s.id, workdir, async () => {}, prior);
+    const studio = attach(suiteId, target, { backend: 't3', model: saved.model, key: 't3', label: 'T3 Code' }, backend, s.id, workdir, async () => {}, prior, s.work === true);
     studio.link = s.link;
     return studio;
   };
@@ -303,7 +312,7 @@ export function createEvals(ctx: EvalsContext) {
     const signature = `${state.status}:${state.entries.map((e) => e.text.length).join(',')}`;
     if (signature !== studio.saved) {
       studio.saved = signature;
-      const session: SavedSession = { backend: studio.backend.id, id: studio.sessionId, link: studio.link, target: { kind: studio.target.kind, id: studio.target.id } };
+      const session: SavedSession = { backend: studio.backend.id, id: studio.sessionId, link: studio.link, target: { kind: studio.target.kind, id: studio.target.id }, ...(studio.work ? { work: true as const } : {}) };
       writeJsonAtomic(conversationPath(studio.suiteId), { label: state.agent ? `${state.agent} via ${studio.choice.label}` : studio.choice.label, model: studio.choice.model ?? state.model ?? null, session, entries: [...studio.prior, ...state.entries] });
     }
     // A reply is read once its turn has ended: T3 shows a reply while it is still being written, and the suite comes last.
@@ -314,7 +323,9 @@ export function createEvals(ctx: EvalsContext) {
     const reply = replies.at(-1)?.text ?? '';
     const latest = latestSuite(home, studio.suiteId);
     try {
-      const { content, summary } = parseDraft(reply, latest ? contextFor(latest) : draftContext(studio.target));
+      const work = studio.work || latest?.judge === 'done-when';
+      const ctxNow = latest ? contextFor(latest) : draftContext(studio.target);
+      const { content, summary } = work ? parseWorkDraft(reply, ctxNow, latest) : parseDraft(reply, ctxNow);
       draftErrors.delete(studio.suiteId);
       const draftedBy = { backend: studio.choice.label, model: studio.choice.model };
       if (!latest) {
@@ -723,8 +734,12 @@ export function createEvals(ctx: EvalsContext) {
     return s;
   };
 
+  /** An empty folder a task with no repository starts from (a trial copies it, so it stays empty). */
+  const emptyFixture = (): string => { const dir = join(evalsDir, 'empty'); mkdirSync(dir, { recursive: true }); return dir; };
+
   const runLoop = async (run: Run, suite: EvalSuite, choice: AgentChoice, target: Resolved, signal: AbortSignal): Promise<void> => {
-    const fixtureFor = (repo: string): string | undefined => fixtures()[repo];
+    const fixtureFor = (repo: string): string | undefined => (repo === NO_REPO ? emptyFixture() : fixtures()[repo]);
+    const without = run.manifest.without === true;
     for (const s of run.manifest.scheduled) {
       if (signal.aborted) break;
       const task = suite.tasks.find((t) => t.id === s.task);
@@ -734,7 +749,7 @@ export function createEvals(ctx: EvalsContext) {
         trial = { run: run.manifest.id, task: s.task, attempt: s.attempt, outcome: 'errored', reason: `The test repository ${task?.fixture.repo ?? '?'} isn't in Skiller.`, startedAt: now().toISOString(), endedAt: now().toISOString(), seconds: 0, costUsd: null, codeChecks: [], grades: [], events: [] };
       } else {
         trial = await runTrial({
-          home, suite, task, attempt: s.attempt, runId: run.manifest.id, choice, fixtureDir, skills: target.skills, signal, spentBefore: run.spendUsd ?? 0, now,
+          home, suite, task, attempt: s.attempt, runId: run.manifest.id, choice, fixtureDir, skills: without ? [] : target.skills, without, signal, spentBefore: run.spendUsd ?? 0, now,
           progress: (t) => writeJsonAtomic(trialPath(run.manifest.id, t.task, t.attempt), t),
         });
       }
@@ -745,7 +760,7 @@ export function createEvals(ctx: EvalsContext) {
       if (trial.outcome === 'errored') run.counts.infraErrors += 1;
       if (trial.costUsd !== null) run.spendUsd = (run.spendUsd ?? 0) + trial.costUsd;
       writeState(run);
-      if (run.spendUsd !== null && run.spendUsd > suite.limits.spendUsd) { run.note = `Stopped at the spend limit of $${suite.limits.spendUsd}.`; break; }
+      if (run.spendUsd !== null && run.spendUsd >= suite.limits.spendUsd && (suite.judge === 'done-when' || run.spendUsd > suite.limits.spendUsd)) { run.note = `Stopped at the spend limit of $${suite.limits.spendUsd}.`; break; }
     }
     const finished = run.counts.completed + run.counts.infraErrors;
     if (signal.aborted || finished < run.counts.scheduled) {
@@ -811,6 +826,155 @@ export function createEvals(ctx: EvalsContext) {
 
   const targetOf = (suite: EvalSuite): Resolved | null => {
     try { return resolve({ kind: suite.target.kind, id: suite.target.id }); } catch { return null; }
+  };
+
+  /** Starts a run of an approved suite: one trial, or every task × trials per task; `without` leaves the target's skills out. */
+  const launch = (suite: EvalSuite, scope: 'one' | 'all', without: boolean): Run => {
+    recover();
+    const refused = runRefusal(suite);
+    if (refused) throw new Error(refused);
+    const choice = chooseTrialAgent(home);
+    if (!choice) throw new Error(NO_TRIAL_AGENT);
+    if (!sandboxAvailable()) throw new Error(NO_SANDBOX.trial);
+    const target = targetOf(suite);
+    if (!target) throw new Error(`Can't find ${suite.target.title} on ${HERE}.`);
+    if (active.size > 0) throw new Error('A run is going. Wait for it, or cancel it.');
+    const first = suite.tasks[0];
+    if (!first) throw new Error('The suite has no tasks.');
+    const scheduled = scope === 'one' ? [{ task: first.id, attempt: 1 }] : suite.tasks.flatMap((t) => Array.from({ length: suite.trialsPerTask }, (_, i) => ({ task: t.id, attempt: i + 1 })));
+    const number = (listRuns()[0]?.manifest.number ?? 0) + 1;
+    const id = `run-${number}-${randomBytes(2).toString('hex')}`;
+    const manifest: RunManifest = {
+      id, number, createdAt: now().toISOString(),
+      suite: { id: suite.id, version: suite.version, digest: suite.digest, title: suite.target.title },
+      revisions: target.revisions, backend: choice.key, agent: choice.label, model: choice.model, harness: HARNESS_VERSION, sandbox: SANDBOX_VERSION,
+      graders: GRADERS_VERSION, host: ctx.runsOn === 'server' ? 'server' : 'mac', limits: suite.limits, scope, scheduled, apiHosts: choice.agent.apiHosts,
+      ...(without ? { without: true as const } : {}),
+    };
+    mkdirSync(join(runDir(id), 'trials'), { recursive: true });
+    writeJsonAtomic(join(runDir(id), 'manifest.json'), manifest);
+    const run: Run = {
+      manifest, status: 'running', partial: false, note: null, counts: { scheduled: scheduled.length, completed: 0, passed: 0, failed: 0, infraErrors: 0 }, spendUsd: null, pid: process.pid, updatedAt: now().toISOString(),
+    };
+    writeState(run);
+    const controller = new AbortController();
+    const done = runLoop(run, suite, choice, target, controller.signal)
+      .catch((error: unknown) => { run.status = 'errored'; run.note = error instanceof Error ? error.message : String(error); writeState(run); })
+      .finally(() => { active.delete(id); });
+    active.set(id, { controller, done });
+    return run;
+  };
+
+  // --- "Does it do the job?" (evals/work.ts): a skill's work test, on the suite and run machinery above.
+
+  const isGoing = (r: Run): boolean => r.status === 'running' || r.status === 'queued' || r.status === 'waiting';
+  const modeOf = (r: Run): WorkTestResult['mode'] => (r.manifest.without ? 'without' : 'with');
+
+  /** The skill a work test is for and its suite: the skill's own, unless `suiteId` names another suite that covers it. */
+  const workTarget = (input: unknown): { skill: string; suiteId: string } => {
+    if (!isRecord(input) || !isString(input.skill) || !input.skill.trim()) throw new Error('Name the skill.');
+    const skill = input.skill;
+    if (input.suiteId === undefined || input.suiteId === null) return { skill, suiteId: suiteIdFor({ kind: 'skill', title: skill }) };
+    if (!isSuiteId(input.suiteId)) throw new Error('Not a suite.');
+    const s = latestSuite(home, input.suiteId);
+    if (s && s.target.id !== skill && !Object.hasOwn(s.target.revisions, skill)) throw new Error(`${input.suiteId} doesn't test ${skill}.`);
+    return { skill, suiteId: input.suiteId };
+  };
+
+  /** The drafting agent is starting, writing or changing the tasks. */
+  const drafting = (suiteId: string): boolean => {
+    if (opening.has(suiteId)) return true;
+    if (!studios.has(suiteId)) return false;
+    const st = agentStates.get(suiteId)?.status;
+    return st === undefined || st === 'running' || st === 'waiting';
+  };
+
+  const whyText = (w: TaskWhy | undefined): string | null =>
+    !w ? null : w.kind === 'check' ? `${w.check}: ${w.detail}` : w.kind === 'reason' ? w.text : `${w.criterion}: ${w.score}/4`;
+
+  /** One run as a work test's result; `runs` is every run of its suite, newest first. */
+  const resultOf = (run: Run, runs: Run[], skill: string): WorkTestResult => {
+    const suite = readSuite(home, run.manifest.suite.id, run.manifest.suite.version);
+    const trials = trialsOf(run);
+    const going = isGoing(run);
+    const done = trials.filter((t) => t.outcome === 'pass').length;
+    const of = run.manifest.scheduled.length;
+    const counts = !going && run.status === 'complete' && !run.partial;
+    const prev = counts ? runs.find((r) => r.manifest.number < run.manifest.number && !isGoing(r) && r.status === 'complete' && !r.partial && modeOf(r) === modeOf(run)) ?? null : null;
+    const same = prev !== null && prev.manifest.suite.digest === run.manifest.suite.digest;
+    const prevDone = same && prev ? trialsOf(prev).filter((t) => t.outcome === 'pass').length : 0;
+    const tested = run.manifest.revisions[skill];
+    return {
+      runId: run.manifest.id, number: run.manifest.number, mode: modeOf(run), status: run.status, partial: run.partial || run.status === 'interrupted', note: run.note,
+      done, of, errored: trials.filter((t) => t.outcome === 'errored').length,
+      tasks: [...new Set(run.manifest.scheduled.map((x) => x.task))].map((task) => {
+        const t = trials.find((x) => x.task === task);
+        const outcome = t?.outcome ?? (going ? 'queued' : 'not-run');
+        return {
+          id: task, title: suite?.tasks.find((x) => x.id === task)?.title ?? task, outcome,
+          why: outcome === 'fail' ? whyText(whysOf(suite, trials, task)[0]) : outcome === 'errored' || outcome === 'cancelled' ? t?.reason ?? null : null,
+        };
+      }),
+      spendUsd: run.spendUsd, at: run.updatedAt,
+      vsLast: same && prev ? { runId: prev.manifest.id, number: prev.manifest.number, done: prevDone, of: prev.manifest.scheduled.length, delta: done - prevDone } : null,
+      newBaseline: prev !== null && !same,
+      edited: tested !== undefined && revisionNow(skill) !== tested,
+    };
+  };
+
+  /** Why a work test can't run here, in a sentence; null when it can. */
+  const workBlocked = (suite: EvalSuite | null, running: boolean): string | null => {
+    if (!sandboxAvailable()) return NO_SANDBOX.trial;
+    try {
+      const choice = chooseTrialAgent(home);
+      if (!choice) return NO_TRIAL_AGENT;
+      const started = launchFor(choice.agent, {});
+      if ('missing' in started) return started.missing;
+    } catch (error) { return error instanceof Error ? error.message : String(error); }
+    if (active.size > 0 && !running) return 'A run is going. Wait for it, or cancel it.';
+    if (suite && !targetOf(suite)) return `Can't find ${suite.target.title} on ${HERE}.`;
+    return null;
+  };
+
+  const workView = (skill: string, suiteId: string): WorkTestView => {
+    recover();
+    const suite = latestSuite(home, suiteId);
+    const runs = listRuns().filter((r) => r.manifest.suite.id === suiteId);
+    const goingRun = runs.find(isGoing) ?? null;
+    const finished = runs.filter((r) => !isGoing(r));
+    const busy = drafting(suiteId);
+    const live = studios.get(suiteId);
+    const saved = savedConversation(suiteId);
+    const agentError = live ? agentStates.get(suiteId)?.error ?? null : null;
+    const error = draftErrors.get(suiteId) ?? agentError;
+    let agent: string | null = null;
+    try { agent = chooseTrialAgent(home)?.label ?? null; } catch { /* none */ }
+    const trials = suite ? suite.tasks.length * suite.trialsPerTask : WORK_TASKS;
+    return {
+      skill, suiteId,
+      state: goingRun ? 'running' : busy ? 'drafting' : suite ? 'ready' : 'empty',
+      tasks: suite ? workTasksOf(suite) : [],
+      digest: suite?.digest ?? null,
+      cap: suite ? { tasks: suite.tasks.length, trials, usd: suite.limits.spendUsd, minutesEach: suite.limits.minutes } : { tasks: WORK_TASKS, trials, ...defaultCap() },
+      blocked: workBlocked(suite, goingRun !== null),
+      agent,
+      draft: { status: busy ? 'drafting' : error ? 'failed' : 'idle', error: busy ? null : error, summary: suite?.summary || null },
+      chat: { messages: live ? agentOf(live).entries.length : saved.entries.length, link: live?.link ?? saved.session?.link ?? null, live: live !== undefined },
+      running: goingRun ? resultOf(goingRun, runs, skill) : null,
+      latest: (() => { const r = finished.find((x) => modeOf(x) === 'with'); return r ? resultOf(r, runs, skill) : null; })(),
+      without: (() => { const r = finished.find((x) => modeOf(x) === 'without'); return r ? resultOf(r, runs, skill) : null; })(),
+      history: finished.toReversed().map((r) => ({ runId: r.manifest.id, number: r.manifest.number, mode: modeOf(r), done: trialsOf(r).filter((t) => t.outcome === 'pass').length, of: r.manifest.scheduled.length, at: r.updatedAt })),
+    };
+  };
+
+  /** Picks up a drafting agent an earlier Skiller started (T3 Code), and reads the live one, before a view. */
+  const workRefresh = async (suiteId: string): Promise<void> => {
+    if (!studios.has(suiteId) && !latestSuite(home, suiteId) && savedConversation(suiteId).session) reattach(suiteId, null);
+    await refresh(suiteId).catch(() => {});
+  };
+
+  const knownTasks = (value: unknown): WorkTaskInput[] => {
+    try { return readWorkTasks(value, fixtures()); } catch (error) { throw new Error(error instanceof DraftError ? error.message : String(error)); }
   };
 
   return {
@@ -894,7 +1058,7 @@ export function createEvals(ctx: EvalsContext) {
       if (live) {
         const state = await live.backend.read(live.sessionId).catch(() => null);
         if (state && (state.status === 'idle' || state.status === 'failed')) {
-          await live.backend.send(live.sessionId, reviseBrief(latest, message.trim()));
+          await live.backend.send(live.sessionId, briefToRevise(latest, message.trim()));
           await refresh(suiteId);
           return studioView(suiteId);
         }
@@ -903,7 +1067,7 @@ export function createEvals(ctx: EvalsContext) {
       }
       const r = targetOf(latest);
       if (!r) throw new Error(`${latest.target.title} is gone, so the agent can't read it.`);
-      await openStudio(suiteId, r, () => reviseBrief(latest, message.trim()));
+      await openStudio(suiteId, r, () => briefToRevise(latest, message.trim()), latest.judge === 'done-when');
       await refresh(suiteId);
       return studioView(suiteId);
     },
@@ -1008,41 +1172,7 @@ export function createEvals(ctx: EvalsContext) {
       return studioView(suiteId);
     },
 
-    startRun: async ({ suiteId, version, scope }: { suiteId: string; version: number; scope: 'one' | 'all' }): Promise<RunView> => {
-      recover();
-      const suite = getSuite(suiteId, version);
-      const refused = runRefusal(suite);
-      if (refused) throw new Error(refused);
-      const choice = chooseTrialAgent(home);
-      if (!choice) throw new Error(NO_TRIAL_AGENT);
-      if (!sandboxAvailable()) throw new Error(NO_SANDBOX.trial);
-      const target = targetOf(suite);
-      if (!target) throw new Error(`Can't find ${suite.target.title} on ${HERE}.`);
-      if (active.size > 0) throw new Error('A run is going. Wait for it, or cancel it.');
-      const first = suite.tasks[0];
-      if (!first) throw new Error('The suite has no tasks.');
-      const scheduled = scope === 'one' ? [{ task: first.id, attempt: 1 }] : suite.tasks.flatMap((t) => Array.from({ length: suite.trialsPerTask }, (_, i) => ({ task: t.id, attempt: i + 1 })));
-      const number = (listRuns()[0]?.manifest.number ?? 0) + 1;
-      const id = `run-${number}-${randomBytes(2).toString('hex')}`;
-      const manifest: RunManifest = {
-        id, number, createdAt: now().toISOString(),
-        suite: { id: suite.id, version: suite.version, digest: suite.digest, title: suite.target.title },
-        revisions: target.revisions, backend: choice.key, agent: choice.label, model: choice.model, harness: HARNESS_VERSION, sandbox: SANDBOX_VERSION,
-        graders: GRADERS_VERSION, host: ctx.runsOn === 'server' ? 'server' : 'mac', limits: suite.limits, scope, scheduled, apiHosts: choice.agent.apiHosts,
-      };
-      mkdirSync(join(runDir(id), 'trials'), { recursive: true });
-      writeJsonAtomic(join(runDir(id), 'manifest.json'), manifest);
-      const run: Run = {
-        manifest, status: 'running', partial: false, note: null, counts: { scheduled: scheduled.length, completed: 0, passed: 0, failed: 0, infraErrors: 0 }, spendUsd: null, pid: process.pid, updatedAt: now().toISOString(),
-      };
-      writeState(run);
-      const controller = new AbortController();
-      const done = runLoop(run, suite, choice, target, controller.signal)
-        .catch((error: unknown) => { run.status = 'errored'; run.note = error instanceof Error ? error.message : String(error); writeState(run); })
-        .finally(() => { active.delete(id); });
-      active.set(id, { controller, done });
-      return runView(run);
-    },
+    startRun: async ({ suiteId, version, scope }: { suiteId: string; version: number; scope: 'one' | 'all' }): Promise<RunView> => runView(launch(getSuite(suiteId, version), scope, false)),
 
     run: async (runId: string): Promise<RunView> => runView(getRun(runId)),
 
@@ -1075,6 +1205,67 @@ export function createEvals(ctx: EvalsContext) {
     },
 
     evidence: async (): Promise<SkillEvidence[]> => { recover(); return evidenceOf(); },
+
+    workTest: async (input: { skill: string; suiteId?: string }): Promise<WorkTestView> => {
+      const { skill, suiteId } = workTarget(input);
+      await workRefresh(suiteId);
+      return workView(skill, suiteId);
+    },
+
+    draftWorkTest: async (input: { skill: string; suiteId?: string }): Promise<WorkTestView> => {
+      const { skill, suiteId } = workTarget(input);
+      await workRefresh(suiteId);
+      // Tasks there, or an agent already on them: resume, never a second draft.
+      if (latestSuite(home, suiteId) || drafting(suiteId)) return workView(skill, suiteId);
+      const r = resolve({ kind: 'skill', id: skill });
+      const description = ctx.scan().skills.find((s) => s.name === skill)?.description ?? '';
+      draftErrors.delete(suiteId);
+      const open = openStudio(suiteId, r, () => workDraftBrief({ skill, description, files: r.files.map((f) => f.rel), fixtures: fixtures() }), true);
+      opening.set(suiteId, open);
+      try { await open; } finally { opening.delete(suiteId); }
+      await refresh(suiteId);
+      return workView(skill, suiteId);
+    },
+
+    saveWorkTasks: async (input: { skill: string; suiteId?: string; tasks: WorkTaskInput[] }): Promise<WorkTestView> => {
+      const { skill, suiteId } = workTarget(input);
+      if (drafting(suiteId)) throw new Error('The agent is still writing the tasks. Wait for it, then edit.');
+      const tasks = knownTasks(isRecord(input) ? input.tasks : undefined);
+      const base = latestSuite(home, suiteId);
+      let content: SuiteContent;
+      try { content = workContent(tasks, base ? contextFor(base) : draftContext(resolve({ kind: 'skill', id: skill })), base); } catch (error) {
+        throw new Error(error instanceof DraftError ? `Those tasks don't hold: ${error.message}` : String(error));
+      }
+      if (!base) {
+        writeSuite(home, { ...content, id: suiteId, version: 1, parent: null, status: 'draft', approval: null, createdAt: now().toISOString(), draftedBy: null, summary: '' });
+      } else if (base.digest !== suiteDigest(content)) {
+        saveContent(home, base, content, { now: now().toISOString() });
+      }
+      return workView(skill, suiteId);
+    },
+
+    runWorkTest: async (input: { skill: string; suiteId?: string; digest: string; without?: boolean }): Promise<WorkTestView> => {
+      const { skill, suiteId } = workTarget(input);
+      recover();
+      const suite = latestSuite(home, suiteId);
+      if (!suite) throw new Error('There are no tasks to run yet. Draft them first.');
+      // Run is the approval of exactly what was on screen: these tasks, this cap.
+      if (!isRecord(input) || !isString(input.digest) || input.digest !== suite.digest) throw new Error('The tasks changed since you read them. Read them again, then Run.');
+      if (drafting(suiteId)) throw new Error('The agent is still changing the tasks. Wait for it, then Run.');
+      if (suite.status === 'retired') throw new Error(`${suiteId} v${suite.version} is retired.`);
+      const why = workBlocked(suite, false);
+      if (why) throw new Error(why);
+      let approved = suite;
+      if (suite.status === 'draft') {
+        for (const v of suiteVersions(home, suiteId)) {
+          const other = readSuite(home, suiteId, v);
+          if (other && v !== suite.version && other.status === 'approved') writeSuite(home, { ...other, status: 'retired' });
+        }
+        approved = writeSuite(home, { ...suite, status: 'approved', approval: { by: userInfo().username || 'you', at: now().toISOString(), digest: suite.digest } });
+      }
+      launch(approved, 'all', input.without === true);
+      return workView(skill, suiteId);
+    },
 
     /** For the Overview (not on SkillerApi: the engine folds it into `overview`). */
     summary,
