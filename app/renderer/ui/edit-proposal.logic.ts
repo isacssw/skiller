@@ -1,7 +1,6 @@
 // The words around an edit the agent proposes to a skill: where it is, whether to keep reading, what Approve does.
-import type { CodeCheck } from '../../../src/engine/model.ts';
 import type { BuiltWorkflow } from '../../../src/core/types.ts';
-import type { EditProposalView, Plan, RunView } from '../../../src/engine/types.ts';
+import type { EditProposalView, Plan } from '../../../src/engine/types.ts';
 import { runnable } from './plan.logic.ts';
 
 /** Read the proposal again while the agent is on it. */
@@ -27,40 +26,6 @@ export function proposalLine(p: Pick<EditProposalView, 'status' | 'agent' | 'err
   }
 }
 
-type Grid = RunView['grid'];
-const failedRows = (grid: Grid): Grid => grid.filter((r) => r.cells.some((c) => c.outcome === 'fail'));
-
-/** The tasks of a run with a failed trial, by title (the id when a task has none), failures first as the grid has them. */
-export const failedTasks = (grid: Grid): string[] => failedRows(grid).map((r) => r.title || r.task);
-
-const CHECK_WORDS: Record<CodeCheck, string> = {
-  'hidden-tests': 'the hidden tests', 'other-tests': 'the other tests', 'no-weakened-test': 'the no-weakened-test check',
-  'pr-green': 'a green PR', 'threads-answered': 'review threads answered', 'qa-proof': 'QA proof',
-};
-
-/** Why the failed tasks failed, in a few words, when they all failed the same code check; else null. */
-function sharedFailure(grid: Grid): string | null {
-  const whys = failedRows(grid).map((r) => r.why);
-  const first = whys[0];
-  if (whys.length < 2 || first?.kind !== 'check' || !whys.every((w) => w?.kind === 'check' && w.check === first.check)) return null;
-  const detail = first.detail.trim().replace(/[.\s]+$/, '');
-  return `${CHECK_WORDS[first.check]}${detail ? `, ${detail}` : ''}`;
-}
-
-/**
- * The goal the dialog starts with when you ask from a run: the failed tasks by title and, given the run's grid, the
- * failure they share.
- */
-export function fixGoal(run: number, failed: string[] | Grid): string {
-  const isGrid = (v: string[] | Grid): v is Grid => v.some((x) => typeof x !== 'string');
-  const grid = isGrid(failed) ? failed : null;
-  const tasks = isGrid(failed) ? failedTasks(failed) : failed;
-  if (tasks.length === 0) return `Make run #${run}'s tasks pass more reliably.`;
-  const shared = grid ? sharedFailure(grid) : null;
-  const list = tasks.map((t) => `"${t}"`).join(', ');
-  return `Make the failed task${tasks.length === 1 ? '' : 's'} of run #${run} pass: ${list}.${shared ? ` All failed on ${shared}.` : ''}`;
-}
-
 type Agent = EditProposalView['agent'];
 
 /** What the agent is doing right now, in one short line: its open tool, else its latest step. Null before it starts. */
@@ -83,20 +48,6 @@ export function elapsed(from: string, now: number): string {
   const m = Math.floor((s % 3600) / 60);
   const ss = String(s % 60).padStart(2, '0');
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
-}
-
-type Milestone = { label: string; state: 'done' | 'now' | 'todo' };
-
-/**
- * Where the agent is, from what its session reports: reading the skill until its reply starts, then writing the edit,
- * then the edit is ready. Ask again starts over from its latest ask. Null for a failed, applied or discarded proposal.
- */
-export function proposalMilestones(p: Pick<EditProposalView, 'status' | 'agent'>): Milestone[] | null {
-  if (p.status !== 'drafting' && p.status !== 'ready') return null;
-  const turn = p.agent.entries.slice(p.agent.entries.findLastIndex((e) => e.role === 'user') + 1);
-  const writing = turn.some((e) => e.role === 'assistant' && e.text.trim() !== '') || (p.agent.live?.reply.trim() ?? '') !== '';
-  const at = p.status === 'ready' ? 3 : writing ? 1 : 0;
-  return ['Reading the skill', 'Writing the edit', 'Edit ready'].map((label, i) => ({ label, state: i < at ? 'done' : i === at ? 'now' : 'todo' }));
 }
 
 /** Why Approve and apply can't be clicked yet, in words; null when it can, while it applies, or after an error (shown instead). */

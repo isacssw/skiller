@@ -7,7 +7,6 @@ import type { Workflow } from '../src/core/types.ts';
 import type { ScorePoint } from '../src/engine/model.ts';
 import type { CheckSummary, EvalsView, RunRow, RunView } from '../src/engine/types.ts';
 import { failuresFirst, fixWanted, historyRows, scoreChips, tasksDone, testSkill, testsSummary, vsLastRun, waitingDrafts } from '../app/renderer/screens/evals/evals.logic.ts';
-import { DRAFT_SIZES, draftTasks } from '../app/renderer/ui/draft-size.logic.ts';
 import { runSkills } from '../app/renderer/ui/skill-roles.logic.ts';
 
 type Outcome = RunView['grid'][number]['cells'][number]['outcome'];
@@ -113,13 +112,6 @@ test('the score over time marks the result on screen, a run that stopped early, 
     ['7/9', '✓', '12-03', true, false, true],
   ]);
 });
-
-test('Draft eval offers a quick draft of 3 tasks beside the full one, which leaves the count to the agent', () => {
-  assert.deepEqual(DRAFT_SIZES.map((d) => d.label), ['Quick draft (3 tasks)', 'Full draft (6–8 tasks)']);
-  assert.equal(draftTasks('quick'), 3);
-  assert.equal(draftTasks('full'), null);
-});
-
 
 test('the run page\'s Edit offers every skill of the workflow, the entry first, each with its role', () => {
   const revisions = { 'bald-mode': 'a', tdd: 'b', architect: 'c', gone: 'd' };

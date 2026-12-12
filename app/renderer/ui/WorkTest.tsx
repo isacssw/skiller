@@ -93,7 +93,7 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision }: {
         <div className="space-y-3" data-testid="work-empty">
           <p className="text-sm text-fog">Your agent does three real tasks with {name}, each with “done when” in plain words.</p>
           {view.draft.status === 'failed' ? <p role="alert" className="text-xs font-medium text-blood-hot" data-testid="work-draft-error">{view.draft.error}</p> : null}
-          <Button tone="primary" disabled={busy} onClick={() => act(api.draftWorkTest(target))} data-testid="work-draft">{view.draft.status === 'failed' ? 'Draft again' : 'Test the work'}</Button>
+          <Button disabled={busy} onClick={() => act(api.draftWorkTest(target))} data-testid="work-draft">{view.draft.status === 'failed' ? 'Draft again' : 'Test the work'}</Button>
         </div>
       ) : null}
 
@@ -141,7 +141,7 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision }: {
         </div>
       ) : null}
 
-      {chat && view.tasks.length > 0 ? <Chat suiteId={view.suiteId} link={view.chat.link} busy={view.state === 'drafting'} onAsked={read} /> : null}
+      {chat && view.tasks.length > 0 ? <Chat suiteId={view.suiteId} link={view.chat.link} busy={view.state === 'drafting'} messages={view.chat.messages} onAsked={read} /> : null}
     </section>
   );
 }
@@ -177,13 +177,14 @@ function Result({ result: r, onOpen, onFix, main }: { result: WorkTestResult; on
   );
 }
 
-function Chat({ suiteId, link, busy, onAsked }: { suiteId: string; link: string | null; busy: boolean; onAsked: () => void }) {
+function Chat({ suiteId, link, busy, messages, onAsked }: { suiteId: string; link: string | null; busy: boolean; messages: number; onAsked: () => void }) {
   const api = bridge().api;
   const [lines, setLines] = useState<ReturnType<typeof chatLines>>([]);
   const [message, setMessage] = useState('');
   const [error, setError] = useState<string>();
   const load = useCallback(() => { api.studio(suiteId).then((s) => setLines(chatLines(s.agent.entries)), (e: unknown) => setError(errorText(e))); }, [api, suiteId]);
-  useEffect(load, [load, busy]);
+  // Read again whenever the agent's turn ends or a message lands, even one that finished between two polls.
+  useEffect(load, [load, busy, messages]);
   const ask = () => {
     if (!message.trim()) return;
     setError(undefined);
@@ -196,7 +197,7 @@ function Chat({ suiteId, link, busy, onAsked }: { suiteId: string; link: string 
       </ul>
       {busy ? <Working>The agent is changing the tasks…</Working> : null}
       <div className="flex gap-2">
-        <Input aria-label="Ask the agent to change the tasks" placeholder="Make the last task about…" value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') ask(); }} />
+        <Input className="flex-1" aria-label="Ask the agent to change the tasks" placeholder="Make the last task about…" value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') ask(); }} />
         <Button disabled={busy || !message.trim()} onClick={ask}>Ask</Button>
       </div>
       {link ? <a className="text-xs text-grave underline-offset-2 hover:text-bone hover:underline" href={link} target="_blank" rel="noreferrer">Open in T3 Code</a> : null}

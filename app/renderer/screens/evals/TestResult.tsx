@@ -69,7 +69,7 @@ export function TestResult({ runId, initialTrial, onRun, onSkill }: {
           {run.target ? <ScoreOverTime target={run.target} runId={runId} going={going} onRun={onRun} /> : null}
         </div>
       </section>
-      {picked ? <Transcript key={`${picked.task}--${picked.attempt}`} runId={runId} task={picked.task} attempt={picked.attempt} criteria={run.criteria} onClose={() => setPicked(undefined)} /> : null}
+      {picked ? <Transcript key={`${picked.task}--${picked.attempt}`} runId={runId} task={picked.task} title={run.grid.find((r) => r.task === picked.task)?.title || picked.task} attempt={picked.attempt} criteria={run.criteria} onClose={() => setPicked(undefined)} /> : null}
     </div>
   );
 }
@@ -171,7 +171,7 @@ function ScoreOverTime({ target, runId, going, onRun }: { target: NonNullable<Ru
 }
 
 /** A try's timeline: skill loads, tools, refusals, mock PR events, code checks, and grades with their reasons. */
-function Transcript({ runId, task, attempt, criteria, onClose }: { runId: string; task: string; attempt: number; criteria: Record<string, string>; onClose: () => void }) {
+function Transcript({ runId, task, title, attempt, criteria, onClose }: { runId: string; task: string; title: string; attempt: number; criteria: Record<string, string>; onClose: () => void }) {
   const { value: t, error } = usePoll<TrialView>(() => bridge().api.trial({ runId, task, attempt }), (v) => v.outcome === 'running' || v.outcome === 'queued');
   const start = t?.startedAt ? Date.parse(t.startedAt) : null;
   const drawer = useDrawerFocus();
@@ -182,7 +182,7 @@ function Transcript({ runId, task, attempt, criteria, onClose }: { runId: string
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <Eyebrow className="mb-0.5">Transcript</Eyebrow>
-            <h2 className="text-lg font-semibold break-words">{task} · try {attempt}</h2>
+            <h2 className="text-lg font-semibold break-words">{title} · try {attempt}</h2>
           </div>
           <DrawerClose onClose={onClose} label="Close transcript" />
         </div>
