@@ -56,7 +56,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   assert.equal(await result.locator('[data-task]').count(), 3, 'the stopped result still lists all three tasks');
   const kept = await result.locator('[data-cell][data-outcome="pass"], [data-cell][data-outcome="fail"]').count();
   assert.ok(kept >= 1, 'and keeps the tries that finished before Cancel', `${kept} kept`);
-  await assert.visible(result.getByTestId('run-note').getByText(/^Cancelled: [12] of 3 trials finished\. Kept as a partial run, which never counts as a pass\.$/), 'a note says how much finished, kept as a partial run that never counts as a pass');
+  await assert.visible(result.getByTestId('run-note').getByText(/^Cancelled: [12] of 3 tries finished\. Kept as a partial run, which never counts as a pass\.$/), 'a note says how much finished, kept as a partial run that never counts as a pass');
   await shot('result-cancelled');
 
   // --- Tests lists the stopped run with its spend.

@@ -108,8 +108,8 @@ export const taskDone = (cells: { outcome: TrialOutcome | 'not-run' }[]): boolea
   return ran > 0 && passed * 2 > ran;
 };
 
-/** Fix it on a finished result: any task not done, whether it failed, errored or never ran. */
-export const fixWanted = (going: boolean, grid: RunView['grid']): boolean => !going && grid.some((row) => !taskDone(row.cells));
+/** Fix it on a finished result: a task not done with a failed try the agent can read. Errors and tries that never ran give it nothing to fix. */
+export const fixWanted = (going: boolean, grid: RunView['grid']): boolean => !going && grid.some((row) => !taskDone(row.cells) && row.cells.some((c) => c.outcome === 'fail'));
 
 /** Tasks done of the tasks in the run: the result's one number, "2/3 done". */
 export function tasksDone(grid: RunView['grid']): { done: number; of: number; text: string } {

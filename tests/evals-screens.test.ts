@@ -24,8 +24,8 @@ test('a finished result offers Fix it whenever a task is not done: failed, error
   const done = row('a', ['pass', 'pass', 'fail']);
   assert.equal(fixWanted(false, [done]), false);
   assert.equal(fixWanted(false, [done, row('b', ['fail', 'fail', 'pass'])]), true);
-  assert.equal(fixWanted(false, [done, row('e', ['errored', 'errored'])]), true);
-  assert.equal(fixWanted(false, [done, row('n', ['not-run'])]), true);
+  assert.equal(fixWanted(false, [done, row('e', ['errored', 'errored'])]), false, 'errors give the agent nothing to fix');
+  assert.equal(fixWanted(false, [done, row('n', ['not-run'])]), false, 'a cancelled run where nothing finished has nothing to fix');
   assert.equal(fixWanted(true, [row('b', ['fail'])]), false, 'not while it runs');
 });
 
