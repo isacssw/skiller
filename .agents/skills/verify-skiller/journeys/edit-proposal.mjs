@@ -1,10 +1,5 @@
-// The agent improves a skill and you review it (scripted agent, scratch home): while it works the proposal shows one
-// working line, "<agent> is working · <clock>", with its latest step on hover; Review the edit opens most of the window with only the changed lines (the
-// rest folded, lines wrapped) under "The agent's edit to <skill>" with the goal as a small quoted line, and one Approve
-// and apply, white as soon as it can be clicked. The drawer widens for the proposal and keeps that one width from
-// drafting through ready to applied. Once applied, the note in
-// place says so with the one Undo (no toast repeats it), the proposal folds behind "Show what the agent changed", and
-// Undo puts the skill back.
+// Review and apply a quick-test fix using the scripted agent, then undo it in the same drawer.
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -17,18 +12,22 @@ export const seed = async ({ home }) => {
   withFakeAgent(home, ['--delay-ms', '600']);
 };
 
-export default async ({ page, assert, shot }) => {
+export default async ({ page, assert, shot, run }) => {
   await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Skills' }).click();
   const table = page.getByRole('table', { name: 'Skills' });
   await table.getByRole('row', { name: 'architect' }).click();
   const detail = page.getByRole('complementary', { name: 'Skill detail' });
-  await detail.getByRole('tab', { name: 'Content' }).click();
-  const before = await detail.getByLabel('SKILL.md').innerText();
+  await detail.getByRole('tab', { name: 'Skill' }).click();
+  const file = path.join(run.dir, 'home/src/stack/skills/architect/SKILL.md');
+  const original = fs.readFileSync(file, 'utf8');
 
-  await detail.getByRole('button', { name: 'Ask the agent to improve…' }).click();
-  const ask = page.getByRole('dialog', { name: 'Ask the agent' });
+  await detail.getByRole('tab', { name: 'Test' }).click();
+  await detail.getByTestId('check-run').click();
+  await assert.visible(detail.getByTestId('check-score').getByText('4/6'), 'the quick test produces evidence for the fix', 60000);
+  await detail.getByRole('button', { name: 'Fix it', exact: true }).click();
+  const ask = page.getByRole('dialog', { name: 'Fix it' });
   await ask.getByLabel('Goal').fill('Say to name the boundary before changing it.');
-  await ask.getByRole('button', { name: 'Ask the agent' }).click();
+  await ask.getByRole('button', { name: 'Propose a fix' }).click();
 
   const panel = detail.getByTestId('edit-proposal');
   await assert.visible(panel.getByTestId('proposal-clock'), 'while the agent works: a clock');
@@ -63,17 +62,17 @@ export default async ({ page, assert, shot }) => {
   assert.ok(box && box.width > win.width * 0.7, `the review takes most of the window (${Math.round(box?.width ?? 0)} of ${win.width})`);
   const clipped = await review.getByTestId('diff-folded').evaluate((el) => el.scrollWidth > el.clientWidth + 1);
   assert.equal(clipped, false, 'no line runs off to the side: they wrap');
-  const approve = review.getByRole('button', { name: 'Approve and apply' });
-  await assert.visible(approve, 'one Approve and apply');
+  const approve = review.getByRole('button', { name: 'Apply & re-test' });
+  await assert.visible(approve, 'one Apply & re-test');
   await page.waitForFunction(() => !document.querySelector('[data-testid="approve-apply"]')?.hasAttribute('disabled'), null, { timeout: 5000 });
   const opacity = await approve.evaluate((el) => getComputedStyle(el).opacity);
-  assert.equal(opacity, '1', 'Approve and apply is the full white primary once it can be clicked');
+  assert.equal(opacity, '1', 'Apply & re-test is the full white primary once it can be clicked');
   await assert.visible(review.getByTestId('writes-skills').getByText('Changes your skills · Undo after'), 'beside it: this click changes your skills, and Undo follows');
   await assert.visible(review.getByRole('button', { name: 'Reject' }), 'beside Reject');
   const diffBox = await review.getByTestId('diff-folded').boundingBox();
   const barBox = await approve.boundingBox();
   assert.ok(diffBox && barBox && diffBox.y + diffBox.height <= barBox.y, 'the bar sits under the diff, never over it');
-  assert.equal(await detail.getByLabel('SKILL.md').innerText(), before, 'nothing is written before the click');
+  assert.equal(fs.readFileSync(file, 'utf8'), original, 'nothing is written before the click');
   await page.waitForTimeout(400); // the dialog's fade-in
   await shot('proposal-review');
 
@@ -82,7 +81,8 @@ export default async ({ page, assert, shot }) => {
   const applied = panel.getByTestId('proposal-applied');
   await assert.visible(panel.getByTestId('state-mark').getByText('In your skills'), 'applied, said in place by the mark', 15000);
   await assert.visible(applied.getByRole('button', { name: 'Undo' }), 'Undo sits beside what comes next');
-  await assert.visible(detail.getByLabel('SKILL.md').getByText(/Say to name the boundary before changing it/).first(), 'the skill has the edit');
+  assert.ok(/Also for requests to/.test(fs.readFileSync(file, 'utf8')), 'the skill has the edit');
+  await assert.visible(detail.getByTestId('check-score').getByText('6/6'), 'Apply re-tests the edited skill', 60000);
   await page.waitForTimeout(600);
   assert.equal(await toast.count(), 0, 'no toast repeats the note: one message, one Undo');
   assert.equal(await panel.getByTestId('proposal-why').count(), 0, 'the proposal folds away once applied');
@@ -97,7 +97,6 @@ export default async ({ page, assert, shot }) => {
 
   await applied.getByRole('button', { name: 'Undo' }).click();
   await page.waitForFunction(() => document.querySelector('[data-testid="edit-proposal"]')?.getAttribute('data-status') === 'ready', null, { timeout: 15000 });
-  await page.waitForFunction((text) => document.querySelector('[aria-label="SKILL.md"]')?.innerText === text, before, { timeout: 15000 });
-  assert.equal(await detail.getByLabel('SKILL.md').innerText(), before, 'Undo in the note puts the skill back');
+  assert.equal(fs.readFileSync(file, 'utf8'), original, 'Undo in the note puts the skill back');
   await shot('proposal-undone');
 };

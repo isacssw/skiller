@@ -33,10 +33,10 @@ const scrollToRow = (name: string) => {
  * Home: your skills ranked by how often your agents loaded them, with a strip (Used · Quiet · Checked) that filters,
  * and each skill's check score. `focus` narrows the list to a few names (from ⌘K) until cleared; `select` opens one.
  */
-export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan, onApplied, onUndo, onChanged, onEvals, onMap, onAgentSettings, inbox, onInbox, missing, team, onTeam }: {
+export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan, onApplied, onUndo, onChanged, onEvals, onAgentSettings, inbox, onInbox, missing, team, onTeam }: {
   scan: ScanResult; focus?: SkillsFocus; select?: SkillSelect & { n: number }; onClearFocus: () => void;
   onAdd: () => void; onPlan: (request: PlanRequest) => void; onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void;
-  onChanged: () => void; onEvals: (open: EvalOpen, from?: string) => void; onMap: (name: string) => void; onAgentSettings: () => void;
+  onChanged: () => void; onEvals: (open: EvalOpen, from?: string) => void; onAgentSettings: () => void;
   /** The team's Inbox: a line over the list while something waits on you, and where it goes. */
   inbox: { count: number; words: string }; onInbox: () => void;
   /** Installs missing across your agents, for Sync N missing. */
@@ -318,20 +318,21 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
       </section>
       {drawerName ? (
         <SkillDrawer
-          key={drawerName}
+          key={select?.name === drawerName ? `${drawerName}:${select.n}` : drawerName}
           layout={layout}
           name={drawerName}
           skill={skill}
           scan={scan}
           initialTab={select?.name === drawerName ? select.tab : undefined}
           initialEdit={select?.name === drawerName ? select.edit : undefined}
+          suiteId={select?.name === drawerName ? select.suiteId : undefined}
+          fixRun={select?.name === drawerName ? select.fixRun : undefined}
           onClose={closeDrawer}
           onPlan={onPlan}
           onApplied={onApplied}
           onUndo={onUndo}
           onChanged={onChanged}
           onEvals={(open) => onEvals(open, drawerName)}
-          onMap={onMap}
           onAgentSettings={onAgentSettings}
           evidence={evidenceOf.get(drawerName)}
           team={team}

@@ -1,7 +1,7 @@
 // The Skills screen's words and checks. Pure: live frontmatter checks for the editor, install states in words, the
 // scope filter, and which target failed in the latest action.
 import type { Agent, ScanResult, Skill } from '../../../../src/core/types.ts';
-import type { ActionView, AgentCoverage, InstallRow, Plan, SuiteEvidence } from '../../../../src/engine/types.ts';
+import type { ActionView, AgentCoverage, InstallRow, Plan } from '../../../../src/engine/types.ts';
 
 export type Scope = 'all' | 'private' | 'team';
 
@@ -143,14 +143,6 @@ export const quietColumns = (rows: { agents: string; source: string | null }[]):
   source: rows.some((r) => r.source !== null && r.source !== ''),
 });
 
-/** One suite's line in the drawer: "bug-fix v2 · Pass · 7/9 · rubric 78" (its Run #6 button names the run). */
-export function suiteEvidenceLine(s: SuiteEvidence): string {
-  const p = s.point;
-  const head = `${s.title} v${s.version} · ${s.state.charAt(0).toUpperCase()}${s.state.slice(1)}`;
-  if (!p) return `${head} · no verdict yet`;
-  return `${head} · ${p.completion.passed}/${p.completion.ran} · rubric ${p.rubric.score ?? '—'}${p.rubric.incomplete ? ' incomplete' : ''}`;
-}
-
 /**
  * The drawer widens once the agent's proposal shows (drafting, ready, failed or applied with Undo) and keeps that width
  * until the drawer closes or another skill opens: `wide` is whether it is wide already.
@@ -161,11 +153,8 @@ export const drawerWide = (wide: boolean, status: 'drafting' | 'ready' | 'failed
 /** The links Sync missing makes: each agent's gaps, counted once per agent. Clashes are explained in its preview. */
 export const missingLinks = (agents: readonly AgentCoverage[]): number => agents.reduce((n, a) => n + a.missing.length, 0);
 
-/** The Map tab's line, in the map's own counts: "bald-mode calls 7 skills · 2 missing". */
-export function mapTabLine(name: string, installed: number, missing: number): string {
-  const n = installed + missing;
-  return `${name} calls ${n === 1 ? '1 skill' : `${n} skills`}${missing ? ` · ${missing} missing` : ''}.`;
-}
+export const skillCalls = (installed: readonly string[], missing: readonly string[]): string =>
+  [...installed, ...missing.map((name) => `${name} (missing)`)].join(', ');
 
 /**
  * How a skill's detail opens beside Skills. `split` (the pick): a drawer beside the list, which drops its low-value
