@@ -9,8 +9,6 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/isacssw/skiller?color=1a1a1c"></a>
 </p>
 
-<p align="center"><img src="assets/readme/workflow-map.png" alt="A skill's map in Skiller: the bug-fix workflow's map from its entry through its stages to the skills and docs it calls, with one missing skill marked" width="800"><br><sub>Sample skills from the test fixture</sub></p>
-
 > **Unreleased.** Skiller is a desktop app for macOS (Apple silicon) and Linux (x64 and arm64) with no published build
 > yet: build it from source below. The Mac app is ad-hoc signed, not notarized. On Linux, evals don't run trials yet
 > ([docs/linux.md](docs/linux.md)).
@@ -27,20 +25,16 @@ others look for them (`~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`,
   their session logs on your computer), with the quiet ones counted. Add from GitHub, create, edit, sync across agents,
   resolve drift (one skill, several versions) and clashes (one name, different skills), delete with Undo. One copy
   lives in `~/.skiller/sources` and is linked into each agent.
-- **Does it fire?** A skill's Check tab: your agent (T3 Code, or any ACP agent such as Claude Code or Codex) drafts six
-  prompts, three that should load the skill and three that shouldn't, and one Run sends each to the agent in an empty
-  folder in a macOS sandbox (not on Linux yet: [docs/linux.md](docs/linux.md)). The score reads `4/6`; Improve asks
-  the agent for an edit you review and apply, and Re-check reads `4/6 → 6/6`.
-- **Map:** for a skill that runs others, such as a router whose playbooks call more skills, its map.
-- **Deep check:** for coding skills, an optional eval on a sample repository: a suite you approve, trials, transcripts,
-  Agree / Disagree on grades, and before / after between runs.
+- **Skill** shows the files, calls to other skills and edit history. **Agents** shows where each copy is installed.
+- **Test** asks two questions. Does your agent use it? Six prompts check when the skill loads. Does it do the job?
+  Read the three tasks and what counts as done. Run approves the spend shown on the button. You can also run
+  without the skill. Review the proposed fix before applying it. Skiller repeats the quick check after a fix.
+- **Tests** lists drafts, runs and spend. Open a result to inspect the tasks and compare runs.
 - **Team:** `skiller server` hosts a team on a machine you run. Pair a Mac, share skills, suggest changes and review
   them in the Inbox, and run team evals on the server.
 
 Skiller itself only reaches GitHub (adding a skill, checking for updates) and a team server you pair with. The agents it
 runs for evals use their own sign-in and providers.
-
-<p align="center"><img src="assets/readme/before-after.png" alt="Before / after for two runs of the bug-fix workflow's eval: trials passed, work done, required criteria, cost and minutes per trial against their thresholds" width="800"></p>
 
 ## Requirements
 

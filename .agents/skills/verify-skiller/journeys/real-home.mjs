@@ -1,6 +1,5 @@
 // Real data, read-only: run with VERIFY_REAL_HOME=1. The app scans your real home; the journey only reads.
 // Checks what holds on any Mac with bald-mode (from the public isacstack skills) installed; a missing bald-mode is INCONCLUSIVE, not a failure.
-import { openMap } from './nav.mjs';
 
 export default async ({ page, assert, shot }) => {
   if (process.env.VERIFY_REAL_HOME !== '1') return assert.inconclusive('needs VERIFY_REAL_HOME=1');
@@ -34,24 +33,6 @@ export default async ({ page, assert, shot }) => {
   await page.getByRole('switch', { name: 'Drift', exact: true }).uncheck();
   await more.click();
 
-  // bald-mode's Map tab, on its bug-fix playbook: bug-fix → opening-a-pr → babysit, read from the real playbooks.
-  await openMap(page, 'bald-mode/playbooks/bug-fix.md');
-  const summary = page.getByTestId('workflow-summary');
-  await assert.visible(page.getByRole('heading', { name: 'bug-fix', level: 1 }), 'the real bug-fix playbook opens');
-  await assert.visible(summary.getByText(/^\d+ skills · \d+ docs?/), 'the real bug-fix playbook is counted');
-  for (const id of ['doc:bald-mode/playbooks/opening-a-pr.md', 'doc:bald-mode/playbooks/babysit.md', 'skill:tdd', 'skill:architect']) {
-    await assert.visible(page.locator(`[data-node="${id}"]`), `real bug-fix map has ${id}`);
-  }
-  await page.locator('[data-node="doc:bald-mode/playbooks/opening-a-pr.md"]').click();
-  const panel = page.getByRole('complementary', { name: 'Node detail' });
-  await assert.visible(panel.getByText(/bald-mode\/playbooks\/bug-fix\.md:\d+/).first(), 'opening-a-pr shows the bug-fix line that runs it');
-  await shot('real-bug-fix');
-  await page.getByRole('combobox', { name: 'Map' }).selectOption('bald-mode');
-  await assert.visible(summary.getByText(/\d+ skills · \d+ docs · \d+ calls/), 'bald-mode workflow is parsed');
-  // A map this big (over 40 nodes) opens in List: a wall of names otherwise.
-  await assert.visible(page.locator('[data-row="skill:architect"]'), 'bald-mode, a big map, opens in List');
-  await shot('real-workflow-map');
-  await page.locator('[data-row="skill:architect"]').click();
-  await assert.visible(panel.getByText(/Across a function boundary/).first(), 'architect shows the bald-mode line that calls it');
-  await shot('real-architect');
+  await table.getByRole('row', { name: 'bald-mode', exact: true }).click();
+  await assert.visible(page.getByText(/^Calls:/).first(), 'the router lists its calls');
 };

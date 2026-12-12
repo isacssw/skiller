@@ -4,6 +4,8 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 
 ## Unreleased
 
+- **Test a skill where you edit it.** The Test tab checks when your agent uses the skill and how it handles three tasks. Tests in the sidebar collects drafts, runs and spend. Skill shows calls and history, and Agents shows installs and conflicts.
+
 - **Delete any skill, in one step.** Delete… works on every skill of yours, not only ones Skiller made: one confirm lists each path, says when the folder is in a git repo (and whether it has uncommitted changes) and how many skills call it, then closes into a toast with Undo. Remove from agents keeps the files.
 - **Remove per agent.** A skill's Installs tab has Remove (or Install) on each agent's row, with Undo; an agent that loads it through another folder says so ("It reads ~/.agents/skills. Remove it there to stop it here"), and an agent that loads it through a link you remove goes with it, never left with a broken link.
 - **No Result screen.** Create, Add from GitHub, Sync and Delete close the moment they're done, into a toast with Undo; only a failure stays open, with Retry. Lines with nothing to do fold under "Left alone".
