@@ -520,7 +520,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
         </ul>
       ) : null}
       {view && view.prompts.length > 0 && !result && !running && !drafting && !choosing ? <p className="mt-3 text-[12px] text-grave" data-testid="tour-cap">{capLine(view.limits)} · {view.agent ?? 'your agent'}</p> : null}
-      {started && !result && !running && !drafting && picks.length > 1 ? <button type="button" className="mt-2 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => setChoosing(true)} data-testid="tour-change-skill">Change skill</button> : null}
+      {started && !result && !running && !drafting && picks.length > 1 ? <button type="button" className="mt-2 self-start text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => setChoosing(true)} data-testid="tour-change-skill">Change skill</button> : null}
     </>
   );
 }
