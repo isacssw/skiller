@@ -1,5 +1,6 @@
 // Shared UI components. Screens import from here, never from each other.
 export { Badge } from './Badge.tsx';
+export { Skeleton } from './Skeleton.tsx';
 export { BrandMark } from './BrandMark.tsx';
 export { Button } from './Button.tsx';
 export { cx } from './cx.ts';

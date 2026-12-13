@@ -12,6 +12,7 @@ import { InfoTip } from './InfoTip.tsx';
 import { Input } from './Input.tsx';
 import { TextArea } from './TextArea.tsx';
 import { Working } from './Working.tsx';
+import { Skeleton } from './Skeleton.tsx';
 import { capLine, chatLines, doneLine, fixOffered, isDirty, modeWord, progressLine, runLabel, runOff, taskInputs, taskMark, taskWhyLine, vsLine, whereLine, WORK_NAME } from './work-test.logic.ts';
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave', up: 'text-bone', down: 'text-blood-hot', same: 'text-fog' } as const;
@@ -58,7 +59,7 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision }: {
     p.then((v) => { setView(v); after?.(v); }, (e: unknown) => setError(errorText(e))).finally(() => setBusy(false));
   };
 
-  if (!view) return error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : <p className="text-xs text-grave">Reading the test…</p>;
+  if (!view) return error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : <div role="status" aria-label="Reading the test"><Skeleton lines={3} /></div>;
 
   const tasks = edited ?? view.tasks;
   const dirty = edited !== null && isDirty(view.tasks, edited);

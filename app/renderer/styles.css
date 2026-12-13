@@ -55,6 +55,26 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 [role="dialog"][aria-modal="true"] { animation: skiller-pop 140ms ease-out; }
 [data-scrim] { animation: skiller-fade 140ms ease-out; }
 [role="status"][aria-label="Toast"], [data-testid="update-notice"] { animation: skiller-rise 160ms ease-out; }
+/* Motion: fast and calm, 120–200 ms on one ease-out curve (docs/design/style.md, Motion). */
+:root { --ease-out: cubic-bezier(.2,.7,.2,1); }
+@keyframes skiller-slide { from { opacity: 0; transform: translateX(8px); } }
+@keyframes skiller-sheen { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+/* Something new arriving in a list (a chat message, a tool row, a result): it rises 4 px and fades in, once. */
+.rise-in { animation: skiller-rise 160ms var(--ease-out) both; }
+/* A drawer beside its screen slides in from the right edge. */
+.slide-in { animation: skiller-slide 180ms var(--ease-out) both; }
+/* A placeholder the size of what loads: an ink bar with a slow sheen. */
+.skeleton {
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--color-ink) 30%, var(--color-ink-hot) 50%, var(--color-ink) 70%) 0 0 / 300% 100%;
+  animation: skiller-sheen 1.6s linear infinite;
+}
+/* A fold that opens to its content's height: put on a grid whose one child has min-height 0. */
+.fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 160ms var(--ease-out); }
+.fold[data-open] { grid-template-rows: 1fr; }
+.fold > * { min-height: 0; overflow: hidden; }
+/* A button gives under the finger. */
+@layer base { button:not(:disabled):active { transform: scale(.98); } button { transition-property: color, background-color, border-color, transform, opacity; transition-duration: 120ms; } }
 /* First-launch tour */
 @keyframes skiller-breathe { 50% { opacity: .3; } }
 .tour-rise { animation: skiller-rise 320ms cubic-bezier(.2,.7,.2,1) both; }

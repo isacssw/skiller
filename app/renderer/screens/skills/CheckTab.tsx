@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ActionView, CheckCompareView, CheckPick, CheckPrompt, CheckResultView, CheckView, EditProposalView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, cx, errorText, InfoTip, Input, LiveDot, ProposalPanel, ProposeDialog, Toggle, Working } from '../../ui/index.ts';
+import { Button, cx, errorText, InfoTip, Input, LiveDot, ProposalPanel, ProposeDialog, Skeleton, Toggle, Working } from '../../ui/index.ts';
 import { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, compareSetup, delta, headline, outcome, pickWord, progress, runMeta, score, splitLine } from '../../ui/index.ts';
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave' } as const;
@@ -96,7 +96,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   };
   const compare = (prompt: string) => { setComparing(prompt); act(api.compareAnswers({ skill: name, prompt, others: withOthers })); };
   const pick = (prompt: string, p: CheckPick) => act(api.pickAnswer({ skill: name, prompt, pick: p }));
-  if (!view) return error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : <p className="text-xs text-grave">Reading the check…</p>;
+  if (!view) return error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : <div role="status" aria-label="Reading the check" className="space-y-3"><Skeleton className="w-40" /><Skeleton lines={3} /></div>;
 
   const shown = view.latest?.status === 'running' ? view.latest : view.last;
   const resultOf = (p: CheckPrompt): CheckResultView | undefined => shown?.results.find((r) => r.prompt === p.id && r.text === p.text);
