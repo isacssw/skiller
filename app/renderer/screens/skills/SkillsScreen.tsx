@@ -238,7 +238,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
           </Select>
           <details ref={more} data-popover className="relative">
             <summary className={cx('no-drag flex h-8 cursor-pointer list-none items-center rounded-lg border px-3 text-[13px] hover:text-bone [&::-webkit-details-marker]:hidden', driftOnly || noSourceOnly ? 'border-line-strong text-bone' : 'border-line text-fog')}>
-              More{driftOnly || noSourceOnly ? ` · ${Number(driftOnly) + Number(noSourceOnly)}` : ''}
+              Filters{driftOnly || noSourceOnly ? ` · ${Number(driftOnly) + Number(noSourceOnly)}` : ''}
             </summary>
             <div className="absolute top-9 right-0 z-20 w-64 space-y-2 rounded-xl border border-line-strong bg-panel p-3 shadow-2xl shadow-black">
               <Toggle on={driftOnly} onChange={setDriftOnly}>Drift</Toggle>
@@ -288,8 +288,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
                     badges={<>
                       {s.builtIn ? <StateMark state="tool" title={`Came with ${AGENT_LABEL[s.builtIn]} · read-only`} className="px-1"><span className="sr-only">{`came with ${AGENT_LABEL[s.builtIn]}`}</span></StateMark> : null}
                       {s.drift ? <Badge tone="blood">DRIFT</Badge> : null}
-                      {s.clash ? <Badge tone="handle" title="Two skills share this name">{l?.keptClash ? 'same name ×2 · kept' : 'same name ×2'}</Badge> : null}
-                      {s.staleLock ? <Badge tone="handle" title="The lock file names another version">lock out of date</Badge> : null}
+                      {s.clash ? <Badge tone="handle" title="Two skills share this name">{l?.keptClash ? 'duplicate name · kept' : 'duplicate name'}</Badge> : null}
+                      {s.staleLock ? <Badge tone="handle" title="The installer’s lock file names another source than this copy">source differs</Badge> : null}
                     </>}
                     agents={rowAgents(s)}
                     source={sourceOf(s)}

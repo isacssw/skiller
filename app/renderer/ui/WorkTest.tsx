@@ -36,7 +36,9 @@ const seen = new Map<string, WorkTestView>();
  * tasks are not all done, in the drawer; left out where the skill can't be edited or a fix is already open.
  * `revision` changes when the skill does (a fix applied, an Undo): the test is read again, never run again by itself.
  */
-export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocus }: {
+export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocus, calm = false }: {
+  /** Another step owns the drawer's one primary (an edit waiting for review): nothing here is bone. */
+  calm?: boolean;
   /** Whether an agent is at work here (drafting the tasks, a run): the drawer marks the tab. */
   onLive?: ((live: boolean) => void) | undefined;
   /** Whether the work test is the job in front of you (it has tasks, or is drafting them): the quick test above folds. */
@@ -53,7 +55,7 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocu
   // The tasks read as text; Edit turns them into fields until Save or Cancel.
   const [editing, setEditing] = useState(false);
   const [chat, setChat] = useState(false);
-  const bar = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLElement>(null);
   const target = suiteId ? { skill: name, suiteId } : { skill: name };
 
   const read = useCallback(() => {
@@ -75,8 +77,15 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocu
   useEffect(() => { if (view && edited && !isDirty(view.tasks, edited)) setEdited(null); }, [view, edited]);
   // A task the agent just changed: a spirit ring that fades, so you see which one.
   const flash = useChanged(view?.tasks);
-  // Opened: the chat and the bar under it come into view, its composer ready.
-  useEffect(() => { if (chat) bar.current?.scrollIntoView({ block: 'nearest' }); }, [chat]);
+  // The tasks arriving, or the chat opening: the section lands with its heading just under the tabs, never a row
+  // half under them, so the tasks, the chat and its composer are on screen together.
+  const hadTasks = useRef<boolean | null>(null);
+  const hasTasks = view === undefined ? null : view.tasks.length > 0;
+  useEffect(() => {
+    const was = hadTasks.current;
+    hadTasks.current = hasTasks;
+    if ((was === false && hasTasks) || chat) top.current?.scrollIntoView({ block: 'start' });
+  }, [hasTasks, chat]);
 
   const act = (p: Promise<WorkTestView>, after?: (v: WorkTestView) => void) => {
     setBusy(true);
@@ -102,8 +111,8 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocu
   const fixable = onFix && view.latest && fixOffered(view.latest) && !view.running ? onFix : undefined;
   // One bone button: Fix it when the last run missed, else Run while there is no fresh result, else (all done with
   // the skill) the comparison without it.
-  const runNext = !fixable && (!view.latest || view.latest.edited);
-  const compareNext = !fixable && !runNext && !view.running && view.latest !== null && view.latest.done === view.latest.of && view.without === null;
+  const runNext = !calm && !fixable && (!view.latest || view.latest.edited);
+  const compareNext = !calm && !fixable && !runNext && !view.running && view.latest !== null && view.latest.done === view.latest.of && view.without === null;
   const hasResult = view.latest !== null || view.without !== null;
   // While you chat, each task reads whole and only its "done when" folds, so the chat and its composer stay on screen.
   const compact = chat && !editing;
@@ -112,7 +121,7 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocu
   const about = [`${view.agent ?? 'Your agent'} does each task in a sandbox with ${name} installed. A judge reads the answer and the files against its “done when”; a task on a repository must also pass that repository’s tests. Nothing is written to the skill.`, sharedWhere].filter(Boolean).join('\n');
 
   return (
-    <section className="space-y-4" data-testid="work-test" data-state={view.state} aria-label={WORK_NAME}>
+    <section ref={top} className="scroll-mt-4 space-y-4" data-testid="work-test" data-state={view.state} aria-label={WORK_NAME}>
       <div className="flex min-h-8 items-center gap-2">
         <h3 className="text-sm font-semibold text-bone" title={about} data-testid="work-about">{WORK_NAME}</h3>
         {/* The drafting chat, named: it changes the tasks, as Edit does. */}
@@ -221,8 +230,9 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocu
       {view.tasks.length > 0 ? (
         // The run bar, pinned to the drawer's bottom edge while the tasks scroll: Run (its cap in full on hover), the
         // run without the skill, and the chat. Run is the approval of exactly these tasks under that cap.
-        <div ref={bar} className="sticky bottom-0 z-10 -mx-6 border-t border-line bg-panel px-6 pt-3 pb-4" data-testid="work-bar">
-          <div className="flex flex-wrap items-center gap-2">
+        // Its panel reaches the drawer's edges, so nothing scrolls past beside it; its rule stops where the content does.
+        <div className="sticky bottom-0 z-10 -mx-6 bg-panel px-6 pb-4" data-testid="work-bar">
+          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
             <Button tone={runNext ? 'primary' : 'handle'} disabled={busy || off !== null} title={off ?? `${capLine(view.cap)}. Run approves these tasks under this cap.`} onClick={() => start(false)} data-testid="work-run">{runLabel(view.cap)}</Button>
             {/* After an edit (a fix applied, or by hand) the work test waits for you: it costs real agent time. */}
             {view.latest?.edited && !view.running ? <span className="text-xs text-bone" data-testid="work-edited">Edited since. Run again</span> : null}
@@ -340,7 +350,7 @@ function Chat({ suiteId, link, busy, messages, onAsked, onClose }: { suiteId: st
   // While it works, often enough that its reply reads as it is written.
   useEffect(() => {
     if (!busy && !going) return;
-    const t = setInterval(load, 400);
+    const t = setInterval(load, 200);
     return () => clearInterval(t);
   }, [busy, going, load]);
   useEffect(() => { if (!working) setStopping(false); }, [working]);
@@ -368,8 +378,9 @@ function Chat({ suiteId, link, busy, messages, onAsked, onClose }: { suiteId: st
           <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg>
         </button>
       </div>
-      {/* The log keeps one height: it scrolls inside, so the composer and Run stay where they are. */}
-      <ChatLog label="Chat with the agent" className="px-3 [&_.chat-scroll]:h-[min(14rem,24vh)]"
+      {/* The log keeps one height (not the kit's flex: 1, which would let it grow): it scrolls inside, so the tasks
+          above, the composer and Run stay on screen down to 600 px high. */}
+      <ChatLog label="Chat with the agent" className="px-3 [&_.chat-scroll]:h-[clamp(5rem,100vh-33rem,14rem)] [&_.chat-scroll]:flex-none"
         composer={(
           <div className="-mx-3 rounded-b-xl bg-panel px-3 pb-2">
             <Composer label="Ask the agent to change the tasks" sendLabel="Ask" placeholder="Make the last task about…" value={message} onChange={setMessage} onSend={ask}

@@ -99,7 +99,7 @@ export default async ({ page, assert, shot, run }) => {
   await assert.visible(add.getByRole('button', { name: 'Pick a skill' }), 'the button asks you to pick one');
   await found('write-a-prd').getByRole('checkbox').check();
   assert.ok(!(await found('tdd').getByRole('checkbox').isChecked()), 'tdd (a clash) starts unticked');
-  await assert.visible(found('tdd').getByText('same name ×2'), 'tdd is marked same name ×2');
+  await assert.visible(found('tdd').getByText('duplicate name'), 'tdd is marked duplicate name');
   await assert.visible(found('grill-me').getByText(/You already have grill-me from mattpocock\/skills/), 'the clash says where yours came from');
   await found('tdd').getByRole('button', { name: 'Compare' }).click();
   await assert.visible(found('tdd').getByText('+ Write the failing test first.'), 'Compare shows the content difference');
@@ -273,7 +273,7 @@ export default async ({ page, assert, shot, run }) => {
   fs.writeFileSync(at('.claude/skills/access/SKILL.md'), '---\nname: access\ndescription: Grant access to the staging box.\n---\n\nAsk ops.\n');
   await rescan();
   await openSkill('access');
-  await assert.visible(detail.getByRole('region', { name: 'Same name' }).getByText('Same name ×2'), 'one name: same name, as on the badge');
+  await assert.visible(detail.getByRole('region', { name: 'Same name' }).getByText('Duplicate name'), 'one name: same name, as on the badge');
   await detail.getByRole('button', { name: 'Resolve…', exact: true }).click();
   const clash = page.getByRole('dialog', { name: 'Same name' });
   await clash.getByRole('radio', { name: 'Rename your copy' }).check();
@@ -292,7 +292,7 @@ export default async ({ page, assert, shot, run }) => {
   await dialog.getByRole('button', { name: 'Keep both' }).click();
   await assert.hidden(dialog, 'kept both: the dialog closes at once');
   await nav('Skills').click();
-  await assert.visible(row('handoff').getByText('same name ×2 · kept'), 'a kept clash says it was kept');
+  await assert.visible(row('handoff').getByText('duplicate name · kept'), 'a kept clash says it was kept');
 
   // --- Delete: installs versus source, then Undo; History keeps it.
   await openSkill('write-a-prd');

@@ -162,7 +162,7 @@ export default async ({ page, assert, shot, run, log }) => {
     {
       await step('skills', async () => {
         await nav('Skills').click(); await snap('02-skills');
-        await page.locator('summary', { hasText: 'More' }).click(); await snap('02b-skills-more'); await page.locator('summary', { hasText: 'More' }).click();
+        await page.locator('summary', { hasText: 'Filters' }).click(); await snap('02b-skills-more'); await page.locator('summary', { hasText: 'Filters' }).click();
         await page.getByRole('table', { name: 'Skills' }).locator('tbody tr').filter({ hasText: 'handoff' }).first().click();
         await snap('03-skills-drawer');
         await page.keyboard.press('Escape');

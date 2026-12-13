@@ -134,7 +134,7 @@ function FromGitHub({ home, onApplied, onClose, onDone }: { home: string; onAppl
                           onChange={(e) => setPicks({ ...picks, [s.name]: { ...pick, on: e.target.checked } })} />
                         <span className="font-medium text-bone">{s.name}</span>
                       </label>
-                      {s.clash ? <Badge tone="blood">same name ×2</Badge> : null}
+                      {s.clash ? <Badge tone="blood">duplicate name</Badge> : null}
                       <span className="min-w-0 flex-1 truncate text-xs text-fog">
                         {s.problem ? `Can't install: ${s.problem}.` : s.clash ? `You already have ${s.name} from ${s.clash.source}. ${pick.on ? 'Ticked: it installs under a new name.' : 'Unticked: yours stays.'}` : s.description}
                       </span>

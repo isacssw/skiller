@@ -96,7 +96,7 @@ const BABYSIT = `### Babysit
 export function makeFixtureHome(home: string): { stack: string } {
   const stack = join(home, 'src/stack');
   const skills = join(stack, 'skills');
-  skill(join(skills, 'bald-mode'), 'bald-mode', 'Test router workflow.', ROUTER);
+  skill(join(skills, 'bald-mode'), 'bald-mode', 'Pick the right playbook for a bug fix or a feature.', ROUTER);
   write(join(skills, 'bald-mode/worker.md'), 'Rules every worker follows.\n');
   write(join(skills, 'bald-mode/references/triage.md'), 'When a bot asks for a SKILL.md change, judge it on its merits.\n');
   write(join(skills, 'bald-mode/playbooks/feature.md'), '### Feature\n\n1. Shape it with the [architect](../../architect/SKILL.md) skill.\n2. Write tests first per `../../tdd/SKILL.md`.\n3. Open the PR per `opening-a-pr.md`.\n4. No `eval`, `test`, `judge`, `score`, or `deslop` in any prompt the candidate sees.\n');

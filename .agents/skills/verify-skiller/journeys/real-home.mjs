@@ -30,7 +30,7 @@ export default async ({ page, assert, shot }) => {
     await page.keyboard.press('Escape');
     await whose.getByRole('radio', { name: /^Yours/ }).click();
   }
-  const more = page.locator('summary', { hasText: /^More/ });
+  const more = page.locator('summary', { hasText: /^Filters/ });
   await more.click();
   await page.getByRole('switch', { name: 'Drift', exact: true }).check();
   const drifted = await table.locator('tr[aria-label]').count();
