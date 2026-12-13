@@ -313,9 +313,9 @@ export default async ({ page, assert, shot, run }) => {
   await assert.visible(row('write-a-prd'), 'Undo brings it back');
   assert.ok(isLink('.agents/skills/write-a-prd') && fs.existsSync(at('.skiller/sources/write-a-prd/references/checklist.md')), 'links and source restored');
   await openSkill('write-a-prd');
-  await tab('Skill').click();
-  await detail.locator('summary').filter({ hasText: /^History$/ }).click();
-  await assert.visible(detail.getByTestId('history-entry').filter({ hasText: 'Undo: Delete write-a-prd' }), 'History keeps the undo');
+  await tab('Agents').click();
+  await detail.getByTestId('agents-details').locator('summary').click();
+  await assert.visible(detail.getByTestId('history-entry').filter({ hasText: 'Undo: Delete write-a-prd' }), 'History, in Agents › Details, keeps the undo');
   await assert.visible(detail.getByTestId('history-entry').filter({ hasText: /^Delete write-a-prd/ }).getByText(/undone/), 'and the delete, marked undone');
   await shot('history');
 
@@ -338,7 +338,9 @@ export default async ({ page, assert, shot, run }) => {
   await openSkill('write-a-prd');
   await tab('Agents').click();
   assert.ok(isLink('.claude/skills/write-a-prd'), 'write-a-prd is linked into Claude Code');
-  await installRow('claude-code').getByTestId('install-remove').click();
+  assert.equal(await installRow('claude-code').getByTestId('install-remove').count(), 0, 'a row shows how the agent loads it; Remove from one agent sits in Details');
+  await detail.getByTestId('agents-details').locator('summary').click();
+  await detail.locator('[data-testid="install-remove"][data-dest="claude-code"]').click();
   await assert.visible(toast.getByText('Removed write-a-prd from Claude Code.'), 'Remove runs at once, into the toast');
   await assert.visible(toast.getByRole('button', { name: 'Undo' }), 'with Undo');
   await shot('removed-one');
@@ -353,7 +355,8 @@ export default async ({ page, assert, shot, run }) => {
   // still trash its source (the plan names it first, and what that breaks).
   await openSkill('architect');
   await tab('Agents').click();
-  await assert.visible(detail.getByTestId('install-remove').first(), 'an agent that loads architect through a link offers Remove');
+  await detail.getByTestId('agents-details').locator('summary').click();
+  await assert.visible(detail.getByTestId('install-remove').first(), 'an agent that loads architect through a link offers Remove, in Details');
   assert.equal(await detail.getByText(/read-only/).count(), 0, 'no read-only tag on its installs');
   await dismiss();
   await tab('Agents').click();
@@ -369,7 +372,7 @@ export default async ({ page, assert, shot, run }) => {
   await openSkill('notes');
   await tab('Agents').click();
   await assert.visible(installRow('claude-code').getByTestId('install-hint').getByText('The skill itself lives here. Delete removes it.'), 'the source row says Delete removes it, instead of a Remove');
-  assert.equal(await installRow('claude-code').getByTestId('install-remove').count(), 0, 'and has no Remove');
+  assert.equal(await detail.locator('[data-testid="install-remove"][data-dest="claude-code"]').count(), 0, 'and has no Remove');
 
   // --- Every file the journey didn't name is exactly as it was.
   const after = snapshot(home);

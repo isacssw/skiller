@@ -185,6 +185,8 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
   const ownCopy = (row: InstallRow) => row.state === 'missing' ? skill?.copies.find((c) => c.installs.some((i) => i.agent === row.dest && i.kind !== 'catalog')) : undefined;
   const shipsOwn = (row: InstallRow) => !!ownCopy(row);
   const name = detail?.name ?? skill?.name ?? '';
+  const removable = detail?.installs.filter((row) => installAction(row, shipsOwn(row)) === 'remove') ?? [];
+  const single = skill?.copies.length === 1 ? skill.copies[0] : undefined;
   const install = (row: InstallRow) => onPlan({ verb: 'Install', load: () => api.planSync({ skills: [name], dests: [row.dest] }) });
   // Remove from one agent at once: Undo is in the toast.
   const remove = (row: InstallRow) => {
@@ -210,14 +212,17 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
         </Tile>
       ) : null}
       {!detail ? null : detail.installs.length === 0 ? <p className="text-xs text-grave" data-testid="not-yours">Comes with a plugin or an agent. Read-only.</p> : (
-      <Tile className="px-4 py-3" role="region" aria-label="Agents">
-        <Eyebrow>Agents</Eyebrow>
+      <Tile className="px-4 py-2" role="region" aria-label="Agents">
+        {/* One line per agent: its name and how it loads the skill (the path and why on hover). Install and Resolve
+            stay on the row; Remove from one agent is rarer and sits in Details below. */}
         <ul className="divide-y divide-line">
           {detail.installs.map((row) => {
             const action = installAction(row, shipsOwn(row));
+            const hint = installHint(row);
+            const where = row.state === 'via' ? null : tilde(ownCopy(row)?.realPath ?? row.path, home);
             return (
               <li key={row.dest} className="py-2 text-sm" data-testid="install-row" data-dest={row.dest} data-state={failed[row.label] ? 'failed' : row.state}>
-                <div className="flex min-h-7 items-center gap-2">
+                <div className="flex min-h-7 items-center gap-2" title={[where, row.note, row.state === 'via' ? hint : null].filter(Boolean).join(' · ') || undefined}>
                   <span className="w-28 shrink-0 font-medium text-bone">{row.label}</span>
                   <span className={cx('font-medium', row.state === 'drifted' || failed[row.label] ? 'text-blood-hot' : row.state === 'missing' ? 'text-grave' : 'text-fog')} data-testid="install-state">
                     {failed[row.label] ? 'failed' : shipsOwn(row) ? 'loads its own' : stateWord(row)}
@@ -225,12 +230,9 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
                   <span className="ml-auto flex gap-1.5">
                     {row.state === 'drifted' ? <Button size="sm" tone="handle" onClick={() => onResolve('drift')}>Resolve</Button> : null}
                     {action === 'install' ? <Button size="sm" onClick={() => install(row)}>Install</Button> : null}
-                    {action === 'remove' ? <Button size="sm" tone="ghost" disabled={removing !== undefined} onClick={() => remove(row)} data-testid="install-remove">{removing === row.dest ? 'Removing…' : 'Remove'}</Button> : null}
                   </span>
                 </div>
-                {row.state === 'via' ? null : <div className="selectable mt-0.5 font-mono text-[11px] break-all text-grave">{tilde(ownCopy(row)?.realPath ?? row.path, home)}</div>}
-                {row.state !== 'via' && row.note ? <div className="mt-0.5 text-[11px] text-grave">{row.note}</div> : null}
-                {installHint(row) ? <div className="mt-0.5 text-[11px] text-grave" data-testid="install-hint">{installHint(row)}</div> : null}
+                {hint && row.state !== 'via' ? <div className="mt-0.5 text-[11px] text-grave" data-testid="install-hint">{hint}</div> : null}
                 {failed[row.label] ? <div className="mt-0.5 text-[11px] font-medium text-blood-hot">{failed[row.label]}</div> : null}
               </li>
             );
@@ -238,42 +240,68 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
         </ul>
         {removeError ? <p role="alert" className="mt-2 text-xs font-medium text-blood-hot">{removeError}</p> : null}
         {latest && latest.failed > 0 && !latest.undoneBy ? (
-          <Button size="sm" className="mt-2" onClick={() => { void api.retryFailed(latest.id).finally(onChanged); }}>Retry failed</Button>
+          <Button size="sm" className="my-2" onClick={() => { void api.retryFailed(latest.id).finally(onChanged); }}>Retry failed</Button>
         ) : null}
       </Tile>
       )}
-      {skill ? (
+      {skill && skill.copies.length > 1 ? (
         <div>
-          {skill.copies.length > 1 ? <Eyebrow>{skill.copies.length} copies</Eyebrow> : null}
-          <ul className="space-y-2">{skill.copies.map((c) => <CopyCard key={c.realPath} copy={c} home={home} single={skill.copies.length === 1} />)}</ul>
+          <Eyebrow>{skill.copies.length} copies</Eyebrow>
+          <ul className="space-y-2">{skill.copies.map((c) => <CopyCard key={c.realPath} copy={c} home={home} />)}</ul>
         </div>
       ) : null}
       {skill?.drift ? <DriftDiff skill={skill} home={home} /> : null}
+      {/* The one fold: each install's path with its Remove, where the copy came from, and what Skiller did to it. */}
+      {detail && (detail.installs.length > 0 || detail.history.length > 0) ? (
+        <details className="text-xs text-grave" data-testid="agents-details">
+          <summary className="disclose no-drag flex min-h-7 cursor-pointer items-center text-xs font-medium text-fog hover:text-bone">Details</summary>
+          <div className="mt-2 space-y-4">
+            {removable.length > 0 || single ? (
+              <ul className="divide-y divide-line rounded-xl border border-line" aria-label="Installs">
+                {removable.map((row) => (
+                  <li key={row.dest} className="flex min-h-9 items-center gap-2 px-3 py-1.5">
+                    <span className="min-w-0 flex-1">
+                      <span className="text-fog">{row.label}</span>
+                      <span className="selectable block font-mono text-[11px] break-all text-grave">{tilde(row.path, home)}</span>
+                    </span>
+                    <Button size="sm" tone="ghost" disabled={removing !== undefined} onClick={() => remove(row)} data-testid="install-remove" data-dest={row.dest} aria-label={`Remove from ${row.label}`}>{removing === row.dest ? 'Removing…' : 'Remove'}</Button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {single ? <CopyLine copy={single} home={home} /> : null}
+            {detail.builtIn ? null : <div><Eyebrow>History</Eyebrow><HistoryTab detail={detail} /></div>}
+          </div>
+        </details>
+      ) : null}
       {asking && detail ? <DeleteDialog detail={detail} home={home} preset={asking} onClose={() => setAsking(undefined)} onApplied={onApplied} /> : null}
     </div>
   );
 }
 
-/** One copy repeats the Agents rows above it, so it folds to when it changed; two or more each show their path. */
-function CopyCard({ copy, home, single }: { copy: Copy; home: string; single: boolean }) {
-  const path = <div className="selectable font-mono text-[11px] break-all text-bone">{tilde(copy.realPath, home)}</div>;
-  const changed = `Changed ${day(copy.modifiedAt)}${copy.repo?.dirty ? ' · uncommitted changes' : ''}`;
+/** One copy, in Details: when it changed, where it lives, where it came from, and each agent's install of it. */
+function CopyLine({ copy, home }: { copy: Copy; home: string }) {
   return (
-    <li className={cx('text-xs', !single && 'rounded-xl border border-line p-3')} data-testid="copy">
-      {single ? null : path}
-      {single ? null : <div className="mt-1 text-grave">{copy.installs.map((i) => AGENT_LABEL[i.agent]).join(', ')} · {changed.toLowerCase()}</div>}
-      <details className={cx('text-grave', !single && 'mt-1')}>
-        <summary className="no-drag cursor-pointer text-[11px] hover:text-fog">{single ? changed : 'Details'}</summary>
-        {single ? <div className="mt-1">{path}</div> : null}
-        <div className="mt-1 text-[11px]">from {copy.lineage} · hash {copy.hash.slice(0, 12)}</div>
-        <ul className="mt-1 space-y-0.5">
-          {copy.installs.map((i) => (
-            <li key={i.path} className="selectable text-[11px] break-all">
-              <span className="text-fog">{AGENT_LABEL[i.agent]}</span> · {i.kind} · {i.via} · {tilde(i.path, home)}
-            </li>
-          ))}
-        </ul>
-      </details>
+    <div className="space-y-1" data-testid="copy">
+      <p>Changed {day(copy.modifiedAt)}{copy.repo?.dirty ? ' · uncommitted changes' : ''} · from {copy.lineage} · hash {copy.hash.slice(0, 12)}</p>
+      <p className="selectable font-mono text-[11px] break-all text-fog">{tilde(copy.realPath, home)}</p>
+      <ul className="space-y-0.5">
+        {copy.installs.map((i) => (
+          <li key={i.path} className="selectable text-[11px] break-all">
+            <span className="text-fog">{AGENT_LABEL[i.agent]}</span> · {i.kind} · {i.via} · {tilde(i.path, home)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Two or more copies: each shows its path, the agents that load it and when it changed; the rest in its Details. */
+function CopyCard({ copy, home }: { copy: Copy; home: string }) {
+  return (
+    <li className="rounded-xl border border-line p-3 text-xs" data-testid="copy">
+      <div className="selectable font-mono text-[11px] break-all text-bone">{tilde(copy.realPath, home)}</div>
+      <div className="mt-1 text-grave">{copy.installs.map((i) => AGENT_LABEL[i.agent]).join(', ')} · changed {day(copy.modifiedAt).toLowerCase()}{copy.repo?.dirty ? ' · uncommitted changes' : ''}</div>
     </li>
   );
 }
@@ -557,18 +585,10 @@ function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged }
           <SkillMarkdown text={detail.content} className="max-h-96" header={<Eyebrow className="mb-0">SKILL.md{detail.draft !== null ? ' (applied copy; the draft differs)' : ''}</Eyebrow>} />
         </div>
       )}
-      <div>
-        <Eyebrow>{detail.files.length === 1 ? '1 file' : `${detail.files.length} files`}</Eyebrow>
-        <ul className="selectable text-xs text-fog" aria-label="Files">{detail.files.map((f) => <li key={f}>{f}</li>)}</ul>
-      </div>
+      {/* SKILL.md alone needs no list: it is on screen. More files show as one line. */}
+      {detail.files.length > 1 ? <p className="selectable text-xs text-fog" aria-label="Files" data-testid="skill-files">{detail.files.length} files: {detail.files.join(', ')}</p> : null}
       {calls ? <p className="text-xs text-fog" data-testid="skill-calls">Calls: {calls}</p> : null}
       {detail.workflows.length > 0 ? <p className="text-xs text-fog" data-testid="called-by">Called by {detail.workflows.join(', ')}</p> : null}
-      {detail.builtIn ? null : (
-        <details className="space-y-2">
-          <summary className="no-drag min-h-6 cursor-pointer text-xs font-medium text-fog">History</summary>
-          <HistoryTab detail={detail} />
-        </details>
-      )}
     </div>
   );
 }
