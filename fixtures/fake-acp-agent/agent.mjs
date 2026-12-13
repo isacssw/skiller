@@ -352,9 +352,11 @@ function workRevise(text, t) {
   const m = /```skiller-work\s*\n([\s\S]*?)\n```/.exec(text);
   const tasks = m ? JSON.parse(m[1]).tasks : [];
   const ask = (text.split('```').at(-1) ?? '').replace(/^\s*Request:\s*/m, '').trim();
-  if (tasks.length && ask) tasks[tasks.length - 1] = { ...tasks[tasks.length - 1], title: ask.slice(0, 60), prompt: ask, doneWhen: `The answer does what was asked: ${ask}` };
+  // A measurable "done when", not the request said again; the reply names the task it changed.
+  const n = tasks.length;
+  if (n && ask) tasks[n - 1] = { ...tasks[n - 1], title: ask.slice(0, 60), prompt: ask, doneWhen: 'The answer makes one clear recommendation and gives at least one reason for it.' };
   t.charge(0.01);
-  t.say(`Changed the last task to your request.\n\n\`\`\`skiller-work\n${JSON.stringify({ tasks }, null, 2)}\n\`\`\`\n`);
+  t.say(`${n && ask ? `Changed task ${n}: ${ask.replace(/[.?!]*$/, '')}.` : 'Nothing to change.'}\n\n\`\`\`skiller-work\n${JSON.stringify({ tasks }, null, 2)}\n\`\`\`\n`);
 }
 
 /** A task with no repository: answer by each installed skill, or briefly without one. */

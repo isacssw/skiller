@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ActionView, CheckCompareView, CheckPick, CheckPrompt, CheckResultView, CheckView, EditProposalView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, cx, errorText, InfoTip, Input, LiveDot, Popover, ProposalPanel, ProposeDialog, Skeleton, Toggle, ToolRow, Working, timeline } from '../../ui/index.ts';
+import { Button, cx, errorText, Input, LiveDot, Popover, ProposalPanel, ProposeDialog, Skeleton, Toggle, ToolRow, Working, timeline } from '../../ui/index.ts';
 import { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, compareSetup, delta, groupScore, headline, outcome, pickWord, progress, runMeta, score } from '../../ui/index.ts';
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave' } as const;
@@ -10,8 +10,10 @@ const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave' 
 const seen = new Map<string, CheckView>();
 const starting = new Map<string, AbortController>();
 
-export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgentSettings, revision, fixRun, onRun, onLive }: {
+export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgentSettings, revision, fixRun, onRun, onLive, quiet = false }: {
   name: string;
+  /** The work test below is the job in front of you: an idle quick test folds to its heading and score, one click to open. */
+  quiet?: boolean;
   /** Whether an agent is at work here (drafting, a run, a compare): the drawer marks the tab. */
   onLive?: ((live: boolean) => void) | undefined;
   editable: boolean;
@@ -41,6 +43,10 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   // With your other skills installed beside it: off until you tick it, then as the last run had it.
   const [others, setOthers] = useState<boolean | null>(null);
   const [comparing, setComparing] = useState<string | null>(null);
+  // Folded by the work test: opened by hand, it stays open.
+  const [unfolded, setUnfolded] = useState(false);
+  // "Should leave it alone" all right: one row until opened.
+  const [aloneOpen, setAloneOpen] = useState(false);
 
   const live = view?.drafting?.status === 'drafting' || view?.latest?.status === 'running' || (view?.compares.some((c) => c.status === 'running') ?? false);
   useEffect(() => { onLive?.(live); }, [live, onLive]);
@@ -114,14 +120,34 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   // One primary on the tab: an open edit (Review the edit) or the prompt form (Save prompts) owns it, then Fix it, then the run.
   const runTone = proposal || editing ? 'handle' : 'primary';
   const cap = `≤ $${view.limits.spendUsd}`;
+  // What the check does, on the heading's hover: the cap is on Test it's.
+  const about = `Each request goes to ${view.agent ?? 'your agent'} in a sandbox with only this skill (or your others too). ✓ when it uses the skill for a request it's for, or leaves it alone for one that isn't. It tests the pick, not the answer.`;
+  const folded = quiet && !unfolded && !live && !proposal && !editing && !fix && !busy;
+
+  if (folded) {
+    // One line: the question and where it stands. A click opens it whole.
+    return (
+      <div data-testid="check" role="region" aria-label="Quick test" data-folded>
+        <button type="button" className="no-drag group flex min-h-8 w-full items-center gap-2 text-left" aria-expanded={false} onClick={() => setUnfolded(true)} data-testid="check-unfold" title={about}>
+          <ChevronMark />
+          <h3 className="text-sm font-semibold text-fog group-hover:text-bone">{CHECK_NAME}</h3>
+          <span className="ml-auto text-xs text-grave tabular-nums" data-testid="check-folded-score">
+            {view.last ? <><span className={cx('font-semibold', headline(view.last).complete ? 'text-fog' : 'text-blood-hot')}>{headline(view.last).text}</span>{headline(view.last).complete ? ' right' : ''}</> : 'Not tested'}
+          </span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4" data-testid="check" role="region" aria-label="Quick test">
       <div className="flex items-center gap-1.5">
-        <h3 className="text-sm font-semibold text-bone">{CHECK_NAME}</h3>
-        <InfoTip label="About the check">
-          <span data-testid="check-about">Each request goes to {view.agent ?? 'your agent'} in a sandbox with only this skill (or your others too). ✓ when it uses the skill for a request it's for, or leaves it alone for one that isn't. It tests the pick, not the answer. <span data-testid="check-cap">{capLine(view.limits)}.</span></span>
-        </InfoTip>
+        {quiet ? (
+          <button type="button" className="no-drag group flex min-h-8 items-center gap-2 text-left" aria-expanded onClick={() => setUnfolded(false)} title={about}>
+            <ChevronMark open />
+            <h3 className="text-sm font-semibold text-bone">{CHECK_NAME}</h3>
+          </button>
+        ) : <h3 className="text-sm font-semibold text-bone" title={about} data-testid="check-about">{CHECK_NAME}</h3>}
       </div>
 
       {view.last && !running ? (
@@ -212,10 +238,11 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
             const list = view.prompts.filter((p) => p.should === should);
             if (list.length === 0) return null;
             const count = shown && !running ? groupScore(shown, should) : null;
-            return (
-              <div key={String(should)}>
-                <div className="mb-1.5 flex items-baseline gap-2 text-xs font-medium text-grave" data-testid="check-group">{should ? PROMPT_KIND.should : PROMPT_KIND.shouldNot}{count ? <span className={cx('tabular-nums', count.right < count.of ? 'text-blood-hot' : 'text-fog')} data-testid="check-group-score">{count.right}/{count.of}</span> : null}</div>
-                <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line" aria-label={should ? 'Should load it' : 'Shouldn\'t load it'}>
+            // Left alone every time: nothing to read, so one row ("Left it alone 3/3 ✓") that opens to the list.
+            const allRight = !should && count !== null && count.right === count.of && !list.some((p) => compareOf(p));
+            const shut = allRight && !aloneOpen;
+            const list_ = (
+                <ul className={cx('divide-y divide-line overflow-hidden', allRight ? 'border-t border-line' : 'rounded-xl border border-line')} aria-label={should ? 'Should load it' : 'Shouldn\'t load it'}>
                   {list.map((p) => {
                     const r = resultOf(p);
                     const o = r ? outcome(r) : null;
@@ -239,7 +266,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
                         {expanded ? (
                           <Transcript result={r}>
                             {canCompare ? (
-                              <button type="button" className="no-drag mt-1.5 ml-[30px] text-xs text-fog underline decoration-line-strong underline-offset-2 hover:text-bone hover:decoration-fog" aria-expanded={comparing === p.id} data-testid="compare-open"
+                              <button type="button" className="no-drag ml-auto text-xs text-fog hover:text-bone" aria-expanded={comparing === p.id} data-testid="compare-open"
                                 onClick={() => (c && comparing !== p.id ? setComparing(p.id) : comparing === p.id ? setComparing(null) : compare(p.id))}>
                                 {c ? (comparing === p.id ? 'Hide answers' : 'Show answers') : 'Compare answers with and without it'}
                               </button>
@@ -253,6 +280,23 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
                     );
                   })}
                 </ul>
+            );
+            if (allRight) {
+              return (
+                <div key={String(should)} className="overflow-hidden rounded-xl border border-line" data-testid="check-alone">
+                  <button type="button" className="no-drag flex w-full items-center gap-3 px-3 py-2.5 text-left text-[13px] leading-5 transition-colors duration-150 hover:bg-ink" aria-expanded={!shut} onClick={() => setAloneOpen(!aloneOpen)}>
+                    <Mark outcome={{ glyph: '✓', tone: 'right', word: '' }} running={false} />
+                    <span className="flex-1 text-fog" data-testid="check-group">Left it alone <span className="text-fog tabular-nums" data-testid="check-group-score">{count.right}/{count.of}</span></span>
+                    <ChevronMark open={!shut} />
+                  </button>
+                  <div className="fold" data-open={!shut || undefined} inert={shut}><div>{list_}</div></div>
+                </div>
+              );
+            }
+            return (
+              <div key={String(should)}>
+                <div className="mb-1.5 flex items-baseline gap-2 text-xs font-medium text-grave" data-testid="check-group">{should ? PROMPT_KIND.should : PROMPT_KIND.shouldNot}{count ? <span className={cx('tabular-nums', count.right < count.of ? 'text-blood-hot' : 'text-fog')} data-testid="check-group-score">{count.right}/{count.of}</span> : null}</div>
+                {list_}
               </div>
             );
           })}
@@ -297,6 +341,13 @@ function MenuButton({ children, onClick, disabled, title, testid }: { children: 
     <button type="button" disabled={disabled} title={title} data-testid={testid}
       className="no-drag flex min-h-8 w-full items-center rounded-lg px-2 text-left text-[13px] text-fog hover:bg-ink hover:text-bone disabled:opacity-50"
       onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); onClick(); }}>{children}</button>
+  );
+}
+
+/** A small chevron: right when folded, down when open. */
+function ChevronMark({ open = false }: { open?: boolean }) {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className={cx('size-3 shrink-0 text-grave transition-transform duration-150', open && 'rotate-90')} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 4l4 4-4 4" /></svg>
   );
 }
 
@@ -371,13 +422,16 @@ function Transcript({ result, children }: { result: CheckResultView; children?: 
       <ol className="chat-tools" aria-label="Transcript" data-testid="check-transcript">
         {rows.map((e, i) => <ToolRow key={i} icon={e.icon} title={e.text} tone={e.tone} event={e.kind} failed={e.tone === 'blood'} prose={e.kind === 'agent'} />)}
       </ol>
-      {result.reason || meta ? (
-        <p className="mt-1.5 flex flex-wrap gap-x-2 pl-[30px] text-xs text-grave tabular-nums" data-testid="check-transcript-meta">
-          {result.reason ? <span className={result.state === 'error' ? 'text-blood-hot' : undefined}>{result.reason}</span> : null}
-          {meta ? <span>{meta}</span> : null}
-        </p>
+      {/* One quiet footer row: why (if it says), time · cost, and Compare on the right. */}
+      {result.reason || meta || children ? (
+        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 pl-[30px] text-xs text-grave tabular-nums">
+          <p className="flex flex-wrap gap-x-2" data-testid="check-transcript-meta">
+            {result.reason ? <span className={result.state === 'error' ? 'text-blood-hot' : undefined}>{result.reason}</span> : null}
+            {meta ? <span>{meta}</span> : null}
+          </p>
+          {children}
+        </div>
       ) : null}
-      {children}
     </div>
   );
 }

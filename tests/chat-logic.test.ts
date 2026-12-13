@@ -103,6 +103,14 @@ test('a trial timeline: setup folds into one line, a time gutter, blood only for
   assert.equal(clock(at(3), null), '', 'no start: no gutter');
 });
 
+test('a skill step that reads the file draws as a read, not as the skill it loads', () => {
+  const t = timeline([
+    { at: at(1), kind: 'skill', text: 'Read ~/.claude/skills/architect/SKILL.md', ok: null },
+    { at: at(2), kind: 'skill', text: 'Loaded architect', ok: null },
+  ], at(0), 'pass');
+  assert.deepEqual(t.rows.map((r) => [r.icon, r.tone]), [['read', 'bone'], ['skill', 'bone']]);
+});
+
 test('a diff numbers each line as its file does: removed lines by the old file, the rest by the new', async () => {
   const { diffLines, numbered } = await import('../app/renderer/ui/diff.logic.ts');
   assert.deepEqual(numbered(diffLines('a\nb\nc', 'a\nB\nc\nd')).map((l) => `${l.kind}:${l.n}`), ['same:1', 'del:2', 'add:2', 'same:3', 'add:4']);

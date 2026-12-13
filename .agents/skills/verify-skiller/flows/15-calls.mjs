@@ -9,13 +9,13 @@ export const useCase = {
   preconditions: 'The sample home: bald-mode calls architect, deslop, tdd, principle-laziness-protocol and why, and two skills nobody has installed (ghost, unslop).',
   steps: [
     'On Skills, open bald-mode: the drawer opens on its Skill tab.',
-    'Read the Calls line: the installed skills it calls first, then the ones not installed, marked (missing).',
+    'Read the Calls chips: the installed skills it calls first, then the ones not installed, marked (missing).',
     'Unfold History in Agents › Details.',
-    'Open architect: it calls nothing, so it has no Calls line, and it says which skill calls it.',
+    'Click the architect chip: it calls only deslop (bold in its SKILL.md), and it says which skill calls it.',
   ],
   expected: [
     'bald-mode reads "Calls: architect, deslop, tdd, principle-laziness-protocol, why, ghost (missing), unslop (missing)".',
-    'A skill that calls nothing has no Calls line; one that is called says "Called by …".',
+    'A chip opens the skill it names; one that is called says "Called by …".',
   ],
   checks: [
     'Missing calls come after the installed ones and say (missing), not an error colour.',
@@ -42,9 +42,9 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await assert.visible(calls, 'bald-mode has a Calls line');
   await calls.scrollIntoViewIfNeeded();
-  const said = (await calls.innerText()).trim();
-  assert.equal(said, 'Calls: architect, deslop, tdd, principle-laziness-protocol, why, ghost (missing), unslop (missing)', 'the Calls line, word for word');
-  const named = said.replace(/^Calls: /, '').split(', ');
+  const named = await calls.getByRole('listitem').allInnerTexts();
+  const said = `Calls: ${named.join(', ')}`;
+  assert.equal(said, 'Calls: architect, deslop, tdd, principle-laziness-protocol, why, ghost (missing), unslop (missing)', 'the Calls chips, word for word');
   const firstMissing = named.findIndex((n) => / \(missing\)$/.test(n));
   assert.ok(firstMissing > named.indexOf('tdd') && named.slice(firstMissing).every((n) => / \(missing\)$/.test(n)), 'installed calls first, missing ones after', said);
   await say('ghost and unslop are called, but not installed on this Mac.');
@@ -56,10 +56,11 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await assert.visible(detail.getByTestId('history-empty'), 'History is in Agents › Details: no changes yet');
 
   await step();
-  await row('architect').click();
-  await assert.visible(detail.getByRole('heading', { name: 'architect' }), 'architect opens');
+  await detail.getByRole('tab', { name: 'Skill' }).click();
+  await calls.getByRole('button', { name: 'architect', exact: true }).click();
+  await assert.visible(detail.getByRole('heading', { name: 'architect' }), 'the architect chip opens architect');
   await assert.visible(detail.getByTestId('drawer-description').getByText(/boundary/), 'architect\'s own detail has loaded');
-  await assert.hidden(calls, 'architect calls nothing: no Calls line');
+  assert.deepEqual(await calls.getByRole('listitem').allInnerTexts(), ['deslop'], 'architect calls only deslop, bold in its SKILL.md');
   await assert.visible(detail.getByTestId('called-by').getByText(/^Called by .*bald-mode/), 'it says bald-mode calls it');
   await shot('called-by');
 });

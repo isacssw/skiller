@@ -16,7 +16,11 @@ function AppMark({ app }: { app: EditorApp }) {
  * Finder); ▾ lists every app found on this Mac, editors first, then terminals, then Finder. Picking one opens in it and
  * makes it the one shown.
  */
-export function OpenInMenu({ onOpen }: { onOpen: (app: EditorApp) => void }) {
+export function OpenInMenu({ onOpen, quietMore = false }: {
+  onOpen: (app: EditorApp) => void;
+  /** ▾ (More apps) shows on hover or focus only: the app shown is the one you use. */
+  quietMore?: boolean;
+}) {
   const [view, setView] = useState<EditorsView>();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -40,11 +44,12 @@ export function OpenInMenu({ onOpen }: { onOpen: (app: EditorApp) => void }) {
   const pick = (app: EditorApp) => { setOpen(false); setView({ ...view, chosen: app.id }); onOpen(app); };
   const half = 'no-drag inline-flex h-7 items-center border border-line text-xs font-medium text-fog hover:bg-ink hover:text-bone';
   return (
-    <div ref={root} className="relative inline-flex" data-testid="open-in">
-      <button type="button" className={cx(half, 'gap-1.5 rounded-l-lg pr-2.5 pl-2')} onClick={() => pick(chosen)}>
+    <div ref={root} className="group/open relative inline-flex" data-testid="open-in">
+      <button type="button" className={cx(half, 'gap-1.5 pr-2.5 pl-2', quietMore && !open ? 'rounded-lg group-hover/open:rounded-r-none group-focus-within/open:rounded-r-none' : 'rounded-l-lg')} onClick={() => pick(chosen)}>
         <AppMark app={chosen} />Open in {chosen.name}
       </button>
-      <button ref={toggle} type="button" aria-label="More apps" aria-haspopup="menu" aria-expanded={open} className={cx(half, '-ml-px rounded-r-lg px-1.5', open && 'bg-ink text-bone')} onClick={() => setOpen(!open)}>
+      <button ref={toggle} type="button" aria-label="More apps" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
+        className={cx(half, '-ml-px rounded-r-lg px-1.5', open && 'bg-ink text-bone', quietMore && !open && 'w-0 overflow-hidden border-x-0 px-0 group-hover/open:w-auto group-hover/open:border-x group-hover/open:px-1.5 group-focus-within/open:w-auto group-focus-within/open:border-x group-focus-within/open:px-1.5')}>
         <Icon name="chevron-down" />
       </button>
       {open ? (

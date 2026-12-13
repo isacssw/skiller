@@ -67,10 +67,13 @@ test('the sidebar says when skills were read, as people say it, and what Rescan 
 test('the drawer layout: split by default; the list stays for split and overlay, and gives way to a full page', () => {
   assert.equal(DRAWER_LAYOUT, 'split');
   assert.ok(isDrawerLayout('overlay') && isDrawerLayout('page') && !isDrawerLayout('sideways') && !isDrawerLayout(null));
-  assert.match(drawerLayout('split', false).list, /max-\[1100px\]:hidden/, 'split: the list hides only in a narrow window');
-  assert.equal(drawerLayout('overlay', false).list, '', 'overlay: the list stays under it');
-  assert.equal(drawerLayout('page', false).list, 'hidden', 'page: the skill takes the screen');
-  assert.notEqual(drawerLayout('split', true).aside, drawerLayout('split', false).aside, 'wider while the agent\'s edit is open');
+  assert.match(drawerLayout('split').list, /max-\[1100px\]:hidden/, 'split: the list hides only in a narrow window');
+  assert.equal(drawerLayout('overlay').list, '', 'overlay: the list stays under it');
+  assert.equal(drawerLayout('page').list, 'hidden', 'page: the skill takes the screen');
+  for (const l of ['split', 'overlay', 'page'] as const) {
+    assert.doesNotMatch(drawerLayout(l).aside, /transition-\[width\]|w-\[min\(720px/, `${l}: one width, never wider mid-action`);
+    assert.match(drawerLayout(l).aside, /scrollbar-gutter:stable/, `${l}: a scrollbar showing never rewraps the sticky header`);
+  }
 });
 
 test('a delete inside a git repo says what the repo sees; a copy that is the repo says its history goes too', () => {

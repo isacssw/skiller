@@ -73,32 +73,39 @@ export function WorkRow({ row }: { row: Extract<ChatRow, { kind: 'work' }> }) {
 
 /**
  * A clock in words ("12s", "1m 05s") that ticks once a second on its own text, without rendering its parents. From
- * `since`, else from when it first showed.
+ * `since`, else from when it first showed. Under `after` seconds it shows nothing: "0s" says nothing yet. `prefix`
+ * goes before the time once it shows (" for ").
  */
-export function Clock({ since }: { since?: string | null | undefined }) {
+export function Clock({ since, after = 0, prefix = '' }: { since?: string | null | undefined; after?: number; prefix?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const shown = useRef<string | null>(null);
   useLayoutEffect(() => {
     shown.current ??= new Date().toISOString();
     const from = since ?? shown.current;
-    const tick = () => { if (ref.current) ref.current.textContent = workingFor(secondsSince(from, Date.now())); };
+    const tick = () => {
+      const s = secondsSince(from, Date.now());
+      if (ref.current) ref.current.textContent = s < after ? '' : `${prefix}${workingFor(s)}`;
+    };
     tick();
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
-  }, [since]);
+  }, [since, after, prefix]);
   return <span ref={ref} className="tabular-nums" />;
 }
 
+/** Under this many seconds the working line says only "Working": a clock at 0s, 1s, 2s is noise. */
+export const CLOCK_AFTER = 3;
+
 /**
- * The agent at work, under its log: "Working for 12s" in spirit, and Stop beside it when the surface can stop it.
- * `children` replaces the words (a surface that says who is working).
+ * The agent at work, under its log: "Working", then "Working for 12s" from 3 s, in spirit, and Stop beside it when the
+ * surface can stop it. `children` replaces the words (a surface that says who is working).
  */
 export function WorkingLine({ since, onStop, stopping, testid, title, children }: {
   since?: string | null | undefined; onStop?: (() => void) | undefined; stopping?: boolean | undefined; testid?: string; title?: string | undefined; children?: ReactNode;
 }) {
   return (
     <div className="chat-working" title={title} data-testid={testid}>
-      <Working className="text-[13px]">{stopping ? 'Stopping…' : children ?? <>Working for <Clock since={since} /></>}</Working>
+      <Working className="text-[13px]">{stopping ? 'Stopping…' : children ?? <>Working<Clock since={since} after={CLOCK_AFTER} prefix=" for " /></>}</Working>
       {onStop ? (
         <button type="button" className="chat-stop no-drag" onClick={onStop} disabled={stopping} title="Stop (Esc)" data-testid="chat-stop">
           <ChatIcon name="stop" size={12} />Stop

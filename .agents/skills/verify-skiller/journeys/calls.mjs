@@ -32,10 +32,11 @@ export default async ({ page, assert, shot, log }) => {
   await assert.visible(detail.getByRole('tab', { name: 'Skill', selected: true }), 'it opens on Skill');
   const calls = detail.getByTestId('skill-calls');
   await assert.visible(calls, 'bald-mode\'s Skill tab has a Calls line');
-  const said = (await calls.innerText()).trim();
+  // Each call is a chip: "Calls" then the skills, word for word.
+  const named = await calls.getByRole('listitem').allInnerTexts();
+  const said = `Calls: ${named.join(', ')}`;
   log(`calls line: ${said}`);
-  const named = said.replace(/^Calls: /, '').split(', ');
-  assert.equal(said, 'Calls: architect, deslop, tdd, principle-laziness-protocol, why, ghost (missing), unslop (missing)', 'the fixture\'s Calls line, word for word');
+  assert.equal(said, 'Calls: architect, deslop, tdd, principle-laziness-protocol, why, ghost (missing), unslop (missing)', 'the fixture\'s Calls chips, word for word');
   assert.ok(named.includes('architect') && named.includes('tdd'), 'it names the installed skills it calls: architect and tdd', said);
   const missing = named.filter((n) => / \(missing\)$/.test(n));
   assert.ok(missing.length >= 1, 'and a call to a skill that is not installed, marked "(missing)"', said);
@@ -47,9 +48,12 @@ export default async ({ page, assert, shot, log }) => {
   await assert.visible(detail.getByRole('heading', { name: 'architect' }), 'architect opens');
   await assert.visible(detail.getByTestId('drawer-description').getByText('Shape a change across a boundary.'), 'architect\'s own detail has loaded');
   // Its SKILL.md says "Clean up with **deslop** after": a bold skill name is a call.
-  await assert.visible(detail.getByTestId('skill-calls').getByText('Calls: deslop', { exact: true }), 'architect calls deslop, named in bold in its SKILL.md');
-  await row('deslop').click();
-  await assert.visible(detail.getByText(/^Called by /), 'deslop\'s detail has loaded: who calls it');
+  await assert.visible(detail.getByTestId('skill-calls').getByRole('button', { name: 'deslop', exact: true }), 'architect calls deslop, named in bold in its SKILL.md');
+  assert.deepEqual(await detail.getByTestId('skill-calls').getByRole('listitem').allInnerTexts(), ['deslop'], 'and only deslop');
+  // A chip opens the skill it names.
+  await detail.getByTestId('skill-calls').getByRole('button', { name: 'deslop', exact: true }).click();
+  await assert.visible(detail.getByRole('heading', { name: 'deslop' }), 'the deslop chip opens deslop');
+  await assert.visible(detail.getByTestId('called-by').getByText('Called by'), 'deslop\'s detail has loaded: who calls it');
   await assert.hidden(detail.getByTestId('skill-calls'), 'a skill that calls nothing has no Calls line');
   await row('architect').click();
   await detail.getByRole('tab', { name: 'Agents' }).click();

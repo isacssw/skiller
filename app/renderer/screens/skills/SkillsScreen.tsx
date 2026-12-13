@@ -191,7 +191,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
 
   return (
     <div className="relative flex h-full">
-      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', LIST_WIDTH, open && (drawerName ? drawerLayout(layout, false).list : behindDrawer))} aria-label="Skills">
+      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', LIST_WIDTH, open && (drawerName ? drawerLayout(layout).list : behindDrawer))} aria-label="Skills">
         <PageHeader
           title="Skills"
           summary={
@@ -344,6 +344,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
           evidence={evidenceOf.get(drawerName)}
           team={team}
           onTeam={onTeam}
+          onOpenSkill={(name) => setSelected(name)}
         />
       ) : null}
       {syncing ? <SyncDialog home={scan.home} onApplied={(a) => onApplied(a)} onClose={() => setSyncing(false)} /> : null}
