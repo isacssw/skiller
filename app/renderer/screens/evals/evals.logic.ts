@@ -267,22 +267,22 @@ export function taskLine(cells: { outcome: TrialOutcome | 'not-run' }[]): string
 }
 
 /** A running try's step, as its row draws it: the icon by its kind, the first line of its words. */
-export type LiveStepRow = Pick<TimelineRow, 'icon' | 'text' | 'tone' | 'kind'>;
+export type LiveStepRow = Pick<TimelineRow, 'icon' | 'text' | 'tone' | 'kind'> & { key: number };
 
 /**
  * What a running try is doing now: its newest steps (a tool, the skill loaded, the agent's words), first line each,
- * newest last; never a refused connection or a grade. Before the agent has done anything, its newest setup step
+ * newest last; never a refused connection or a grade. Before the agent has done anything, its first setup step
  * ("An empty folder"), so the row never sits on a bare "Starting". Empty before anything happened at all.
  */
 export function liveSteps(events: TrialEvent[], startedAt: string | null, shown = 3): LiveStepRow[] {
   const first = (text: string) => text.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
   const said = timeline(events, startedAt, 'running').rows
     .filter((r) => r.kind !== 'grade' && r.kind !== 'network')
-    .map((r) => ({ icon: r.icon, text: first(r.text), tone: r.tone, kind: r.kind }))
+    .map((r, key) => ({ key, icon: r.icon, text: first(r.text), tone: r.tone, kind: r.kind }))
     .filter((r) => r.text);
   if (said.length) return said.slice(-shown);
-  const setup = events.filter((e) => e.kind === 'setup').at(-1);
-  return setup && first(setup.text) ? [{ icon: 'setup', text: first(setup.text), tone: 'quiet', kind: 'setup' }] : [];
+  const setup = events.find((e) => e.kind === 'setup');
+  return setup && first(setup.text) ? [{ key: -1, icon: 'setup', text: first(setup.text), tone: 'quiet', kind: 'setup' }] : [];
 }
 
 type MetaCell = { outcome: TrialOutcome | 'not-run'; seconds?: number | null | undefined; costUsd?: number | null | undefined; doneWhen?: number | 'unknown' | null | undefined };

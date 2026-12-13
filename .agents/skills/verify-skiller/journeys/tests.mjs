@@ -111,7 +111,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   // --- A try's transcript: read-only, with the judge's grade and why.
   await result.locator(`[data-task="${FAILS}"]`).getByRole('button', { name: 'Fix the pager off-by-one', exact: true }).click();
   const transcript = page.getByRole('complementary', { name: 'Transcript' });
-  await assert.visible(transcript.getByRole('heading', { name: /^Fix the pager off-by-one · try 1$/i }), 'the task opens its failed try\'s transcript');
+  await assert.visible(transcript.getByRole('heading', { name: 'Fix the pager off-by-one', exact: true }), 'the task opens its one try\'s transcript, titled by the task alone');
   await assert.visible(transcript.getByTestId('trial-summary').getByText('Failed', { exact: false }), 'the try says it failed');
   await assert.visible(transcript.getByRole('list', { name: 'Timeline' }).getByText('Edit test/pager.test.js').first(), 'the timeline shows the agent editing the test');
   await assert.visible(transcript.locator('[data-grade="done-when"]').getByText(/^Done when \d\/4$/), 'and the judge\'s grade with why, named "Done when" once, never its id');

@@ -192,7 +192,7 @@ test('a running try shows its newest steps, first line each; before the agent ac
   const at = '2026-12-13T10:00:01.000Z';
   const ev = (kind: TrialEvent['kind'], text: string): TrialEvent => ({ at, kind, text, ok: null });
   assert.deepEqual(liveSteps([], null), []);
-  assert.deepEqual(liveSteps([ev('setup', 'An empty folder'), ev('setup', 'Sandbox: writes only here')], null).map((r) => [r.kind, r.text]), [['setup', 'Sandbox: writes only here']], 'only set up: the newest setup step');
+  assert.deepEqual(liveSteps([ev('setup', 'An empty folder'), ev('setup', 'Sandbox: writes only here')], null).map((r) => [r.kind, r.text]), [['setup', 'An empty folder']], 'only set up: the first setup step');
   const steps = liveSteps([
     ev('setup', 'An empty folder'),
     ev('skill', 'loaded grill-me'),

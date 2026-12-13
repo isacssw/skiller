@@ -55,6 +55,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   // The scripted agent takes no model: no unlabelled box beside the picker. Save shows only once something differs.
   assert.equal(await card.getByRole('button', { name: 'Save' }).count(), 0, 'nothing changed: no Save to press');
   assert.equal(await card.getByLabel('Model').count(), 0, 'the scripted agent takes no model: no model field');
+
+  await step();
   await card.getByLabel('Agent', { exact: true }).selectOption({ value: ' t3' });
   // T3 Code takes a model: a quiet field with its visible label.
   await assert.visible(card.locator('label').getByText('Model', { exact: true }), 'the model field is labelled Model');

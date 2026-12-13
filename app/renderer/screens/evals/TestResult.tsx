@@ -235,16 +235,17 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
 
 /**
  * What a running try does now, opened under its row by itself: its newest steps as tool rows, the newest shining.
- * Before the agent has done anything, the newest setup step stands in, so the row never sits on a bare "Starting".
+ * Before the agent has done anything, the first setup step stands in, so the row never sits on a bare "Starting".
  * The run's one clock is in the verdict above: no second one here.
  */
 function LiveSteps({ runId, task, attempt }: { runId: string; task: string; attempt: number }) {
-  const { value: t } = usePoll<TrialView>(() => bridge().api.trial({ runId, task, attempt }), (v) => v.outcome === 'running' || v.outcome === 'queued', 1000);
+  // The row turns running a moment before the try writes its first step: until then there is no try to read, so keep asking.
+  const { value: t } = usePoll<TrialView | null>(() => bridge().api.trial({ runId, task, attempt }).catch(() => null), (v) => v === null || v.outcome === 'running' || v.outcome === 'queued', 400);
   const steps = t ? liveSteps(t.events, t.startedAt) : [];
   return (
     <ol className="chat-tools mt-1.5 pl-7" aria-label="What it does now" data-testid="task-live" aria-live="polite">
       {steps.length ? steps.map((r, i) => (
-        <ToolRow key={`${steps.length}-${i}-${r.text}`} icon={r.icon} title={r.text} tone={r.tone} event={r.kind} open={i === steps.length - 1} />
+        <ToolRow key={r.key} icon={r.icon} title={r.text} tone={r.tone} event={r.kind} open={i === steps.length - 1} />
       )) : <ToolRow icon="setup" title="Starting" tone="quiet" event="setup" open />}
     </ol>
   );
