@@ -168,7 +168,8 @@ export const DRAWER_LAYOUT: DrawerLayout = 'split';
 export function drawerLayout(layout: DrawerLayout, wide: boolean): { aside: string; list: string } {
   switch (layout) {
     case 'split': return {
-      aside: `flex shrink-0 flex-col overflow-auto border-l border-line ${wide ? 'w-[min(720px,58%)]' : 'w-[clamp(400px,36%,520px)]'} max-[1100px]:w-auto max-[1100px]:flex-1 max-[1100px]:border-l-0`,
+      // Its width eases (180 ms) when the agent's edit widens it, so the list beside it never jumps mid-action.
+      aside: `ml-auto flex shrink-0 flex-col overflow-auto border-l border-line transition-[width] duration-180 ease-(--ease-out) ${wide ? 'w-[min(720px,58%)]' : 'w-[clamp(400px,36%,520px)]'} max-[1100px]:w-auto max-[1100px]:flex-1 max-[1100px]:border-l-0`,
       list: 'max-[1100px]:hidden',
     };
     case 'overlay': return {

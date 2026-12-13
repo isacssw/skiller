@@ -85,7 +85,8 @@ export const progress = (r: Pick<CheckRunView, 'results'>): string =>
 /** The Skills list's Check cell: the last score, its change, or that it runs; "" with no check. */
 export function checkCell(c: CheckSummary | undefined, deep: 'untested' | 'pass' | 'fail' | 'stale' = 'untested'): { text: string; delta: ReturnType<typeof delta>; label: string } {
   // No fire score but a "Does it do the job?" result: the cell says that, so Checked never counts a blank row.
-  const deepCell = deep === 'untested' ? null : { text: `job ${deep}`, delta: null, label: `does the job: ${deep}` };
+  // Read as "job done", like "4/6 right": the thing, then its verdict.
+  const deepCell = deep === 'untested' ? null : { text: `job ${deep === 'pass' ? 'done' : deep === 'fail' ? 'failed' : 'stale'}`, delta: null, label: `does the job: ${deep}` };
   if (!c) return deepCell ?? { text: '', delta: null, label: 'not checked' };
   if (c.running && !c.last) return { text: 'checking…', delta: null, label: 'checking' };
   if (!c.last) return deepCell ?? { text: '', delta: null, label: 'not checked' };

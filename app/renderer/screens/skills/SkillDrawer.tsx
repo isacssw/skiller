@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Agent, Copy, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, EditorApp, EditProposalView, FileChange, InstallRow, Plan, SkillDetail, SkillEvidence, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, Dialog, DrawerClose, MarkdownDocument, PlanOps, PlanWarnings, Popover, Segmented, SkillMarkdown, SkillsTouch, StateMark, useDrawerFocus, Eyebrow, Input, Select, Tabs, Tile, cx, diffLines, errorText, runNow, tilde, day, when, type DiffLine, type PlanRequest } from '../../ui/index.ts';
+import { Button, Dialog, DrawerClose, MarkdownDocument, PlanOps, PlanWarnings, Popover, Segmented, Skeleton, SkillMarkdown, SkillsTouch, StateMark, useDrawerFocus, Eyebrow, Input, Select, Tabs, Tile, cx, diffLines, errorText, runNow, tilde, day, when, type DiffLine, type PlanRequest } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { CheckTab } from './CheckTab.tsx';
 import { WorkTest } from '../../ui/WorkTest.tsx';
@@ -50,6 +50,10 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
   const [proposalOpen, setProposalOpen] = useState(false);
   // Fix it, asked from Tests (`fixRun`) or from the work test's result here: CheckTab opens the one fix dialog.
   const [fixAsk, setFixAsk] = useState<{ runId: string } | undefined>(fixRun ? { runId: fixRun } : undefined);
+  // An agent at work in the Test tab (a check, a draft, a run): the tab carries a spirit dot while you look elsewhere.
+  const [checkLive, setCheckLive] = useState(false);
+  const [workLive, setWorkLive] = useState(false);
+  const testLive = checkLive || workLive;
   const onProposal = useCallback((status: EditProposalView['status']) => setProposalOpen((wide) => drawerWide(wide, status)), []);
   // Only the first read of a skill picks its tab.
   const opened = useRef<string>(undefined);
@@ -72,19 +76,23 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
 
   return (
     <aside ref={drawer} tabIndex={-1} className={cx(drawerLayout(layout, proposalOpen).aside, 'outline-none bg-panel')} data-layout={layout} aria-label="Skill detail" data-wide={proposalOpen || undefined}>
-      <div className="drag h-10 shrink-0" />
-      <div className="space-y-4 px-6 pb-8">
+      {/* The header stays in view while the body scrolls: name, description and source, its actions, and the tabs. */}
+      <header className="sticky top-0 z-20 shrink-0 bg-panel px-6" data-testid="drawer-header">
+        <div className="drag h-10" />
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             {/* Where it lives, only when that tells you something: plain "Private" with no team is every skill. */}
             {builtIn || onTeamSkill || detail?.imported || detail?.managed || paired ? (
-              <div className="text-xs text-grave" data-testid="drawer-scope">{builtIn ? <StateMark state="tool">{`came with ${AGENT_LABEL[builtIn]} · read-only`}</StateMark> : onTeamSkill ? 'Team' : detail?.imported ? 'Private · from GitHub' : detail?.managed ? 'Private · installed by Skiller' : 'Private'}</div>
+              <div className="mb-0.5 text-xs text-grave" data-testid="drawer-scope">{builtIn ? <StateMark state="tool">{`came with ${AGENT_LABEL[builtIn]} · read-only`}</StateMark> : onTeamSkill ? 'Team' : detail?.imported ? 'Private · from GitHub' : detail?.managed ? 'Private · installed by Skiller' : 'Private'}</div>
             ) : null}
-            <h2 className="text-lg font-semibold">{skill?.name ?? name}</h2>
-            {/* Its first sentence; the whole description is on hover, and in SKILL.md under Content. */}
-            <p className="selectable mt-1 text-sm text-fog" title={skill?.description ?? detail?.description} data-testid="drawer-description">{blurb(skill?.description ?? detail?.description ?? '', 160)}</p>
+            <h2 className="truncate text-[15px] leading-[22px] font-semibold tracking-tight text-bone">{skill?.name ?? name}</h2>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+              {/* Its first sentence; the whole description is on hover, and in SKILL.md under Content. */}
+              <p className="selectable min-w-0 text-[13px] leading-5 text-fog" title={skill?.description ?? detail?.description} data-testid="drawer-description">{blurb(skill?.description ?? detail?.description ?? '', 160)}</p>
+              {builtIn ? null : <SourceChip skill={skill} detail={detail} home={home} />}
+            </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="-mr-1 flex shrink-0 items-center gap-1">
             {detail && detail.installs.length > 0 ? (
               <Popover summary={<><span aria-hidden>⋯</span><span className="sr-only">Skill actions</span></>} label="Skill actions" summaryClassName="size-7 justify-center rounded-lg text-fog hover:bg-ink hover:text-bone">
                 <Button className="whitespace-nowrap" size="sm" tone="quiet-danger" onClick={(e) => {
@@ -96,11 +104,15 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
             <DrawerClose onClose={onClose} full={layout === 'page'} />
           </div>
         </div>
+        <Tabs label="Skill tabs" className="mt-4" value={tab} tabs={(builtIn ? TABS.filter((t) => t.id !== 'check') : TABS).map((t) => (t.id === 'check' && testLive ? { ...t, live: true } : t))} onChange={chooseTab} />
+      </header>
+      <div className="space-y-5 px-6 pt-5 pb-10">
         {builtIn ? (
           <Tile className="space-y-1 text-xs" role="region" aria-label="Built-in skill">
             <p className="text-fog">{AGENT_LABEL[builtIn]} ships this skill{skill?.copies.some((c) => c.installs.some((i) => i.kind === 'synced')) ? ' (synced from claude.ai)' : ''}. Read-only.</p>
           </Tile>
-        ) : <SourceTile skill={skill} detail={detail} home={home} />}
+        ) : null}
+        {skill?.staleLock ? <div className="border-l-4 border-handle pl-2 text-xs text-bone">The installer lock says {skill.staleLock.lockedSource}, but {skill.staleLock.reason}.</div> : null}
         {paired && !onTeamSkill && !builtIn ? (
           <div className="flex items-center gap-3" data-testid="share-row">
             <Button size="sm" tone="handle" disabled={off !== null} title={off ?? undefined} onClick={() => setSharing(true)}>Share with {team.status.state === 'unpaired' ? 'the team' : team.status.team}</Button>
@@ -110,16 +122,15 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
         {shared ? <p role="status" className="text-sm font-medium text-bone">{shared}</p> : null}
         {canResolveDrift ? <Button size="sm" tone="handle" onClick={() => setDialog('drift')}>Resolve drift…</Button> : null}
         {detail?.clash && !detail.clash.kept ? <Button size="sm" tone="handle" onClick={() => setDialog('clash')}>Resolve same name…</Button> : null}
-        <Tabs label="Skill tabs" value={tab} tabs={builtIn ? TABS.filter((t) => t.id !== 'check') : TABS} onChange={chooseTab} />
         {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
         <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
-          {tab === 'content' && !detail && !error ? <p className="text-xs text-grave" data-testid="content-loading">Reading SKILL.md…</p> : null}
+          {tab === 'content' && !detail && !error ? <div role="status" aria-label="Reading SKILL.md" data-testid="content-loading" className="space-y-4"><Skeleton className="w-28" /><Skeleton lines={6} /></div> : null}
           {tab === 'content' && unreadable ? <p className="text-xs text-fog" data-testid="content-unreadable">{unreadable}</p> : null}
           {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} initialEdit={initialEdit ?? false} evidence={evidence} onTest={() => chooseTab('check')} onPlan={onPlan} onChanged={() => { reload(); onChanged(); }} /> : null}
           {testOpened && !builtIn ? (
             <div className="space-y-6" hidden={tab !== 'check'}>
-              <CheckTab name={name} editable={editable} fixRun={fixAsk} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
-              <WorkTest name={name} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} onFix={editable && !proposalOpen ? (runId) => setFixAsk({ runId }) : undefined} revision={skill?.copies[0]?.hash ?? ''} />
+              <CheckTab name={name} editable={editable} fixRun={fixAsk} onLive={setCheckLive} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
+              <WorkTest name={name} onLive={setWorkLive} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} onFix={editable && !proposalOpen ? (runId) => setFixAsk({ runId }) : undefined} revision={skill?.copies[0]?.hash ?? ''} />
             </div>
           ) : null}
           {tab === 'installs' ? <InstallsTab detail={detail} skill={skill} home={home} onPlan={onPlan} onApplied={(a) => onApplied(a)} onResolve={setDialog} onChanged={() => { reload(); onChanged(); }} /> : null}
@@ -134,10 +145,10 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
 }
 
 /**
- * Where the skill comes from, as one quiet line ("example/stack"), its path, commit and copy on hover. No source
- * known: no line at all (Skills' "without a source" filter lists those). A stale installer lock still says so.
+ * Where the skill comes from, as a quiet chip on the description line ("example/stack"), its path, commit and copy on
+ * hover. No source known: no chip at all (Skills' "without a source" filter lists those).
  */
-function SourceTile({ skill, detail, home }: { skill: Skill | undefined; detail: SkillDetail | undefined; home: string }) {
+function SourceChip({ skill, detail, home }: { skill: Skill | undefined; detail: SkillDetail | undefined; home: string }) {
   const p = detail?.provenance;
   const fromHub = p?.kind === 'github' ? p : undefined;
   const known = detail?.managed || detail?.owned
@@ -148,15 +159,10 @@ function SourceTile({ skill, detail, home }: { skill: Skill | undefined; detail:
     : skill?.source
       ? { label: repoOf(skill.source.url ?? ''), more: [skill.source.skillPath, skill.source.commit ? `at ${skill.source.commit.slice(0, 10)}` : null, `recorded by ${skill.source.recordedBy}`] }
       : null;
-  if (!known && !skill?.staleLock) return null;
+  if (!known?.label) return null;
   return (
-    <div className="space-y-2 text-xs" data-testid="drawer-source">
-      {known ? (
-        <p className="selectable truncate text-grave" title={known.more.filter(Boolean).join(' · ') || undefined}>
-          <span className="font-medium text-fog">{known.label}</span>
-        </p>
-      ) : null}
-      {skill?.staleLock ? <div className="border-l-4 border-handle pl-2 text-bone">The installer lock says {skill.staleLock.lockedSource}, but {skill.staleLock.reason}.</div> : null}
+    <div className="min-w-0 text-xs" data-testid="drawer-source">
+      <p className="selectable max-w-64 truncate rounded-full border border-line px-2 py-px leading-[18px] font-medium text-fog" title={known.more.filter(Boolean).join(' · ') || undefined}>{known.label}</p>
     </div>
   );
 }
