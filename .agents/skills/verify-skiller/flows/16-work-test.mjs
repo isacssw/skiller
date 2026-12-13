@@ -52,12 +52,21 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await work.getByTestId('work-edit').click();
-  await work.getByLabel('Task 1 done when').fill('The answer names three risks, each with a question that tests it.');
+  const doneField = work.getByLabel('Task 1 done when');
+  await assert.visible(doneField, 'Edit turns the tasks into fields');
+  const changed = 'The answer names three risks, each with a question that tests it.';
+  await doneField.fill(changed);
   await assert.visible(work.getByTestId('work-save'), 'an edit offers Save');
+  await page.waitForFunction(() => document.querySelector('[data-testid="work-run"]')?.hasAttribute('disabled'), null, { timeout: 5000 });
   assert.ok(await work.getByTestId('work-run').isDisabled(), 'Run waits while the edit is not saved');
   assert.equal(await work.getByTestId('work-run').getAttribute('title'), 'Save your edits first.', 'and says why');
+  await work.getByTestId('work-run').hover();
+  await say('Run is off until you Save. Its hover says: "Save your edits first."', 3200);
   await work.getByTestId('work-save').click();
   await assert.hidden(work.getByTestId('work-save'), 'saved');
+  await assert.visible(work.locator('[data-task]').first().locator('[data-field="done"]').getByText(changed), 'the saved task reads the new "Done when"');
+  await page.waitForFunction(() => !document.querySelector('[data-testid="work-run"]')?.hasAttribute('disabled'), null, { timeout: 5000 });
+  await say('Saved: task 1 reads the new "Done when", and Run is on again.', 2600);
 
   await step();
   await work.getByTestId('work-chat-link').click();
@@ -70,6 +79,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const asked = 'What should I cut if the launch slipped a week?';
   for (let end = Date.now() + 30000; Date.now() < end && (await title3.innerText().catch(() => '')) !== asked;) await new Promise((r) => setTimeout(r, 300));
   assert.equal(await title3.innerText(), asked, 'the agent rewrites the last task as a real prompt');
+  await assert.visible(chat.getByText(/Worked for/), 'the answer is in');
+  await say(`Answered: task 3 now asks "${asked}"`, 3500);
   await shot('chat');
   await chat.getByRole('button', { name: 'Hide the chat' }).click();
 

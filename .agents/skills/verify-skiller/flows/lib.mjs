@@ -114,7 +114,8 @@ const screenText = (page) => page.evaluate(() => {
   return parts.join('\n').replace(overlay?.innerText ?? '\u0000', '');
 }).catch(() => '');
 
-const isLocator = (v) => v && typeof v === 'object' && v.constructor?.name === 'Locator';
+// Playwright's bundled build names the class `_Locator`: match both, or no action is paced (no ring, no hold).
+const isLocator = (v) => v && typeof v === 'object' && /^_?Locator$/.test(v.constructor?.name ?? '');
 
 /** The page (or a locator) with every action paced: ring the target, hold, act, hold. Locators it returns are paced too. */
 function paced(target, page, hooks) {
