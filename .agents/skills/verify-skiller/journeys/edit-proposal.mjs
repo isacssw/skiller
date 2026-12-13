@@ -33,7 +33,11 @@ export default async ({ page, assert, shot, run }) => {
   await assert.visible(panel.getByTestId('proposal-clock'), 'while the agent works: a clock');
   assert.ok(/^.+ is working · \d+:\d\d$/.test(await panel.getByTestId('proposal-clock').innerText()), 'one line: who is working, and for how long', await panel.getByTestId('proposal-clock').innerText());
   await assert.visible(panel.getByTestId('proposal-working').locator('[data-working]'), 'said the way every agent at work is (Working)');
-  const width = async () => (await detail.boundingBox())?.width ?? 0;
+  // The drawer eases to its new width (180 ms): read it once it has settled.
+  const width = async () => {
+    await page.waitForFunction(() => document.querySelector('aside[aria-label="Skill detail"]')?.getAnimations().every((x) => x.playState !== 'running') ?? true, null, { timeout: 5000 });
+    return (await detail.boundingBox())?.width ?? 0;
+  };
   const wide = await width();
   assert.ok(wide > 600, `the drawer widens while the proposal is open (${Math.round(wide)} px)`);
   assert.equal(await panel.getByTestId('proposal-milestones').count(), 0, 'no milestones trail');
