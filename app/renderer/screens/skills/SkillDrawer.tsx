@@ -151,7 +151,7 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
           {testOpened && !builtIn ? (
             <div className="space-y-6" hidden={tab !== 'check'}>
               <CheckTab name={name} editable={editable} quiet={workFocus} fixRun={fixAsk} onLive={setCheckLive} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
-              <WorkTest name={name} onLive={setWorkLive} onFocus={setWorkFocus} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} onFix={editable && !proposalOpen ? (runId) => setFixAsk({ runId }) : undefined} revision={skill?.copies[0]?.hash ?? ''} />
+              <WorkTest name={name} onLive={setWorkLive} onFocus={setWorkFocus} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} onFix={editable && !proposalOpen ? (runId) => setFixAsk({ runId }) : undefined} calm={proposalOpen} revision={skill?.copies[0]?.hash ?? ''} />
             </div>
           ) : null}
           {tab === 'installs' ? <InstallsTab detail={detail} skill={skill} home={home} onPlan={onPlan} onApplied={(a) => onApplied(a)} onResolve={setDialog} onChanged={() => { reload(); onChanged(); }} /> : null}
@@ -228,7 +228,7 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
     <div className="space-y-5">
       {detail?.clash ? (
         <Tile className="space-y-2 border-line-strong text-xs" role="region" aria-label="Same name">
-          <Eyebrow className="mb-0">Same name ×2{detail.clash.kept ? ' · kept' : ''}</Eyebrow>
+          <Eyebrow className="mb-0">Duplicate name{detail.clash.kept ? ' · kept' : ''}</Eyebrow>
           <p className="text-fog">Two different skills named {detail.name}. An agent that loads both sees two.</p>
           {detail.clash.kept ? <p className="text-fog">You chose to keep both.</p> : <Button tone="primary" onClick={() => onResolve('clash')}>Resolve…</Button>}
         </Tile>

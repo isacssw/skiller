@@ -64,6 +64,9 @@ export default async ({ page, assert, shot, run, log }) => {
   await fix.getByRole('button', { name: 'Propose a fix' }).click();
   const panel = check.getByTestId('edit-proposal');
   await page.waitForFunction(() => document.querySelector('[data-testid="edit-proposal"]')?.getAttribute('data-status') === 'ready', null, { timeout: 60000 });
+  assert.equal(await check.locator('li[data-prompt]').count(), 2, 'while the edit waits, only the two misses it answers stay under it');
+  assert.equal(await check.getByTestId('check-rerun').count(), 0, 'and Re-check waits until it is applied or discarded');
+  assert.equal(await detail.locator('button.bg-bone').count(), 1, 'Review the edit is the one primary in the drawer');
   await panel.getByRole('button', { name: 'Review the edit' }).click();
   const review = page.getByRole('dialog', { name: "Review the agent's edit" });
   await page.waitForFunction(() => !document.querySelector('[data-testid="approve-apply"]')?.hasAttribute('disabled'), null, { timeout: 10000 });

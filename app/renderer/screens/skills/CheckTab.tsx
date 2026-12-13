@@ -37,6 +37,8 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   useEffect(() => { if (fixRun) setFix({ runId: fixRun.runId }); }, [fixRun]);
   const fixRunId = fixRun?.runId;
   const [proposal, setProposal] = useState<EditProposalView>();
+  const [proposalStatus, setProposalStatus] = useState<EditProposalView['status']>();
+  const statusChanged = useCallback((status: EditProposalView['status']) => { setProposalStatus(status); onProposal(status); }, [onProposal]);
   const [busy, setBusy] = useState(false);
   // A new score can offer another fix while the previous edit still offers Undo.
   const [checkedAfter, setCheckedAfter] = useState<number | null>(null);
@@ -122,6 +124,9 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   const cap = `≤ $${view.limits.spendUsd}`;
   // What the check does, on the heading's hover: the cap is on Test it's.
   const about = `Each request goes to ${view.agent ?? 'your agent'} in a sandbox with only this skill (or your others too). ✓ when it uses the skill for a request it's for, or leaves it alone for one that isn't. It tests the pick, not the answer.`;
+  // An edit on its way or waiting for review: Review the edit is the one next step. Only the misses it answers stay,
+  // right under it, every row shut; Re-check and the prompt options wait until it is applied or discarded.
+  const editWaits = !!proposal && (proposalStatus === undefined || proposalStatus === 'drafting' || proposalStatus === 'ready');
   const folded = quiet && !unfolded && !live && !proposal && !editing && !fix && !busy;
 
   if (folded) {
@@ -217,7 +222,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
           revision={revision}
           retest={busy || running || drafting ? 'busy' : 'ready'}
           onRun={onRun}
-          onStatus={onProposal}
+          onStatus={statusChanged}
           onApplied={(a) => {
             onApplied(a, a.failed === 0);
             if (a.failed) return;
@@ -225,7 +230,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
             test();
           }}
           onUndo={(id) => { setCheckedAfter(null); onUndo(id); }}
-          onGone={() => { setProposal(undefined); onProposal('discarded'); }}
+          onGone={() => { setProposal(undefined); setProposalStatus(undefined); onProposal('discarded'); }}
         />
       ) : null}
 
@@ -235,7 +240,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
       ) : view.prompts.length > 0 ? (
         <div className="space-y-3">
           {[true, false].map((should) => {
-            const list = view.prompts.filter((p) => p.should === should);
+            const list = view.prompts.filter((p) => p.should === should && (!editWaits || resultOf(p)?.right === false));
             if (list.length === 0) return null;
             const count = shown && !running ? groupScore(shown, should) : null;
             // Left alone every time: nothing to read, so one row ("Left it alone 3/3 ✓") that opens to the list.
@@ -246,7 +251,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
                   {list.map((p) => {
                     const r = resultOf(p);
                     const o = r ? outcome(r) : null;
-                    const expanded = open === p.id && r !== undefined && r.events.length > 0;
+                    const expanded = !editWaits && open === p.id && r !== undefined && r.events.length > 0;
                     const c = compareOf(p);
                     // A judgment of an earlier version says so: it isn't evidence about the skill as it is now.
                     const mark = c?.edited && c.pick ? { word: 'earlier version', tone: 'quiet' as const } : pickWord(c?.pick ?? null);
@@ -273,7 +278,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
                             ) : null}
                           </Transcript>
                         ) : null}
-                        {c && (comparing === p.id || c.status === 'running') ? (
+                        {c && !editWaits && (comparing === p.id || c.status === 'running') ? (
                           <Compare name={name} compare={c} busy={busy} limits={view.limits} onPick={(x) => pick(p.id, x)} onAgain={() => compare(p.id)} onCancel={cancel} />
                         ) : null}
                       </li>
@@ -305,7 +310,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
 
       {error ? <p role="alert" className="text-xs font-medium text-blood-hot">{error}</p> : null}
 
-      {view.prompts.length > 0 && !editing && !running && !drafting ? (
+      {view.prompts.length > 0 && !editing && !running && !drafting && !editWaits ? (
         <div className="space-y-2">
           {view.blocked ? <Blocked text={view.blocked} onAgentSettings={onAgentSettings} /> : null}
           <div className="flex flex-wrap items-center gap-2">
