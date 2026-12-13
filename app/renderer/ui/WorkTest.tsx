@@ -229,8 +229,8 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocu
             {view.latest?.edited && !view.running ? <span className="text-xs text-bone" data-testid="work-edited">Edited since. Run again</span> : null}
             <Button tone="ghost" disabled={busy || off !== null} title={off ?? `The same tasks with ${name} left out`} onClick={() => start(true)} data-testid="work-run-without">Without the skill</Button>
             {chat ? null : (
-              <Button tone="ghost" className="ml-auto w-8 px-0" aria-label="Ask the agent" title="Ask the agent" aria-expanded={false} onClick={() => setChat(true)} data-testid="work-chat-link">
-                <ChatIcon name="agent" size={14} />
+              <Button tone="ghost" className="ml-auto w-8 shrink-0 px-0!" aria-label="Ask the agent" title="Ask the agent" aria-expanded={false} onClick={() => setChat(true)} data-testid="work-chat-link">
+                <ChatIcon name="agent" size={14} className="shrink-0" />
               </Button>
             )}
           </div>
