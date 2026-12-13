@@ -187,8 +187,8 @@ export default async ({ page, assert, shot, run, log }) => {
         await page.getByRole('region', { name: 'History' }).locator('[data-history^="job:"] [data-row-open]').first().click();
         await page.getByTestId('result-line').waitFor();
         await snap('07-result');
-        // A try's transcript opens like the app's drawers: beside the result when there is room, the whole view with
-        // ← Back under 1100 px. Either way the tasks keep their room and nothing scrolls sideways.
+        // A try's transcript opens like the app's drawers: beside the result when there is room, the whole view under
+        // 1100 px. It closes with ✕ or Esc at every width: the breadcrumb is the one way back, so no second ← Back.
         const result = page.getByRole('region', { name: 'Test result' });
         await result.locator('[data-task] button[title]').first().click();
         const transcript = page.getByRole('complementary', { name: 'Transcript' });
@@ -197,7 +197,8 @@ export default async ({ page, assert, shot, run, log }) => {
         const narrow = w < 1100;
         if (narrow) {
           await assert.hidden(result, `at ${size} the transcript is the whole view, the result behind it`);
-          await assert.visible(transcript.getByRole('button', { name: '← Back' }), `with ← Back at ${size}`);
+          await assert.visible(transcript.getByRole('button', { name: 'Close transcript' }), `with ✕ at ${size}`);
+          assert.equal(await transcript.getByRole('button', { name: '← Back' }).count(), 0, `and no second ← Back beside the breadcrumb at ${size}`);
         } else {
           await assert.visible(result, `at ${size} the transcript opens beside the result`);
           const crowd = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Test result"] [data-task]')].filter((row) => {
@@ -208,7 +209,7 @@ export default async ({ page, assert, shot, run, log }) => {
           assert.equal(crowd, 0, `at ${size} no task title runs into its tries beside the transcript`);
         }
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.body.scrollWidth > innerWidth), false, `at ${size} the page never scrolls sideways with the transcript open`);
-        await (narrow ? transcript.getByRole('button', { name: '← Back' }) : transcript.getByRole('button', { name: 'Close transcript' })).click();
+        await transcript.getByRole('button', { name: 'Close transcript' }).click();
         await assert.hidden(transcript, `the transcript closes at ${size}`);
         await assert.visible(result, 'back on the result');
       });

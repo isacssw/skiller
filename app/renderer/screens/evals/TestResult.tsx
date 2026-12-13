@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { RunView, ScoreView, TrialView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, DrawerClose, InfoTip, LiveDot, PageHeader, Skeleton, Working, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus, ChatIcon, ChatLog, ToolRow, WorkingLine, timeline } from '../../ui/index.ts';
-import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, failuresFirst, fixOff, clock, fixWanted, gradeLabel, labelSide, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskLine, taskWhyLine, tasksDone, testSkill, triesDone, vsLastRun, type ScoreChip } from './evals.logic.ts';
+import { Button, InfoTip, Icon, LiveDot, PageHeader, Skeleton, Working, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus, ChatIcon, ChatLog, ToolRow, WorkingLine, timeline } from '../../ui/index.ts';
+import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, failuresFirst, fixOff, clock, fixWanted, gradeLabel, labelSide, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskLine, taskMeta, taskWhyLine, tasksDone, testSkill, vsLastRun, type ScoreChip } from './evals.logic.ts';
 import { usePoll } from './usePoll.ts';
 
 const TONE = { bone: 'text-bone', blood: 'text-blood-hot', fog: 'text-fog', grave: 'text-grave' } as const;
@@ -60,13 +60,15 @@ export function TestResult({ runId, initialTrial, onRun, onSkill }: {
     // Clipped: the transcript slides in from 8 px right, and Chromium keeps that as overflow after the slide ends.
     <div className="flex h-full overflow-hidden">
       <section className={cx('min-w-0 flex-1 overflow-auto pb-12', picked && behindDrawer)} aria-label="Test result" data-without={without || undefined}>
+        {/* One centred column, capped near 880 px: the actions end where the tasks end, never far right over empty space. */}
+        <div className="mx-auto w-full max-w-[944px]">
         <PageHeader title={skill ?? m.suite.title} wrap summary={<p className="mt-1 text-xs text-grave" data-testid="result-subtitle">{resultSubtitle(m, day)}</p>}>
           {going ? <Button tone="handle" onClick={cancel} disabled={cancelling}>{cancelling ? 'Cancelling…' : 'Cancel'}</Button> : null}
           {notDone && skill && onSkill && fixBlock === null ? <Button tone="primary" onClick={() => onSkill(skill, { fixRun: runId })} data-testid="result-fix">Fix it</Button> : null}
           {notDone && skill && fixBlock ? <span className="text-xs text-grave" data-testid="result-fix-off">Can't fix here <InfoTip label="Why Fix it is off">{fixBlock}</InfoTip></span> : null}
           {skill && onSkill ? <Button tone="ghost" onClick={() => onSkill(skill)}>Open {skill}</Button> : null}
         </PageHeader>
-        <div className="max-w-4xl space-y-6 px-8">
+        <div className="space-y-6 px-8">
           <Verdict run={run} going={going} />
           {failed ? <p role="alert" className="text-sm font-medium text-blood-hot">{failed}</p> : null}
           {run.note ? <p className="text-[13px] text-fog" role="note" data-testid="run-note">{run.note}</p> : null}
@@ -75,6 +77,7 @@ export function TestResult({ runId, initialTrial, onRun, onSkill }: {
             <p className="text-xs text-grave" data-testid="run-changed">Changed since last run: {run.compare.changed.map((c) => c.skill).join(', ')}</p>
           ) : null}
           {run.target ? <ScoreOverTime target={run.target} runId={runId} going={going} onRun={onRun} /> : null}
+        </div>
         </div>
       </section>
       {picked ? <Transcript key={`${picked.task}--${picked.attempt}`} runId={runId} task={picked.task} title={run.grid.find((r) => r.task === picked.task)?.title || picked.task} attempt={picked.attempt} criteria={run.criteria} onClose={() => setPicked(undefined)} /> : null}
@@ -96,11 +99,11 @@ function Verdict({ run, going }: { run: RunView; going: boolean }) {
   if (going) {
     return (
       <div className="flex flex-wrap items-end gap-x-5 gap-y-2" data-testid="result-line">
-        <p className="text-[44px] leading-none font-semibold tracking-[-0.03em] text-grave tabular-nums" aria-hidden>{done.done}<span className="text-line-strong">/</span>{done.of}</p>
+        {/* How far it got, said once: tasks done so far, the tries behind it on the attribute a drive reads. */}
+        <p className="text-[44px] leading-none font-semibold tracking-[-0.03em] text-grave tabular-nums" data-testid="result-progress"
+          data-tries={run.counts.completed + run.counts.infraErrors} aria-label={`${done.done} of ${done.of} done`}>{done.done}<span className="text-line-strong">/</span>{done.of}</p>
         <p className="flex flex-wrap items-center gap-x-2 pb-1 text-[13px] text-fog tabular-nums">
           <Working className="text-[13px]"><span data-testid="result-status">{runStatusWord(run.status, run.partial)}</span></Working>
-          <span aria-hidden className="text-grave">·</span>
-          <span data-testid="result-progress">{triesDone(run)}</span>
           <span aria-hidden className="text-grave">·</span>
           <span className="text-grave" aria-label="Elapsed" data-testid="result-clock">{clock(elapsed)}</span>
         </p>
@@ -146,8 +149,18 @@ function Verdict({ run, going }: { run: RunView; going: boolean }) {
   );
 }
 
-/** Each task, not done first: one mark, its title, why it failed (or how its tries went), and its tries as chips that open the transcript. */
+/**
+ * Each task, not done first: one mark, its title, one quiet meta line (time · cost · Done when 3/4, or why it failed),
+ * and a › to its transcript. A running task says Working and its clock; several tries show as chips that open each one.
+ */
 function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; attempt: number } | undefined; onPick: (p: { task: string; attempt: number }) => void }) {
+  const going = runGoing(run.status);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!going) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [going]);
   return (
     <section role="region" aria-label="Tasks">
       <h2 className="sr-only">Tasks</h2>
@@ -155,41 +168,69 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
         {failuresFirst(run.grid).map((row) => {
           const ok = taskDone(row.cells);
           const ran = row.cells.some((c) => c.outcome === 'pass' || c.outcome === 'fail');
-          const live = row.cells.some((c) => c.outcome === 'running');
+          const runningCell = row.cells.find((c) => c.outcome === 'running');
           const why = !ok && ran ? taskWhyLine(row.why) : null;
+          const meta = taskMeta(row.cells);
           const first = rowTrial(row);
           const mark = ok ? { glyph: '✓', cls: 'text-bone' } : ran ? { glyph: '✗', cls: 'text-blood-hot' } : null;
-          // One try: the title opens it and the mark says how it went, so it needs no chip of its own, and a passed
-          // task no "1/1 try passed" under it. The row carries the try's outcome instead.
+          // One try: the whole row opens it, and the mark says how it went. Several: each try is a chip of its own.
           const only = row.cells.length === 1 ? row.cells[0] : undefined;
+          const status = runningCell
+            ? <span className="text-fog">Working{runningCell.startedAt ? <span className="text-grave"> · {clock((now - Date.parse(runningCell.startedAt)) / 1000)}</span> : null}</span>
+            : meta ?? (ran ? null : taskLine(row.cells));
+          const lines = (
+            <>
+              <span className="block text-[13px] leading-5 font-medium break-words text-bone">{row.title}</span>
+              {why ? <span className="mt-0.5 block max-w-xl text-xs text-blood-hot" data-testid="task-why">{why}</span> : null}
+              {status ? <span className="mt-0.5 block text-xs text-grave tabular-nums" data-testid="task-meta">{status}</span> : null}
+            </>
+          );
+          const markEl = (
+            <span aria-hidden className={cx('grid h-5 w-4 shrink-0 place-items-center text-[15px] font-semibold', mark?.cls)}>
+              {mark ? <span key={mark.glyph} className="rise-in">{mark.glyph}</span> : runningCell ? <LiveDot /> : <span className="size-1.5 rounded-full border border-line-strong" />}
+            </span>
+          );
+          const selected = picked?.task === row.task;
           return (
-            <li key={row.task} className="flex items-start gap-3 px-4 py-3" data-task={row.task} data-done={ok}
+            <li key={row.task} className="group/task" data-task={row.task} data-done={ok}
               data-cell={only ? `${row.task}--${only.attempt}` : undefined} data-outcome={only?.outcome}>
-              <span aria-hidden className={cx('grid h-5 w-4 shrink-0 place-items-center text-[15px] font-semibold', mark?.cls)}>
-                {mark ? <span key={mark.glyph} className="rise-in">{mark.glyph}</span> : live ? <LiveDot /> : <span className="size-1.5 rounded-full border border-line-strong" />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <button type="button" disabled={first === null} onClick={() => { if (first !== null) onPick({ task: row.task, attempt: first }); }}
-                  className="no-drag max-w-full rounded text-left text-[13px] leading-5 font-medium break-words text-bone hover:underline disabled:no-underline" title={row.task}>{row.title}</button>
-                {why ? <p className="mt-0.5 max-w-xl text-xs text-blood-hot" data-testid="task-why">{why}</p>
-                  : only && ok ? null : <p className="mt-0.5 text-xs text-grave tabular-nums">{taskLine(row.cells)}</p>}
-              </div>
-              {only ? null : <div className="flex shrink-0 flex-wrap justify-end gap-1" aria-label={`Tries of ${row.title}`}>
-                {row.cells.map((c) => {
-                  const cell = CELL[c.outcome];
-                  const selected = picked?.task === row.task && picked.attempt === c.attempt;
-                  return (
-                    <button key={c.attempt} type="button" aria-label={`${row.title}, try ${c.attempt}: ${cell.word}`} title={`Try ${c.attempt}: ${cell.word}`}
-                      data-cell={`${row.task}--${c.attempt}`} data-outcome={c.outcome} disabled={c.outcome === 'queued' || c.outcome === 'not-run'}
-                      onClick={() => onPick({ task: row.task, attempt: c.attempt })}
-                      className={cx('no-drag inline-flex h-6 min-w-6 items-center gap-1.5 rounded-full border px-2 text-[11px] font-medium tabular-nums transition-colors disabled:cursor-default',
-                        selected ? 'border-bone bg-ink-hot text-bone' : 'border-line text-fog enabled:hover:border-line-strong enabled:hover:text-bone')}>
-                      {c.outcome === 'running' ? <LiveDot className="size-1.5" /> : <span key={c.outcome} aria-hidden className={cx('rise-in size-1.5 rounded-full', DOT[cell.tone])} />}
-                      {c.attempt}
+              {only ? (
+                <button type="button" disabled={first === null} aria-label={row.title} title={row.task} aria-current={selected || undefined}
+                  onClick={() => { if (first !== null) onPick({ task: row.task, attempt: first }); }}
+                  className={cx('no-drag flex w-full items-start gap-3 px-4 py-3 text-left transition-colors enabled:hover:bg-ink disabled:cursor-default', selected && 'bg-ink')}>
+                  {markEl}
+                  <span className="min-w-0 flex-1">{lines}</span>
+                  {first === null ? null : <span aria-hidden className="self-center text-[15px] text-grave transition-transform group-hover/task:translate-x-0.5 group-hover/task:text-bone">›</span>}
+                </button>
+              ) : (
+                <div className="flex items-start gap-3 px-4 py-3">
+                  {markEl}
+                  <div className="min-w-0 flex-1">
+                    <button type="button" disabled={first === null} onClick={() => { if (first !== null) onPick({ task: row.task, attempt: first }); }}
+                      className="no-drag max-w-full rounded text-left hover:underline disabled:no-underline" aria-label={row.title} title={row.task}>
+                      <span className="text-[13px] leading-5 font-medium break-words text-bone">{row.title}</span>
                     </button>
-                  );
-                })}
-              </div>}
+                    {why ? <p className="mt-0.5 max-w-xl text-xs text-blood-hot" data-testid="task-why">{why}</p> : null}
+                    {status ? <p className="mt-0.5 text-xs text-grave tabular-nums" data-testid="task-meta">{status}</p> : null}
+                  </div>
+                  <div className="flex shrink-0 flex-wrap justify-end gap-1" aria-label={`Tries of ${row.title}`}>
+                    {row.cells.map((c) => {
+                      const cell = CELL[c.outcome];
+                      const on = picked?.task === row.task && picked.attempt === c.attempt;
+                      return (
+                        <button key={c.attempt} type="button" aria-label={`${row.title}, try ${c.attempt}: ${cell.word}`} title={`Try ${c.attempt}: ${cell.word}`}
+                          data-cell={`${row.task}--${c.attempt}`} data-outcome={c.outcome} disabled={c.outcome === 'queued' || c.outcome === 'not-run'}
+                          onClick={() => onPick({ task: row.task, attempt: c.attempt })}
+                          className={cx('no-drag inline-flex h-6 min-w-6 items-center gap-1.5 rounded-full border px-2 text-[11px] font-medium tabular-nums transition-colors disabled:cursor-default',
+                            on ? 'border-bone bg-ink-hot text-bone' : 'border-line text-fog enabled:hover:border-line-strong enabled:hover:text-bone')}>
+                          {c.outcome === 'running' ? <LiveDot className="size-1.5" /> : <span key={c.outcome} aria-hidden className={cx('rise-in size-1.5 rounded-full', DOT[cell.tone])} />}
+                          {c.attempt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </li>
           );
         })}
@@ -288,7 +329,9 @@ function Transcript({ runId, task, title, attempt, criteria, onClose }: { runId:
         <div className="min-w-0">
           <h2 className="text-[15px] leading-[22px] font-semibold break-words">{title} · try {attempt}</h2>
         </div>
-        <DrawerClose onClose={onClose} label="Close transcript" />
+        {/* ✕ or Esc at every width: the breadcrumb is the one way back, so no second ← Back beside it. */}
+        <button type="button" onClick={onClose} aria-label="Close transcript" aria-keyshortcuts="Escape" title="Close (Esc)"
+          className="no-drag grid size-7 shrink-0 place-items-center rounded-lg text-grave hover:bg-ink hover:text-bone"><Icon name="close" /></button>
       </div>
       {error ? <p role="alert" className="px-6 text-sm font-medium text-blood-hot">{error}</p> : null}
       {t && line ? (

@@ -16,7 +16,7 @@ export const useCase = {
     'Click the second run\'s point: vs last run ▲ +1.',
   ],
   expected: [
-    'Tests reads "$2.70 spent on 9 runs"; each row names its skill and how many tries passed.',
+    'Tests reads "$2.70 spent on 9 runs"; each row names its skill and its tasks done.',
     '"vs last run" compares with the last comparable run: ▲ for more tasks done, ▼ for fewer.',
     'A change of tasks starts a new baseline instead of counting as a fall; a stopped run never counts as a pass.',
   ],
@@ -44,7 +44,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   // Newest first: run n is row 9 − n.
   const ids = (await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-history').slice(4)))).reverse();
   const row = (n) => history.locator(`[data-history="job:${ids[n - 1]}"]`);
-  await assert.visible(row(6).getByTestId('history-result').getByText('7/9 tries passed'), 'bald-mode\'s latest: 7/9 tries passed');
+  await assert.visible(row(6).getByTestId('history-result').getByText('2/3 done', { exact: true }), 'bald-mode\'s latest: 2/3 done');
   await assert.visible(row(5).getByTestId('history-result').getByText(/^Stopped · 4 of 9 tries ran$/), 'a stopped run says how much ran');
   await assert.visible(row(8).getByTestId('history-result').getByText('Errored'), 'an errored run says so');
   await assert.hidden(history.getByText(/Run #\d|\bv\d\b/), 'no run numbers or versions');

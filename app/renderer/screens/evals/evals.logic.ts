@@ -54,8 +54,8 @@ export const CHECK_LABEL: Record<CodeCheck, string> = {
 
 export { taskWhyLine } from '../../ui/work-test.logic.ts';
 
-/** The status glyphs: ✓ done, ✗ not done, ● live, ○ waiting or no result, ▲ ▼ = a move. */
-export type Mark = { glyph: '✓' | '✗' | '●' | '○' | '▲' | '▼' | '='; tone: 'bone' | 'blood' | 'fog' | 'grave' };
+/** The status glyphs: ✓ done, ✗ not done, ◐ some right, ● live, ○ waiting or no result, ▲ ▼ = a move. */
+export type Mark = { glyph: '✓' | '✗' | '◐' | '●' | '○' | '▲' | '▼' | '='; tone: 'bone' | 'blood' | 'fog' | 'grave' };
 
 /** A task is done in a run when more than half its tries that ran passed: the engine's rule for a task that flipped. */
 export const taskDone = (cells: { outcome: TrialOutcome | 'not-run' }[]): boolean => {
@@ -168,15 +168,15 @@ export function waitingDrafts(suites: EvalsView['suites']): { suiteId: string; s
 /** One line of history across skills: a "does the job" run, or a skill's latest "uses it" check. Newest first. */
 export type HistoryRow =
   | { kind: 'job'; key: string; runId: string; skill: string; title: string; result: string; mark: Mark; at: string; spendUsd: number | null; going: boolean; without: boolean }
-  | { kind: 'picks'; key: string; skill: string; result: string; mark: Mark; at: string; going: boolean };
+  | { kind: 'picks'; key: string; skill: string; result: string; mark: Mark; at: string; spendUsd: number | null; going: boolean };
 
-/** A run's row: its tries while it goes, else how it ended. A stopped or errored run is never a pass. */
-function jobResult(r: Pick<RunRow, 'status' | 'partial' | 'counts' | 'verdict'>): { result: string; mark: Mark } {
+/** A run's row: its tries while it goes, else tasks done ("3/3 done", as its result says). A stopped or errored run is never a pass. */
+function jobResult(r: Pick<RunRow, 'status' | 'partial' | 'counts' | 'tasks' | 'verdict'>): { result: string; mark: Mark } {
   const c = r.counts;
   if (runGoing(r.status)) return { result: `${c.completed + c.infraErrors} of ${c.scheduled} tries done`, mark: { glyph: '●', tone: 'fog' } };
   if (r.status === 'errored') return { result: 'Errored', mark: { glyph: '✗', tone: 'blood' } };
   if (r.status === 'interrupted') return { result: `Stopped · ${c.completed} of ${c.scheduled} tries ran`, mark: { glyph: '○', tone: 'grave' } };
-  const text = `${c.passed}/${c.completed} tries passed`;
+  const text = `${r.tasks.done}/${r.tasks.of} done`;
   if (r.verdict === 'pass') return { result: text, mark: { glyph: '✓', tone: 'bone' } };
   if (r.verdict === 'fail') return { result: text, mark: { glyph: '✗', tone: 'blood' } };
   return { result: r.partial ? `Partial · ${text}` : text, mark: { glyph: '○', tone: 'fog' } };
@@ -189,7 +189,11 @@ function picksResult(s: CheckSummary): { result: string; mark: Mark } | null {
   const base = `${s.last.right}/${s.last.total} right`;
   const move = s.before ? s.last.right - s.before.right : 0;
   const result = s.before && move ? `${base} · ${move > 0 ? `▲ +${move}` : `▼ −${-move}`}` : base;
-  return { result, mark: s.running ? { glyph: '●', tone: 'fog' } : s.last.right === s.last.total && !s.last.errors ? { glyph: '✓', tone: 'bone' } : { glyph: '○', tone: 'fog' } };
+  const mark: Mark = s.running ? { glyph: '●', tone: 'fog' }
+    : s.last.right === s.last.total && !s.last.errors ? { glyph: '✓', tone: 'bone' }
+    : s.last.right === 0 ? { glyph: '✗', tone: 'blood' }
+    : { glyph: '◐', tone: 'fog' };
+  return { result, mark };
 }
 
 /** Every test across skills, newest first: each "does the job" run and each skill's latest "uses it" check. */
@@ -201,21 +205,25 @@ export function historyRows(view: Pick<EvalsView, 'runs' | 'suites'>, checks: Ch
   });
   const picks: HistoryRow[] = checks.flatMap((s) => {
     const p = picksResult(s);
-    return p ? [{ kind: 'picks' as const, key: `picks:${s.skill}`, skill: s.skill, ...p, at: s.last?.at ?? new Date(0).toISOString(), going: s.running }] : [];
+    return p ? [{ kind: 'picks' as const, key: `picks:${s.skill}`, skill: s.skill, ...p, at: s.last?.at ?? new Date(0).toISOString(), spendUsd: s.last?.costUsd ?? null, going: s.running }] : [];
   });
   return [...jobs, ...picks].sort((a, b) => Number(b.going) - Number(a.going) || b.at.localeCompare(a.at));
 }
 
-/** The Tests place's summary: "1 running · 2 drafts waiting · $3.40 spent on 4 runs". Zero parts left out. */
+/**
+ * The Tests place's summary: "1 running · 2 drafts waiting · $3.40 spent on 4 runs". The spend counts every row the
+ * list shows, quick tests too; a finished row whose agent never said its cost is counted apart, never as $0.
+ */
 export function testsSummary(rows: HistoryRow[], drafts: number): string {
   const running = rows.filter((r) => r.going).length;
-  const jobs = rows.filter((r): r is Extract<HistoryRow, { kind: 'job' }> => r.kind === 'job');
-  const known = jobs.filter((r) => r.spendUsd !== null);
+  const known = rows.filter((r) => r.spendUsd !== null);
+  const unknown = rows.filter((r) => r.spendUsd === null && !r.going).length;
   const spent = known.reduce((sum, r) => sum + (r.spendUsd ?? 0), 0);
   return [
     ...(running ? [`${running} running`] : []),
     ...(drafts ? [`${drafts} draft${drafts === 1 ? '' : 's'} waiting`] : []),
     ...(known.length ? [`${money(spent)} spent on ${known.length} run${known.length === 1 ? '' : 's'}`] : []),
+    ...(unknown ? [`${unknown} cost unknown`] : []),
   ].join(' · ');
 }
 
@@ -269,3 +277,20 @@ export function clock(seconds: number): string {
 export const triesDone = (run: Pick<RunView, 'counts'>): string => `${run.counts.completed + run.counts.infraErrors} of ${run.counts.scheduled} tries done`;
 
 
+
+type MetaCell = { outcome: TrialOutcome | 'not-run'; seconds?: number | null | undefined; costUsd?: number | null | undefined; doneWhen?: number | 'unknown' | null | undefined };
+
+/**
+ * A finished task's one quiet line: time · cost · Done when 3/4 for one try, "2/3 tries passed · 2 min · $0.12" for
+ * several. Unknown cost is left out, never shown as $0. Null while it waits or runs: the row says that itself.
+ */
+export function taskMeta(cells: MetaCell[]): string | null {
+  const ran = cells.filter((c) => c.outcome === 'pass' || c.outcome === 'fail' || c.outcome === 'errored');
+  if (ran.length === 0 || cells.some((c) => c.outcome === 'running')) return null;
+  const seconds = ran.reduce<number | null>((n, c) => (typeof c.seconds === 'number' ? (n ?? 0) + c.seconds : n), null);
+  const costs = ran.map((c) => c.costUsd);
+  const cost = costs.every((c) => typeof c === 'number') ? costs.reduce<number>((n, c) => n + (c ?? 0), 0) : null;
+  const only = cells.length === 1 ? cells[0] : undefined;
+  const judge = only && typeof only.doneWhen === 'number' ? `Done when ${only.doneWhen}/4` : only?.doneWhen === 'unknown' ? 'Done when: can\'t tell' : null;
+  return [only ? null : taskLine(cells), seconds === null ? null : duration(seconds), cost === null ? null : money(cost), judge].filter(Boolean).join(' · ') || null;
+}

@@ -45,9 +45,10 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await assert.visible(cancel, 'Cancel is on the result while it runs');
   await shot('result-running');
   // Cancel once one try has finished, so the stopped run has something to keep.
+  // The result says how far it got once, as tasks done; the tries behind it are on data-tries.
   const progress = await eventually(async () => {
-    const t = (await result.getByTestId('result-progress').innerText().catch(() => '')).trim();
-    return /^[12] of 3 tries done/.test(t) ? t : null;
+    const t = await result.getByTestId('result-progress').getAttribute('data-tries').catch(() => null);
+    return t === '1' || t === '2' ? `${t} of 3 tries done` : null;
   }, { timeout: 60000, every: 200 });
   if (!progress) return assert.inconclusive('the run never showed a finished try while it was still going, so Cancel could not be driven mid-run');
   await cancel.click();
@@ -136,7 +137,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await openTests(page);
   await jobRows.first().waitFor();
   assert.equal(await jobRows.count(), 3, 'Tests lists the three runs');
-  await assert.visible(jobRows.first().getByTestId('history-result').getByText(/tries passed$/), 'the newest first, with tries passed');
+  await assert.visible(jobRows.first().getByTestId('history-result').getByText(/^\d\/3 done$/), 'the newest first, with tasks done, as its result says it');
   await assert.visible(page.getByTestId('tests-summary').getByText(/spent on 3 runs$/), 'the summary adds up what they spent');
   await shot('tests-history');
   await jobRows.first().locator('[data-row-open]').click();

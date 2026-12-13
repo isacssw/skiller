@@ -40,6 +40,16 @@ import { baselineWhy, combineEvidence, compareWith, criterionScores, scorePoint,
 import { checkReference, HARNESS_VERSION, runTrial, trialFolder, type TrialSkill } from './trial.ts';
 import { HERE, Here } from '../../lib/platform.ts';
 
+/** Tasks done of a run's tasks: a task counts when most of its tries that ran passed (as the result page counts it). */
+function taskCount(run: Pick<Run, 'manifest'>, trials: Pick<Trial, 'task' | 'outcome'>[]): { done: number; of: number } {
+  const tasks = [...new Set(run.manifest.scheduled.map((x) => x.task))];
+  const done = tasks.filter((task) => {
+    const ran = trials.filter((t) => t.task === task && (t.outcome === 'pass' || t.outcome === 'fail'));
+    return ran.length > 0 && ran.filter((t) => t.outcome === 'pass').length * 2 > ran.length;
+  }).length;
+  return { done, of: tasks.length };
+}
+
 export type EvalsContext = {
   home: string;
   /** Skiller's fixture repositories (`fixtures/` in the checkout and the app). */
@@ -454,10 +464,10 @@ export function createEvals(ctx: EvalsContext) {
   };
 
   /** Every finished run of a suite as a point with its trials, oldest first. Runs going now and runs where nothing finished are left out. */
-  const seriesOf = (suiteId: string): { point: ScorePoint; trials: Trial[]; agent: string }[] =>
+  const seriesOf = (suiteId: string): { point: ScorePoint; trials: Trial[]; agent: string; tasks: { done: number; of: number } }[] =>
     listRuns()
       .filter((r) => r.manifest.suite.id === suiteId && r.status !== 'running' && r.status !== 'queued' && r.status !== 'waiting')
-      .map((r) => { const trials = trialsOf(r); return { point: scorePoint(r, readSuite(home, suiteId, r.manifest.suite.version), trials), trials, agent: `${r.manifest.agent}${r.manifest.model ? ` · ${r.manifest.model}` : ''}` }; })
+      .map((r) => { const trials = trialsOf(r); return { point: scorePoint(r, readSuite(home, suiteId, r.manifest.suite.version), trials), trials, agent: `${r.manifest.agent}${r.manifest.model ? ` · ${r.manifest.model}` : ''}`, tasks: taskCount(r, trials) }; })
       .filter((e) => e.point.completion.ran + e.point.completion.errored > 0)
       .sort((a, b) => a.point.date.localeCompare(b.point.date) || a.point.number - b.point.number);
 
@@ -545,7 +555,7 @@ export function createEvals(ctx: EvalsContext) {
         return [skill, {
           suiteId: id, title: suite.target.title, targetKind: suite.target.kind, version: suite.version,
           state: suiteEvidence({ point: judged?.point ?? null, skill, current }),
-          point: judged?.point ?? null, agent: judged?.agent ?? null, tested: judged?.point.revisions[skill] ?? null, current,
+          point: judged?.point ?? null, tasks: judged?.tasks ?? null, agent: judged?.agent ?? null, tested: judged?.point.revisions[skill] ?? null, current,
         }];
       }));
       return [{ suite, series, bySkill }];
@@ -603,7 +613,7 @@ export function createEvals(ctx: EvalsContext) {
 
   const rowOf = (r: Run): RunRow => ({
     id: r.manifest.id, number: r.manifest.number, suite: r.manifest.suite.id, version: r.manifest.suite.version, status: r.status, partial: r.partial,
-    createdAt: r.manifest.createdAt, counts: r.counts, spendUsd: r.spendUsd, agent: r.manifest.agent, model: r.manifest.model, host: r.manifest.host === 'mac' ? 'This Mac' : 'Team server', without: r.manifest.without === true,
+    createdAt: r.manifest.createdAt, counts: r.counts, tasks: taskCount(r, trialsOf(r)), spendUsd: r.spendUsd, agent: r.manifest.agent, model: r.manifest.model, host: r.manifest.host === 'mac' ? 'This Mac' : 'Team server', without: r.manifest.without === true,
     // The verdict the run page gives, so a list row never reads ✗ for a run that passed its policy.
     ...verdictOf(r),
   });
@@ -710,7 +720,11 @@ export function createEvals(ctx: EvalsContext) {
       grid: tasks.map((task) => ({
         task,
         title: suite?.tasks.find((t) => t.id === task)?.title ?? task,
-        cells: run.manifest.scheduled.filter((s) => s.task === task).map((s) => ({ attempt: s.attempt, outcome: readTrial(run.manifest.id, task, s.attempt)?.outcome ?? (going ? 'queued' : 'not-run') })),
+        cells: run.manifest.scheduled.filter((s) => s.task === task).map((s) => {
+          const t = readTrial(run.manifest.id, task, s.attempt);
+          if (!t) return { attempt: s.attempt, outcome: going ? 'queued' : 'not-run' };
+          return { attempt: s.attempt, outcome: t.outcome, seconds: t.seconds, costUsd: t.costUsd, startedAt: t.startedAt, doneWhen: t.grades.find((g) => g.criterion === 'done-when')?.score ?? null };
+        }),
         ...((whys) => ({ why: whys[0] ?? null, more: whys.slice(1) }))(whysOf(suite, trials, task)),
       })),
       seconds: Math.round((Date.parse(going ? now().toISOString() : run.updatedAt) - Date.parse(run.manifest.createdAt)) / 1000),
@@ -891,13 +905,7 @@ export function createEvals(ctx: EvalsContext) {
   };
 
   /** Tasks done in a run: a task counts when most of its tries that ran passed (as the result page counts it). */
-  const tasksDone = (run: Run): number => {
-    const trials = trialsOf(run);
-    return [...new Set(run.manifest.scheduled.map((x) => x.task))].filter((task) => {
-      const ran = trials.filter((t) => t.task === task && (t.outcome === 'pass' || t.outcome === 'fail'));
-      return ran.length > 0 && ran.filter((t) => t.outcome === 'pass').length * 2 > ran.length;
-    }).length;
-  };
+  const tasksDone = (run: Run): number => taskCount(run, trialsOf(run)).done;
 
   /** One run as a work test's result; `runs` is every run of its suite, newest first. */
   const resultOf = (run: Run, runs: Run[], skill: string): WorkTestResult => {

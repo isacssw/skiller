@@ -89,10 +89,14 @@ export const progress = (r: Pick<CheckRunView, 'results'>): string =>
   `${r.results.filter((x) => x.state !== 'queued' && x.state !== 'running').length} of ${r.results.length}`;
 
 /** The Skills list's Check cell: the last score, its change, or that it runs; "" with no check. */
-export function checkCell(c: CheckSummary | undefined, deep: 'untested' | 'pass' | 'fail' | 'stale' = 'untested'): { text: string; delta: ReturnType<typeof delta>; label: string } {
-  // No fire score but a "Does it do the job?" result: the cell says that, so Checked never counts a blank row.
-  // Read as "job done", like "4/6 right": the thing, then its verdict.
-  const deepCell = deep === 'untested' ? null : { text: `job ${deep === 'pass' ? 'done' : deep === 'fail' ? 'failed' : 'stale'}`, delta: null, label: `does the job: ${deep}` };
+export function checkCell(c: CheckSummary | undefined, deep: 'untested' | 'pass' | 'fail' | 'stale' = 'untested', tasks: { done: number; of: number } | null = null): { text: string; delta: ReturnType<typeof delta>; label: string } {
+  // No quick test score but a work test result: the cell says it the way the result does, "3/3 done", so Checked
+  // never counts a blank row. One phrase per outcome everywhere: a work test "3/3 done", a quick test "4/6 right".
+  const deepCell = deep === 'untested' ? null : {
+    text: tasks ? `${tasks.done}/${tasks.of} done` : deep === 'pass' ? 'done' : 'not done',
+    delta: null,
+    label: `${tasks ? `${tasks.done}/${tasks.of} done` : deep === 'pass' ? 'done' : 'not done'}${deep === 'stale' ? ', edited since' : ''}`,
+  };
   if (!c) return deepCell ?? { text: '', delta: null, label: 'not checked' };
   if (c.running && !c.last) return { text: 'checking…', delta: null, label: 'checking' };
   if (!c.last) return deepCell ?? { text: '', delta: null, label: 'not checked' };
@@ -101,6 +105,10 @@ export function checkCell(c: CheckSummary | undefined, deep: 'untested' | 'pass'
   const d = delta(c.before, c.last);
   return { text: score(c.last), delta: d, label: `${score(c.last)} right${d ? `, ${d.text} from ${c.before ? score(c.before) : ''}` : ''}${c.edited ? ', edited since' : ''}` };
 }
+
+/** A work test's tasks done for the Check cell: the suite whose verdict the skill's state comes from. */
+export const evidenceTasks = (e: { state: string; suites: { state: string; tasks: { done: number; of: number } | null }[] } | undefined): { done: number; of: number } | null =>
+  (e?.suites.find((s) => s.state === e.state && s.tasks) ?? e?.suites.find((s) => s.tasks))?.tasks ?? null;
 
 /** Uses in the window, "30×"; "" for none (the row says quiet instead). */
 export const usesText = (n: number | undefined): string => (n ? `${n}×` : '');
