@@ -39,3 +39,7 @@ export { MarkdownDocument, SkillMarkdown } from './SkillMarkdown.tsx';
 export { StateMark, SkillsTouch } from './StateMark.tsx';
 export { KIND_WORDS, TOOL_KINDS, shownSkill, toolKindsOf } from './tool-skills.logic.ts';
 export { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, checkCell, compareSetup, hasScore, headline, delta, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText } from './check.logic.ts';
+export { ChatLog, AgentReply } from './chat/ChatLog.tsx';
+export { ToolRow, WorkingLine } from './chat/WorkLog.tsx';
+export { ChatIcon } from './chat/ChatIcon.tsx';
+export { timeline } from './chat/chat.logic.ts';

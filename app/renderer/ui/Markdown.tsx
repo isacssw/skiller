@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { cx } from './cx.ts';
 import { markdownBlocks, type Inline, type MdBlock } from './markdown.logic.ts';
 
@@ -8,7 +8,7 @@ const Spans = ({ spans }: { spans: Inline[] }) => (
     {spans.map((s, i) => s.kind === 'bold' ? <strong key={i} className="font-semibold text-bone">{s.text}</strong>
       : s.kind === 'italic' ? <em key={i}>{s.text}</em>
       : s.kind === 'strike' ? <s key={i}>{s.text}</s>
-      : s.kind === 'code' ? <code key={i} className="rounded bg-ink px-1 font-mono text-[0.92em] text-bone">{s.text}</code>
+      : s.kind === 'code' ? <code key={i} className="md-inline-code">{s.text}</code>
       : s.kind === 'link' ? <span key={i} title={s.href} data-href={s.href} className="text-bone underline decoration-line-strong underline-offset-2">{s.text}</span>
       : <Fragment key={i}>{s.text}</Fragment>)}
   </>
@@ -27,7 +27,7 @@ export function Blocks({ blocks, doc }: { blocks: MdBlock[]; doc?: boolean }) {
           if (!doc) return <p key={i} className="font-semibold text-bone"><Spans spans={b.text} /></p>;
           return <p key={i} data-heading={b.level} className={cx('font-semibold text-bone', HEADING[b.level - 1] ?? 'text-[13px] text-fog', b.level <= 2 ? 'pt-2' : 'pt-1')}><Spans spans={b.text} /></p>;
         }
-        if (b.kind === 'code') return <pre key={i} data-lang={b.lang} className={cx('overflow-x-auto rounded-lg font-mono whitespace-pre text-bone', doc ? 'border border-line bg-void px-3 py-2 text-[11px] leading-5' : 'bg-ink px-2 py-1 text-xs')}>{b.text}</pre>;
+        if (b.kind === 'code') return <CodeBlock key={i} text={b.text} lang={b.lang} />;
         if (b.kind === 'rule') return <hr key={i} className="border-line" />;
         if (b.kind === 'quote') return <blockquote key={i} className="space-y-2 border-l-2 border-line-strong pl-3 text-grave"><Blocks blocks={b.blocks} doc={doc} /></blockquote>;
         if (b.kind === 'table') {
@@ -58,6 +58,21 @@ export function Blocks({ blocks, doc }: { blocks: MdBlock[]; doc?: boolean }) {
         return <p key={i}>{b.lines.map((l, j) => <Fragment key={j}>{j ? (doc ? ' ' : <br />) : null}<Spans spans={l} /></Fragment>)}</p>;
       })}
     </>
+  );
+}
+
+/** A fenced block: mono 12/18 on the canvas, its language named, Copy on hover or focus. */
+function CodeBlock({ text, lang }: { text: string; lang?: string | undefined }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); }, () => {});
+  };
+  return (
+    <div className="md-code" data-lang={lang}>
+      {lang ? <span className="md-code-lang" aria-hidden>{lang}</span> : null}
+      <pre className="selectable">{text}</pre>
+      <button type="button" className="md-copy no-drag" onClick={copy} aria-label="Copy code" data-copied={copied || undefined}>{copied ? 'Copied' : 'Copy'}</button>
+    </div>
   );
 }
 
