@@ -1,7 +1,7 @@
 // "Does it do the job?" (level 2 of the Test tab) on the fixture home with the scripted agent: Test the work drafts
 // three tasks, each with "Done when"; an edit waits for Save; Run says its cap and is the approval; Running opens the
 // full-width result in Tests; the result comes back to the drawer; "Without the skill" is one opt-in click with its
-// own result; a draft resumes after a relaunch; and "Change them with the agent" opens the drafting chat, where a
+// own result; a draft resumes after a relaunch; and "Ask the agent" opens the drafting chat, where a
 // request rewrites the last task. No real agent, no network beyond loopback.
 import { openCheck, openTests } from './nav.mjs';
 
@@ -39,7 +39,7 @@ export default async ({ page, assert, shot, relaunch }) => {
   await page.mouse.move(0, 0);
   assert.equal(await work.getByTestId('work-run').getAttribute('title'), '≤ 10 min each · stops at $3 of agent spend', 'the cap is on Run\'s hover too');
   assert.equal(await work.getByTestId('work-run-without').innerText(), 'Without the skill', 'Without the skill is its own button, off until clicked');
-  await assert.visible(work.getByTestId('work-chat-link').getByText('Change them with the agent'), 'the chat sits behind a link');
+  await assert.visible(work.getByTestId('work-chat-link').getByText('Ask the agent', { exact: true }), 'the chat sits behind a link');
   await assert.hidden(work.getByTestId('work-chat'), 'and stays closed until clicked');
   await shot('work-drafted');
 
@@ -73,14 +73,14 @@ export default async ({ page, assert, shot, relaunch }) => {
   // --- The chat link: ask the agent to change the last task.
   await work.getByTestId('work-chat-link').click();
   const chat = work.getByTestId('work-chat');
-  await assert.visible(chat, 'Change them with the agent opens the drafting chat');
+  await assert.visible(chat, 'Ask the agent opens the drafting chat');
   await assert.visible(work.getByTestId('work-chat-link').getByText('Hide the chat'), 'and the link now hides it');
   await assert.visible(chat.getByText('Draft three tasks.'), 'the chat starts with the draft request, in plain words');
   const ask = 'Ask what I would cut if the launch slipped a week';
   await chat.getByLabel('Ask the agent to change the tasks').fill(ask);
   await chat.getByRole('button', { name: 'Ask', exact: true }).click();
   await assert.visible(chat.getByText(ask), 'the request shows as yours in the chat');
-  await eventuallyValue(work.locator('[data-task]').nth(2).locator('[data-field="title"]'), ask, assert, 'the agent rewrites the last task to the request');
+  await eventuallyValue(work.locator('[data-task]').nth(2).locator('[data-field="prompt"]'), ask, assert, 'the agent rewrites the last task to the request');
   assert.equal(await doneWhen(work, 1), edited, 'and keeps the others as they were');
   await shot('work-chat');
   await work.getByTestId('work-chat-link').click();

@@ -40,7 +40,8 @@ export function IconToggle<T extends string>({ label, value, options, onChange, 
 const VIEWS: { value: MdView; label: string; icon: IconName }[] = [{ value: 'rendered', label: 'Rendered', icon: 'eye' }, { value: 'raw', label: 'Raw', icon: 'code' }];
 
 /** The frontmatter as a small key/value card: name, description, then the rest in file order. */
-function FrontmatterCard({ fields }: { fields: Frontmatter }) {
+function FrontmatterCard({ fields: all, skip = [] }: { fields: Frontmatter; skip?: readonly string[] }) {
+  const fields = all.filter((f) => !skip.includes(f.key));
   if (fields.length === 0) return null;
   return (
     <dl data-testid="frontmatter" className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border border-line bg-ink px-3 py-2 text-xs">
@@ -55,11 +56,11 @@ function FrontmatterCard({ fields }: { fields: Frontmatter }) {
 }
 
 /** A SKILL.md rendered: the frontmatter card, then the Markdown body. Text only: no HTML from the file is rendered. */
-export function MarkdownDocument({ text, label, className }: { text: string; label?: string; className?: string }) {
+export function MarkdownDocument({ text, label, className, skip }: { text: string; label?: string; className?: string; skip?: readonly string[] }) {
   const doc = skillDocument(text);
   return (
     <div aria-label={label} data-view="rendered" className={cx('selectable space-y-3 overflow-auto rounded-xl border border-line p-3 text-[13px] leading-6 text-fog', className)}>
-      {doc.frontmatter ? <FrontmatterCard fields={doc.frontmatter} /> : null}
+      {doc.frontmatter ? <FrontmatterCard fields={doc.frontmatter} skip={skip} /> : null}
       <Blocks blocks={doc.blocks} doc />
     </div>
   );
@@ -69,7 +70,11 @@ export function MarkdownDocument({ text, label, className }: { text: string; lab
  * A whole SKILL.md with a Raw / Rendered toggle (Rendered first). `label` names the viewer (`SKILL.md` by default);
  * `header` sits left of the toggle; `className` sizes the box (a max height).
  */
-export function SkillMarkdown({ text, label = 'SKILL.md', header, className }: { text: string; label?: string; header?: ReactNode; className?: string }) {
+export function SkillMarkdown({ text, label = 'SKILL.md', header, className, skip }: {
+  text: string; label?: string; header?: ReactNode; className?: string;
+  /** Frontmatter keys the rendered card leaves out, because the page already shows them (the drawer's name and description). */
+  skip?: readonly string[];
+}) {
   const [mode, setMode] = useState<MdView>(view);
   const change = (v: MdView) => { keep(v); setMode(v); };
   return (
@@ -78,7 +83,7 @@ export function SkillMarkdown({ text, label = 'SKILL.md', header, className }: {
         {header}
         <IconToggle label="View" value={mode} options={VIEWS} onChange={change} className="ml-auto" />
       </div>
-      {mode === 'rendered' ? <MarkdownDocument text={text} label={label} className={className} /> : (
+      {mode === 'rendered' ? <MarkdownDocument text={text} label={label} className={className} {...(skip ? { skip } : {})} /> : (
         <pre aria-label={label} data-view="raw" className={cx('selectable overflow-auto rounded-xl border border-line p-3 font-mono text-[11px] leading-5 whitespace-pre-wrap text-fog', className)}>{text}</pre>
       )}
     </div>

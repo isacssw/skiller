@@ -55,7 +55,7 @@ export default async ({ page, assert, shot, log }) => {
   await detail.getByRole('tab', { name: 'Agents' }).click();
   await assert.visible(detail.getByTestId('drawer-source').getByText('example/stack', { exact: true }), 'architect source is the git remote, as owner/repo');
   assert.equal(await detail.getByTestId('copy').count(), 1, 'architect is one copy');
-  await assert.hidden(detail.getByText(/~\/\.claude\/skills\/architect/), 'the rows name each agent and how it loads it; the paths wait in Details');
+  assert.equal(await detail.getByTestId('install-row').filter({ hasText: '~/.claude/skills' }).count(), 0, 'the rows name each agent and how it loads it; the paths wait in Details');
   await detail.getByTestId('agents-details').locator('summary').click(); // one fold: paths, the copy, History
   await assert.visible(detail.getByTestId('copy').getByText(/^Changed /), 'Details says when the copy changed');
   await assert.visible(detail.getByTestId('agents-details').locator('[data-testid="history-empty"], [data-testid="history-entry"]').first(), 'and holds History');

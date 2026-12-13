@@ -38,7 +38,7 @@ export default async ({ page, assert, shot, run, log }) => {
   assert.equal(await check.getByTestId('check-score').innerText(), '4/6', 'one click drafts and scores the requests');
   assert.equal(await check.getByLabel('Should load it').getByRole('listitem').count(), 3, 'three requests should load it');
   assert.equal(await check.getByLabel("Shouldn't load it").getByRole('listitem').count(), 3, 'three requests should leave it alone');
-  assert.deepEqual(await check.getByTestId('check-group-score').allInnerTexts(), ['1/3', '3/3'], 'each list heads with its own count: used it 1 of 3, left it alone 3 of 3');
+  assert.equal((await check.getByTestId('check-group-score').allInnerTexts()).join(' '), '1/3 3/3', 'each list heads with its own count: used it 1 of 3, left it alone 3 of 3');
   assert.equal(await check.getByTestId('check-split').count(), 0, 'no sentence restating the counts');
   const runMeta = () => check.getByTestId('check-result').getAttribute('title');
   assert.ok(/^Scripted agent · alone · \$\d+\.\d\d$/.test(await runMeta()), 'and names the agent it ran on, alone, and the cost, on hover', await runMeta());

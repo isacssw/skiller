@@ -12,7 +12,7 @@ export const useCase = {
     'Open grill-me, its Test tab, and scroll to Does it do the job?',
     'Click Test the work: the agent drafts three tasks, each with "Done when".',
     'Change the first task\'s "Done when": Run waits until you Save.',
-    'Click Change them with the agent and ask it to rewrite the last task.',
+    'Click Ask the agent and ask it to rewrite the last task.',
     'Read Run 3 tasks · ≤ $3 and the cap under it: clicking Run is the approval. Click it.',
     'The result opens full width in Tests: 3/3 done. Click Open grill-me.',
     'Without the skill is opt-in: click it to run the same tasks without grill-me.',
@@ -66,7 +66,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const ask = 'Ask what I would cut if the launch slipped a week';
   await chat.getByLabel('Ask the agent to change the tasks').fill(ask);
   await chat.getByRole('button', { name: 'Ask', exact: true }).click();
-  const title3 = work.locator('[data-task]').nth(2).locator('[data-field="title"]');
+  const title3 = work.locator('[data-task]').nth(2).locator('[data-field="prompt"]');
   for (let end = Date.now() + 30000; Date.now() < end && (await title3.innerText().catch(() => '')) !== ask;) await new Promise((r) => setTimeout(r, 300));
   assert.equal(await title3.innerText(), ask, 'the agent rewrites the last task');
   await shot('chat');

@@ -13,6 +13,8 @@ import { shareOff } from './team.logic.ts';
 
 const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
 type Tab = 'content' | 'check' | 'installs';
+/** The drawer's header shows these: the rendered SKILL.md doesn't say them again (Raw keeps the file whole). */
+const DRAWER_SHOWS = ['name', 'description'] as const;
 const TABS: { id: Tab; label: string }[] = [{ id: 'content', label: 'Skill' }, { id: 'check', label: 'Test' }, { id: 'installs', label: 'Agents' }];
 
 type Props = {
@@ -582,7 +584,7 @@ function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged }
         </div>
       ) : (
         <div>
-          <SkillMarkdown text={detail.content} className="max-h-96" header={<Eyebrow className="mb-0">SKILL.md{detail.draft !== null ? ' (applied copy; the draft differs)' : ''}</Eyebrow>} />
+          <SkillMarkdown text={detail.content} className="max-h-96" skip={DRAWER_SHOWS} header={<Eyebrow className="mb-0">SKILL.md{detail.draft !== null ? ' (applied copy; the draft differs)' : ''}</Eyebrow>} />
         </div>
       )}
       {/* SKILL.md alone needs no list: it is on screen. More files show as one line. */}

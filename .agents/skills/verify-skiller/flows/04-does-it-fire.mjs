@@ -52,7 +52,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   assert.equal(await check.getByTestId('check-score').innerText(), '4/6', '4/6');
-  assert.deepEqual(await check.getByTestId('check-group-score').allInnerTexts(), ['1/3', '3/3'], 'each list heads with its count');
+  assert.equal((await check.getByTestId('check-group-score').allInnerTexts()).join(' '), '1/3 3/3', 'each list heads with its count');
   await check.locator('li[data-outcome="fired"] button').first().click();
   await assert.visible(check.getByTestId('check-transcript').getByText('Loaded architect').first(), 'the transcript shows the load');
   await say('Two prompts it should have loaded architect for: missed.');

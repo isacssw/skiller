@@ -141,7 +141,7 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive }: {
       {tasks.length > 0 ? (
         <div className="space-y-2">
           <div className="flex min-h-7 items-center gap-2">
-            <h4 className="text-xs font-medium text-grave">Tasks</h4>
+            <h4 className="text-xs font-medium text-grave">Tasks <span className="font-normal">· → done when</span></h4>
             {/* Edit: the three tasks become fields; Save keeps them, Cancel puts them back. */}
             {editing ? (
               <span className="ml-auto flex gap-2">
@@ -152,7 +152,7 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive }: {
           </div>
           <ol className="space-y-3" aria-label="Tasks">
             {tasks.map((t, i) => (
-              // A card per task: its title, the request, and "Done when" set apart below a hairline.
+              // A card per task: the request, and "Done when" set apart below a hairline.
               <li key={t.id} className="rise-in rounded-xl border border-line bg-panel px-4 pt-3 pb-3.5 transition-colors duration-150 focus-within:border-line-strong" data-task={t.id}>
                 <div className="flex items-start gap-2.5">
                   <span aria-hidden className={cx('w-4 shrink-0 text-xs font-medium tabular-nums text-grave', editing ? 'mt-1.5' : 'mt-0.5')}>{i + 1}</span>
@@ -163,10 +163,9 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive }: {
                       <TextArea aria-label={`Task ${i + 1} prompt`} className={cx(SOFT, 'block min-h-10 w-full resize-none! leading-5 field-sizing-content')} rows={2} value={t.prompt} disabled={!ready} onChange={(e) => change(i, { prompt: e.target.value })} />
                     </div>
                   ) : (
-                    <div className="selectable min-w-0 flex-1 space-y-1 text-[13px] leading-5 break-words">
-                      <p className="font-semibold text-bone" data-field="title">{t.title}</p>
-                      <p className="whitespace-pre-wrap text-fog" data-field="prompt">{t.prompt}</p>
-                    </div>
+                    // Read, a task is what the agent is asked and how it is judged; its short title (the name results
+                    // use) is on hover and in Edit.
+                    <p className="selectable min-w-0 flex-1 text-[13px] leading-5 whitespace-pre-wrap break-words text-bone" title={t.title} aria-label={`${t.title}: ${t.prompt}`} data-title={t.title} data-field="prompt">{t.prompt}</p>
                   )}
                 </div>
                 <div className="mt-2 flex items-start gap-2.5 border-t border-line pt-2.5">
@@ -177,10 +176,10 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive }: {
                       <TextArea aria-label={`Task ${i + 1} done when`} className={cx(SOFT, 'block w-full resize-none! leading-5 field-sizing-content')} rows={1} value={t.doneWhen} disabled={!ready} onChange={(e) => change(i, { doneWhen: e.target.value })} />
                     </label>
                   ) : (
-                    <div className="selectable min-w-0 flex-1 text-[13px] leading-5 break-words">
-                      <span className="block text-xs font-medium text-grave">Done when</span>
-                      <p className="whitespace-pre-wrap text-fog" data-field="done">{t.doneWhen}</p>
-                    </div>
+                    // "Done when" is said once, in the heading: each card marks it with an arrow.
+                    <p className="selectable flex min-w-0 flex-1 gap-1.5 text-[13px] leading-5 break-words text-fog">
+                      <span aria-hidden className="text-grave">→</span><span className="sr-only">Done when: </span><span className="whitespace-pre-wrap" data-field="done">{t.doneWhen}</span>
+                    </p>
                   )}
                 </div>
                 {sharedWhere ? null : <p className="mt-1.5 pl-[26px] text-xs text-grave">{whereLine(t)}</p>}
@@ -201,7 +200,7 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive }: {
             {view.latest?.edited && !view.running ? <span className="text-xs text-bone" data-testid="work-edited">Edited since. Run again</span> : null}
             <Button tone="ghost" disabled={busy || off !== null} title={off ?? `The same tasks with ${name} left out`} onClick={() => start(true)} data-testid="work-run-without">Without the skill</Button>
             <button type="button" className="no-drag ml-auto text-xs text-grave underline-offset-2 hover:text-bone hover:underline" aria-expanded={chat} onClick={() => setChat(!chat)} data-testid="work-chat-link">
-              {chat ? 'Hide the chat' : 'Change them with the agent'}
+              {chat ? 'Hide the chat' : 'Ask the agent'}
             </button>
           </div>
           {view.blocked ? <p className="text-xs text-fog" data-testid="work-blocked">{view.blocked}</p> : null}
