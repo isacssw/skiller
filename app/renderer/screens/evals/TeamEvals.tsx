@@ -33,7 +33,7 @@ export function TeamEvals({ team, local, onTeam }: { team: TeamView; local: Eval
       {view && view.suites.length ? (
         <ul className="space-y-1.5" aria-label="Team suites">
           {view.suites.map((s) => (
-            <li key={s.id} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2 text-sm" data-testid="team-suite" data-suite={s.id}>
+            <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line bg-void/40 px-3 py-2 text-[13px]" data-testid="team-suite" data-suite={s.id}>
               <span className="font-medium text-bone">{s.title}</span>
               <span className="text-fog">{s.lastRun ? `last run ${when(s.lastRun.createdAt)}: ${s.lastRun.counts.passed} of ${s.lastRun.counts.completed} passed` : 'never run'}</span>
               <Badge tone={s.status === 'approved' ? 'handle' : 'outline'}>{s.status.toUpperCase()}</Badge>
@@ -52,13 +52,13 @@ export function TeamEvals({ team, local, onTeam }: { team: TeamView; local: Eval
       ) : null}
       {view && view.runs.length ? (
         <table className="w-full text-sm" aria-label="Team runs">
-          <thead><tr className="border-b border-line text-left text-[11px] font-medium text-grave">
+          <thead><tr className="border-b border-line text-left text-xs font-medium text-grave">
             <th className="py-2 pr-4">When</th><th className="px-4 py-2">Test</th><th className="px-4 py-2">Status</th><th className="px-4 py-2">Trials</th><th className="px-4 py-2">By</th>
           </tr></thead>
           <tbody>
             {view.runs.map((r) => (
-              <tr key={r.id} className={cx('cursor-pointer border-b border-line last:border-0 hover:bg-ink', runId === r.id && 'bg-ink')} onClick={() => setRunId(r.id)} data-testid="team-run">
-                <td className="py-2 pr-4 font-medium text-bone">{when(r.createdAt)}</td>
+              <tr key={r.id} className={cx('cursor-pointer border-b border-line transition-colors last:border-0 hover:bg-ink', runId === r.id && 'bg-ink')} onClick={() => setRunId(r.id)} data-testid="team-run">
+                <td className="py-2 pr-4 font-medium whitespace-nowrap text-bone tabular-nums">{when(r.createdAt)}</td>
                 <td className="px-4 py-2 text-fog">{r.suite}</td>
                 <td className="px-4 py-2 font-medium text-bone">{runStatusWord(r.status, r.partial)}</td>
                 <td className="px-4 py-2 text-fog">{runCounts(r.counts)}</td>
@@ -83,7 +83,7 @@ function TeamRun({ runId, team, onDone }: { runId: string; team: string; onDone:
   if (error) return <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p>;
   if (!r) return <p className="text-sm text-fog">Reading the run…</p>;
   return (
-    <div className="rounded-xl border border-line p-3 text-sm" data-testid="team-run-detail" data-status={r.status}>
+    <div className="rise-in rounded-xl border border-line bg-void/40 p-4 text-[13px]" data-testid="team-run-detail" data-status={r.status}>
       <div className="font-medium text-bone">{r.manifest.suite.title} · {when(r.manifest.createdAt)} · {runStatusWord(r.status, r.partial)} · {runCounts(r.counts)}</div>
       <div className="text-xs text-fog" data-testid="team-run-where">Ran on {team} · {r.manifest.agent}{r.manifest.model ? ` · ${r.manifest.model}` : ''}</div>
       <ul className="mt-2 space-y-1 font-mono text-xs">

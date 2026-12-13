@@ -77,25 +77,25 @@ export function Onboarding({ start, scan, overview, error, loading, onRescan, on
         </div>
       </header>
       <p className="sr-only" aria-live="polite">{stepAnnouncement(step)}</p>
-      <main className="relative min-h-0 flex-1 overflow-auto">
-        <div className={cx('mx-auto w-full max-w-[560px] px-8', step === 'skills' ? 'pt-[11vh]' : 'pt-[6vh]')}>
+      {/* The step scrolls on its own; its action sits right under it and stays in view on a short window. */}
+      <main className={cx('relative mx-auto flex min-h-0 w-full max-w-[560px] flex-1 flex-col', step === 'skills' ? 'pt-[11vh]' : 'pt-[6vh]')}>
+        <div className="-mx-2 min-h-0 shrink overflow-y-auto px-10 pb-1" data-testid="tour-step">
           <div key={step} className="tour-rise">
             <PrimarySlot.Provider value={setPrimary}><HeadingRef.Provider value={heading}>{body()}</HeadingRef.Provider></PrimarySlot.Provider>
           </div>
-          {/* The action sits under what it acts on; on a short window it stays in view, pinned to the foot while the step scrolls. */}
-          <footer className={cx('sticky bottom-0 z-10 -mx-8 mt-6 flex items-center bg-linear-to-t from-void from-60% to-transparent px-8 pt-6 pb-8', back || primary?.cancel ? 'justify-between' : 'justify-center')}>
-            {primary?.cancel ? <Button tone="ghost" className="-ml-3 border-transparent" onClick={primary.cancel.run} data-testid={primary.cancel.testid}>Cancel</Button>
-              : back ? <Button tone="ghost" className="-ml-3 border-transparent" onClick={() => go(back)}>Back</Button> : null}
-            <div className="flex items-center gap-2">
-              {primary?.later ? <Button tone="ghost" className="border-transparent" onClick={primary.later}>Later</Button> : null}
-              {primary ? (
-                <Button tone="primary" className="h-9 px-4" onClick={primary.run} disabled={primary.disabled} data-testid="tour-primary">
-                  {primary.label}<kbd aria-hidden className="ml-1 font-sans text-[11px] text-void/50">↵</kbd>
-                </Button>
-              ) : null}
-            </div>
-          </footer>
         </div>
+        <footer className={cx('flex shrink-0 items-center px-8 pt-6 pb-8', back || primary?.cancel ? 'justify-between' : 'justify-center')}>
+          {primary?.cancel ? <Button tone="ghost" className="-ml-3 border-transparent" onClick={primary.cancel.run} data-testid={primary.cancel.testid}>Cancel</Button>
+            : back ? <Button tone="ghost" className="-ml-3 border-transparent" onClick={() => go(back)}>Back</Button> : null}
+          <div className="flex items-center gap-2">
+            {primary?.later ? <Button tone="ghost" className="border-transparent" onClick={primary.later}>Later</Button> : null}
+            {primary ? (
+              <Button tone="primary" className="h-9 px-4" onClick={primary.run} disabled={primary.disabled} data-testid="tour-primary">
+                {primary.label}<kbd aria-hidden className="ml-1 font-sans text-[11px] text-void/50">↵</kbd>
+              </Button>
+            ) : null}
+          </div>
+        </footer>
       </main>
     </div>
   );

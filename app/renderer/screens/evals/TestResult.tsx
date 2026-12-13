@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { RunView, ScoreView, TrialView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import { Badge, Button, DrawerClose, Eyebrow, InfoTip, LiveDot, PageHeader, Skeleton, Working, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus } from '../../ui/index.ts';
-import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, eventBadge, failuresFirst, fixOff, fixWanted, goingLine, gradeLabel, labelSide, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskLine, taskWhyLine, tasksDone, testSkill, vsLastRun, type ScoreChip } from './evals.logic.ts';
+import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, eventBadge, failuresFirst, fixOff, clock, fixWanted, gradeLabel, labelSide, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskLine, taskWhyLine, tasksDone, testSkill, triesDone, vsLastRun, type ScoreChip } from './evals.logic.ts';
 import { usePoll } from './usePoll.ts';
 
 const TONE = { bone: 'text-bone', blood: 'text-blood-hot', fog: 'text-fog', grave: 'text-grave' } as const;
@@ -84,6 +84,14 @@ export function TestResult({ runId, initialTrial, onRun, onSkill }: {
 /** The verdict as the hero: "2/3 done" large with one pass or fail mark, then vs last run, spend and time. While it runs, the agent at work and how far it got. */
 function Verdict({ run, going }: { run: RunView; going: boolean }) {
   const done = tasksDone(run.grid);
+  // The clock ticks every second between polls, from when the run started; never behind what the run itself says.
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    if (!going) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [going]);
+  const elapsed = Math.max(run.seconds, now === null ? 0 : (now - Date.parse(run.manifest.createdAt)) / 1000);
   if (going) {
     return (
       <div className="flex flex-wrap items-end gap-x-5 gap-y-2" data-testid="result-line">
@@ -91,7 +99,9 @@ function Verdict({ run, going }: { run: RunView; going: boolean }) {
         <p className="flex flex-wrap items-center gap-x-2 pb-1 text-[13px] text-fog tabular-nums">
           <Working className="text-[13px]"><span data-testid="result-status">{runStatusWord(run.status, run.partial)}</span></Working>
           <span aria-hidden className="text-grave">·</span>
-          <span data-testid="result-progress">{goingLine(run)}</span>
+          <span data-testid="result-progress">{triesDone(run)}</span>
+          <span aria-hidden className="text-grave">·</span>
+          <span className="text-grave" aria-label="Elapsed" data-testid="result-clock">{clock(elapsed)}</span>
         </p>
       </div>
     );

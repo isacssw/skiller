@@ -229,7 +229,7 @@ function AgentCard({ home }: { home: (path: string) => string }) {
           <p className="mt-2 text-xs text-grave">{view.t3.installed ? 'T3 Code drafts.' : 'T3 Code is not installed here.'} Trials need an agent Skiller can sandbox, so they run on {view.trialAgent ?? `an agent on ${WORDS.here}`}.</p>
         ) : (
           <div className="mt-3 space-y-3">
-            <Select aria-label="Agent" value={agent} onChange={(e) => pick(e.target.value)} className="w-full max-w-xs">
+            <Select aria-label="Agent" value={agent} onChange={(e) => pick(e.target.value)} >
               {view.agents.map((a) => <option key={a.id} value={a.id}>{a.name}{a.installed ? '' : ' (not installed)'}</option>)}
             </Select>
             <ul className="divide-y divide-line rounded-lg border border-line text-xs" aria-label={`Agents on ${WORDS.here}`}>

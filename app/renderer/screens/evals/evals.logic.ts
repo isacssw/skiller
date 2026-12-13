@@ -263,8 +263,16 @@ export function taskLine(cells: { outcome: TrialOutcome | 'not-run' }[]): string
   return `${passed}/${ran} ${ran === 1 ? 'try' : 'tries'} passed`;
 }
 
-/** The result's line while it runs: "3 of 9 tries done · 12s". */
-export function goingLine(run: Pick<RunView, 'counts' | 'seconds'>): string {
-  return `${run.counts.completed + run.counts.infraErrors} of ${run.counts.scheduled} tries done · ${duration(run.seconds)}`;
+/** Elapsed time on a running clock: "0:07", "1:05", "1:02:09". */
+export function clock(seconds: number): string {
+  const t = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const ss = String(t % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
+
+/** How far a running result got: "3 of 9 tries done". */
+export const triesDone = (run: Pick<RunView, 'counts'>): string => `${run.counts.completed + run.counts.infraErrors} of ${run.counts.scheduled} tries done`;
+
 
