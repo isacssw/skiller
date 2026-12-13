@@ -10,8 +10,10 @@ const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave' 
 const seen = new Map<string, CheckView>();
 const starting = new Map<string, AbortController>();
 
-export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgentSettings, revision, fixRun, onRun }: {
+export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgentSettings, revision, fixRun, onRun, onLive }: {
   name: string;
+  /** Whether an agent is at work here (drafting, a run, a compare): the drawer marks the tab. */
+  onLive?: ((live: boolean) => void) | undefined;
   editable: boolean;
   /** Asks for Fix it on a run (a level 2 result, here or from Tests): a new object each time it is asked. */
   fixRun?: { runId: string } | undefined;
@@ -41,6 +43,8 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   const [comparing, setComparing] = useState<string | null>(null);
 
   const live = view?.drafting?.status === 'drafting' || view?.latest?.status === 'running' || (view?.compares.some((c) => c.status === 'running') ?? false);
+  useEffect(() => { onLive?.(live); }, [live, onLive]);
+  useEffect(() => () => onLive?.(false), [onLive]);
   const read = useCallback(() => { api.check(name).then((v) => { setView(v); setError(undefined); }, (e: unknown) => setError(errorText(e))); }, [api, name, setView]);
   useEffect(read, [read, revision]);
   // A new score, or a run starting: tell the Skills list, so its row matches this tab at once.
@@ -121,18 +125,21 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
       </div>
 
       {view.last && !running ? (
-        <div data-testid="check-result" title={runMeta(view.last)}>
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            {d && view.before ? <span className="text-2xl font-semibold tabular-nums text-grave" data-testid="check-before">{score(view.before)} →</span> : null}
-            <span className={cx('font-semibold tabular-nums', headline(view.last).complete ? 'text-4xl text-bone' : 'text-2xl text-blood-hot')} data-testid="check-score">{headline(view.last).text}</span>
-            {headline(view.last).complete ? <span className="text-sm text-fog">right</span> : null}
+        // The score is the hero: the number first and large, then the split in a sentence, then when and what it cost.
+        <div key={view.last.id} className="rise-in rounded-xl border border-line bg-void/40 px-4 py-4" data-testid="check-result" title={runMeta(view.last)}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="flex items-baseline gap-x-2.5">
+              {d && view.before ? <span className="text-2xl leading-none font-semibold tracking-tight tabular-nums text-grave" data-testid="check-before">{score(view.before)} →</span> : null}
+              <span className={cx('leading-none font-semibold tracking-tight tabular-nums', headline(view.last).complete ? 'text-[40px] text-bone' : 'text-2xl text-blood-hot')} data-testid="check-score">{headline(view.last).text}</span>
+              {headline(view.last).complete ? <span className="text-[13px] text-fog">right</span> : null}
+            </div>
             {d && view.before ? (
-              <span className={cx('text-sm font-semibold', d.tone === 'up' ? 'text-bone' : d.tone === 'down' ? 'text-blood-hot' : 'text-fog')} data-testid="check-delta" data-tone={d.tone}>vs last run {d.text}</span>
+              <span className={cx('rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums', d.tone === 'up' ? 'border-line-strong text-bone' : d.tone === 'down' ? 'border-blood/40 bg-blood-soft text-blood-hot' : 'border-line text-fog')} data-testid="check-delta" data-tone={d.tone}>vs last run {d.text}</span>
             ) : null}
             {canFix && !drafting ? <Button className="ml-auto" tone={editing ? 'handle' : 'primary'} disabled={busy} onClick={() => setFix({})} data-testid="check-improve">Fix it</Button> : null}
           </div>
-          <p className="mt-1 text-sm text-fog" data-testid="check-split">{splitLine(view.last)}.</p>
-          <p className="mt-1 text-xs text-grave">{runMeta(view.last)}</p>
+          <p className="mt-3 text-[13px] leading-5 text-fog" data-testid="check-split">{splitLine(view.last)}.</p>
+          <p className="mt-1 text-xs text-grave tabular-nums">{runMeta(view.last)}</p>
           {view.agentChanged ? <p className="mt-2 text-xs text-fog" data-testid="check-agent-changed">New agent or setup: a fresh baseline.</p> : null}
           {view.edited ? <p className="mt-2 border-l-4 border-blood pl-2 text-xs text-bone" data-testid="check-edited">Edited since. Re-check.</p> : null}
           {view.promptsChanged && !view.edited ? <p className="mt-2 text-xs text-fog" data-testid="check-prompts-changed">Prompts changed since this score.</p> : null}
@@ -140,7 +147,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
       ) : null}
 
       {running && view.latest ? (
-        <div className="flex items-center gap-2" data-testid="check-running">
+        <div className="flex min-h-8 items-center gap-2" data-testid="check-running">
           <Working>Testing {name} · {progress(view.latest)}</Working>
           <Button size="sm" tone="ghost" className="ml-auto" onClick={cancel}>Cancel</Button>
         </div>
@@ -161,9 +168,17 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
       ) : null}
 
       {drafting ? (
-        <div className="flex items-center gap-2" data-testid="check-drafting">
-          <Working>{view.agent ?? 'Your agent'} is writing test requests…</Working>
-          <Button size="sm" tone="ghost" className="ml-auto" onClick={cancel}>Cancel</Button>
+        <div className="space-y-3" data-testid="check-drafting">
+          <div className="flex min-h-8 items-center gap-2">
+            <Working>{view.agent ?? 'Your agent'} is writing test requests…</Working>
+            <Button size="sm" tone="ghost" className="ml-auto" onClick={cancel}>Cancel</Button>
+          </div>
+          {/* The six requests on their way: rows the size of the ones that replace them. */}
+          {view.prompts.length === 0 ? (
+            <ul aria-hidden className="divide-y divide-line rounded-xl border border-line">
+              {[0, 1, 2].map((i) => <li key={i} className="flex items-center gap-3 px-3 py-2.5"><span className="size-5 shrink-0 rounded-full border border-line" /><Skeleton className={i === 1 ? 'w-1/2' : 'w-3/4'} /></li>)}
+            </ul>
+          ) : null}
         </div>
       ) : null}
 
@@ -200,8 +215,8 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
             if (list.length === 0) return null;
             return (
               <div key={String(should)}>
-                <div className="mb-1 text-[11px] font-medium text-grave">{should ? PROMPT_KIND.should : PROMPT_KIND.shouldNot}</div>
-                <ul className="divide-y divide-line rounded-xl border border-line" aria-label={should ? 'Should load it' : 'Shouldn\'t load it'}>
+                <div className="mb-1.5 text-xs font-medium text-grave">{should ? PROMPT_KIND.should : PROMPT_KIND.shouldNot}</div>
+                <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line" aria-label={should ? 'Should load it' : 'Shouldn\'t load it'}>
                   {list.map((p) => {
                     const r = resultOf(p);
                     const o = r ? outcome(r) : null;
@@ -214,11 +229,12 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
                     return (
                       <li key={p.id} data-prompt={p.id} data-outcome={r?.state ?? 'none'} data-right={r?.right === null || r === undefined ? undefined : String(r.right)}>
                         <div className="flex items-stretch">
-                          <button type="button" className="no-drag flex min-w-0 flex-1 items-start gap-3 px-3 py-2 text-left text-xs hover:bg-ink disabled:cursor-default disabled:hover:bg-transparent" disabled={!r || r.events.length === 0}
+                          <button type="button" className="no-drag flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5 text-left text-[13px] leading-5 transition-colors duration-150 hover:bg-ink disabled:cursor-default disabled:hover:bg-transparent" disabled={!r || r.events.length === 0}
                             aria-expanded={r && r.events.length > 0 ? open === p.id : undefined} onClick={() => setOpen(open === p.id ? null : p.id)}>
+                            <Mark outcome={o} running={r?.state === 'running'} />
                             <span className="selectable min-w-0 flex-1 text-bone">“{p.text}”</span>
-                            {mark ? <span className={cx('shrink-0 font-medium', TONE[mark.tone])} data-testid="prompt-pick">{mark.word} ·</span> : null}
-                            {o ? <span className={cx('shrink-0 font-medium tabular-nums', TONE[o.tone])} data-testid="prompt-outcome"><span aria-hidden className="mr-1">{o.glyph}</span>{o.word}</span> : null}
+                            {mark ? <span className={cx('shrink-0 text-xs leading-5 font-medium', TONE[mark.tone])} data-testid="prompt-pick">{mark.word} ·</span> : null}
+                            {o ? <span key={o.word} className={cx('rise-in shrink-0 text-xs leading-5 font-medium', TONE[o.tone])} data-testid="prompt-outcome">{o.word}</span> : null}
                           </button>
                         </div>
                         {expanded ? (
@@ -272,6 +288,15 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
 
     </div>
   );
+}
+
+/** A prompt's mark: a crisp ✓ or ✗ in a small ring, a live dot while it runs, an empty ring before it has run. */
+function Mark({ outcome: o, running }: { outcome: ReturnType<typeof outcome> | null; running: boolean }) {
+  const ring = 'grid size-5 shrink-0 place-items-center rounded-full border text-[11px] leading-none font-semibold';
+  if (running) return <span aria-hidden className={cx(ring, 'border-spirit/40')}><LiveDot /></span>;
+  if (!o) return <span aria-hidden className={cx(ring, 'border-line')} />;
+  const tone = o.tone === 'right' ? 'border-line-strong bg-ink-hot text-bone' : o.tone === 'wrong' ? 'border-blood/50 bg-blood-soft text-blood-hot' : 'border-line text-grave';
+  return <span aria-hidden key={o.glyph} className={cx(ring, tone, 'rise-in')}>{o.glyph}</span>;
 }
 
 function Blocked({ text, onAgentSettings }: { text: string; onAgentSettings: () => void }) {
@@ -352,7 +377,7 @@ function PromptEditor({ prompts, onChange, onSave, onCancel, busy }: {
     <form className="space-y-3" aria-label="Edit prompts" onSubmit={(e) => { e.preventDefault(); onSave(filled); }}>
       {[true, false].map((should) => (
         <div key={String(should)} className="space-y-1.5">
-          <div className="text-[11px] font-medium text-grave">{should ? PROMPT_KIND.should : PROMPT_KIND.shouldNot}</div>
+          <div className="text-xs font-medium text-grave">{should ? PROMPT_KIND.should : PROMPT_KIND.shouldNot}</div>
           {prompts.filter((p) => p.should === should).map((p, i) => (
             <Input key={p.id} aria-label={`${should ? 'Should load it' : 'Shouldn\'t'} ${i + 1}`} className="w-full" value={p.text} placeholder={should ? 'A request you typed that this skill is for' : 'A request that isn\'t its job'} onChange={(e) => set(p.id, e.target.value)} />
           ))}

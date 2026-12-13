@@ -57,7 +57,7 @@ test('Skills: the Used and Check cells, and the strip counts used, quiet and che
   assert.equal(usesText(30), '30×');
   assert.equal(usesText(0), '');
   assert.deepEqual(checkCell(undefined), { text: '', delta: null, label: 'not checked' });
-  assert.deepEqual(checkCell(undefined, 'pass'), { text: 'job pass', delta: null, label: 'does the job: pass' }, 'no quick test score: the level 2 result');
+  assert.deepEqual(checkCell(undefined, 'pass'), { text: 'job done', delta: null, label: 'does the job: pass' }, 'no quick test score: the level 2 result');
   const at = '';
   assert.equal(checkCell({ skill: 'a', last: { right: 6, total: 6, errors: 0, at }, before: { right: 4, total: 6 }, running: false, edited: false }).label, '6/6 right, ▲ +2 from 4/6');
   assert.equal(checkCell({ skill: 'a', last: null, before: null, running: true, edited: false }).text, 'checking…');

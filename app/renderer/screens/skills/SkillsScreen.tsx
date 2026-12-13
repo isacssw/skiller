@@ -3,7 +3,7 @@ import type { Agent, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, CheckSummary, LibrarySkill, SkillEvidence, TeamView, ToolSkillKind, UsageView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import type { SkillSelect, SkillsFocus } from '../../shell/nav.logic.ts';
-import { Badge, Button, Icon, InfoTip, Input, PageHeader, Segmented, Select, StateMark, Toggle, Working, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
+import { Badge, Button, Icon, InfoTip, Input, PageHeader, Segmented, Select, Skeleton, StateMark, Toggle, Working, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { SkillDrawer } from './SkillDrawer.tsx';
 import { syncButton } from './sync.logic.ts';
@@ -160,6 +160,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
   // Use and checks are your skills': a list of tool skills has neither column.
   const mine = visible.some(isYours) || extra.length > 0 || teamList.length > 0;
   const columns = { ...quiet, used: mine && ranked, check: mine };
+  // Nothing of yours yet: no search or filters to act on, just the one line and Add skill beside it.
+  const bare = counts.skills === 0 && kind === 'yours' && scope !== 'team' && !focus && extra.length === 0 && teamList.length === 0 && toolSkills.length === 0;
   const skill = scan.skills.find((s) => s.id === selected);
   const teamRow = team?.skills.find((r) => r.name === teamSelected);
   const drawerName = skill ? selected : notInstalled.some((l) => l.name === selected) ? selected : undefined;
@@ -189,11 +191,11 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
 
   return (
     <div className="relative flex h-full">
-      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', open && (drawerName ? drawerLayout(layout, false).list : behindDrawer))} aria-label="Skills">
+      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', LIST_WIDTH, open && (drawerName ? drawerLayout(layout, false).list : behindDrawer))} aria-label="Skills">
         <PageHeader
           title="Skills"
           summary={
-            <p className="mt-1 text-[13px] text-grave" data-testid="skill-summary">
+            <p className="mt-1 text-[13px] text-grave tabular-nums" data-testid="skill-summary">
               {scope === 'team' ? `${teamList.length} team skill${teamList.length === 1 ? '' : 's'}` : kind === 'built-in' && toolSkills.length > 0 ? <>{counts.builtIn} came with your tools · read-only</>
                 // Yours: "Yours 73" is right below, so the line says how their evals are going, and what needs you.
                 : <>
@@ -204,7 +206,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
           }
         >
           {missing > 0 ? <Button tone="ghost" onClick={() => setSyncing(true)} title="Some agents can't load some of your skills yet" data-testid="sync-open">{syncButton(missing)}</Button> : null}
-          <Button tone="primary" onClick={onAdd}><Icon name="plus" />Add skill</Button>
+          {bare ? null : <Button tone="primary" onClick={onAdd}><Icon name="plus" />Add skill</Button>}
         </PageHeader>
         {(kind === 'yours' && scope !== 'team' && counts.skills > 0) || inbox.count > 0 ? (
           <div className="flex flex-wrap items-stretch gap-3 px-8 pb-4" role="group" aria-label="Show" data-testid="skills-strip">
@@ -226,7 +228,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
             ) : null}
           </div>
         ) : null}
-        <div className="flex flex-wrap items-center gap-2 border-b border-line px-8 pb-4">
+        {bare ? null : <div className="flex flex-wrap items-center gap-2 border-b border-line px-8 pb-4">
           <Input aria-label="Search skills" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} className="w-44" />
           {toolSkills.length > 0 ? <Segmented label="Whose" value={kind} onChange={(v) => { setKind(v); setSelected(undefined); }} options={[{ value: 'yours', label: `Yours ${counts.skills}` }, { value: 'built-in', label: `From tools ${counts.builtIn}` }]} /> : null}
           {team && team.status.state !== 'unpaired' ? <Segmented label="Scope" value={scope} onChange={setScope} options={[{ value: 'all', label: 'All' }, { value: 'private', label: 'Private' }, { value: 'team', label: 'Team' }]} /> : null}
@@ -250,11 +252,11 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
             </span>
           ) : null}
           {noSourceOnly ? <p className="w-full text-xs text-grave" data-testid="no-source-note">{NO_SOURCE}</p> : null}
-        </div>
+        </div>}
         <div className="@container min-h-0 flex-1 overflow-auto">
           <table className={cx('w-full table-fixed text-sm', visible.length + extra.length + teamList.length === 0 && 'hidden')} aria-label="Skills">
-            <colgroup><col />{columns.used ? <col className={cx('w-24', NARROW)} /> : null}{columns.check ? <col className={cx('w-28', NARROW)} /> : null}{columns.agents ? <col className={cx('w-44', MID)} /> : null}{columns.source ? <col className={cx('w-44', WIDE)} /> : null}</colgroup>
-            <thead className="sticky top-0 z-10 border-b border-line bg-void text-left text-[11px] font-medium text-grave">
+            <colgroup><col />{columns.used ? <col className={cx('w-24', NARROW)} /> : null}{columns.check ? <col className={cx('w-32', NARROW)} /> : null}{columns.agents ? <col className={cx('w-44', MID)} /> : null}{columns.source ? <col className={cx('w-44', WIDE)} /> : null}</colgroup>
+            <thead className="sticky top-0 z-10 border-b border-line bg-void text-left text-xs font-medium text-grave">
               <tr>
                 <th className="py-2.5 pr-4 pl-8">Skill</th>
                 {columns.used ? <th className={cx('px-4 py-2.5', NARROW)}>Used</th> : null}
@@ -309,8 +311,13 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
               })}
             </tbody>
           </table>
-          {visible.length + extra.length + teamList.length === 0 ? (
-            <p className="px-8 py-10 text-[13px] text-grave" data-testid="skills-empty">
+          {bare ? (
+            <div className="rise-in flex flex-wrap items-center gap-x-4 gap-y-3 px-8 pt-2 pb-10" data-testid="skills-empty">
+              <p className="text-[13px] text-fog">No skills yet.</p>
+              <Button tone="primary" onClick={onAdd}><Icon name="plus" />Add skill</Button>
+            </div>
+          ) : visible.length + extra.length + teamList.length === 0 ? (
+            <p className="rise-in px-8 py-10 text-[13px] text-grave" data-testid="skills-empty">
               {scope === 'team' ? (team?.status.state === 'unpaired' || !team ? 'Not connected to a team.' : 'No team skills yet.') : counts.skills === 0 && kind === 'yours' && !q ? 'No skills yet.' : 'No skills match.'}
             </p>
           ) : null}
@@ -349,6 +356,27 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
 
 const NO_SOURCE = 'They work; with no source, they can\'t update.';
 
+/** The list keeps to a readable width, so a name sits near its numbers; the drawer takes the rest. */
+const LIST_WIDTH = 'max-w-[60rem]';
+
+/** Skills while the first scan runs: the header, the strip and a few rows in skeleton, the size of what replaces them. */
+export function SkillsLoading() {
+  return (
+    <section className={cx('flex h-full flex-col', LIST_WIDTH)} role="status" aria-label="Reading your skills" data-testid="skills-loading">
+      <PageHeader title="Skills" summary={<Skeleton className="mt-2 w-20" />} />
+      <div className="flex gap-3 px-8 pb-4">
+        {[0, 1, 2].map((i) => <div key={i} className="h-[66px] w-36 rounded-xl border border-line bg-panel px-4 py-3"><Skeleton className="w-10" /><Skeleton className="mt-3 w-6" /></div>)}
+      </div>
+      <div className="border-b border-line px-8 pb-4"><div className="h-8 w-44 rounded-lg border border-line" /></div>
+      <div className="pt-10">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="border-b border-line py-3 pr-8 pl-8"><Skeleton className={i % 2 ? 'w-28' : 'w-36'} /><Skeleton className="mt-2 w-64" /></div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** Where a built-in skill comes from, in words: claude.ai, a plugin, or the agent itself. */
 function builtInSource(s: Skill): string {
   const kinds = new Set(s.copies.flatMap((c) => c.installs.filter((i) => i.agent === s.builtIn).map((i) => i.kind)));
@@ -372,15 +400,19 @@ function readLayout(): DrawerLayout {
 /** One count in the strip over Skills, which filters the list to it. */
 function StripTile({ label, value, on, onClick, tip }: { label: string; value: number; on: boolean; onClick: () => void; tip?: ReactNode }) {
   return (
-    <div className={cx('flex min-w-32 items-start rounded-xl border bg-panel', on ? 'border-bone' : 'border-line')}>
-      <button type="button" onClick={onClick} aria-pressed={on} className="no-drag flex-1 px-4 py-2.5 text-left" data-testid={`strip-${label.toLowerCase()}`}>
-        <span className="block text-[11px] text-grave">{label}</span>
-        <span className="block text-2xl font-semibold tabular-nums text-bone" data-testid={`strip-${label.toLowerCase()}-number`}>{value}</span>
+    <div className={cx('group/tile flex w-36 items-start rounded-xl border transition-colors duration-150', on ? 'border-bone bg-ink' : 'border-line bg-panel hover:border-line-strong hover:bg-ink')}>
+      <button type="button" onClick={onClick} aria-pressed={on} className="no-drag flex-1 rounded-xl px-4 py-3 text-left" data-testid={`strip-${label.toLowerCase()}`}>
+        <span className="block text-xs font-medium text-grave">{label}</span>
+        <span className="mt-1 block text-2xl leading-7 font-semibold tracking-tight tabular-nums text-bone" data-testid={`strip-${label.toLowerCase()}-number`}>{value}</span>
       </button>
-      {tip ? <span className="pt-2 pr-2"><InfoTip label={`About ${label}`}>{tip}</InfoTip></span> : null}
+      {/* The definition is one hover away: the mark shows with the tile's hover or focus, not on every tile at rest. */}
+      {tip ? <span className="pt-2.5 pr-2.5 opacity-0 transition-opacity duration-150 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100"><InfoTip label={`About ${label}`}>{tip}</InfoTip></span> : null}
     </div>
   );
 }
+
+/** An empty cell: a quiet dash, so the row reads as "nothing here" rather than as missing. */
+const Empty = () => <span className="text-grave" aria-hidden>—</span>;
 
 function Row({ id, name, description, selected, onSelect, badges, agents, source, uses, check, deep, testid, columns }: {
   id?: string; name: string; description: string; selected: boolean; onSelect: () => void; badges: ReactNode; agents: string; source: string | null;
@@ -394,7 +426,7 @@ function Row({ id, name, description, selected, onSelect, badges, agents, source
       // Up and down walk the rows, as in the workflow list.
       const next = e.key === 'ArrowDown' ? e.currentTarget.nextElementSibling : e.key === 'ArrowUp' ? e.currentTarget.previousElementSibling : null;
       if (next instanceof HTMLElement) { e.preventDefault(); next.focus(); }
-    }} tabIndex={0} aria-selected={selected} aria-label={name} data-skill={id} data-testid={testid} className={cx('cursor-pointer border-b border-line outline-none focus-visible:bg-ink focus-visible:shadow-[inset_2px_0_0_var(--color-bone)]', selected ? 'bg-ink shadow-[inset_2px_0_0_var(--color-bone)]' : 'hover:bg-ink/60')}>
+    }} tabIndex={0} aria-selected={selected} aria-label={name} data-skill={id} data-testid={testid} className={cx('cursor-pointer border-b border-line outline-none transition-colors duration-150 focus-visible:bg-ink focus-visible:shadow-[inset_2px_0_0_var(--color-bone)]', selected ? 'bg-ink shadow-[inset_2px_0_0_var(--color-bone)]' : 'hover:bg-ink/70')}>
       <td className="py-2.5 pr-4 pl-8">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-[13px] font-medium text-bone">{name}</span>
@@ -404,17 +436,17 @@ function Row({ id, name, description, selected, onSelect, badges, agents, source
         <div className="truncate text-xs text-grave" title={description}>{blurb(description)}</div>
       </td>
       {columns.used ? <td className={cx('px-4 py-2.5 text-xs', NARROW)} data-testid="used-cell">
-        {uses ? <span className="font-medium text-bone tabular-nums">{usesText(uses)}</span> : uses === 0 ? <span className="text-grave">quiet</span> : null}
+        {uses ? <span className="font-medium text-bone tabular-nums">{usesText(uses)}</span> : uses === 0 ? <span className="text-grave">quiet</span> : <Empty />}
       </td> : null}
       {columns.check ? <td className={cx('py-2.5 pl-4 text-xs', columns.agents || columns.source ? 'pr-4' : 'pr-8', NARROW)} data-testid="check-cell" aria-label={c.label} title={c.label}>
         {c.label === 'checking' ? <Working className="text-xs font-medium">{c.text}</Working>
-          : c.text ? <span className={cx('font-medium tabular-nums', c.text === 'job fail' ? 'text-blood-hot' : 'text-bone')}>{c.text}</span> : null}
+          : c.text ? <span className={cx('font-medium tabular-nums', deep === 'fail' && !check?.last ? 'text-blood-hot' : 'text-bone')}>{c.text}{check?.last && check.last.errors === 0 ? <span className="font-normal text-grave"> right</span> : null}</span> : <Empty />}
         {c.delta ? <span className={cx('ml-1.5 font-semibold', c.delta.tone === 'up' ? 'text-bone' : c.delta.tone === 'down' ? 'text-blood-hot' : 'text-grave')}>{c.delta.text.split(' ')[0]}</span> : null}
         {check?.edited ? <span className="ml-1.5 text-grave">· edited</span> : null}
       </td> : null}
       {/* Every agent loading it is the usual case, so that cell is empty; a gap names the agents. */}
       {columns.agents ? <td className={cx('px-4 py-2.5 text-xs text-fog', MID)} data-testid="agents-cell" aria-label={agents === ALL_AGENTS ? ALL_AGENTS : undefined}>{agents === ALL_AGENTS ? '' : agents}</td> : null}
-      {columns.source ? <td className={cx('truncate py-2.5 pr-8 pl-4 text-xs text-fog', WIDE)} title={source ?? undefined}>{source ?? ''}</td> : null}
+      {columns.source ? <td className={cx('truncate py-2.5 pr-8 pl-4 text-xs text-fog', WIDE)} title={source ?? undefined}>{source ?? <Empty />}</td> : null}
     </tr>
   );
 }

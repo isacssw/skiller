@@ -17,6 +17,11 @@ import { capLine, chatLines, doneLine, fixOffered, isDirty, modeWord, progressLi
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave', up: 'text-bone', down: 'text-blood-hot', same: 'text-fog' } as const;
 
+/** A task's mark: a crisp glyph in a small ring, blood only for a miss. */
+const RING = { right: 'border-line-strong bg-ink-hot text-bone', wrong: 'border-blood/50 bg-blood-soft text-blood-hot', quiet: 'border-line text-grave' } as const;
+/** A field that sits flat on its card until pointed at or focused. */
+const SOFT = 'border-transparent! bg-transparent! px-2! hover:border-line! focus:border-fog! disabled:text-fog';
+
 /** The last view per skill: opened again, it shows at once. */
 const seen = new Map<string, WorkTestView>();
 
@@ -27,7 +32,9 @@ const seen = new Map<string, WorkTestView>();
  * tasks are not all done, in the drawer; left out where the skill can't be edited or a fix is already open.
  * `revision` changes when the skill does (a fix applied, an Undo): the test is read again, never run again by itself.
  */
-export function WorkTest({ name, onRun, onFix, suiteId, revision }: {
+export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive }: {
+  /** Whether an agent is at work here (drafting the tasks, a run): the drawer marks the tab. */
+  onLive?: ((live: boolean) => void) | undefined;
   name: string; onRun: (id: string) => void; onFix?: ((runId: string) => void) | undefined; suiteId?: string | undefined; revision?: string | undefined;
 }) {
   const api = bridge().api;
@@ -45,6 +52,8 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision }: {
   }, [api, name, suiteId, setView]);
   useEffect(read, [read, revision]);
   const live = view?.state === 'running' || view?.state === 'drafting';
+  useEffect(() => { onLive?.(live); }, [live, onLive]);
+  useEffect(() => () => onLive?.(false), [onLive]);
   useEffect(() => {
     if (!live) return;
     const t = setInterval(read, 700);
@@ -69,6 +78,10 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision }: {
     act(api.runWorkTest({ ...target, digest: view.digest, without }), (v) => { if (v.running) onRun(v.running.runId); });
   };
   const change = (i: number, patch: Partial<WorkTask>) => setEdited(tasks.map((t, j) => (j === i ? { ...t, ...patch } : t)));
+  // Where the tasks run, said once when it is the same for all of them; per task when they differ.
+  const wheres = tasks.map(whereLine);
+  const sharedWhere = wheres.length > 0 && wheres.every((w) => w === wheres[0]) ? wheres[0] : undefined;
+  const ready = view.state === 'ready';
 
   return (
     <section className="space-y-4" data-testid="work-test" data-state={view.state} aria-label={WORK_NAME}>
@@ -80,15 +93,15 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision }: {
       </div>
 
       {view.running ? (
-        <div className="flex items-center gap-2" data-testid="work-running">
+        <div className="flex min-h-8 items-center gap-2" data-testid="work-running">
           <Working>{modeWord(view.running.mode)} · {progressLine(view.running)}</Working>
           <Button size="sm" tone="ghost" className="ml-auto" onClick={() => onRun(view.running?.runId ?? '')}>Open</Button>
           <Button size="sm" tone="ghost" disabled={busy} onClick={() => { const id = view.running?.runId; if (id) { setBusy(true); api.cancelRun(id).then(read, (e: unknown) => setError(errorText(e))).finally(() => setBusy(false)); } }}>Cancel</Button>
         </div>
       ) : null}
 
-      {view.latest ? <Result result={view.latest} onOpen={onRun} onFix={onFix && fixOffered(view.latest) && !view.running ? onFix : undefined} main /> : null}
-      {view.without ? <Result result={view.without} onOpen={onRun} main={!view.latest} /> : null}
+      {view.latest ? <Result key={view.latest.runId} result={view.latest} onOpen={onRun} onFix={onFix && fixOffered(view.latest) && !view.running ? onFix : undefined} main /> : null}
+      {view.without ? <Result key={view.without.runId} result={view.without} onOpen={onRun} main={!view.latest} /> : null}
 
       {view.state === 'empty' ? (
         <div className="space-y-3" data-testid="work-empty">
@@ -98,23 +111,50 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision }: {
         </div>
       ) : null}
 
-      {view.state === 'drafting' && view.tasks.length === 0 ? <Working testid="work-drafting">{view.agent ?? 'Your agent'} is writing three tasks…</Working> : null}
+      {view.state === 'drafting' && view.tasks.length === 0 ? (
+        <div className="space-y-3">
+          <Working testid="work-drafting">{view.agent ?? 'Your agent'} is writing three tasks…</Working>
+          {/* Three cards the size of the tasks on their way. */}
+          <div aria-hidden className="space-y-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="rounded-xl border border-line bg-panel p-4">
+                <Skeleton className={i === 1 ? 'w-40' : 'w-52'} />
+                <Skeleton lines={2} className="mt-4" />
+                <div className="mt-4 border-t border-line pt-3"><Skeleton className="w-3/4" /></div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {tasks.length > 0 ? (
-        <ol className="space-y-3" aria-label="Tasks">
-          {tasks.map((t, i) => (
-            <li key={t.id} className="flex flex-col gap-1.5 rounded-xl border border-line p-3" data-task={t.id}>
-              <Input aria-label={`Task ${i + 1} title`} className="block w-full font-medium" value={t.title} disabled={view.state !== 'ready'} onChange={(e) => change(i, { title: e.target.value })} />
-              {/* As tall as its text: the whole prompt reads without scrolling. */}
-              <TextArea aria-label={`Task ${i + 1} prompt`} className="block min-h-16 w-full resize-none! field-sizing-content" rows={3} value={t.prompt} disabled={view.state !== 'ready'} onChange={(e) => change(i, { prompt: e.target.value })} />
-              <label className="flex items-start gap-2 text-xs text-grave">
-                <span className="shrink-0 pt-2">Done when</span>
-                <TextArea aria-label={`Task ${i + 1} done when`} className="min-w-0 flex-1 resize-none! field-sizing-content" rows={1} value={t.doneWhen} disabled={view.state !== 'ready'} onChange={(e) => change(i, { doneWhen: e.target.value })} />
-              </label>
-              <p className="text-[11px] text-grave">{whereLine(t)}</p>
-            </li>
-          ))}
-        </ol>
+        <div className="space-y-2">
+          {sharedWhere ? <p className="text-xs text-grave" data-testid="work-where">{sharedWhere}</p> : null}
+          <ol className="space-y-3" aria-label="Tasks">
+            {tasks.map((t, i) => (
+              // A card per task: its title, the request, and "Done when" set apart below a hairline. The fields sit
+              // flat until you point at or focus one, so three tasks read as tasks, not as a form.
+              <li key={t.id} className="rise-in rounded-xl border border-line bg-panel px-4 pt-3 pb-3.5 transition-colors duration-150 focus-within:border-line-strong hover:border-line-strong" data-task={t.id}>
+                <div className="flex items-start gap-2.5">
+                  <span aria-hidden className="mt-1.5 w-4 shrink-0 text-xs font-medium tabular-nums text-grave">{i + 1}</span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <Input aria-label={`Task ${i + 1} title`} className={cx(SOFT, 'block w-full font-semibold')} value={t.title} disabled={!ready} onChange={(e) => change(i, { title: e.target.value })} />
+                    {/* As tall as its text: the whole prompt reads without scrolling. */}
+                    <TextArea aria-label={`Task ${i + 1} prompt`} className={cx(SOFT, 'block min-h-10 w-full resize-none! leading-5 field-sizing-content')} rows={2} value={t.prompt} disabled={!ready} onChange={(e) => change(i, { prompt: e.target.value })} />
+                  </div>
+                </div>
+                <label className="mt-2 flex items-start gap-2.5 border-t border-line pt-2.5">
+                  <span className="w-4 shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block px-2 text-xs font-medium text-grave">Done when</span>
+                    <TextArea aria-label={`Task ${i + 1} done when`} className={cx(SOFT, 'block w-full resize-none! leading-5 field-sizing-content')} rows={1} value={t.doneWhen} disabled={!ready} onChange={(e) => change(i, { doneWhen: e.target.value })} />
+                  </span>
+                </label>
+                {sharedWhere ? null : <p className="mt-1.5 pl-[34px] text-xs text-grave">{whereLine(t)}</p>}
+              </li>
+            ))}
+          </ol>
+        </div>
       ) : null}
 
       {dirty ? (
@@ -127,7 +167,8 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision }: {
       {error ? <p role="alert" className="text-xs font-medium text-blood-hot">{error}</p> : null}
 
       {view.tasks.length > 0 ? (
-        <div className="space-y-2">
+        // The run bar: Run with its cap, the run without the skill, and the chat; the cap in full below.
+        <div className="space-y-2 rounded-xl border border-line bg-void/40 p-3">
           <div className="flex flex-wrap items-center gap-2">
             <Button tone="handle" disabled={busy || off !== null} title={off ?? capLine(view.cap)} onClick={() => start(false)} data-testid="work-run">{runLabel(view.cap)}</Button>
             {/* After an edit (a fix applied, or by hand) the work test waits for you: it costs real agent time. */}
@@ -137,7 +178,7 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision }: {
               {chat ? 'Hide the chat' : 'Change them with the agent'}
             </button>
           </div>
-          <p className="text-[11px] text-grave" data-testid="work-cap">{capLine(view.cap)}. Run approves these tasks under this cap.</p>
+          <p className="text-xs text-grave tabular-nums" data-testid="work-cap">{capLine(view.cap)}. Run approves these tasks under this cap.</p>
           {view.blocked ? <p className="text-xs text-fog" data-testid="work-blocked">{view.blocked}</p> : null}
         </div>
       ) : null}
@@ -150,9 +191,9 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision }: {
 function Result({ result: r, onOpen, onFix, main }: { result: WorkTestResult; onOpen: (id: string) => void; onFix?: ((runId: string) => void) | undefined; main: boolean }) {
   const vs = vsLine(r);
   return (
-    <div data-testid={`work-result-${r.mode}`} data-mode={r.mode}>
+    <div className="rise-in" data-testid={`work-result-${r.mode}`} data-mode={r.mode}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className={cx('font-semibold tabular-nums', main ? 'text-3xl text-bone' : 'text-lg text-fog')} data-testid="work-score">{doneLine(r)}</span>
+        <span className={cx('font-semibold tracking-tight tabular-nums', main ? 'text-3xl text-bone' : 'text-lg text-fog')} data-testid="work-score">{doneLine(r)}</span>
         <span className="text-xs text-grave">{modeWord(r.mode).toLowerCase()}</span>
         {vs ? <span className={cx('text-sm font-semibold', TONE[vs.tone])} data-testid="work-vs">{vs.text}</span> : null}
         <span className="ml-auto flex shrink-0 gap-2">
@@ -162,13 +203,13 @@ function Result({ result: r, onOpen, onFix, main }: { result: WorkTestResult; on
       </div>
       {r.partial && r.note ? <p className="mt-1 text-xs text-fog">{r.note}</p> : null}
       {main ? (
-        <ul className="mt-2 space-y-1">
+        <ul className="mt-3 space-y-1.5">
           {r.tasks.map((t) => {
             const m = taskMark(t.outcome);
             return (
-              <li key={t.id} className="flex gap-2 text-xs" data-outcome={t.outcome}>
-                <span aria-hidden className={cx('w-3 shrink-0 font-semibold', TONE[m.tone])}>{m.glyph}</span>
-                <span className="min-w-0"><span className="text-bone">{t.title}</span>{t.why ? <span className="text-grave"> · {taskWhyLine(t.why)}</span> : null}</span>
+              <li key={t.id} className="flex items-start gap-2.5 text-[13px] leading-5" data-outcome={t.outcome}>
+                <span aria-hidden className={cx('grid size-5 shrink-0 place-items-center rounded-full border text-[11px] leading-none font-semibold', RING[m.tone])}>{m.glyph}</span>
+                <span className="min-w-0"><span className="text-bone">{t.title}</span>{t.why ? <span className="text-xs text-grave"> · {taskWhyLine(t.why)}</span> : null}</span>
               </li>
             );
           })}

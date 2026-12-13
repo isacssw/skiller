@@ -29,7 +29,8 @@ export default async ({ page, assert, shot, relaunch }) => {
     const done = await work.getByLabel(`Task ${i} done when`).inputValue();
     assert.ok(done.length > 10, `task ${i} has a "Done when"`, done);
   }
-  assert.equal(await tasks.getByText('An empty folder · the judge decides').count(), 3, `each task on ${skill} says where it runs: an empty folder, the judge decides`);
+  assert.equal(await work.getByTestId('work-where').innerText(), 'An empty folder · the judge decides', `the tasks on ${skill} say where they run, once for all three: an empty folder, the judge decides`);
+  assert.equal(await tasks.getByText('An empty folder · the judge decides').count(), 0, 'and no task repeats it');
   assert.equal(await work.getByTestId('work-run').innerText(), 'Run 3 tasks · ≤ $3', 'Run names the tasks and the cap');
   await assert.visible(work.getByTestId('work-cap').getByText('≤ 10 min each · stops at $3 of agent spend. Run approves these tasks under this cap.'), 'the cap in full under Run, and that Run is the approval');
   assert.equal(await work.getByTestId('work-run-without').innerText(), 'Without the skill', 'Without the skill is its own button, off until clicked');
