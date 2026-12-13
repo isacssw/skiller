@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { RunView, ScoreView, TrialView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import { Button, InfoTip, Icon, LiveDot, PageHeader, Skeleton, Working, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus, ChatIcon, ChatLog, ToolRow, WorkingLine, timeline } from '../../ui/index.ts';
-import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, failuresFirst, fixOff, clock, fixWanted, gradeLabel, labelSide, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskLine, taskMeta, taskWhyLine, tasksDone, testSkill, vsLastRun, type ScoreChip } from './evals.logic.ts';
+import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, failuresFirst, fixOff, fixWanted, gradeLabel, labelSide, liveStep, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskLine, taskMeta, taskWhyLine, tasksDone, testSkill, vsLastRun, type ScoreChip } from './evals.logic.ts';
 import { usePoll } from './usePoll.ts';
 
 const TONE = { bone: 'text-bone', blood: 'text-blood-hot', fog: 'text-fog', grave: 'text-grave' } as const;
@@ -102,10 +102,9 @@ function Verdict({ run, going }: { run: RunView; going: boolean }) {
         {/* How far it got, said once: tasks done so far, the tries behind it on the attribute a drive reads. */}
         <p className="text-[44px] leading-none font-semibold tracking-[-0.03em] text-grave tabular-nums" data-testid="result-progress"
           data-tries={run.counts.completed + run.counts.infraErrors} aria-label={`${done.done} of ${done.of} done`}>{done.done}<span className="text-line-strong">/</span>{done.of}</p>
+        {/* The run's one clock: hidden under 3 s, then "4s", "1m 05s". Its rows say what each try does, not a second clock. */}
         <p className="flex flex-wrap items-center gap-x-2 pb-1 text-[13px] text-fog tabular-nums">
-          <Working className="text-[13px]"><span data-testid="result-status">{runStatusWord(run.status, run.partial)}</span></Working>
-          <span aria-hidden className="text-grave">·</span>
-          <span className="text-grave" aria-label="Elapsed" data-testid="result-clock">{clock(elapsed)}</span>
+          <Working className="text-[13px]" elapsed={elapsed * 1000}><span data-testid="result-status">{runStatusWord(run.status, run.partial)}</span></Working>
         </p>
       </div>
     );
@@ -154,13 +153,6 @@ function Verdict({ run, going }: { run: RunView; going: boolean }) {
  * and a › to its transcript. A running task says Working and its clock; several tries show as chips that open each one.
  */
 function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; attempt: number } | undefined; onPick: (p: { task: string; attempt: number }) => void }) {
-  const going = runGoing(run.status);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!going) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [going]);
   return (
     <section role="region" aria-label="Tasks">
       <h2 className="sr-only">Tasks</h2>
@@ -176,7 +168,7 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
           // One try: the whole row opens it, and the mark says how it went. Several: each try is a chip of its own.
           const only = row.cells.length === 1 ? row.cells[0] : undefined;
           const status = runningCell
-            ? <span className="text-fog">Working{runningCell.startedAt ? <span className="text-grave"> · {clock((now - Date.parse(runningCell.startedAt)) / 1000)}</span> : null}</span>
+            ? <LiveStep runId={run.manifest.id} task={row.task} attempt={runningCell.attempt} />
             : meta ?? (ran ? null : taskLine(row.cells));
           const lines = (
             <>
@@ -236,6 +228,16 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
         })}
       </ul>
     </section>
+  );
+}
+
+/** What a running try does now, as one quiet line with the spirit shine: its newest step, read from the try as it goes. */
+function LiveStep({ runId, task, attempt }: { runId: string; task: string; attempt: number }) {
+  const { value: t } = usePoll<TrialView>(() => bridge().api.trial({ runId, task, attempt }), (v) => v.outcome === 'running' || v.outcome === 'queued', 1000);
+  const step = t ? liveStep(t.events) : null;
+  // The row's mark is already the live dot: the line keeps only its words and shine.
+  return (
+    <Working className="max-w-full text-xs text-fog [&>[data-testid=live-dot]]:hidden [&>span:nth-child(2)]:line-clamp-2 [&>span:nth-child(2)]:break-words" testid="task-live">{step ?? 'Starting'}</Working>
   );
 }
 

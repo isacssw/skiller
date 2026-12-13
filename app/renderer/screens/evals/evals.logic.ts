@@ -1,17 +1,18 @@
 // The Tests place's pure half: how a result reads (tasks done, vs last run), the history across skills, the task ×
 // try grid, the transcript's badges. No React, so tests import it.
-import type { CodeCheck, RunStatus, ScorePoint, TrialOutcome } from '../../../../src/engine/model.ts';
+import type { CodeCheck, RunStatus, ScorePoint, TrialEvent, TrialOutcome } from '../../../../src/engine/model.ts';
 import type { CheckSummary, EvalsView, RunRow, RunView, ScoreView, SkillDetail } from '../../../../src/engine/types.ts';
 
 /** Money as the agent reported it. Unknown is said, never shown as zero. */
 export const money = (usd: number | null | undefined): string => (usd === null || usd === undefined ? 'unknown' : `$${usd < 0.01 && usd > 0 ? usd.toFixed(3) : usd.toFixed(2)}`);
 
-/** A length of time in words; unknown when nothing measured it. */
+/** A length of time in words, the way a running clock says it ("4s", "1m 05s", "1h 02m"); unknown when nothing measured it. */
 export function duration(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined) return 'unknown';
-  if (seconds < 60) return `${Math.max(0, Math.round(seconds))}s`;
-  const minutes = Math.round(seconds / 60);
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  const t = Math.max(0, Math.round(seconds));
+  if (t < 60) return `${t}s`;
+  if (t < 3600) return `${Math.floor(t / 60)}m ${String(t % 60).padStart(2, '0')}s`;
+  return `${Math.floor(t / 3600)}h ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}m`;
 }
 
 /** One try of a task: ✓ pass, ✗ fail, … running, ! errored, ○ waiting. Shape and word, so it reads without colour. */
@@ -264,17 +265,19 @@ export function taskLine(cells: { outcome: TrialOutcome | 'not-run' }[]): string
   return `${passed}/${ran} ${ran === 1 ? 'try' : 'tries'} passed`;
 }
 
-/** Elapsed time on a running clock: "0:07", "1:05", "1:02:09". */
-export function clock(seconds: number): string {
-  const t = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(t / 3600);
-  const m = Math.floor((t % 3600) / 60);
-  const ss = String(t % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+/**
+ * What a running try is doing now, in one line: its newest step (a tool, the skill loaded, the agent's words), first
+ * line only. Null before it has done anything but set up.
+ */
+export function liveStep(events: readonly Pick<TrialEvent, 'kind' | 'text'>[]): string | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (!e || e.kind === 'setup' || e.kind === 'network' || e.kind === 'grade') continue;
+    const line = e.text.split('\n').map((l) => l.trim()).find(Boolean);
+    if (line) return line;
+  }
+  return null;
 }
-
-
-
 
 type MetaCell = { outcome: TrialOutcome | 'not-run'; seconds?: number | null | undefined; costUsd?: number | null | undefined; doneWhen?: number | 'unknown' | null | undefined };
 

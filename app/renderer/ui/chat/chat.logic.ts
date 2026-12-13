@@ -177,7 +177,7 @@ export const clock = (at: string, start: number | null): string => {
 
 /**
  * A try's events: setup folded into one line ("Sandbox ready · 3 steps"), the rest as rows with a time gutter. On a
- * passing try a refused connection is the sandbox doing its job: it folds in with the setup ("· 1 refused"). On any
+ * passing try a refused connection is the sandbox doing its job: it folds in with the setup, unsaid in its line. On any
  * other try it stays a row, since it may be why.
  */
 export function timeline(events: TrialEvent[], startedAt: string | null, outcome: TrialOutcome): { setup: { line: string; steps: string[] } | null; rows: TimelineRow[] } {
@@ -188,6 +188,7 @@ export function timeline(events: TrialEvent[], startedAt: string | null, outcome
   const rows = events.filter((e) => !folds(e)).map((e): TimelineRow => ({
     at: clock(e.at, Number.isFinite(start) ? start : null), icon: eventIcon(e), text: e.text, detail: e.detail ?? null, tone: eventTone(e, outcome), kind: e.kind,
   }));
-  const line = [setup.length ? `Sandbox ready · ${plural(setup.length, 'step')}` : 'Sandbox', refused.length ? `${refused.length} blocked by sandbox` : null].filter(Boolean).join(' · ');
+  // A refused connection on a pass changed nothing: it sits in the fold, never in the line, so a pass never reads like an error.
+  const line = setup.length ? `Sandbox ready · ${plural(setup.length, 'step')}` : 'Sandbox ready';
   return { setup: setup.length || refused.length ? { line, steps: [...setup, ...refused].map((e) => e.text) } : null, rows };
 }

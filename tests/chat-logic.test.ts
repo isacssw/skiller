@@ -92,7 +92,7 @@ test('a trial timeline: setup folds into one line, a time gutter, blood only for
     { at: at(6), kind: 'network', text: 'Refused a connection to x.com', ok: false },
     { at: at(75), kind: 'error', text: 'It crashed', ok: false },
   ], at(0), 'pass');
-  assert.deepEqual(t.setup, { line: 'Sandbox ready · 2 steps · 1 blocked by sandbox', steps: ['An empty folder', 'Sandbox: writes only here', 'Refused a connection to x.com'] }, 'on a passing try a refused connection folds in with the setup');
+  assert.deepEqual(t.setup, { line: 'Sandbox ready · 2 steps', steps: ['An empty folder', 'Sandbox: writes only here', 'Refused a connection to x.com'] }, 'on a passing try a refused connection folds in with the setup, unsaid: it changed nothing');
   assert.deepEqual(t.rows.map((r) => [r.at, r.icon, r.tone]), [['0:02', 'skill', 'bone'], ['0:05', 'edit', 'plain'], ['1:15', 'error', 'blood']]);
   const failed = timeline([{ at: at(0), kind: 'setup', text: 'An empty folder', ok: null }, { at: at(6), kind: 'network', text: 'Refused a connection to x.com', ok: false }], at(0), 'fail');
   assert.deepEqual(failed.rows.map((r) => [r.icon, r.tone]), [['network', 'quiet']], 'on a failed try it stays a row: it may be why');

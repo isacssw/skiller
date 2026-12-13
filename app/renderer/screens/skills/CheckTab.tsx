@@ -416,7 +416,7 @@ function Compare({ name, compare: c, busy, limits, onPick, onAgain, onCancel }: 
 /** One prompt's trial, in order: what the agent did as tool rows, whether it loaded the skill, its answer, then a quiet footer. */
 function Transcript({ result, children }: { result: CheckResultView; children?: ReactNode }) {
   const { rows } = timeline(result.events, null, result.state === 'error' ? 'errored' : 'pass');
-  const meta = [result.seconds !== null ? `${result.seconds} s` : null, result.costUsd !== null ? `$${result.costUsd.toFixed(2)}` : null].filter(Boolean).join(' · ');
+  const meta = [result.seconds !== null ? `${result.seconds}s` : null, result.costUsd !== null ? `$${result.costUsd.toFixed(2)}` : null].filter(Boolean).join(' · ');
   return (
     <div className="border-t border-line bg-void px-3 pt-2 pb-2.5">
       <ol className="chat-tools" aria-label="Transcript" data-testid="check-transcript">

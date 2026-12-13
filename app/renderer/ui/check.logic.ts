@@ -4,7 +4,7 @@ import type { CheckAnswerView, CheckPick, CheckResultView, CheckRunView, CheckSu
 
 /** What one Run costs at most, said before it starts: "≤ 2 min each · ≤ $1". The prompts are on screen to count. */
 export const capLine = (l: CheckView['limits']): string =>
-  `≤ ${l.secondsEach % 60 === 0 ? `${l.secondsEach / 60} min` : `${l.secondsEach} s`} each · ≤ $${l.spendUsd}`;
+  `≤ ${l.secondsEach % 60 === 0 ? `${l.secondsEach / 60} min` : `${l.secondsEach}s`} each · ≤ $${l.spendUsd}`;
 
 export const score = (r: Pick<CheckRunView, 'right' | 'total'>): string => `${r.right}/${r.total}`;
 

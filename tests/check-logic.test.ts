@@ -9,7 +9,7 @@ const result = (state: CheckResultView['state'], should: boolean, right: boolean
 
 test('Run says its cap first; the score reads right of total, and before → after says how it moved', () => {
   assert.equal(capLine({ trials: 6, secondsEach: 120, spendUsd: 1, atOnce: 3 }), '≤ 2 min each · ≤ $1', 'the cap, not the prompt count: the prompts are on screen');
-  assert.equal(capLine({ trials: 1, secondsEach: 45, spendUsd: 1, atOnce: 3 }), '≤ 45 s each · ≤ $1');
+  assert.equal(capLine({ trials: 1, secondsEach: 45, spendUsd: 1, atOnce: 3 }), '≤ 45s each · ≤ $1');
   assert.equal(score({ right: 4, total: 6 }), '4/6');
   assert.deepEqual(delta({ right: 4 }, { right: 6 }), { text: '▲ +2', tone: 'up' });
   assert.deepEqual(delta({ right: 6 }, { right: 5 }), { text: '▼ −1', tone: 'down' });
