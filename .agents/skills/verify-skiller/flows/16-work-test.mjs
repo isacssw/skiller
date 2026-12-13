@@ -67,8 +67,9 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await chat.getByLabel('Ask the agent to change the tasks').fill(ask);
   await chat.getByRole('button', { name: 'Ask', exact: true }).click();
   const title3 = work.locator('[data-task]').nth(2).locator('[data-field="prompt"]');
-  for (let end = Date.now() + 30000; Date.now() < end && (await title3.innerText().catch(() => '')) !== ask;) await new Promise((r) => setTimeout(r, 300));
-  assert.equal(await title3.innerText(), ask, 'the agent rewrites the last task');
+  const asked = 'What should I cut if the launch slipped a week?';
+  for (let end = Date.now() + 30000; Date.now() < end && (await title3.innerText().catch(() => '')) !== asked;) await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await title3.innerText(), asked, 'the agent rewrites the last task as a real prompt');
   await shot('chat');
   await chat.getByRole('button', { name: 'Hide the chat' }).click();
 

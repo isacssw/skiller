@@ -39,8 +39,8 @@ export default async ({ page, assert, shot, relaunch }) => {
   assert.ok(/\bbg-bone\b/.test(await work.getByTestId('work-run').getAttribute('class') ?? ''), 'Run is the bone button: the next step');
   assert.equal(await detail.locator('button.bg-bone:visible').count(), 1, 'and the only one in the drawer');
   await assert.visible(detail.getByTestId('check-unfold'), 'the idle quick test folds to one line above it');
-  assert.equal(await work.getByTestId('work-run-without').innerText(), 'Without the skill', 'Without the skill is its own button, off until clicked');
-  await assert.visible(work.getByRole('button', { name: 'Ask the agent', exact: true }), 'the chat sits behind one button, named on hover');
+  assert.equal(await work.getByTestId('work-run-without').innerText(), 'Compare without the skill · ≤ $3', 'the run without the skill is its own button, saying what it does and costs, off until clicked');
+  await assert.visible(work.getByRole('button', { name: 'Ask agent', exact: true }), 'the chat sits behind one labelled button');
   await assert.hidden(work.getByTestId('work-chat'), 'and stays closed until clicked');
   await shot('work-drafted');
 
@@ -90,8 +90,8 @@ export default async ({ page, assert, shot, relaunch }) => {
   await chat.getByLabel('Ask the agent to change the tasks').fill(ask);
   await chat.getByRole('button', { name: 'Ask', exact: true }).click();
   await assert.visible(chat.getByText(ask), 'the request shows as yours in the chat');
-  await eventuallyValue(work.locator('[data-task]').nth(2).locator('[data-field="prompt"]'), ask, assert, 'the agent rewrites the last task to the request');
-  await assert.visible(chat.getByText(/^Changed task 3: /), 'and its answer names the task it changed');
+  await eventuallyValue(work.locator('[data-task]').nth(2).locator('[data-field="prompt"]'), 'What should I cut if the launch slipped a week?', assert, 'the agent turns the request into a real prompt for the last task, not the request copied');
+  await assert.visible(chat.getByText('Updated task 3: it now checks for one cut and its trade-off.'), 'and its answer says in plain words what changed');
   await shot('work-chat');
   await chat.getByRole('button', { name: 'Hide the chat' }).click();
   await assert.hidden(chat, 'Hide the chat closes it');

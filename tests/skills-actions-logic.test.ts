@@ -72,7 +72,9 @@ test('the drawer layout: split by default; the list stays for split and overlay,
   assert.equal(drawerLayout('page').list, 'hidden', 'page: the skill takes the screen');
   for (const l of ['split', 'overlay', 'page'] as const) {
     assert.doesNotMatch(drawerLayout(l).aside, /transition-\[width\]|w-\[min\(720px/, `${l}: one width, never wider mid-action`);
-    assert.match(drawerLayout(l).aside, /scrollbar-gutter:stable/, `${l}: a scrollbar showing never rewraps the sticky header`);
+    assert.match(drawerLayout(l).aside, /overflow-hidden/, `${l}: the drawer itself never scrolls: its header and tabs stay put`);
+    assert.match(drawerLayout(l).body, /overflow-y-auto/, `${l}: the body under the tabs scrolls on its own, so nothing slides under them`);
+    assert.match(drawerLayout(l).body, /scrollbar-gutter:stable/, `${l}: a scrollbar showing never rewraps the body`);
   }
 });
 

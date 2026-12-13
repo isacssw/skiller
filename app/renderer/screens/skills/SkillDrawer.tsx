@@ -8,7 +8,7 @@ import { CheckTab } from './CheckTab.tsx';
 import { WorkTest } from '../../ui/WorkTest.tsx';
 import { changesMoved, LOOK_EVERY_MS, OpenInMenu, stillLooking } from '../../ui/index.ts';
 import { ShareDialog } from './ShareDialog.tsx';
-import { blurb, failedTargets, drawerLayout, type DrawerLayout, installAction, installHint, removeAsks, skillCalls, skillChecks, stateMeaning, stateWord } from './skills.logic.ts';
+import { failedTargets, drawerLayout, type DrawerLayout, installAction, installHint, removeAsks, skillCalls, skillChecks, stateMeaning, stateWord } from './skills.logic.ts';
 import { shareOff } from './team.logic.ts';
 
 const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
@@ -79,11 +79,22 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
   const canResolveDrift = skill?.drift && skill.copies.some((c) => c.installs.some((i) => i.kind === 'user'));
   const editable = !!detail && !builtIn && !detail.readOnly && !detail.imported;
   const unreadable = detail?.builtIn && detail.content === '' ? detail.readOnly : null;
+  // The header ends where the body's content does: past it by the width of the body's scrollbar gutter.
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const [gutter, setGutter] = useState(0);
+  useEffect(() => {
+    if (!body) return;
+    const measure = () => setGutter(body.offsetWidth - body.clientWidth);
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(body);
+    return () => seen.disconnect();
+  }, [body]);
 
   return (
-    <aside ref={drawer} tabIndex={-1} className={cx(drawerLayout(layout).aside, 'scroll-pt-36 scroll-pb-24 outline-none bg-panel')} data-layout={layout} aria-label="Skill detail">
-      {/* The header stays in view while the body scrolls: name, description and source, its actions, and the tabs. */}
-      <header className="sticky top-0 z-20 shrink-0 bg-panel px-6" data-testid="drawer-header">
+    <aside ref={drawer} tabIndex={-1} className={cx(drawerLayout(layout).aside, 'outline-none bg-panel')} data-layout={layout} aria-label="Skill detail">
+      {/* The header stays put above the body, which scrolls on its own: name and source, description, actions, tabs. */}
+      <header className="z-20 shrink-0 bg-panel px-6" style={gutter ? { paddingRight: `calc(1.5rem + ${gutter}px)` } : undefined} data-testid="drawer-header">
         <div className="drag h-10" />
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -91,13 +102,12 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
             {builtIn || onTeamSkill || detail?.imported || detail?.managed || paired ? (
               <div className="mb-0.5 text-xs text-grave" data-testid="drawer-scope">{builtIn ? <StateMark state="tool">{`came with ${AGENT_LABEL[builtIn]} · read-only`}</StateMark> : onTeamSkill ? 'Team' : detail?.imported ? 'Private · from GitHub' : detail?.managed ? 'Private · installed by Skiller' : 'Private'}</div>
             ) : null}
-            <h2 className="truncate text-[15px] leading-[22px] font-semibold tracking-tight text-bone">{skill?.name ?? name}</h2>
-            {/* One line in every state, so the header never changes height: the description cut to fit (whole on hover),
-                the source chip after it. */}
-            <div className="mt-1 flex min-w-0 items-center gap-2">
-              <p className="selectable min-w-0 truncate text-[13px] leading-5 text-fog" title={skill?.description ?? detail?.description} data-testid="drawer-description">{blurb(skill?.description ?? detail?.description ?? '', 160)}</p>
+            {/* The name with its source chip beside it; the description under them reads whole (two lines at most). */}
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="min-w-0 truncate text-[15px] leading-[22px] font-semibold tracking-tight text-bone">{skill?.name ?? name}</h2>
               {builtIn ? null : <SourceChip skill={skill} detail={detail} home={home} />}
             </div>
+            <p className="selectable mt-1 line-clamp-2 text-[13px] leading-5 text-fog" title={skill?.description ?? detail?.description} data-testid="drawer-description">{skill?.description ?? detail?.description}</p>
           </div>
           <div className="-mr-1 flex shrink-0 items-center gap-1">
             {detail && detail.installs.length > 0 ? (
@@ -113,6 +123,10 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
         </div>
         <Tabs label="Skill tabs" className="mt-4" value={tab} tabs={(builtIn ? TABS.filter((t) => t.id !== 'check') : TABS).map((t) => (t.id === 'check' && testLive ? { ...t, live: true } : t))} onChange={chooseTab} />
       </header>
+      <div ref={setBody} className={cx(drawerLayout(layout).body, 'scroll-pb-24')} data-testid="drawer-body">
+      {/* A short fade under the tab rule: a row scrolled half under it fades out instead of reading as cut. (Not a mask
+          on the body: that would trap the dialogs inside it.) */}
+      <div aria-hidden className="pointer-events-none sticky top-0 z-10 -mb-3 h-3 bg-linear-to-b from-panel to-transparent" />
       <div className="space-y-5 px-6 pt-5 pb-10">
         {builtIn ? (
           <Tile className="space-y-1 text-xs" role="region" aria-label="Built-in skill">
@@ -143,6 +157,7 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
           {tab === 'installs' ? <InstallsTab detail={detail} skill={skill} home={home} onPlan={onPlan} onApplied={(a) => onApplied(a)} onResolve={setDialog} onChanged={() => { reload(); onChanged(); }} /> : null}
         </div>
       </div>
+      </div>
       {dialog === 'drift' && skill ? <DriftDialog skill={skill} home={home} onClose={() => setDialog(null)} onPlan={onPlan} /> : null}
       {dialog === 'clash' && detail?.clash ? <ClashDialog detail={detail} home={home} onClose={() => setDialog(null)} onPlan={onPlan} /> : null}
       {dialog === 'delete' && detail ? <DeleteDialog detail={detail} home={home} onClose={() => setDialog(null)} onApplied={(a) => onApplied(a)} /> : null}
@@ -152,7 +167,7 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
 }
 
 /**
- * Where the skill comes from, as a quiet chip on the description line ("example/stack"), its path, commit and copy on
+ * Where the skill comes from, as a quiet chip beside the name ("example/stack"), its path, commit and copy on
  * hover. No source known: no chip at all (Skills' "without a source" filter lists those).
  */
 function SourceChip({ skill, detail, home }: { skill: Skill | undefined; detail: SkillDetail | undefined; home: string }) {
@@ -220,8 +235,8 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
       ) : null}
       {!detail ? null : detail.installs.length === 0 ? <p className="text-xs text-grave" data-testid="not-yours">Comes with a plugin or an agent. Read-only.</p> : (
       <Tile className="px-4 py-2" role="region" aria-label="Agents">
-        {/* One line per agent: its name and how it loads the skill (the path and why on hover). Install and Resolve
-            stay on the row; Remove from one agent is rarer and sits in Details below. */}
+        {/* One line per agent: its name and one plain status (the path and why on hover). Add and Resolve stay on the
+            row; Remove from one agent is rarer and sits in the fold below. ~/.agents is the shared folder others read. */}
         <ul className="divide-y divide-line">
           {detail.installs.map((row) => {
             const action = installAction(row, shipsOwn(row));
@@ -229,14 +244,14 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
             const where = row.state === 'via' ? null : tilde(ownCopy(row)?.realPath ?? row.path, home);
             return (
               <li key={row.dest} className="py-2 text-sm" data-testid="install-row" data-dest={row.dest} data-state={failed[row.label] ? 'failed' : row.state}>
-                <div className="flex min-h-7 items-center gap-2" title={[where, row.note, row.state === 'via' ? hint : null].filter(Boolean).join(' · ') || undefined}>
-                  <span className="w-28 shrink-0 font-medium text-bone">{row.label}</span>
+                <div className="flex min-h-7 items-center gap-2" title={[row.dest === 'shared' ? '~/.agents: the shared folder other agents read' : null, where, row.state === 'via' ? hint : null].filter(Boolean).join(' · ') || undefined}>
+                  <span className="w-28 shrink-0 font-medium text-bone">{row.dest === 'shared' ? 'Shared folder' : row.label}</span>
                   <span className={cx('font-medium', row.state === 'drifted' || failed[row.label] ? 'text-blood-hot' : row.state === 'missing' ? 'text-grave' : 'text-fog')} data-testid="install-state" title={failed[row.label] ? undefined : stateMeaning(row)}>
                     {failed[row.label] ? 'failed' : shipsOwn(row) ? 'loads its own' : stateWord(row)}
                   </span>
                   <span className="ml-auto flex gap-1.5">
                     {row.state === 'drifted' ? <Button size="sm" tone="handle" onClick={() => onResolve('drift')}>Resolve</Button> : null}
-                    {action === 'install' ? <Button size="sm" onClick={() => install(row)}>Install</Button> : null}
+                    {action === 'install' ? <Button size="sm" onClick={() => install(row)} title={`Install it for ${row.label}`}>Add</Button> : null}
                   </span>
                 </div>
                 {hint && row.state !== 'via' ? <div className="mt-0.5 text-[11px] text-grave" data-testid="install-hint">{hint}</div> : null}
@@ -261,7 +276,7 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
       {/* The one fold: each install's path with its Remove, where the copy came from, and what Skiller did to it. */}
       {detail && (detail.installs.length > 0 || detail.history.length > 0) ? (
         <details className="text-xs text-grave" data-testid="agents-details">
-          <summary className="disclose no-drag flex min-h-7 cursor-pointer items-center text-xs font-medium text-fog hover:text-bone">{detailsLabel(removable.length + (single ? 1 : 0), detail.builtIn ? 0 : detail.history.length)}</summary>
+          <summary className="disclose no-drag flex min-h-7 cursor-pointer items-center text-xs font-medium text-fog hover:text-bone">{detailsLabel(removable.length, detail.builtIn ? 0 : detail.history.length)}</summary>
           <div className="mt-2 space-y-4">
             {removable.length > 0 || single ? (
               <ul className="divide-y divide-line rounded-xl border border-line" aria-label="Installs">
@@ -286,9 +301,9 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
   );
 }
 
-/** The Details fold says what it holds: "Details · 2 paths · 1 change". */
-const detailsLabel = (paths: number, changes: number): string =>
-  ['Details', paths ? `${paths} ${paths === 1 ? 'path' : 'paths'}` : null, changes ? `${changes} ${changes === 1 ? 'change' : 'changes'}` : null].filter(Boolean).join(' · ');
+/** The fold says what it is for: "Remove per agent · History", "History · 1 change", "Paths". */
+const detailsLabel = (removable: number, changes: number): string =>
+  removable ? `Remove per agent${changes ? ' · History' : ''}` : changes ? `History · ${changes} ${changes === 1 ? 'change' : 'changes'}` : 'Paths';
 
 /** One copy, in Details: when it changed, where it lives, where it came from, and each agent's install of it. */
 function CopyLine({ copy, home }: { copy: Copy; home: string }) {
