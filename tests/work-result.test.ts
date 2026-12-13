@@ -10,7 +10,7 @@ import type { Comparison, EvalsView, RunRow, RunView } from '../src/engine/types
 import { baselineWhy, compareWith, seriesMarks } from '../src/engine/evals/scores.ts';
 import { judge } from '../src/engine/evals/graders.ts';
 import { doneWhenCriterion, spendStop } from '../src/engine/evals/work.ts';
-import { fixOff, fixWanted, gradeLabel, historyRows, historyTest, resultSubtitle, scoreChips, vsLastRun } from '../app/renderer/screens/evals/evals.logic.ts';
+import { fixOff, fixWanted, gradeLabel, gradeLine, historyRows, setupWords, tryTitle, historyTest, resultSubtitle, scoreChips, vsLastRun } from '../app/renderer/screens/evals/evals.logic.ts';
 import { vsLine } from '../app/renderer/ui/work-test.logic.ts';
 
 const point = (run: string, number: number, extra: Partial<ScorePoint> = {}): ScorePoint => ({
@@ -108,6 +108,15 @@ test('a work test\'s grade reads "Done when", never its id', () => {
   assert.equal(gradeLabel('done-when', {}), 'Done when');
   assert.equal(gradeLabel('clarity', { clarity: 'The fix is clear' }), 'The fix is clear');
   assert.equal(gradeLabel('other', {}), 'other');
+});
+
+test('the transcript card says Done once, a try only when there were several, and setup in plain words', () => {
+  assert.deepEqual(gradeLine({ criterion: 'done-when', score: 4, why: 'Done: each day gets one goal.' }, {}), { head: 'Done when 4/4', why: 'Each day gets one goal.' });
+  assert.deepEqual(gradeLine({ criterion: 'done-when', score: 'unknown', why: '' }, {}), { head: 'Done when: can\'t tell', why: '' });
+  assert.deepEqual(gradeLine({ criterion: 'root', score: 1, why: 'Hides the symptom.' }, { root: 'Root cause' }), { head: 'Root cause 1/4', why: 'Hides the symptom.' });
+  assert.equal(tryTitle('Plan the launch week', 1, 1), 'Plan the launch week');
+  assert.equal(tryTitle('Plan the launch week', 2, 3), 'Plan the launch week · Try 2');
+  assert.equal(setupWords('Sandbox ready · 3 steps'), 'Set up · 3 steps');
 });
 
 test('Fix it is off, with why, for a skill that isn\'t yours to edit', () => {

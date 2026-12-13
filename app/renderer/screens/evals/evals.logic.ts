@@ -1,6 +1,7 @@
 // The Tests place's pure half: how a result reads (tasks done, vs last run), the history across skills, the task ×
 // try grid, the transcript's badges. No React, so tests import it.
 import type { CodeCheck, RunStatus, ScorePoint, TrialEvent, TrialOutcome } from '../../../../src/engine/model.ts';
+import { timeline, type TimelineRow } from '../../ui/chat/chat.logic.ts';
 import type { CheckSummary, EvalsView, RunRow, RunView, ScoreView, SkillDetail } from '../../../../src/engine/types.ts';
 
 /** Money as the agent reported it. Unknown is said, never shown as zero. */
@@ -265,18 +266,23 @@ export function taskLine(cells: { outcome: TrialOutcome | 'not-run' }[]): string
   return `${passed}/${ran} ${ran === 1 ? 'try' : 'tries'} passed`;
 }
 
+/** A running try's step, as its row draws it: the icon by its kind, the first line of its words. */
+export type LiveStepRow = Pick<TimelineRow, 'icon' | 'text' | 'tone' | 'kind'>;
+
 /**
- * What a running try is doing now, in one line: its newest step (a tool, the skill loaded, the agent's words), first
- * line only. Null before it has done anything but set up.
+ * What a running try is doing now: its newest steps (a tool, the skill loaded, the agent's words), first line each,
+ * newest last; never a refused connection or a grade. Before the agent has done anything, its newest setup step
+ * ("An empty folder"), so the row never sits on a bare "Starting". Empty before anything happened at all.
  */
-export function liveStep(events: readonly Pick<TrialEvent, 'kind' | 'text'>[]): string | null {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i];
-    if (!e || e.kind === 'setup' || e.kind === 'network' || e.kind === 'grade') continue;
-    const line = e.text.split('\n').map((l) => l.trim()).find(Boolean);
-    if (line) return line;
-  }
-  return null;
+export function liveSteps(events: TrialEvent[], startedAt: string | null, shown = 3): LiveStepRow[] {
+  const first = (text: string) => text.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+  const said = timeline(events, startedAt, 'running').rows
+    .filter((r) => r.kind !== 'grade' && r.kind !== 'network')
+    .map((r) => ({ icon: r.icon, text: first(r.text), tone: r.tone, kind: r.kind }))
+    .filter((r) => r.text);
+  if (said.length) return said.slice(-shown);
+  const setup = events.filter((e) => e.kind === 'setup').at(-1);
+  return setup && first(setup.text) ? [{ icon: 'setup', text: first(setup.text), tone: 'quiet', kind: 'setup' }] : [];
 }
 
 type MetaCell = { outcome: TrialOutcome | 'not-run'; seconds?: number | null | undefined; costUsd?: number | null | undefined; doneWhen?: number | 'unknown' | null | undefined };
@@ -294,4 +300,21 @@ export function taskMeta(cells: MetaCell[]): string | null {
   const only = cells.length === 1 ? cells[0] : undefined;
   const judge = only && typeof only.doneWhen === 'number' ? `Done when ${only.doneWhen}/4` : only?.doneWhen === 'unknown' ? 'Done when: can\'t tell' : null;
   return [only ? null : taskLine(cells), seconds === null ? null : duration(seconds), cost === null ? null : money(cost), judge].filter(Boolean).join(' · ') || null;
+}
+
+/** A transcript's title: the task alone, or "· Try 2" when the task ran more than once. */
+export const tryTitle = (title: string, attempt: number, tries: number): string => (tries > 1 ? `${title} · Try ${attempt}` : title);
+
+/** The setup fold's line in plain words: "Set up · 3 steps", never the engine's "Sandbox ready". */
+export const setupWords = (line: string): string => line.replace(/^Sandbox ready\b/, 'Set up');
+
+/**
+ * A grade on the transcript card, said once: "Done when 4/4" and the judge's why without its own "Done:" in front
+ * ("Done when 4/4 · Each day gets one goal"); a rubric grade "Root cause 1/4". Unknown: "Done when: can't tell".
+ */
+export function gradeLine(g: { criterion: string; score: number | 'unknown'; why: string }, criteria: Record<string, string>): { head: string; why: string } {
+  const label = gradeLabel(g.criterion, criteria);
+  const head = g.score === 'unknown' ? `${label}: can't tell` : `${label} ${g.score}/4`;
+  const bare = g.why.trim().replace(/^done\s*:\s*/i, '');
+  return { head, why: bare ? `${bare.charAt(0).toUpperCase()}${bare.slice(1)}` : '' };
 }

@@ -75,7 +75,7 @@ export function SettingsScreen({ scan, team, onTeam, onConnect, initialTab = 'ge
               <Row label="About"><UpdateRow /></Row>
             </Rows>
           ) : null}
-          {tab === 'agent' ? <AgentCard home={home} /> : null}
+          {tab === 'agent' ? <AgentCard /> : null}
           {tab === 'folders' ? <Folders scan={scan} home={home} /> : null}
           {tab === 'team' ? (team && team.status.state !== 'unpaired' ? <TeamSettings team={team} onTeam={onTeam} /> : (
             <Rows>
@@ -210,7 +210,7 @@ function NewSkillFolder() {
  * The built-in agent: T3 Code or an ACP agent, and the model. Applies to the next session (a draft, a trial, a judge);
  * each run records the agent and model it used. Installed means its command is on this Mac; Skiller installs nothing.
  */
-function AgentCard({ home }: { home: (path: string) => string }) {
+function AgentCard() {
   const [view, setView] = useState<AgentSettingsView>();
   const [backend, setBackend] = useState<'t3' | 'acp'>('t3');
   const [agent, setAgent] = useState('');
@@ -233,12 +233,14 @@ function AgentCard({ home }: { home: (path: string) => string }) {
     );
   }
   const chosen = view.agents.find((a) => a.id === agent);
+  // A model is asked for only where the agent takes one: T3 Code, or an agent that talks to a model API. The scripted agent takes none.
+  const takesModel = backend === 't3' || (chosen?.apiHosts.length ?? 0) > 0;
   // Drafts and runs tests with the same agent, as saved: one picker says both.
   const drafter = view.backend === 't3' ? 'T3 Code' : view.agents.find((a) => a.id === view.agent)?.name ?? view.agent;
   const same = view.trialAgent !== null && view.trialAgent === drafter;
   const savedModel = (view.backend === 'acp' ? view.agents.find((a) => a.id === view.agent)?.model : view.t3.model) ?? '';
   // Save shows only when something differs from what is saved: nothing to press otherwise.
-  const dirty = backend !== view.backend || (backend === 'acp' && agent !== view.agent) || model.trim() !== savedModel;
+  const dirty = backend !== view.backend || (backend === 'acp' && agent !== view.agent) || (takesModel && model.trim() !== savedModel);
   const pick = (id: string) => {
     setSaved(false);
     if (id === T3) { setBackend('t3'); setModel(view.t3.model ?? ''); return; }
@@ -248,12 +250,12 @@ function AgentCard({ home }: { home: (path: string) => string }) {
   };
   const save = () => {
     setError(undefined);
-    bridge().api.updateAgentSettings({ backend, agent: backend === 'acp' ? agent : null, model: model.trim() || null })
+    bridge().api.updateAgentSettings({ backend, agent: backend === 'acp' ? agent : null, ...(takesModel ? { model: model.trim() || null } : {}) })
       .then((v) => { show(v); setSaved(true); }, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
   return (
     <form role="region" aria-label="Built-in agent" className="@container rounded-xl border border-line bg-panel" onSubmit={(e) => { e.preventDefault(); save(); }}>
-      {/* One row: the picker first, its model a quiet field beside it. The agent that runs tests is said apart only when it isn't the one picked. */}
+      {/* One row: the picker first, its model a labelled quiet field beside it when it takes one. The agent that runs tests is said apart only when it isn't the one picked. */}
       <Row label={same ? 'Drafts and runs tests' : 'Drafts tests'} testid="agent-setting">
         <div className="flex flex-wrap items-center gap-2">
           <Select aria-label="Agent" value={backend === 't3' ? T3 : agent} onChange={(e) => pick(e.target.value)} title="Applies to the next session.">
@@ -262,8 +264,12 @@ function AgentCard({ home }: { home: (path: string) => string }) {
               {view.agents.map((a) => <option key={a.id} value={a.id}>{a.name}{a.installed ? '' : ' (not installed)'}</option>)}
             </optgroup>
           </Select>
-          <Input aria-label="Model" placeholder="Default model" title="Model" value={model} onChange={(e) => { setModel(e.target.value); setSaved(false); }}
-            className="w-40 min-w-0 font-mono text-xs" />
+          {takesModel ? (
+            <label className="rise-in inline-flex min-w-0 items-center gap-2 text-xs text-grave">
+              Model
+              <Input placeholder="Default" value={model} onChange={(e) => { setModel(e.target.value); setSaved(false); }} className="w-40 min-w-0 font-mono text-xs" />
+            </label>
+          ) : null}
           {dirty ? <Button type="submit" size="sm" className="rise-in">Save</Button> : null}
           {saved && !dirty ? <span className="rise-in text-xs font-medium text-bone" role="status">Saved.</span> : null}
         </div>
@@ -278,13 +284,6 @@ function AgentCard({ home }: { home: (path: string) => string }) {
           <p className="mt-1 text-[13px] leading-5 text-grave" data-testid="agent-sandbox">
             {view.sandbox.available ? 'Tests run in a sandbox.' : `No sandbox on ${WORDS.here}, so tests are off. Drafting with T3 Code still works.`}
           </p>
-          <details className="mt-1" aria-label="Agent details" role="group">
-            <summary className="disclose no-drag flex min-h-7 cursor-pointer items-center text-grave hover:text-bone">Details</summary>
-            <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[11px] leading-4">
-              {backend === 'acp' && chosen?.installed ? <><dt>Command</dt><dd className="selectable font-mono [overflow-wrap:anywhere] text-fog">{home(chosen.command)}</dd></> : null}
-              <dt>Your own</dt><dd className="selectable font-mono [overflow-wrap:anywhere] text-fog">{home(view.file)}</dd>
-            </dl>
-          </details>
         </div>
       </Row>
     </form>

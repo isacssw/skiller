@@ -22,10 +22,10 @@ import { shareOff, teamActions, teamBadge, teamRowsFor } from '../app/renderer/s
 import { memberControls, SERVER_DOCS_URL, stoppable, teamStatusLine } from '../app/renderer/screens/settings/team-settings.logic.ts';
 import { opensInBrowser } from '../src/links.ts';
 import { agentLine, proposable, teamRunOff } from '../app/renderer/screens/evals/team-evals.logic.ts';
-import type { Proposal, TeamSkill } from '../src/engine/model.ts';
+import type { Proposal, TeamSkill, TrialEvent } from '../src/engine/model.ts';
 import type { EvalsView, InboxItem, TeamSkillRow, TeamView } from '../src/engine/types.ts';
 import { shownSkill, toolKindsOf } from '../app/renderer/ui/tool-skills.logic.ts';
-import { CELL, duration, failuresFirst, liveStep, money, rowTrial, runCounts, runStatusWord, taskWhyLine } from '../app/renderer/screens/evals/evals.logic.ts';
+import { CELL, duration, failuresFirst, liveSteps, money, rowTrial, runCounts, runStatusWord, taskWhyLine } from '../app/renderer/screens/evals/evals.logic.ts';
 import { markdownBlocks, skillDocument, splitFrontmatter } from '../app/renderer/ui/markdown.logic.ts';
 
 const release: AppRelease = {
@@ -188,14 +188,19 @@ test('money and time say unknown when nothing measured them, never zero', () => 
   assert.equal(duration(90 * 60), '1h 30m');
 });
 
-test('a running try says what it does now: its newest step, first line only, never the setup', () => {
-  assert.equal(liveStep([]), null);
-  assert.equal(liveStep([{ kind: 'setup', text: 'An empty folder' }]), null, 'only set up: nothing to say yet');
-  assert.equal(liveStep([
-    { kind: 'skill', text: 'loaded grill-me' },
-    { kind: 'agent', text: '\nFollowing grill-me.\n1. Name the goal.' },
-    { kind: 'network', text: 'Refused a connection to x.com' },
-  ]), 'Following grill-me.');
+test('a running try shows its newest steps, first line each; before the agent acts, its setup step, never a bare Starting', () => {
+  const at = '2026-12-13T10:00:01.000Z';
+  const ev = (kind: TrialEvent['kind'], text: string): TrialEvent => ({ at, kind, text, ok: null });
+  assert.deepEqual(liveSteps([], null), []);
+  assert.deepEqual(liveSteps([ev('setup', 'An empty folder'), ev('setup', 'Sandbox: writes only here')], null).map((r) => [r.kind, r.text]), [['setup', 'Sandbox: writes only here']], 'only set up: the newest setup step');
+  const steps = liveSteps([
+    ev('setup', 'An empty folder'),
+    ev('skill', 'loaded grill-me'),
+    ev('agent', '\nFollowing grill-me.\n1. Name the goal.'),
+    ev('network', 'Refused a connection to x.com'),
+  ], null);
+  assert.deepEqual(steps.map((r) => r.text), ['loaded grill-me', 'Following grill-me.'], 'newest last, first line, no refused connection');
+  assert.equal(liveSteps(['a', 'b', 'c', 'd'].map((t) => ev('tool', `Read ${t}`)), null).length, 3, 'the newest three');
 });
 
 test('the run grid reads without colour: ✓ pass, ✗ fail, … running, ! errored', () => {

@@ -11,7 +11,8 @@ export const useCase = {
     'Open Settings › Agent.',
     'Read the Built-in agent card: the agent in use, the backend, and the agents on this Mac.',
     'Pick Codex in the Agent list: it is marked not installed.',
-    'Pick Scripted agent again and set the model field.',
+    'Pick Scripted agent again: it takes no model, so no model field shows.',
+    'Pick T3 Code and set its model field.',
     'Click Save.',
     'Read where tests run.',
   ],
@@ -23,7 +24,7 @@ export const useCase = {
   ],
   checks: [
     'Nothing runs when you only change the setting.',
-    'The model field shows the agent\'s default as a placeholder when empty.',
+    'The model field, where the agent takes one, carries a visible Model label and shows the default as a placeholder when empty.',
   ],
 };
 
@@ -51,10 +52,14 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await card.getByLabel('Agent', { exact: true }).selectOption('fake');
-  // The model is a quiet field beside the picker; Save shows only once it differs from what is saved.
+  // The scripted agent takes no model: no unlabelled box beside the picker. Save shows only once something differs.
   assert.equal(await card.getByRole('button', { name: 'Save' }).count(), 0, 'nothing changed: no Save to press');
-  const model = await card.getByLabel('Model').inputValue();
-  await card.getByLabel('Model').fill(model ? '' : 'scripted');
+  assert.equal(await card.getByLabel('Model').count(), 0, 'the scripted agent takes no model: no model field');
+  await card.getByLabel('Agent', { exact: true }).selectOption({ value: ' t3' });
+  // T3 Code takes a model: a quiet field with its visible label.
+  await assert.visible(card.locator('label').getByText('Model', { exact: true }), 'the model field is labelled Model');
+  assert.equal(await card.getByLabel('Model').getAttribute('placeholder'), 'Default', 'empty: the default model');
+  await card.getByLabel('Model').fill('gpt-x');
 
   await step();
   await card.getByRole('button', { name: 'Save' }).click();
