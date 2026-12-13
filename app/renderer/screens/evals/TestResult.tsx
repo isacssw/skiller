@@ -226,7 +226,8 @@ function Transcript({ runId, task, title, attempt, criteria, onClose }: { runId:
             </div>
           ) : null}
           <ol className="chat-tools selectable mt-2" aria-label="Timeline">
-            {line.rows.map((e, i) => (
+            {/* The judge's grades are on the card above: the timeline doesn't say them twice. */}
+            {line.rows.filter((e) => e.kind !== 'grade' || t.grades.length === 0).map((e, i) => (
               <ToolRow key={i} icon={e.icon} title={e.text} tone={e.tone} gutter={e.at} event={e.kind} failed={e.tone === 'blood'} prose={e.kind === 'agent'}>
                 {e.detail ? <span className="block font-sans text-xs whitespace-pre-wrap text-grave">{e.detail}</span> : null}
               </ToolRow>

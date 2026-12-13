@@ -8,7 +8,7 @@ import { composerKey } from './chat.logic.ts';
  * arrow inside it. Enter sends, Shift+Enter breaks a line (never mid-IME); Esc on an empty composer stops the agent
  * when `onStop` is given. Send is off while the composer is empty or `busy`.
  */
-export function Composer({ value, onChange, onSend, label, placeholder, sendLabel = 'Send', busy, onStop, autoFocus, hint = true, children, className, button = true, allowEmpty = false }: {
+export function Composer({ value, onChange, onSend, label, placeholder, sendLabel = 'Send', busy, onStop, autoFocus, hint = false, children, className, button = true, allowEmpty = false }: {
   value: string; onChange: (v: string) => void; onSend: () => void; label: string; placeholder?: string;
   /** The send button's accessible name. */
   sendLabel?: string;
@@ -16,7 +16,7 @@ export function Composer({ value, onChange, onSend, label, placeholder, sendLabe
   busy?: boolean | undefined;
   onStop?: (() => void) | undefined;
   autoFocus?: boolean;
-  /** The quiet key hint under the well. */
+  /** The bare keys under the well (off by default: the arrow and Enter say enough). */
   hint?: boolean;
   /** Beside the hint, on the right (a link, a Cancel). */
   children?: ReactNode;
@@ -52,7 +52,7 @@ export function Composer({ value, onChange, onSend, label, placeholder, sendLabe
       </div>
       {hint || children ? (
         <div className="chat-hint">
-          {hint ? <span className="truncate" aria-hidden>↵ send · ⇧↵ new line{stop ? ' · esc stop' : ''}</span> : null}
+          {hint ? <span className="truncate" aria-hidden>↵ · ⇧↵{stop ? ' · esc' : ''}</span> : null}
           {children ? <span className="ml-auto flex shrink-0 items-center gap-3">{children}</span> : null}
         </div>
       ) : null}

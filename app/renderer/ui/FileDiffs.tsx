@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import type { FileDiff } from '../../../src/engine/types.ts';
-import { cx } from './cx.ts';
 import { diffCount, diffLines, diffParts, numbered, type DiffLine } from './diff.logic.ts';
 import { IconToggle, MarkdownDocument } from './SkillMarkdown.tsx';
 import { Eyebrow } from './Tile.tsx';
@@ -55,13 +54,13 @@ function CopyButton({ text }: { text: string }) {
   return <button type="button" className="md-copy no-drag" onClick={copy} aria-label="Copy the new file" data-copied={copied || undefined}>{copied ? 'Copied' : 'Copy'}</button>;
 }
 
-/** One line: its number in the file, + or −, the text (wrapped under itself when `wrap`), tinted by what changed. */
-function Line({ line: l, wrap }: { line: DiffLine & { n: number }; wrap?: boolean }) {
+/** One line: its number in the file, + or −, the text wrapped under itself, tinted by what changed. */
+function Line({ line: l }: { line: DiffLine & { n: number } }) {
   return (
-    <div className={cx('diff-line pr-3', !wrap && 'w-max min-w-full')} data-kind={l.kind}>
+    <div className="diff-line pr-3" data-kind={l.kind}>
       <span className="diff-num" aria-hidden>{l.n}</span>
       <span className="diff-sign" aria-hidden>{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}</span>
-      <span className={cx('diff-text', !wrap && 'whitespace-pre!')}>{l.text || ' '}</span>
+      <span className="diff-text">{l.text || ' '}</span>
     </div>
   );
 }
@@ -71,7 +70,7 @@ function Folded({ lines }: { lines: (DiffLine & { n: number })[] }) {
   return (
     <div className="selectable overflow-hidden rounded-lg border border-line bg-void py-1 font-mono text-[12px] leading-[18px]" data-testid="diff-folded">
       {diffParts(lines).map((p, i) => (p.kind === 'shown' || open.has(i) ? (
-        <div key={i}>{p.lines.map((l, j) => <Line key={j} line={l} wrap />)}</div>
+        <div key={i}>{p.lines.map((l, j) => <Line key={j} line={l} />)}</div>
       ) : (
         <button key={i} type="button" onClick={() => setOpen(new Set(open).add(i))} className="no-drag my-1 flex w-full items-center gap-2 border-y border-line bg-panel px-3 py-1 text-left font-sans text-xs text-grave hover:text-bone" data-testid="diff-fold">
           <span aria-hidden>⋯</span>{p.lines.length} unchanged lines
