@@ -9,8 +9,10 @@ import { secondsSince, workedLine, workingFor, type ChatRow, type ToolLine } fro
  * One line of what the agent did: an icon by its kind, the title cut to one line (whole on hover), a blood ✗ when it
  * failed. The tool it is in now has a spirit shine passing along its title.
  */
-export function ToolRow({ icon, title, failed, open, tone, gutter, children, testid, event, prose }: {
+export function ToolRow({ icon, title, failed, open, tone, gutter, children, testid, event, prose, wrap }: {
   icon: ChatIconName; title: string; failed?: boolean; open?: boolean; tone?: 'plain' | 'quiet' | 'bone' | 'blood'; gutter?: string;
+  /** A title that must read whole (a refused connection): wrapped, never cut to a line. */
+  wrap?: boolean;
   /** The agent's own words: read as Markdown, whole, not cut to a line. */
   prose?: boolean;
   /** More under the title (an event's detail), wrapped. */
@@ -21,7 +23,7 @@ export function ToolRow({ icon, title, failed, open, tone, gutter, children, tes
       {gutter !== undefined ? <span className="chat-gutter">{gutter}</span> : null}
       <span className="chat-tool-icon"><ChatIcon name={icon} /></span>
       <span className="min-w-0 flex-1">
-        {prose ? <AgentReply text={title} className="chat-tool-prose" /> : <span className={cx('chat-tool-title', open && 'chat-shine')} title={title}>{title}</span>}
+        {prose ? <AgentReply text={title} className="chat-tool-prose" /> : <span className={cx(wrap ? 'block pt-[2px] break-words' : 'chat-tool-title', open && 'chat-shine')} title={wrap ? undefined : title}>{title}</span>}
         {children}
       </span>
       {failed ? <span className="chat-tool-x" role="img" aria-label="failed">✗</span> : null}

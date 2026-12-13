@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { RunView, ScoreView, TrialView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, DrawerClose, Eyebrow, InfoTip, LiveDot, PageHeader, Skeleton, Working, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus, ChatIcon, ChatLog, ToolRow, WorkingLine, timeline } from '../../ui/index.ts';
+import { Button, DrawerClose, InfoTip, LiveDot, PageHeader, Skeleton, Working, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus, ChatIcon, ChatLog, ToolRow, WorkingLine, timeline } from '../../ui/index.ts';
 import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, failuresFirst, fixOff, clock, fixWanted, gradeLabel, labelSide, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskLine, taskWhyLine, tasksDone, testSkill, triesDone, vsLastRun, type ScoreChip } from './evals.logic.ts';
 import { usePoll } from './usePoll.ts';
 
@@ -137,8 +137,9 @@ function Verdict({ run, going }: { run: RunView; going: boolean }) {
             <InfoTip label="Against the last run"><span data-testid="result-vs-tip">{vs.tip}</span></InfoTip>
           </div>
         ) : null}
-        {run.spendUsd !== null ? <div className="flex items-baseline gap-1.5"><dt className="text-xs text-grave">Spend</dt><dd className="text-fog">{money(run.spendUsd)}</dd></div> : null}
-        <div className="flex items-baseline gap-1.5"><dt className="text-xs text-grave">Time</dt><dd className="text-fog">{duration(run.seconds)}</dd></div>
+        {/* Numbers speak for themselves: the labels are for a screen reader. */}
+        {run.spendUsd !== null ? <div className="flex items-baseline"><dt className="sr-only">Spend</dt><dd className="text-fog">{money(run.spendUsd)}</dd></div> : null}
+        <div className="flex items-baseline"><dt className="sr-only">Time</dt><dd className="text-fog">{duration(run.seconds)}</dd></div>
       </dl>
     </div>
   );
@@ -148,7 +149,7 @@ function Verdict({ run, going }: { run: RunView; going: boolean }) {
 function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; attempt: number } | undefined; onPick: (p: { task: string; attempt: number }) => void }) {
   return (
     <section role="region" aria-label="Tasks">
-      <h2 className="mb-2 text-xs font-medium text-grave">Tasks</h2>
+      <h2 className="sr-only">Tasks</h2>
       <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel">
         {failuresFirst(run.grid).map((row) => {
           const ok = taskDone(row.cells);
@@ -157,8 +158,12 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
           const why = !ok && ran ? taskWhyLine(row.why) : null;
           const first = rowTrial(row);
           const mark = ok ? { glyph: '✓', cls: 'text-bone' } : ran ? { glyph: '✗', cls: 'text-blood-hot' } : null;
+          // One try: the title opens it and the mark says how it went, so it needs no chip of its own, and a passed
+          // task no "1/1 try passed" under it. The row carries the try's outcome instead.
+          const only = row.cells.length === 1 ? row.cells[0] : undefined;
           return (
-            <li key={row.task} className="flex items-start gap-3 px-4 py-3" data-task={row.task} data-done={ok}>
+            <li key={row.task} className="flex items-start gap-3 px-4 py-3" data-task={row.task} data-done={ok}
+              data-cell={only ? `${row.task}--${only.attempt}` : undefined} data-outcome={only?.outcome}>
               <span aria-hidden className={cx('grid h-5 w-4 shrink-0 place-items-center text-[15px] font-semibold', mark?.cls)}>
                 {mark ? <span key={mark.glyph} className="rise-in">{mark.glyph}</span> : live ? <LiveDot /> : <span className="size-1.5 rounded-full border border-line-strong" />}
               </span>
@@ -166,9 +171,9 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
                 <button type="button" disabled={first === null} onClick={() => { if (first !== null) onPick({ task: row.task, attempt: first }); }}
                   className="no-drag max-w-full rounded text-left text-[13px] leading-5 font-medium break-words text-bone hover:underline disabled:no-underline" title={row.task}>{row.title}</button>
                 {why ? <p className="mt-0.5 max-w-xl text-xs text-blood-hot" data-testid="task-why">{why}</p>
-                  : <p className="mt-0.5 text-xs text-grave tabular-nums">{taskLine(row.cells)}</p>}
+                  : only && ok ? null : <p className="mt-0.5 text-xs text-grave tabular-nums">{taskLine(row.cells)}</p>}
               </div>
-              <div className="flex shrink-0 flex-wrap justify-end gap-1" aria-label={`Tries of ${row.title}`}>
+              {only ? null : <div className="flex shrink-0 flex-wrap justify-end gap-1" aria-label={`Tries of ${row.title}`}>
                 {row.cells.map((c) => {
                   const cell = CELL[c.outcome];
                   const selected = picked?.task === row.task && picked.attempt === c.attempt;
@@ -183,7 +188,7 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
                     </button>
                   );
                 })}
-              </div>
+              </div>}
             </li>
           );
         })}
@@ -280,7 +285,6 @@ function Transcript({ runId, task, title, attempt, criteria, onClose }: { runId:
       <div className="drag h-10 shrink-0" />
       <div className="flex shrink-0 items-start justify-between gap-3 px-6 pb-3">
         <div className="min-w-0">
-          <Eyebrow className="mb-0.5">Transcript</Eyebrow>
           <h2 className="text-[15px] leading-[22px] font-semibold break-words">{title} · try {attempt}</h2>
         </div>
         <DrawerClose onClose={onClose} label="Close transcript" />
@@ -322,7 +326,7 @@ function Transcript({ runId, task, title, attempt, criteria, onClose }: { runId:
           <ol className="chat-tools selectable mt-2" aria-label="Timeline">
             {/* The judge's grades are on the card above: the timeline doesn't say them twice. */}
             {line.rows.filter((e) => e.kind !== 'grade' || t.grades.length === 0).map((e, i) => (
-              <ToolRow key={i} icon={e.icon} title={e.text} tone={e.tone} gutter={e.at} event={e.kind} failed={e.tone === 'blood'} prose={e.kind === 'agent'}>
+              <ToolRow key={i} icon={e.icon} title={e.text} tone={e.tone} gutter={e.at} event={e.kind} failed={e.tone === 'blood'} prose={e.kind === 'agent'} wrap={e.kind === 'network'}>
                 {e.detail ? <span className="block font-sans text-xs whitespace-pre-wrap text-grave">{e.detail}</span> : null}
               </ToolRow>
             ))}

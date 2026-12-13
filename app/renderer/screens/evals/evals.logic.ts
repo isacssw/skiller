@@ -85,7 +85,9 @@ export const WITHOUT_WORD = 'without the skill';
 
 /** The result's line under its title: "Does it do the job? · without the skill · 12 Dec · Claude · opus". */
 export function resultSubtitle(m: Pick<RunView['manifest'], 'createdAt' | 'agent' | 'model' | 'without'>, day: (iso: string) => string): string {
-  return ['Does it do the job?', ...(m.without ? [WITHOUT_WORD] : []), day(m.createdAt), m.agent, ...(m.model ? [m.model] : [])].join(' · ');
+  // A model the agent's name already says ("Scripted agent · scripted") is said once.
+  const model = m.model && !m.agent.toLowerCase().includes(m.model.toLowerCase()) ? [m.model] : [];
+  return ['Does it do the job?', ...(m.without ? [WITHOUT_WORD] : []), day(m.createdAt), m.agent, ...model].join(' · ');
 }
 
 /**

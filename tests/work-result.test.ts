@@ -24,6 +24,7 @@ test('a run without the skill says so on the result line, in the score over time
   const day = (iso: string) => iso.slice(5, 10);
   assert.equal(resultSubtitle({ createdAt: '2026-12-12T00:00:00.000Z', agent: 'Scripted agent', model: null, without: true }, day), 'Does it do the job? · without the skill · 12-12 · Scripted agent');
   assert.equal(resultSubtitle({ createdAt: '2026-12-12T00:00:00.000Z', agent: 'Scripted agent', model: 'opus' }, day), 'Does it do the job? · 12-12 · Scripted agent · opus');
+  assert.equal(resultSubtitle({ createdAt: '2026-12-12T00:00:00.000Z', agent: 'Scripted agent', model: 'scripted' }, day), 'Does it do the job? · 12-12 · Scripted agent', 'a model the agent already names is said once');
 
   const chips = scoreChips({ points: [point('r1', 1), withoutPoint('r2', 2)], gaps: [] }, 'r2', day);
   assert.deepEqual(chips.map((c) => [c.run, c.without, c.baseline]), [['r1', false, false], ['r2', true, false]]);
