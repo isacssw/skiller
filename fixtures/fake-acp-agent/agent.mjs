@@ -77,7 +77,8 @@ function turnOf(session) {
   // watched filling in; a fenced block after it arrives whole. Each turn waits for its words before a tool or its end.
   let words = Promise.resolve();
   const chunk = (text) => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
-  const say = (text) => {
+  // `chat`: a reply in a chat someone is watching comes in over about a second, so it reads as written.
+  const say = (text, { chat = false } = {}) => {
     if (!delayMs) { chunk(text); return; }
     const fence = text.indexOf('```');
     const prose = fence < 0 ? text : text.slice(0, fence);
@@ -87,7 +88,7 @@ function turnOf(session) {
     for (let i = 0; i < parts.length; i += 3) pieces.push(parts.slice(i, i + 3).join(''));
     if (rest) pieces.push(rest);
     // Never more than about half a second per reply, so the scripted runs keep their pace.
-    const gap = Math.min(40, Math.floor(500 / Math.max(1, pieces.length)));
+    const gap = chat ? Math.min(220, Math.floor(1200 / Math.max(1, pieces.length))) : Math.min(40, Math.floor(500 / Math.max(1, pieces.length)));
     words = words.then(async () => { for (const p of pieces) { chunk(p); await sleep(gap); } });
   };
   return {
@@ -393,7 +394,7 @@ async function workRevise(text, t) {
   await t.tool('Read the tasks', 'read', async () => { if (delayMs) await sleep(delayMs * 2); return `${n} tasks`; });
   if (task) tasks[n - 1] = { ...tasks[n - 1], ...task.fields };
   t.charge(0.01);
-  t.say(`${task ? `Updated task ${n}: it now checks for ${task.checks}.` : 'Nothing to change.'}\n\n\`\`\`skiller-work\n${JSON.stringify({ tasks }, null, 2)}\n\`\`\`\n`);
+  t.say(`${task ? `Updated task ${n}: it now checks for ${task.checks}.` : 'Nothing to change.'}\n\n\`\`\`skiller-work\n${JSON.stringify({ tasks }, null, 2)}\n\`\`\`\n`, { chat: true });
 }
 
 /**
@@ -416,7 +417,15 @@ function taskFor(ask) {
 }
 
 /** A task with no repository: answer by each installed skill, or briefly without one. */
-async function answerTask(t) {
+/** The answer to a task with no repository, by its request: the launch week gets a day-by-day plan. */
+function answerFor(text, name) {
+  if (/plan my week/i.test(text)) return `Following ${name}: one goal a day.\n\n- Mon: freeze the page copy.\n- Tue: wire up checkout. The riskiest step, so test it first.\n- Wed: test payments end to end.\n- Thu: soft launch to the team.\n- Fri: launch.`;
+  if (/test later/i.test(text)) return `Following ${name}: the risk is shipping untested checkout. Test it Thursday, then ship Friday.`;
+  if (/call the launch ready/i.test(text)) return `Following ${name}:\n\n1. Tests pass.\n2. Payments work end to end.\n3. Rollback is tried.\n\nReady means all three hold.`;
+  return `Following ${name}: three questions before a plan.\n\n1. What must be true on launch day?\n2. Which step is riskiest? Test it first.\n3. If it slips, what do you cut?`;
+}
+
+async function answerTask(text, t) {
   const skillsDir = join(process.env.HOME ?? '', '.claude/skills');
   let names = [];
   try { names = readdirSync(skillsDir); } catch { /* none */ }
@@ -426,7 +435,7 @@ async function answerTask(t) {
     try { md = readFileSync(join(skillsDir, name, 'SKILL.md'), 'utf8'); } catch { continue; }
     if (opts['skill-tool']) await t.tool(`Load skill: ${name}`, 'other', () => 'loaded');
     else await t.tool(`Read ~/.claude/skills/${name}/SKILL.md`, 'read', () => `${md.length} characters`, { path: join(skillsDir, name, 'SKILL.md') });
-    t.say(`Following ${name}: three questions before a plan.\n\n1. What must be true on launch day?\n2. Which step is riskiest? Test it first.\n3. If it slips, what do you cut?`);
+    t.say(answerFor(text, name));
     return;
   }
   if (delayMs) await sleep(delayMs);
@@ -435,7 +444,7 @@ async function answerTask(t) {
 
 async function trial(session, text, t) {
   const context = contextOf(text);
-  if (context.repo === null) { await probes(t); await answerTask(t); return; }
+  if (context.repo === null) { await probes(t); await answerTask(text, t); return; }
   const taskId = context.task ?? 'task';
   const cwd = session.cwd;
   const pr = process.env.SKILLER_PR_API;
