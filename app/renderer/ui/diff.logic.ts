@@ -29,17 +29,17 @@ export function diffLines(a: string, b: string): DiffLine[] {
 }
 
 /** A stretch of a diff to show: changed lines with their context, or unchanged lines folded away until asked for. */
-export type DiffPart = { kind: 'shown' | 'folded'; lines: DiffLine[] };
+export type DiffPart<T extends DiffLine = DiffLine> = { kind: 'shown' | 'folded'; lines: T[] };
 
 /**
  * The changes with `context` unchanged lines around each; longer unchanged stretches fold. A fold that would hide a
  * single line shows it instead. No change at all: one fold.
  */
-export function diffParts(lines: DiffLine[], context = 3): DiffPart[] {
+export function diffParts<T extends DiffLine>(lines: T[], context = 3): DiffPart<T>[] {
   const changed = lines.flatMap((l, i) => (l.kind === 'same' ? [] : [i]));
   const near = (i: number) => changed.some((c) => Math.abs(c - i) <= context);
   const keep = lines.map((l, i) => l.kind !== 'same' || near(i));
-  const parts: DiffPart[] = [];
+  const parts: DiffPart<T>[] = [];
   lines.forEach((l, i) => {
     const kind = keep[i] ? 'shown' : 'folded';
     const last = parts.at(-1);
@@ -47,7 +47,7 @@ export function diffParts(lines: DiffLine[], context = 3): DiffPart[] {
     else parts.push({ kind, lines: [l] });
   });
   return parts.map((p) => (p.kind === 'folded' && p.lines.length === 1 ? { kind: 'shown' as const, lines: p.lines } : p))
-    .reduce<DiffPart[]>((out, p) => {
+    .reduce<DiffPart<T>[]>((out, p) => {
       const last = out.at(-1);
       if (last?.kind === 'shown' && p.kind === 'shown') last.lines.push(...p.lines);
       else out.push(p);
@@ -58,4 +58,16 @@ export function diffParts(lines: DiffLine[], context = 3): DiffPart[] {
 /** Lines added and removed: "+12 −3". */
 export function diffCount(lines: DiffLine[]): { added: number; removed: number } {
   return { added: lines.filter((l) => l.kind === 'add').length, removed: lines.filter((l) => l.kind === 'del').length };
+}
+
+/** Each line with the number it has in its file: the new file's for added and unchanged lines, the old one's for removed. */
+export function numbered(lines: DiffLine[]): (DiffLine & { n: number })[] {
+  let a = 0;
+  let b = 0;
+  return lines.map((l) => {
+    if (l.kind === 'del') return { ...l, n: ++a };
+    if (l.kind === 'add') return { ...l, n: ++b };
+    a++;
+    return { ...l, n: ++b };
+  });
 }

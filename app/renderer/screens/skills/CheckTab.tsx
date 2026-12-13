@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ActionView, CheckCompareView, CheckPick, CheckPrompt, CheckResultView, CheckView, EditProposalView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, cx, errorText, InfoTip, Input, LiveDot, ProposalPanel, ProposeDialog, Skeleton, Toggle, Working } from '../../ui/index.ts';
+import { AgentReply, Button, ChatIcon, cx, errorText, InfoTip, Input, LiveDot, ProposalPanel, ProposeDialog, Skeleton, Toggle, ToolRow, Working, timeline } from '../../ui/index.ts';
 import { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, compareSetup, delta, headline, outcome, pickWord, progress, runMeta, score, splitLine } from '../../ui/index.ts';
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave' } as const;
@@ -224,10 +224,10 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
                         {expanded ? (
                           <Transcript result={r}>
                             {canCompare ? (
-                              <Button size="sm" tone="ghost" className="mt-2" aria-expanded={comparing === p.id} data-testid="compare-open"
+                              <button type="button" className="no-drag mt-1.5 ml-[30px] text-xs text-fog underline decoration-line-strong underline-offset-2 hover:text-bone hover:decoration-fog" aria-expanded={comparing === p.id} data-testid="compare-open"
                                 onClick={() => (c && comparing !== p.id ? setComparing(p.id) : comparing === p.id ? setComparing(null) : compare(p.id))}>
                                 {c ? (comparing === p.id ? 'Hide answers' : 'Show answers') : 'Compare answers with and without it'}
-                              </Button>
+                              </button>
                             ) : null}
                           </Transcript>
                         ) : null}
@@ -327,18 +327,27 @@ function Compare({ name, compare: c, busy, limits, onPick, onAgain, onCancel }: 
   );
 }
 
-/** One prompt's trial, in order: what the agent did, and whether it loaded the skill. */
+/** One prompt's trial, in order: what the agent did as tool rows, whether it loaded the skill, its answer, then a quiet footer. */
 function Transcript({ result, children }: { result: CheckResultView; children?: ReactNode }) {
+  const { rows } = timeline(result.events, null, result.state === 'error' ? 'errored' : 'pass');
+  const meta = [result.seconds !== null ? `${result.seconds} s` : null, result.costUsd !== null ? `$${result.costUsd.toFixed(2)}` : null].filter(Boolean).join(' · ');
   return (
-    <div className="border-t border-line bg-void px-3 py-2">
-    <ol className="space-y-0.5 font-mono text-[11px] text-fog" aria-label="Transcript" data-testid="check-transcript">
-      {result.events.filter((e) => e.kind !== 'setup').map((e, i) => (
-        <li key={i} className={cx('break-words', e.kind === 'skill' ? 'text-bone' : e.ok === false ? 'text-blood-hot' : undefined)} data-event={e.kind}>{e.text}</li>
-      ))}
-      {result.reason ? <li className="text-grave">{result.reason}</li> : null}
-      <li className="text-grave">{[result.seconds !== null ? `${result.seconds} s` : null, result.costUsd !== null ? `$${result.costUsd.toFixed(2)}` : null].filter(Boolean).join(' · ')}</li>
-    </ol>
-    {children}
+    <div className="border-t border-line bg-void px-3 pt-2 pb-2.5">
+      <ol className="chat-tools" aria-label="Transcript" data-testid="check-transcript">
+        {rows.map((e, i) => (e.kind === 'agent' ? (
+          <li key={i} className="flex gap-1.5 py-1" data-event={e.kind}>
+            <span className="chat-tool-icon"><ChatIcon name="agent" /></span>
+            <AgentReply text={e.text} className="min-w-0 flex-1 text-[13px] leading-5" />
+          </li>
+        ) : <ToolRow key={i} icon={e.icon} title={e.text} tone={e.tone} event={e.kind} failed={e.tone === 'blood'} />))}
+      </ol>
+      {result.reason || meta ? (
+        <p className="mt-1.5 flex flex-wrap gap-x-2 pl-[30px] text-xs text-grave tabular-nums" data-testid="check-transcript-meta">
+          {result.reason ? <span className={result.state === 'error' ? 'text-blood-hot' : undefined}>{result.reason}</span> : null}
+          {meta ? <span>{meta}</span> : null}
+        </p>
+      ) : null}
+      {children}
     </div>
   );
 }

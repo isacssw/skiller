@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { RunView, ScoreView, TrialView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Badge, Button, DrawerClose, Eyebrow, InfoTip, PageHeader, StateMark, Tile, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus } from '../../ui/index.ts';
-import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, eventBadge, failuresFirst, fixOff, fixWanted, goingLine, gradeLabel, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskWhyLine, tasksDone, testSkill, vsLastRun, type Mark } from './evals.logic.ts';
+import { Button, ChatIcon, ChatLog, DrawerClose, Eyebrow, InfoTip, PageHeader, StateMark, Tile, ToolRow, WorkingLine, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, timeline, useDrawerFocus } from '../../ui/index.ts';
+import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, failuresFirst, fixOff, fixWanted, goingLine, gradeLabel, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskWhyLine, tasksDone, testSkill, vsLastRun, type Mark } from './evals.logic.ts';
 import { usePoll } from './usePoll.ts';
 
 const TONE = { bone: 'text-bone', blood: 'text-blood-hot', fog: 'text-fog', grave: 'text-grave' } as const;
@@ -170,36 +170,38 @@ function ScoreOverTime({ target, runId, going, onRun }: { target: NonNullable<Ru
   );
 }
 
-/** A try's timeline: skill loads, tools, refusals, mock PR events, code checks, and grades with their reasons. */
+/**
+ * A try's transcript: a summary card on top (the verdict, time, cost, why, the judge's grades and the code checks),
+ * the sandbox's setup folded into one row, then the timeline as tool rows with a time gutter. A live try follows its end.
+ */
 function Transcript({ runId, task, title, attempt, criteria, onClose }: { runId: string; task: string; title: string; attempt: number; criteria: Record<string, string>; onClose: () => void }) {
-  const { value: t, error } = usePoll<TrialView>(() => bridge().api.trial({ runId, task, attempt }), (v) => v.outcome === 'running' || v.outcome === 'queued');
-  const start = t?.startedAt ? Date.parse(t.startedAt) : null;
+  const live = (v: TrialView) => v.outcome === 'running' || v.outcome === 'queued';
+  const { value: t, error } = usePoll<TrialView>(() => bridge().api.trial({ runId, task, attempt }), live);
+  const [setupOpen, setSetupOpen] = useState(false);
   const drawer = useDrawerFocus();
+  const line = t ? timeline(t.events, t.startedAt, t.outcome) : null;
+  const going = t ? live(t) : false;
   return (
-    <aside ref={drawer} tabIndex={-1} className={cx(drawerClass('w-[520px]'), 'outline-none')} aria-label="Transcript">
+    <aside ref={drawer} tabIndex={-1} className={cx(drawerClass('w-[520px]'), 'overflow-hidden! outline-none')} aria-label="Transcript">
       <div className="drag h-10 shrink-0" />
-      <div className="space-y-4 px-6 pb-8">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <Eyebrow className="mb-0.5">Transcript</Eyebrow>
-            <h2 className="text-lg font-semibold break-words">{title} · try {attempt}</h2>
-          </div>
-          <DrawerClose onClose={onClose} label="Close transcript" />
+      <div className="flex shrink-0 items-start justify-between gap-3 px-6 pb-3">
+        <div className="min-w-0">
+          <Eyebrow className="mb-0.5">Transcript</Eyebrow>
+          <h2 className="text-[15px] leading-[22px] font-semibold break-words">{title} · try {attempt}</h2>
         </div>
-        {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
-        {t ? (
-          <>
-            <p className="text-sm text-fog" data-testid="trial-summary">
-              <span className={cx('font-medium', t.outcome === 'pass' ? 'text-bone' : 'text-blood-hot')}>{CELL[t.outcome].word}</span>
-              {' · '}{duration(t.seconds)} · {money(t.costUsd)}{t.reason ? ` · ${t.reason}` : ''}
+        <DrawerClose onClose={onClose} label="Close transcript" />
+      </div>
+      {error ? <p role="alert" className="px-6 text-sm font-medium text-blood-hot">{error}</p> : null}
+      {t && line ? (
+        <ChatLog label="Transcript of the try" className="min-h-0 flex-1 [&_.chat-col]:max-w-none [&_.chat-col]:px-6 [&_.chat-col]:pb-8">
+          <div className="space-y-3 rounded-xl border border-line bg-ink/40 p-4" data-testid="trial-card">
+            <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-fog tabular-nums" data-testid="trial-summary">
+              <span className={cx('text-xl font-semibold capitalize', t.outcome === 'pass' ? 'text-bone' : t.outcome === 'fail' || t.outcome === 'errored' ? 'text-blood-hot' : 'text-fog')}>{t.outcome === 'fail' ? 'Failed' : CELL[t.outcome].word}</span>
+              <span className="text-grave">{duration(t.seconds)} · {money(t.costUsd)}</span>
             </p>
-            {t.codeChecks.length ? (
-              <ul className="space-y-0.5 text-sm" aria-label="Code checks">
-                {t.codeChecks.map((c) => <li key={c.check}><span className={cx('font-medium', c.passed ? 'text-bone' : 'text-blood-hot')}>{c.passed ? '✓' : '✗'} {CHECK_LABEL[c.check]}</span> <span className="text-fog">· {c.detail}</span></li>)}
-              </ul>
-            ) : null}
+            {t.reason ? <p className="text-[13px] text-fog">{t.reason}</p> : null}
             {t.grades.length ? (
-              <ul className="space-y-1 text-sm" aria-label="Grades">
+              <ul className="space-y-1.5 text-[13px]" aria-label="Grades">
                 {t.grades.map((g) => (
                   <li key={`${g.grader}-${g.criterion}`} data-grade={g.criterion}>
                     <span className="font-medium text-bone">{gradeLabel(g.criterion, criteria)}: {g.score === 'unknown' ? 'can\'t tell' : `${g.score} / 4`}</span> <span className="text-fog">· {g.why}</span>
@@ -207,21 +209,32 @@ function Transcript({ runId, task, title, attempt, criteria, onClose }: { runId:
                 ))}
               </ul>
             ) : null}
-            <ol className="selectable space-y-1.5" aria-label="Timeline">
-              {t.events.map((e, i) => {
-                const badge = eventBadge(e);
-                return (
-                  <li key={i} className="flex items-baseline gap-2 text-sm" data-event={e.kind}>
-                    <span className="w-12 shrink-0 text-right text-xs text-grave tabular-nums">{start ? `${Math.max(0, Math.round((Date.parse(e.at) - start) / 1000))}s` : ''}</span>
-                    <Badge tone={badge.tone}>{badge.label}</Badge>
-                    <span className="min-w-0 text-fog">{e.text}{e.detail ? <span className="block text-xs text-grave">{e.detail}</span> : null}</span>
-                  </li>
-                );
-              })}
-            </ol>
-          </>
-        ) : null}
-      </div>
+            {t.codeChecks.length ? (
+              <ul className="space-y-0.5 text-[13px]" aria-label="Code checks">
+                {t.codeChecks.map((c) => <li key={c.check}><span className={cx('font-medium', c.passed ? 'text-bone' : 'text-blood-hot')}>{c.passed ? '✓' : '✗'} {CHECK_LABEL[c.check]}</span> <span className="text-fog">· {c.detail}</span></li>)}
+              </ul>
+            ) : null}
+          </div>
+          {line.setup ? (
+            <div className="mt-4" data-testid="trial-setup">
+              <button type="button" className="chat-fold-button no-drag" aria-expanded={setupOpen} onClick={() => setSetupOpen(!setupOpen)}>
+                <ChatIcon name="chevron" size={12} className="chat-chevron" />{line.setup.line}
+              </button>
+              <div className="fold" data-open={setupOpen || undefined} inert={!setupOpen}>
+                <div><ul className="space-y-1 py-1 pl-[18px] text-xs text-grave">{line.setup.steps.map((s, i) => <li key={i} className="selectable">{s}</li>)}</ul></div>
+              </div>
+            </div>
+          ) : null}
+          <ol className="chat-tools selectable mt-2" aria-label="Timeline">
+            {line.rows.map((e, i) => (
+              <ToolRow key={i} icon={e.icon} title={e.text} tone={e.tone} gutter={e.at} event={e.kind} failed={e.tone === 'blood'}>
+                {e.detail ? <span className="block font-sans text-xs whitespace-pre-wrap text-grave">{e.detail}</span> : null}
+              </ToolRow>
+            ))}
+          </ol>
+          {going ? <WorkingLine since={t.startedAt} /> : null}
+        </ChatLog>
+      ) : null}
     </aside>
   );
 }

@@ -6,10 +6,12 @@ import { Dialog } from './Dialog.tsx';
 import { errorText } from './error.ts';
 import { FileDiffs } from './FileDiffs.tsx';
 import { diffCount, diffLines } from './diff.logic.ts';
-import { TextArea } from './TextArea.tsx';
 import { Eyebrow, Tile } from './Tile.tsx';
-import { approveBlock, canApprove, elapsed, latestStep, proposalBusy, proposalLine, skillPickerRows, workingLine, workingSince, BACK_TO_RESULT } from './edit-proposal.logic.ts';
-import { Working } from './Working.tsx';
+import { approveBlock, canApprove, latestStep, proposalBusy, proposalLine, skillPickerRows, workingSince, BACK_TO_RESULT } from './edit-proposal.logic.ts';
+import { ChatLog, ChatRows } from './chat/ChatLog.tsx';
+import { Composer } from './chat/Composer.tsx';
+import { Clock, WorkingLine } from './chat/WorkLog.tsx';
+import { chatRows, withoutFences } from './chat/chat.logic.ts';
 import { cx } from './cx.ts';
 import { SkillsTouch, StateMark } from './StateMark.tsx';
 import { IMPROVE_GOAL } from './check.logic.ts';
@@ -64,9 +66,12 @@ export function ProposeDialog({ skills, runId, goal: initialGoal, fix, roles: gi
       <h2 className="text-lg font-semibold">{fix ? `Fix ${skill}` : skills.length === 1 ? `Ask the agent to improve ${skill}` : 'Ask the agent to propose a fix'}</h2>
       <p className="mt-1 text-sm text-fog">It reads a copy of the skill{runId ? ' and the run\'s failed tries' : ''} and proposes a new version. You see the diff first.</p>
       {skills.length > 1 ? <SkillPicker rows={skillPickerRows(skills, roles, skill)} onPick={(s) => { picked.current = true; setSkill(s); }} /> : null}
-      <label className="mt-4 block text-xs text-fog">What should it do better?{fix ? ' (optional)' : null}
-        <TextArea aria-label="Goal" rows={3} className="mt-1 w-full" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Say to write the failing test before the fix." />
-      </label>
+      <div className="mt-4 text-xs text-fog">
+        <p>What should it do better?{fix ? ' (optional)' : null}</p>
+        {/* The chat's composer, without its arrow: the dialog's own button sends. Enter sends too. */}
+        <Composer label="Goal" value={goal} onChange={setGoal} button={false} allowEmpty={fix} autoFocus className="pt-1 [&_.chat-input]:min-h-[60px]"
+          placeholder="Say to write the failing test before the fix." busy={busy || !skill} onSend={start} />
+      </div>
       {error ? <p role="alert" className="mt-3 text-xs font-medium text-blood-hot">{error}</p> : null}
       <div className="mt-5 flex justify-end gap-3">
         <Button tone="ghost" onClick={onClose}>Cancel</Button>
@@ -130,7 +135,6 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
   const [applied, setApplied] = useState<string>();
   const [message, setMessage] = useState('');
   const [tick, setTick] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
   const [whole, setWhole] = useState(false);
   // "Why, in full" shows only when the folded line really cuts the text off, measured at the drawer's width.
   const [whyEl, setWhyEl] = useState<HTMLParagraphElement | null>(null);
@@ -169,7 +173,7 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
       api.proposal(id).then((v) => {
         if (stopped) return;
         setView(v);
-        if (proposalBusy(v)) timer = setTimeout(read, 700);
+        if (proposalBusy(v)) timer = setTimeout(read, 400);
       }, (e: unknown) => { if (!stopped) setError(errorText(e)); });
     };
     read();
@@ -177,11 +181,6 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
   }, [api, id, tick, revision]);
 
   const working = proposalBusy(view);
-  useEffect(() => {
-    if (!working) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [working]);
 
   const act = (p: Promise<EditProposalView>, after?: (v: EditProposalView) => void) => {
     setError(undefined);
@@ -209,11 +208,12 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
         </div>
         {view.status !== 'applied' ? <Button size="sm" tone="ghost" onClick={reject}>Discard</Button> : <Button size="sm" tone="ghost" onClick={onGone}>Close</Button>}
       </div>
+      {working ? <LiveTurn agent={a} /> : null}
       {undoId ? null : <div className={tone} data-testid="proposal-line" role={view.status === 'failed' ? 'alert' : undefined}>
         {working ? (
-          <span title={step ?? undefined} data-testid="proposal-working">
-            <Working className="text-xs"><span data-testid="proposal-clock">{workingLine(a.label, elapsed(workingSince(view), now))}</span></Working>
-          </span>
+          <WorkingLine since={workingSince(view)} testid="proposal-working" title={step ?? undefined}>
+            <span data-testid="proposal-clock">Working for <Clock since={workingSince(view)} /></span>
+          </WorkingLine>
         ) : null}
         {proposalLine(view)}
         {a.link ? <> <a href={a.link} target="_blank" rel="noreferrer" className="font-medium text-bone underline underline-offset-2" data-testid="thread-link">Open in T3 Code ↗</a></> : null}
@@ -248,18 +248,16 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
         </button>
       ) : null}
       {error ? <p role="alert" className="font-medium text-blood-hot">{error}</p> : null}
-      {asking ? (
-        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (message.trim()) act(api.askProposal({ id, message: message.trim() }), () => { setAsking(false); setMessage(''); }); }}>
-          <TextArea aria-label="Ask again" rows={2} className="w-full" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Keep it shorter; don't touch the steps." />
-          <div className="flex justify-end gap-2">
-            <Button size="sm" tone="ghost" onClick={() => setAsking(false)}>Cancel</Button>
-            <Button size="sm" type="submit" disabled={!message.trim()}>Send</Button>
-          </div>
-        </form>
-      ) : view.status !== 'applied' && view.status !== 'discarded' ? (
+      {asking && !working ? (
+        <Composer label="Ask again" placeholder="Keep it shorter; don't touch the steps." value={message} onChange={setMessage} autoFocus
+          onSend={() => { if (message.trim()) act(api.askProposal({ id, message: message.trim() }), () => { setAsking(false); setMessage(''); }); }}>
+          <button type="button" className="no-drag text-grave hover:text-bone" onClick={() => setAsking(false)}>Cancel</button>
+        </Composer>
+      ) : !working && view.status !== 'applied' && view.status !== 'discarded' ? (
+        // Review shows once there is an edit to review: never a greyed-out primary while the agent works.
         <div className="flex justify-end gap-2">
-          <Button size="sm" disabled={working} onClick={() => setAsking(true)}>Ask again</Button>
-          <Button size="sm" tone="primary" disabled={!canApprove(view)} onClick={() => setReviewing(true)}>Review the edit</Button>
+          <Button size="sm" onClick={() => setAsking(true)}>Ask again</Button>
+          {canApprove(view) ? <Button size="sm" tone="primary" className="rise-in" onClick={() => setReviewing(true)}>Review the edit</Button> : null}
         </div>
       ) : null}
       {reviewing ? (
@@ -267,6 +265,18 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
           onApplied={(action) => { setApplied(action.canUndo ? action.id : undefined); onApplied(action); setTick((t) => t + 1); }} />
       ) : null}
     </Tile>
+  );
+}
+
+/** The agent's turn as it happens: the tools it uses (the open one shining) and its reply as it writes it. */
+function LiveTurn({ agent: a }: { agent: EditProposalView['agent'] }) {
+  const turn = a.entries.at(-1)?.runId;
+  const rows = chatRows(a.entries.filter((e) => e.runId === turn), a.live, { you: () => null, agent: (t) => withoutFences(t) || null });
+  if (rows.length === 0) return null;
+  return (
+    <ChatLog label="What the agent is doing" className="-mx-1 [&_.chat-col]:max-w-none [&_.chat-col]:pt-1 [&_.chat-scroll]:max-h-60" testid="proposal-live">
+      <ChatRows rows={rows} />
+    </ChatLog>
   );
 }
 
@@ -293,18 +303,24 @@ function ProposalReview({ view, retest, onClose, onReject, onApplied }: {
     <Dialog label="Review the agent's edit" onClose={onClose} full>
       {/* The dialog's own padding leaves 7rem of the window: the body scrolls, the bar under it stays. */}
       <div className="flex max-h-[calc(100vh-7rem)] flex-col" data-testid="proposal-review">
-        <div className="flex shrink-0 items-start justify-between gap-4">
+        <div className="-mx-6 -mt-1 flex shrink-0 items-start justify-between gap-4 border-b border-line px-6 pb-4">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold">The agent's edit to {view.skill}</h2>
+            <h2 className="text-[15px] leading-[22px] font-semibold">The agent's edit to {view.skill}</h2>
             <p className="selectable mt-1 max-w-[90ch] text-xs text-grave" data-testid="review-goal">“{view.goal}”</p>
+            <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[12px] text-fog tabular-nums">
+              {view.files.map((f) => {
+                const n = f.binary ? null : diffCount(diffLines(f.before ?? '', f.after ?? ''));
+                return <span key={f.path}>{f.path}{n ? <> <span className="text-up">+{n.added}</span> <span className="text-blood-hot">−{n.removed}</span></> : null}</span>;
+              })}
+            </p>
           </div>
           <Button size="sm" tone="ghost" onClick={onClose}>Close</Button>
         </div>
-        <div className="-mx-6 mt-3 min-h-0 flex-1 overflow-auto px-6 pb-4" data-testid="review-body">
+        <div className="-mx-6 min-h-0 flex-1 overflow-auto px-6 pt-4 pb-4" data-testid="review-body">
           {view.why ? <p className="selectable max-w-[90ch] whitespace-pre-wrap text-sm text-fog" data-testid="review-why">{view.why}</p> : null}
           <div className="mt-5"><FileDiffs diffs={view.files} label="Proposed changes" fold /></div>
         </div>
-        <div className="-mx-6 -mb-6 flex shrink-0 items-center gap-3 border-t border-line px-6 py-3">
+        <div className="-mx-6 -mb-6 flex shrink-0 items-center gap-3 rounded-b-2xl border-t border-line bg-void/40 px-6 py-3">
           {error ? <p role="alert" className="mr-auto text-xs font-medium text-blood-hot">{error}</p>
             : block ? <p className="mr-auto text-xs text-grave" data-testid="approve-note">{block}</p> : retest === 'busy' ? <p className="mr-auto text-xs text-grave">Wait for the quick test to finish.</p> : <SkillsTouch writes className="mr-auto" />}
           <Button tone="ghost" disabled={busy} onClick={onReject}>Reject</Button>

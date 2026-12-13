@@ -2,8 +2,8 @@
 // person can edit. Run says its cap and is the approval of exactly those tasks under that cap. "Without the skill" is
 // one more click, and each result says which it was. The drafting chat sits behind a link. No expert controls: the
 // cap, trials and pass bar are defaults in the engine (src/engine/evals/work.ts).
-import { useCallback, useEffect, useState } from 'react';
-import type { WorkTask, WorkTestResult, WorkTestView } from '../../../src/engine/types.ts';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { StudioView, WorkTask, WorkTestResult, WorkTestView } from '../../../src/engine/types.ts';
 import { bridge } from '../bridge.ts';
 import { Button } from './Button.tsx';
 import { cx } from './cx.ts';
@@ -13,6 +13,11 @@ import { Input } from './Input.tsx';
 import { TextArea } from './TextArea.tsx';
 import { Working } from './Working.tsx';
 import { Skeleton } from './Skeleton.tsx';
+import { ChatLog, ChatRows } from './chat/ChatLog.tsx';
+import { Composer } from './chat/Composer.tsx';
+import { WaitingCard } from './chat/WaitingCard.tsx';
+import { WorkingLine } from './chat/WorkLog.tsx';
+import { chatRows, withoutFences } from './chat/chat.logic.ts';
 import { capLine, chatLines, doneLine, fixOffered, isDirty, modeWord, progressLine, runLabel, runOff, taskInputs, taskMark, taskWhyLine, vsLine, whereLine, WORK_NAME } from './work-test.logic.ts';
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave', up: 'text-bone', down: 'text-blood-hot', same: 'text-fog' } as const;
@@ -178,31 +183,69 @@ function Result({ result: r, onOpen, onFix, main }: { result: WorkTestResult; on
   );
 }
 
+/** The drafting chat's messages: your requests in plain words (Skiller's briefs left out), the agent's replies without the tasks' JSON. */
+const SAY = {
+  you: (text: string) => chatLines([{ role: 'user', text }])[0]?.text ?? null,
+  agent: (text: string) => withoutFences(text) || null,
+};
+
+/**
+ * "Change them with the agent": the drafting agent's conversation as a chat. While it works, its tools and its reply
+ * stream in, with a clock and Stop (Esc); a question it waits on is answered right here. The composer stays pinned
+ * to the drawer's bottom edge while the chat is in view.
+ */
 function Chat({ suiteId, link, busy, messages, onAsked }: { suiteId: string; link: string | null; busy: boolean; messages: number; onAsked: () => void }) {
   const api = bridge().api;
-  const [lines, setLines] = useState<ReturnType<typeof chatLines>>([]);
+  const [agent, setAgent] = useState<StudioView['agent']>();
   const [message, setMessage] = useState('');
   const [error, setError] = useState<string>();
-  const load = useCallback(() => { api.studio(suiteId).then((s) => setLines(chatLines(s.agent.entries)), (e: unknown) => setError(errorText(e))); }, [api, suiteId]);
+  const [sending, setSending] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const load = useCallback(() => { api.studio(suiteId).then((s) => setAgent(s.agent), (e: unknown) => setError(errorText(e))); }, [api, suiteId]);
   // Read again whenever the agent's turn ends or a message lands, even one that finished between two polls.
   useEffect(load, [load, busy, messages]);
+  const going = agent?.status === 'running' || agent?.status === 'waiting';
+  const working = busy || going || sending;
+  // While it works, often enough that its reply reads as it is written.
+  useEffect(() => {
+    if (!busy && !going) return;
+    const t = setInterval(load, 400);
+    return () => clearInterval(t);
+  }, [busy, going, load]);
+  useEffect(() => { if (!working) setStopping(false); }, [working]);
+  // Opened: the chat comes into view, its composer ready.
+  useEffect(() => { box.current?.scrollIntoView({ block: 'nearest' }); }, []);
+  const rows = agent ? chatRows(agent.entries, going ? agent.live : null, SAY) : [];
+  const since = [...(agent?.entries ?? [])].reverse().find((e) => e.role === 'user')?.at;
   const ask = () => {
-    if (!message.trim()) return;
+    const text = message.trim();
+    if (!text) return;
     setError(undefined);
-    api.askAgent({ suiteId, message: message.trim() }).then(() => { setMessage(''); load(); onAsked(); }, (e: unknown) => setError(errorText(e)));
+    setSending(true);
+    api.askAgent({ suiteId, message: text }).then((v) => { setMessage(''); setAgent(v.agent); onAsked(); }, (e: unknown) => setError(errorText(e))).finally(() => setSending(false));
   };
+  const stop = () => {
+    setStopping(true);
+    api.endDraft(suiteId).then((v) => { setAgent(v.agent); onAsked(); }, (e: unknown) => { setError(errorText(e)); setStopping(false); });
+  };
+  const waiting = agent?.status === 'waiting' ? agent.waiting[0] : undefined;
   return (
-    <div className="space-y-2 rounded-xl border border-line p-3" data-testid="work-chat">
-      <ul className="max-h-60 space-y-1.5 overflow-y-auto text-xs">
-        {lines.map((l, i) => <li key={i} className={cx('selectable whitespace-pre-wrap', l.who === 'you' ? 'text-fog' : 'text-bone')}><span className="text-grave">{l.who === 'you' ? 'You' : 'Agent'}: </span>{l.text}</li>)}
-      </ul>
-      {busy ? <Working>The agent is changing the tasks…</Working> : null}
-      <div className="flex gap-2">
-        <Input className="flex-1" aria-label="Ask the agent to change the tasks" placeholder="Make the last task about…" value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') ask(); }} />
-        <Button disabled={busy || !message.trim()} onClick={ask}>Ask</Button>
-      </div>
-      {link ? <a className="text-xs text-grave underline-offset-2 hover:text-bone hover:underline" href={link} target="_blank" rel="noreferrer">Open in T3 Code</a> : null}
-      {error ? <p role="alert" className="text-xs font-medium text-blood-hot">{error}</p> : null}
+    <div ref={box} className="rounded-xl border border-line" data-testid="work-chat">
+      <ChatLog label="Chat with the agent" className="px-3 [&_.chat-scroll]:max-h-[min(26rem,52vh)]"
+        composer={(
+          <div className="sticky bottom-0 z-10 -mx-3 rounded-b-xl bg-panel px-3 pb-2">
+            <Composer label="Ask the agent to change the tasks" sendLabel="Ask" placeholder="Make the last task about…" value={message} onChange={setMessage} onSend={ask}
+              busy={working} onStop={working && !sending ? stop : undefined}>
+              {link ? <a className="text-grave underline-offset-2 hover:text-bone hover:underline" href={link} target="_blank" rel="noreferrer">Open in T3 Code</a> : null}
+            </Composer>
+            {error ? <p role="alert" className="pt-1 text-xs font-medium text-blood-hot">{error}</p> : null}
+          </div>
+        )}>
+        {agent ? <ChatRows rows={rows} /> : <Skeleton lines={2} />}
+        {working ? <WorkingLine since={since} stopping={stopping} onStop={!sending ? stop : undefined} /> : null}
+        {waiting ? <WaitingCard waiting={waiting} onAnswer={(answers) => { api.answerAgent({ suiteId, requestId: waiting.requestId, answers }).then((v) => setAgent(v.agent), (e: unknown) => setError(errorText(e))); }} /> : null}
+      </ChatLog>
     </div>
   );
 }
