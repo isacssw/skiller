@@ -52,13 +52,23 @@ Defined once in `app/renderer/styles.css` (`@theme`). `pnpm lint:repo` fails a `
 
 ## Components
 
-Shared parts live in `app/renderer/ui/` (`Button`, `Badge`, `Input`, `Select`, `Check`, `Tile`, `Eyebrow`, `PageHeader`, `Segmented`, `Dialog`, `Icon`, `BrandMark`). Screens import from `ui/index.ts`, never from another screen (`pnpm lint:repo` checks).
+Shared parts live in `app/renderer/ui/` (`Button`, `Badge`, `Input`, `Select`, `Toggle`, `Tile`, `Eyebrow`, `PageHeader`, `Tabs`, `Segmented`, `Dialog`, `Toast`, `Working`, `Skeleton`, `Icon`, `BrandMark`). Screens import from `ui/index.ts`, never from another screen (`pnpm lint:repo` checks).
 
-- `Button`: `primary` (bone) for the one action, `handle` for everyday ones, `ghost` for quiet ones, `danger` for destructive confirmations.
+- `Button`: `primary` (bone) for the one action, `handle` for everyday ones, `ghost` for quiet ones, `danger` for destructive confirmations. Raised tones carry a machined edge (a light line along the top). Not ready yet, a primary steps back to a dark raised fill with readable words, never a faded slab. `keys` shows its shortcut (`⌘↵`).
 - `Badge`: `blood` (tinted) for DRIFT, FAIL, MISSING; `handle` for CLASH, STALE LOCK; `outline` for BUILT-IN and NOT INSTALLED (a skill with no source is a filter, not a badge).
 - `Icon`: small line icons drawn in-app (no icon package), always beside a text label or inside a named control.
-- `Dialog`: focus moves in on open, Tab stays inside, focus returns on close.
+- `Dialog`: centred, focus moves in on open, Tab stays inside, focus returns on close. With a `footer`, the body scrolls and a quiet "More below" bar shows while there is more.
+- Drawers: `drawerClass` for the aside; `DrawerHeader` keeps the title and tabs in view while the body scrolls, with a soft shade once something passes under it.
+- `Toast`: a quiet line with a quiet Undo; blood only when its action destroys something.
+- `Working`: the spirit orb and its words; `since` or `elapsed` adds "· 12s" once past 3 s.
+- Selection (the current place, a selected row): a raised fill and a thin bone edge at its left.
 
 ## Motion
 
-Dialogs and toasts fade in (140–160 ms). Nothing else moves, except the first-launch tour (`screens/onboarding/`): each step rises in (320 ms) with its rows one after another, the skills count up. An agent at work breathes: the spirit orb drifts and its halo pulses (2.4 s), and a glint passes along its words. `prefers-reduced-motion` turns all of it off.
+Fast and calm: 120–200 ms on one ease-out curve (`--ease-out`, `cubic-bezier(.2,.7,.2,1)` in `styles.css`). Hover changes colour only (120 ms); a button gives under the finger (scale .98) and loses its edge while pressed. A tab's underline and a segmented pill slide to the choice (160 ms, `.slider`). A drawer slides in from the right (180 ms, `.slide-in`, in `drawerClass`). A dialog pops on the optical centre (140 ms) over a scrim that dims and softly blurs the app; ⌘K pops the same way. A toast, a popover and something new in a list rise 4 px and fade in (160 ms, `.rise-in`). A fold opens to its content's height (160 ms, `.fold`). Loading is a skeleton the size of what comes (`Skeleton`, a slow 1.6 s sheen), never "Loading…" text.
+
+The first-launch tour (`screens/onboarding/`) is the one slower thing: each step rises in (320 ms) with its rows one after another, the skills count up. An agent at work breathes: the spirit orb drifts and its halo pulses (2.4 s), and a glint passes along its words. `prefers-reduced-motion` turns all of it off.
+
+## Keys
+
+⌘K jumps to a skill or a screen. ⌘1 Skills, ⌘2 Tests (⌘3 Inbox with a team) and ⌘, Settings; the sidebar's tooltips say so. Escape closes the top dialog, popover or drawer. A primary action whose key is bound shows it in the button (`Button keys="⌘↵"`). Focus always shows: a 2 px bone ring, offset 2; a field brightens its edge instead.

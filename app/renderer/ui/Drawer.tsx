@@ -1,14 +1,46 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type HTMLAttributes } from 'react';
 import { Icon } from './Icon.tsx';
 import { cx } from './cx.ts';
 
 /**
  * A detail drawer beside a screen. In a narrow window (under 1100 px) it becomes a full-width detail view with Back,
  * and the screen behind it hides, keeping its search, selection and map position (plan.md section 3). Give the
- * screen's own pane `behindDrawer` while a drawer is open.
+ * screen's own pane `behindDrawer` while a drawer is open. It slides in from the right edge as it opens (180 ms).
  */
-export const drawerClass = (width: string): string => cx('flex shrink-0 flex-col overflow-auto border-l border-line', width, 'max-[1100px]:w-auto max-[1100px]:flex-1 max-[1100px]:border-l-0');
+export const drawerClass = (width: string): string => cx('slide-in flex shrink-0 flex-col overflow-auto border-l border-line', width, 'max-[1100px]:w-auto max-[1100px]:flex-1 max-[1100px]:border-l-0');
 export const behindDrawer = 'max-[1100px]:hidden';
+
+/**
+ * @public Adopted by the skill drawer in its own change; exported now so every drawer shares one header.
+ * The top of a drawer that stays in view while its body scrolls: the title, its actions and the tabs. Put it as the
+ * first child of the scrolling drawer (`drawerClass`, which scrolls) with the rest after it:
+ *
+ *   <aside className={drawerClass('w-[520px]')}>
+ *     <DrawerHeader><h2>…</h2><Tabs … /></DrawerHeader>
+ *     <div className="p-6">…the body…</div>
+ *   </aside>
+ *
+ * It carries the drawer's side padding (px-6) and its own surface, so rows pass under it cleanly; a soft shade shows along
+ * its foot once the body has scrolled under it (end it with the tabs' own hairline). Give `className` the drawer's background if it isn't `panel`
+ * (`bg-void`), and more top room where the window's title bar sits over it.
+ */
+export function DrawerHeader({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    const scroller = el?.parentElement;
+    if (!el || !scroller) return;
+    const mark = () => { if (scroller.scrollTop > 0) el.dataset.stuck = ''; else delete el.dataset.stuck; };
+    mark();
+    scroller.addEventListener('scroll', mark, { passive: true });
+    return () => scroller.removeEventListener('scroll', mark);
+  }, []);
+  return (
+    <div ref={ref} data-testid="drawer-header" className={cx('sticky top-0 z-10 bg-panel px-6 pt-5 transition-shadow data-[stuck]:shadow-[0_10px_16px_-12px_black]', className)} {...rest}>
+      {children}
+    </div>
+  );
+}
 
 /** The drawer's close control: × beside a screen, ← Back when the drawer is the whole view. */
 export function DrawerClose({ onClose, label = 'Close detail', full = false }: { onClose: () => void; label?: string; full?: boolean }) {

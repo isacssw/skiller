@@ -9,7 +9,7 @@ export function PageHeader({ title, summary, children, wrap }: { title: string; 
   return (
     <header className={`drag flex items-end justify-between gap-x-6 gap-y-3 px-8 pt-12 pb-6${wrap ? ' flex-wrap' : ''}`}>
       <div className={wrap ? 'min-w-64' : 'min-w-0'}>
-        <h1 className="text-2xl font-semibold tracking-tight text-bone">{title}</h1>
+        <h1 className="text-[20px] leading-7 font-semibold tracking-[-0.01em] text-bone">{title}</h1>
         {summary}
       </div>
       {children ? <div className={wrap ? 'flex shrink-0 flex-wrap items-center justify-end gap-2' : 'flex shrink-0 items-center gap-2'}>{children}</div> : null}
