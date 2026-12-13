@@ -1,5 +1,4 @@
 /**
- * @public For a caller that says the time beside its own words (the chat's "Worked for 12s").
  * How long an agent has worked, as the Working line says it: nothing under 3 s, then `12s`, `1m 05s`, `1h 02m`.
  */
 export function elapsedWords(ms: number): string | null {

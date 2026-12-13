@@ -4,6 +4,8 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 
 ## Unreleased
 
+- **The agent chat feels alive.** Every agent conversation (the task chat, Fix it, transcripts) shows your message as a bubble, the agent's reply arriving as it writes, its tool calls as one-line rows that fold into "Worked for 12s · 4 tools", and "Working for 12s" that ticks. The composer grows as you type: ↵ sends, ⇧↵ adds a line, Esc stops. Scroll up and it stays put, with Jump to latest.
+- **Less to read, fewer places to click.** Each drawer shows what matters first and keeps the rest under one Details or ⋯. Drawers slide in, tabs slide, results rise in, buttons give under the finger, loading shows skeletons, and the drawer's header stays in view. ⌘1 Skills, ⌘2 Tests, ⌘, Settings. Reduced motion turns it all off.
 - **Manage skills, test skills: two places, one drawer.** The sidebar is Skills, Tests and Settings; Inbox and the rest of team stay hidden until Settings › Team › Connect. A skill's drawer has three tabs: Skill (SKILL.md, a "Calls: a, b (missing)" line and its history), Test and Agents (installs, drift, same name). The Map, the workflow builder and Eval Studio are gone, with the rubric, threshold, grade-review and suite-version controls.
 - **Test has two levels.** "Does your agent use it?" tests in one click, "Test it · ≤ $1". "Does it do the job?" drafts three tasks in plain words, each with "done when"; Run shows its cap and is the approval, and "Without the skill" is one more click. The chat that drafts them sits behind a link.
 - **One Fix it for both.** Fix it previews the agent's edit; Apply re-tests the quick check at once, while the task test says "Edited since. Run again" and waits for you, because it costs more.

@@ -1,6 +1,6 @@
 // The Tests place's pure half: how a result reads (tasks done, vs last run), the history across skills, the task ×
 // try grid, the transcript's badges. No React, so tests import it.
-import type { CodeCheck, RunStatus, ScorePoint, TrialEvent, TrialOutcome } from '../../../../src/engine/model.ts';
+import type { CodeCheck, RunStatus, ScorePoint, TrialOutcome } from '../../../../src/engine/model.ts';
 import type { CheckSummary, EvalsView, RunRow, RunView, ScoreView, SkillDetail } from '../../../../src/engine/types.ts';
 
 /** Money as the agent reported it. Unknown is said, never shown as zero. */
@@ -41,15 +41,6 @@ export function runCounts(c: RunRow['counts']): string {
   const parts = [...(c.completed ? [`${c.passed}/${c.completed} passed`] : []), ...(c.failed ? [`${c.failed} failed`] : []), ...(c.infraErrors ? [`${c.infraErrors} errored`] : [])];
   if (c.completed + c.infraErrors < c.scheduled) parts.unshift(`stopped at ${c.completed} of ${c.scheduled}`);
   return parts.join(' · ');
-}
-
-/** The transcript's badge for a step of a try's timeline. Refusals and failures are blood; the rest are quiet. */
-export function eventBadge(e: Pick<TrialEvent, 'kind' | 'ok'>): { label: string; tone: 'blood' | 'handle' | 'outline' } {
-  const LABEL: Record<TrialEvent['kind'], string> = {
-    setup: 'SETUP', skill: 'SKILL', agent: 'AGENT', tool: 'TOOL', refused: 'REFUSED', pr: 'PR', network: 'NETWORK', limit: 'LIMIT', check: 'CHECK', grade: 'JUDGE', error: 'ERROR',
-  };
-  const tone = e.kind === 'refused' || e.kind === 'error' || e.ok === false ? 'blood' : e.kind === 'skill' || e.kind === 'pr' || e.kind === 'check' || e.kind === 'grade' ? 'handle' : 'outline';
-  return { label: LABEL[e.kind], tone };
 }
 
 export const CHECK_LABEL: Record<CodeCheck, string> = {

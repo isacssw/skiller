@@ -41,15 +41,6 @@ export function latestStep(a: Pick<Agent, 'live' | 'entries'>): string | null {
 export const workingSince = (p: Pick<EditProposalView, 'createdAt' | 'agent'>): string =>
   [...p.agent.entries].reverse().find((e) => e.role === 'user')?.at || p.createdAt;
 
-/** Time since `from`, as a clock: "0:07", "3:05", "1:02:09". */
-export function elapsed(from: string, now: number): string {
-  const s = Math.max(0, Math.floor((now - Date.parse(from)) / 1000));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = String(s % 60).padStart(2, '0');
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
-}
-
 /** Why Approve and apply can't be clicked yet, in words; null when it can, while it applies, or after an error (shown instead). */
 export function approveBlock({ plan, error, busy }: { plan: Plan | undefined; error: string | undefined; busy: boolean }): string | null {
   if (busy || error) return null;
@@ -83,5 +74,3 @@ export const skillPickerRows = (skills: string[], roles: { skill: string; role: 
 /** The link back to the result a proposal was asked from. */
 export const BACK_TO_RESULT = '← Back to the result';
 
-/** The working mark on the agent's edit: who, and for how long ("Claude Code is working · 0:42"). */
-export const workingLine = (label: string, clock: string): string => `${label} is working · ${clock}`;

@@ -13,14 +13,10 @@ export { Eyebrow, Tile } from './Tile.tsx';
 export { Dialog } from './Dialog.tsx';
 export { DrawerClose, behindDrawer, drawerClass, escapeClosesDrawer, useDrawerFocus } from './Drawer.tsx';
 export { Tabs } from './Tabs.tsx';
-/** @public The skill drawer's sticky header, adopted in its own change. */
-export { DrawerHeader } from './Drawer.tsx';
 export { InfoTip } from './InfoTip.tsx';
 export { Popover } from './Popover.tsx';
 export { LiveDot } from './LiveDot.tsx';
 export { Working } from './Working.tsx';
-/** @public The chat says its own "Worked for 12s" with it. */
-export { elapsedWords } from './working.logic.ts';
 export { arrowFocus } from './arrowKeys.ts';
 export { usePopover } from './popover.ts';
 export { FileDiffs } from './FileDiffs.tsx';

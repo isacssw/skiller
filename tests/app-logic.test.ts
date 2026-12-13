@@ -5,7 +5,7 @@ import test from 'node:test';
 import type { AppRelease, AppUpdatePhase, AppUpdateView } from '../src/app-updates.ts';
 import type { ActionView, PlannedOp } from '../src/engine/types.ts';
 import { diffCount, diffLines, diffParts } from '../app/renderer/ui/diff.logic.ts';
-import { approveBlock, canApprove, elapsed, latestStep, proposalBusy, proposalLine, skillRoles, workingLine, workingSince, skillPickerRows, BACK_TO_RESULT } from '../app/renderer/ui/edit-proposal.logic.ts';
+import { approveBlock, canApprove, latestStep, proposalBusy, proposalLine, skillRoles, workingSince, skillPickerRows, BACK_TO_RESULT } from '../app/renderer/ui/edit-proposal.logic.ts';
 import { inboxBadge, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
@@ -25,7 +25,7 @@ import { agentLine, proposable, teamRunOff } from '../app/renderer/screens/evals
 import type { Proposal, TeamSkill } from '../src/engine/model.ts';
 import type { EvalsView, InboxItem, TeamSkillRow, TeamView } from '../src/engine/types.ts';
 import { shownSkill, toolKindsOf } from '../app/renderer/ui/tool-skills.logic.ts';
-import { CELL, duration, eventBadge, failuresFirst, money, rowTrial, runCounts, runStatusWord, taskWhyLine } from '../app/renderer/screens/evals/evals.logic.ts';
+import { CELL, duration, failuresFirst, money, rowTrial, runCounts, runStatusWord, taskWhyLine } from '../app/renderer/screens/evals/evals.logic.ts';
 import { markdownBlocks, skillDocument, splitFrontmatter } from '../app/renderer/ui/markdown.logic.ts';
 
 const release: AppRelease = {
@@ -198,13 +198,6 @@ test('the run grid reads without colour: ✓ pass, ✗ fail, … running, ! erro
   assert.equal(runCounts({ scheduled: 9, completed: 8, passed: 7, failed: 1, infraErrors: 1 }), '7/8 passed · 1 failed · 1 errored', 'an errored trial ran: the run did not stop');
 });
 
-test('transcript badges: refusals and failures are blood, skill loads, PR events, checks and judges are named', () => {
-  assert.deepEqual(eventBadge({ kind: 'refused', ok: false }), { label: 'REFUSED', tone: 'blood' });
-  assert.deepEqual(eventBadge({ kind: 'skill', ok: null }), { label: 'SKILL', tone: 'handle' });
-  assert.deepEqual(eventBadge({ kind: 'grade', ok: null }), { label: 'JUDGE', tone: 'handle' });
-  assert.equal(eventBadge({ kind: 'check', ok: false }).tone, 'blood');
-});
-
 test('a run\'s grid lists failing tasks first, then errored, keeping order', () => {
   const row = (task: string, outcomes: ('pass' | 'fail' | 'errored')[]) => ({ task, title: task, cells: outcomes.map((outcome, i) => ({ attempt: i + 1, outcome })), why: null, more: [] });
   assert.deepEqual(failuresFirst([row('a', ['pass']), row('b', ['errored']), row('c', ['fail']), row('d', ['pass', 'fail'])]).map((r) => r.task), ['c', 'd', 'b', 'a']);
@@ -364,7 +357,6 @@ test('an edit the agent proposes: where it is, and when Approve is offered', () 
   const diff = { path: 'SKILL.md', change: 'modified' as const, before: 'a', after: 'b', binary: false };
   const drafting = { status: 'drafting' as const, agent, error: null, stale: null, files: [] };
   assert.equal(proposalLine({ ...drafting, agent: { ...agent, label: 'Claude Code via T3 Code' } }), '', 'while it works, the working mark says who');
-  assert.equal(workingLine('Claude Code', '0:42'), 'Claude Code is working · 0:42');
   assert.equal(proposalBusy(drafting), true);
   const ready = { ...drafting, status: 'ready' as const, agent: { ...agent, status: 'idle' as const }, files: [diff] };
   assert.equal(proposalBusy(ready), false);
@@ -385,8 +377,6 @@ test('an edit the agent proposes: where it is, and when Approve is offered', () 
   assert.equal(latestStep({ ...agent, entries: [{ role: 'assistant' as const, runId: 'r', text: 'x'.repeat(150), at: '' }] })?.length, 100, 'one short line');
   assert.equal(workingSince({ createdAt: '2026-12-06T10:00:00Z', agent }), '2026-12-06T10:00:00Z');
   assert.equal(workingSince({ createdAt: '2026-12-06T10:00:00Z', agent: { ...agent, entries: [{ role: 'user' as const, runId: 'r2', text: 'Shorter', at: '2026-12-06T10:05:00Z' }] } }), '2026-12-06T10:05:00Z', 'Ask again restarts the clock');
-  const t0 = Date.parse('2026-12-06T10:00:00Z');
-  assert.deepEqual([elapsed('2026-12-06T10:00:00Z', t0 + 7_000), elapsed('2026-12-06T10:00:00Z', t0 + 185_000), elapsed('2026-12-06T10:00:00Z', t0 + 3_729_000)], ['0:07', '3:05', '1:02:09']);
 
   // Approve and apply: why it can't be clicked yet, in words.
   assert.equal(approveBlock({ plan: undefined, error: undefined, busy: false }), 'Checking the skill on disk…');
