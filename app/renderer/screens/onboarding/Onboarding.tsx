@@ -78,13 +78,14 @@ export function Onboarding({ start, scan, overview, error, loading, onRescan, on
       </header>
       <p className="sr-only" aria-live="polite">{stepAnnouncement(step)}</p>
       <main className="relative min-h-0 flex-1 overflow-auto">
-        <div className={cx('mx-auto w-full max-w-[560px] px-8 pb-12', step === 'skills' ? 'pt-[11vh]' : 'pt-[7vh]')}>
+        <div className={cx('mx-auto w-full max-w-[560px] px-8', step === 'skills' ? 'pt-[11vh]' : 'pt-[6vh]')}>
           <div key={step} className="tour-rise">
             <PrimarySlot.Provider value={setPrimary}><HeadingRef.Provider value={heading}>{body()}</HeadingRef.Provider></PrimarySlot.Provider>
           </div>
-          {/* The action sits under what it acts on, not at the window's foot. */}
-          <footer className={cx('mt-9 flex items-center', back ? 'justify-between' : 'justify-center')}>
-            {back ? <Button tone="ghost" className="-ml-3 border-transparent" onClick={() => go(back)}>Back</Button> : null}
+          {/* The action sits under what it acts on; on a short window it stays in view, pinned to the foot while the step scrolls. */}
+          <footer className={cx('sticky bottom-0 z-10 -mx-8 mt-6 flex items-center bg-linear-to-t from-void from-60% to-transparent px-8 pt-6 pb-8', back || primary?.cancel ? 'justify-between' : 'justify-center')}>
+            {primary?.cancel ? <Button tone="ghost" className="-ml-3 border-transparent" onClick={primary.cancel.run} data-testid={primary.cancel.testid}>Cancel</Button>
+              : back ? <Button tone="ghost" className="-ml-3 border-transparent" onClick={() => go(back)}>Back</Button> : null}
             <div className="flex items-center gap-2">
               {primary?.later ? <Button tone="ghost" className="border-transparent" onClick={primary.later}>Later</Button> : null}
               {primary ? (
@@ -100,12 +101,12 @@ export function Onboarding({ start, scan, overview, error, loading, onRescan, on
   );
 }
 
-/** `later`: a quiet way out beside it (the last step's Later), which ends the tour as done. */
-type PrimaryAction = { label: string; run: () => void; disabled?: boolean; later?: () => void };
+/** `later`: a quiet way out beside it (the last step's Later), which ends the tour as done. `cancel`: stops what the agent is doing, in Back's place. */
+type PrimaryAction = { label: string; run: () => void; disabled?: boolean; later?: () => void; cancel?: { run: () => void; testid: string } };
 const PrimarySlot = createContext<(p: PrimaryAction | undefined) => void>(() => {});
 
 /** A step names the footer's one action; Enter presses it too. Renders nothing itself. */
-function Primary({ label, run, disabled = false, later }: PrimaryAction) {
+function Primary({ label, run, disabled = false, later, cancel }: PrimaryAction) {
   const set = useContext(PrimarySlot);
   const latest = useRef(run);
   // Layout effects: the action is in place in the same commit that shows the step, so an Enter right away is never lost.
@@ -113,9 +114,16 @@ function Primary({ label, run, disabled = false, later }: PrimaryAction) {
   const laterRef = useRef(later);
   useLayoutEffect(() => { laterRef.current = later; });
   const hasLater = later !== undefined;
+  const cancelRef = useRef(cancel);
+  useLayoutEffect(() => { cancelRef.current = cancel; });
+  const cancelId = cancel?.testid;
   useLayoutEffect(() => {
-    set({ label, disabled, run: () => latest.current(), ...(hasLater ? { later: () => laterRef.current?.() } : {}) });
-  }, [set, label, disabled, hasLater]);
+    set({
+      label, disabled, run: () => latest.current(),
+      ...(hasLater ? { later: () => laterRef.current?.() } : {}),
+      ...(cancelId ? { cancel: { testid: cancelId, run: () => cancelRef.current?.run() } } : {}),
+    });
+  }, [set, label, disabled, hasLater, cancelId]);
   return null;
 }
 
@@ -123,7 +131,7 @@ const HeadingRef = createContext<RefObject<HTMLHeadingElement | null> | null>(nu
 
 /** A step's title: it takes focus when the step opens. */
 function H({ children, className }: { children: ReactNode; className?: string }) {
-  return <h1 ref={useContext(HeadingRef)} tabIndex={-1} className={cx('text-[26px] font-semibold tracking-[-0.02em] text-bone outline-none', className)}>{children}</h1>;
+  return <h1 ref={useContext(HeadingRef)} tabIndex={-1} className={cx('text-[24px] leading-8 font-semibold tracking-[-0.02em] text-balance text-bone outline-none', className)}>{children}</h1>;
 }
 
 /** The steps as short bars: done ones lit and clickable, this one bone, later ones a hairline. */
@@ -207,7 +215,7 @@ function Agents({ scan, overview, error, loading, onRescan, onNext, onDone }: {
     <>
       <Primary label={label} run={connect} disabled={saving || (!choices && !agent.error)} />
       <H>Your agent</H>
-      <p className="mt-2 text-[14px] text-fog">{picked?.key === 't3' ? 'Pick the agent you use. T3 Code drafts the prompts.' : 'Pick the agent you use.'}</p>
+      <p className="mt-1.5 text-[14px] leading-6 text-fog">{picked?.key === 't3' ? 'Pick the agent you use. T3 Code drafts the prompts.' : 'Pick the agent you use.'}</p>
       {!choices ? (
         agent.error ? (
           <>
@@ -337,7 +345,7 @@ function Skills({ scan, overview, error, loading, onRescan, onNext, onDone }: {
       <>
         <Primary label="Add a skill" run={() => onDone({ to: 'add' })} />
         <H>No skills yet</H>
-        <p className="mt-2 text-[14px] text-fog">Add one from GitHub, or write your own.</p>
+        <p className="mt-1.5 text-[14px] leading-6 text-fog">Add one from GitHub, or write your own.</p>
         {reveal.tools > 0 ? <ToolsLine tools={reveal.tools} /> : null}
       </>
     );
@@ -446,7 +454,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
       <>
         <Primary label="Add a skill" run={() => onDone({ to: 'add' })} later={later} />
         <H>Add your first skill</H>
-        <p className="mt-2 text-[14px] text-fog">Then check whether your agent uses it.</p>
+        <p className="mt-1.5 text-[14px] leading-6 text-fog">Then check whether your agent uses it.</p>
       </>
     );
   }
@@ -463,9 +471,10 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
     : { label: view.drafting?.status === 'failed' ? 'Draft again' : 'Draft 6 prompts', run: () => act(api.draftCheck(chosen)) };
   return (
     <>
-      <Primary label={primary.label} run={primary.run} disabled={primary.disabled ?? false} later={later} />
+      <Primary label={primary.label} run={primary.run} disabled={primary.disabled ?? false} later={later}
+        {...(chosen && (drafting || running) ? { cancel: { run: () => act(api.cancelCheck(chosen)), testid: drafting ? 'tour-cancel-draft' : 'tour-cancel' } } : {})} />
       <H>{CHECK_NAME}</H>
-      {result ? null : <p className="mt-2 text-pretty text-[14px] text-fog" data-testid="tour-check-intro">Test your skill: your agent gets three requests it’s for and three it isn’t. About a minute.</p>}
+      {result ? null : <p className="mt-1.5 text-pretty text-[14px] leading-6 text-fog" data-testid="tour-check-intro">Test your skill: your agent gets three requests it’s for and three it isn’t. About a minute.</p>}
       {!started ? (
         <div role="radiogroup" aria-label="Skill to check" className="mt-6 space-y-1.5" data-testid="tour-picks">
           {picks.map((name, i) => (
@@ -495,14 +504,14 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
       ) : null}
       {view && view.prompts.length > 0 && !drafting && !choosing ? (
         <ul className="mt-6 divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel" aria-label="Prompts" data-testid="tour-prompts">
-          {view.prompts.map((p) => {
+          {view.prompts.map((p, i) => {
             const r = (running ? view.latest : view.last)?.results.find((x) => x.prompt === p.id && x.text === p.text);
             const o = r ? outcome(r) : null;
             return (
-              <li key={p.id} className="flex items-start gap-3 px-4 py-2 text-[12px]" data-prompt={p.id} data-outcome={r?.state ?? 'none'}>
-                <span className={cx('w-36 shrink-0', p.should ? 'text-fog' : 'text-grave')}>{p.should ? PROMPT_KIND.should : PROMPT_KIND.shouldNot}</span>
-                <span className="min-w-0 flex-1 text-bone">“{p.text}”</span>
-                {o ? <span className={cx('shrink-0 font-medium', o.tone === 'right' ? 'text-bone' : o.tone === 'wrong' ? 'text-blood-hot' : 'text-grave')}>{o.glyph} {o.word}</span> : null}
+              <li key={p.id} className="tour-rise grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 px-4 py-2 text-[12px] leading-[18px] sm:grid-cols-[8.5rem_minmax(0,1fr)_auto]" style={{ animationDelay: `${Math.min(200, i * 30)}ms` }} data-prompt={p.id} data-outcome={r?.state ?? 'none'}>
+                <span className={cx('col-span-2 text-[11px] sm:col-span-1 sm:text-[12px]', p.should ? 'text-fog' : 'text-grave')}>{p.should ? PROMPT_KIND.should : PROMPT_KIND.shouldNot}</span>
+                <span className="min-w-0 text-bone">“{p.text}”</span>
+                {o ? <span key={o.word} className={cx('rise-in shrink-0 text-right font-medium whitespace-nowrap', o.tone === 'right' ? 'text-bone' : o.tone === 'wrong' ? 'text-blood-hot' : 'text-grave')}>{o.glyph} {o.word}</span> : <span />}
               </li>
             );
           })}
@@ -510,8 +519,6 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
       ) : null}
       {view && view.prompts.length > 0 && !result && !running && !drafting && !choosing ? <p className="mt-3 text-[12px] text-grave" data-testid="tour-cap">{capLine(view.limits)} · {view.agent ?? 'your agent'}</p> : null}
       {started && !result && !running && !drafting && picks.length > 1 ? <button type="button" className="mt-2 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => setChoosing(true)} data-testid="tour-change-skill">Change skill</button> : null}
-      {drafting && chosen ? <button type="button" className="mt-3 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => act(api.cancelCheck(chosen))} data-testid="tour-cancel-draft">Cancel</button> : null}
-      {running && chosen ? <button type="button" className="mt-3 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => act(api.cancelCheck(chosen))} data-testid="tour-cancel">Cancel</button> : null}
     </>
   );
 }
