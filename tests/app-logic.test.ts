@@ -9,7 +9,7 @@ import { approveBlock, canApprove, latestStep, proposalBusy, proposalLine, skill
 import { inboxBadge, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
-import { agentsCell, blurb, loadedBy, quietColumns, failedTargets, drawerWide, skillCalls, skillChecks } from '../app/renderer/screens/skills/skills.logic.ts';
+import { agentsCell, blurb, loadedBy, quietColumns, failedTargets, skillCalls, skillChecks } from '../app/renderer/screens/skills/skills.logic.ts';
 import { addPicks, defaultTicks, isSkillName } from '../app/renderer/shell/add.logic.ts';
 import { JUMP_MAX, jumpGroups, jumpItems, jumpMatch, rankJump } from '../app/renderer/shell/quickjump.logic.ts';
 import { placeForKey } from '../app/renderer/shell/nav.logic.ts';
@@ -493,14 +493,6 @@ test('the Ask dialog names each skill\'s role in the workflow you built, so the 
   assert.deepEqual(skillRoles(['tdd'], { entry: 'x', steps: [{ skill: 'tdd', when: '', how: 'write the test' }] }), [{ skill: 'tdd', role: 'write the test' }]);
 });
 
-test('the drawer keeps one width for the whole proposal', () => {
-  assert.deepEqual((['drafting', 'ready', 'failed', 'applied'] as const).map((s) => drawerWide(false, s)), [true, true, true, true], 'a proposal in front of you widens it');
-  assert.equal(drawerWide(false, 'discarded'), false, 'a discarded one does not');
-  // drafting → ready → applied (Undo shows) → discarded: wide all along, never snapping back.
-  const widths = (['drafting', 'ready', 'applied', 'discarded'] as const).reduce<boolean[]>((seen, s) => [...seen, drawerWide(seen.at(-1) ?? false, s)], []);
-  assert.deepEqual(widths, [true, true, true, true]);
-});
-
 test('the Ask dialog picks the skill from one list of rows, each with its role, the chosen one marked; a proposal from a run links back to it', () => {
   const rows = skillPickerRows(['bald-mode', 'tdd', 'grill-me'], [{ skill: 'bald-mode', role: 'Starts the workflow' }, { skill: 'tdd', role: 'Called in bug-fix: write the test' }], 'tdd');
   assert.deepEqual(rows, [
@@ -525,9 +517,9 @@ test('only your skills show unless a kind of tool skill is turned on', () => {
 });
 
 test('Skill calls list names and marks missing skills', () => {
-  assert.equal(skillCalls(['architect', 'tdd'], ['unslop']), 'architect, tdd, unslop (missing)');
-  assert.equal(skillCalls([], ['unslop']), 'unslop (missing)');
-  assert.equal(skillCalls([], []), '');
+  assert.deepEqual(skillCalls(['architect', 'tdd'], ['unslop']), [{ name: 'architect', missing: false }, { name: 'tdd', missing: false }, { name: 'unslop', missing: true }]);
+  assert.deepEqual(skillCalls([], ['unslop']), [{ name: 'unslop', missing: true }]);
+  assert.deepEqual(skillCalls([], []), []);
 });
 
 test('Settings › Agent: a missing agent says nothing beside its badge; a missing adapter names the command', () => {

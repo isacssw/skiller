@@ -8,7 +8,7 @@ import { CheckTab } from './CheckTab.tsx';
 import { WorkTest } from '../../ui/WorkTest.tsx';
 import { changesMoved, LOOK_EVERY_MS, OpenInMenu, stillLooking } from '../../ui/index.ts';
 import { ShareDialog } from './ShareDialog.tsx';
-import { blurb, failedTargets, drawerLayout, drawerWide, type DrawerLayout, installAction, installHint, removeAsks, skillCalls, skillChecks, stateWord } from './skills.logic.ts';
+import { blurb, failedTargets, drawerLayout, type DrawerLayout, installAction, installHint, removeAsks, skillCalls, skillChecks, stateMeaning, stateWord } from './skills.logic.ts';
 import { shareOff } from './team.logic.ts';
 
 const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
@@ -29,9 +29,11 @@ type Props = {
   onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void;
   evidence?: SkillEvidence | undefined;
   team?: TeamView | undefined; onTeam?: () => void;
+  /** Opens another skill's drawer (a Calls or Called by chip). */
+  onOpenSkill?: ((name: string) => void) | undefined;
 };
 
-export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit, suiteId, fixRun, onClose, onPlan, onChanged, onEvals, onAgentSettings, onApplied, onUndo, evidence, team, onTeam }: Props) {
+export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit, suiteId, fixRun, onClose, onPlan, onChanged, onEvals, onAgentSettings, onApplied, onUndo, evidence, team, onTeam, onOpenSkill }: Props) {
   const drawer = useDrawerFocus();
   const [sharing, setSharing] = useState(false);
   const [shared, setShared] = useState<string>();
@@ -48,7 +50,7 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
   const [dialog, setDialog] = useState<'drift' | 'clash' | 'delete' | null>(null);
   const [detail, setDetail] = useState<SkillDetail>();
   const [error, setError] = useState<string>();
-  // The agent's proposal is the work in front of you: the drawer widens for it and keeps that width until it closes.
+  // An open proposal (Fix it from the quick test): the work test's own Fix it waits until it closes.
   const [proposalOpen, setProposalOpen] = useState(false);
   // Fix it, asked from Tests (`fixRun`) or from the work test's result here: CheckTab opens the one fix dialog.
   const [fixAsk, setFixAsk] = useState<{ runId: string } | undefined>(fixRun ? { runId: fixRun } : undefined);
@@ -56,7 +58,9 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
   const [checkLive, setCheckLive] = useState(false);
   const [workLive, setWorkLive] = useState(false);
   const testLive = checkLive || workLive;
-  const onProposal = useCallback((status: EditProposalView['status']) => setProposalOpen((wide) => drawerWide(wide, status)), []);
+  const onProposal = useCallback((status: EditProposalView['status']) => setProposalOpen(status !== 'discarded'), []);
+  // The work test has tasks (or is drafting them): it is the job in front of you, and the quick test folds to one line.
+  const [workFocus, setWorkFocus] = useState(false);
   // Only the first read of a skill picks its tab.
   const opened = useRef<string>(undefined);
   const reload = useCallback(() => {
@@ -77,20 +81,21 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
   const unreadable = detail?.builtIn && detail.content === '' ? detail.readOnly : null;
 
   return (
-    <aside ref={drawer} tabIndex={-1} className={cx(drawerLayout(layout, proposalOpen).aside, 'outline-none bg-panel')} data-layout={layout} aria-label="Skill detail" data-wide={proposalOpen || undefined}>
+    <aside ref={drawer} tabIndex={-1} className={cx(drawerLayout(layout).aside, 'scroll-pt-36 scroll-pb-24 outline-none bg-panel')} data-layout={layout} aria-label="Skill detail">
       {/* The header stays in view while the body scrolls: name, description and source, its actions, and the tabs. */}
       <header className="sticky top-0 z-20 shrink-0 bg-panel px-6" data-testid="drawer-header">
         <div className="drag h-10" />
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             {/* Where it lives, only when that tells you something: plain "Private" with no team is every skill. */}
             {builtIn || onTeamSkill || detail?.imported || detail?.managed || paired ? (
               <div className="mb-0.5 text-xs text-grave" data-testid="drawer-scope">{builtIn ? <StateMark state="tool">{`came with ${AGENT_LABEL[builtIn]} · read-only`}</StateMark> : onTeamSkill ? 'Team' : detail?.imported ? 'Private · from GitHub' : detail?.managed ? 'Private · installed by Skiller' : 'Private'}</div>
             ) : null}
             <h2 className="truncate text-[15px] leading-[22px] font-semibold tracking-tight text-bone">{skill?.name ?? name}</h2>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-              {/* Its first sentence; the whole description is on hover, and in SKILL.md under Content. */}
-              <p className="selectable min-w-0 text-[13px] leading-5 text-fog" title={skill?.description ?? detail?.description} data-testid="drawer-description">{blurb(skill?.description ?? detail?.description ?? '', 160)}</p>
+            {/* One line in every state, so the header never changes height: the description cut to fit (whole on hover),
+                the source chip after it. */}
+            <div className="mt-1 flex min-w-0 items-center gap-2">
+              <p className="selectable min-w-0 truncate text-[13px] leading-5 text-fog" title={skill?.description ?? detail?.description} data-testid="drawer-description">{blurb(skill?.description ?? detail?.description ?? '', 160)}</p>
               {builtIn ? null : <SourceChip skill={skill} detail={detail} home={home} />}
             </div>
           </div>
@@ -128,11 +133,11 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
         <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
           {tab === 'content' && !detail && !error ? <div role="status" aria-label="Reading SKILL.md" data-testid="content-loading" className="space-y-4"><Skeleton className="w-28" /><Skeleton lines={6} /></div> : null}
           {tab === 'content' && unreadable ? <p className="text-xs text-fog" data-testid="content-unreadable">{unreadable}</p> : null}
-          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} initialEdit={initialEdit ?? false} evidence={evidence} onTest={() => chooseTab('check')} onPlan={onPlan} onChanged={() => { reload(); onChanged(); }} /> : null}
+          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} initialEdit={initialEdit ?? false} evidence={evidence} onOpenSkill={onOpenSkill} onTest={() => chooseTab('check')} onPlan={onPlan} onChanged={() => { reload(); onChanged(); }} /> : null}
           {testOpened && !builtIn ? (
             <div className="space-y-6" hidden={tab !== 'check'}>
-              <CheckTab name={name} editable={editable} fixRun={fixAsk} onLive={setCheckLive} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
-              <WorkTest name={name} onLive={setWorkLive} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} onFix={editable && !proposalOpen ? (runId) => setFixAsk({ runId }) : undefined} revision={skill?.copies[0]?.hash ?? ''} />
+              <CheckTab name={name} editable={editable} quiet={workFocus} fixRun={fixAsk} onLive={setCheckLive} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
+              <WorkTest name={name} onLive={setWorkLive} onFocus={setWorkFocus} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} onFix={editable && !proposalOpen ? (runId) => setFixAsk({ runId }) : undefined} revision={skill?.copies[0]?.hash ?? ''} />
             </div>
           ) : null}
           {tab === 'installs' ? <InstallsTab detail={detail} skill={skill} home={home} onPlan={onPlan} onApplied={(a) => onApplied(a)} onResolve={setDialog} onChanged={() => { reload(); onChanged(); }} /> : null}
@@ -163,8 +168,8 @@ function SourceChip({ skill, detail, home }: { skill: Skill | undefined; detail:
       : null;
   if (!known?.label) return null;
   return (
-    <div className="min-w-0 text-xs" data-testid="drawer-source">
-      <p className="selectable max-w-64 truncate rounded-full border border-line px-2 py-px leading-[18px] font-medium text-fog" title={known.more.filter(Boolean).join(' · ') || undefined}>{known.label}</p>
+    <div className="min-w-0 shrink-0 text-xs" data-testid="drawer-source">
+      <p className="selectable max-w-40 truncate rounded-full border border-line px-2 py-px leading-[18px] font-medium text-fog" title={known.more.filter(Boolean).join(' · ') || undefined}>{known.label}</p>
     </div>
   );
 }
@@ -226,7 +231,7 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
               <li key={row.dest} className="py-2 text-sm" data-testid="install-row" data-dest={row.dest} data-state={failed[row.label] ? 'failed' : row.state}>
                 <div className="flex min-h-7 items-center gap-2" title={[where, row.note, row.state === 'via' ? hint : null].filter(Boolean).join(' · ') || undefined}>
                   <span className="w-28 shrink-0 font-medium text-bone">{row.label}</span>
-                  <span className={cx('font-medium', row.state === 'drifted' || failed[row.label] ? 'text-blood-hot' : row.state === 'missing' ? 'text-grave' : 'text-fog')} data-testid="install-state">
+                  <span className={cx('font-medium', row.state === 'drifted' || failed[row.label] ? 'text-blood-hot' : row.state === 'missing' ? 'text-grave' : 'text-fog')} data-testid="install-state" title={failed[row.label] ? undefined : stateMeaning(row)}>
                     {failed[row.label] ? 'failed' : shipsOwn(row) ? 'loads its own' : stateWord(row)}
                   </span>
                   <span className="ml-auto flex gap-1.5">
@@ -256,7 +261,7 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
       {/* The one fold: each install's path with its Remove, where the copy came from, and what Skiller did to it. */}
       {detail && (detail.installs.length > 0 || detail.history.length > 0) ? (
         <details className="text-xs text-grave" data-testid="agents-details">
-          <summary className="disclose no-drag flex min-h-7 cursor-pointer items-center text-xs font-medium text-fog hover:text-bone">Details</summary>
+          <summary className="disclose no-drag flex min-h-7 cursor-pointer items-center text-xs font-medium text-fog hover:text-bone">{detailsLabel(removable.length + (single ? 1 : 0), detail.builtIn ? 0 : detail.history.length)}</summary>
           <div className="mt-2 space-y-4">
             {removable.length > 0 || single ? (
               <ul className="divide-y divide-line rounded-xl border border-line" aria-label="Installs">
@@ -280,6 +285,10 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
     </div>
   );
 }
+
+/** The Details fold says what it holds: "Details · 2 paths · 1 change". */
+const detailsLabel = (paths: number, changes: number): string =>
+  ['Details', paths ? `${paths} ${paths === 1 ? 'path' : 'paths'}` : null, changes ? `${changes} ${changes === 1 ? 'change' : 'changes'}` : null].filter(Boolean).join(' · ');
 
 /** One copy, in Details: when it changed, where it lives, where it came from, and each agent's install of it. */
 function CopyLine({ copy, home }: { copy: Copy; home: string }) {
@@ -479,8 +488,8 @@ function DeleteDialog({ detail, home, preset, onClose, onApplied }: { detail: Sk
 
 // --- Content
 
-function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged }: {
-  detail: SkillDetail; initialEdit: boolean; evidence: SkillEvidence | undefined; onTest: () => void;
+function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged, onOpenSkill }: {
+  detail: SkillDetail; initialEdit: boolean; evidence: SkillEvidence | undefined; onTest: () => void; onOpenSkill: ((name: string) => void) | undefined;
   onPlan: (r: PlanRequest) => void; onChanged: () => void;
 }) {
   const [editing, setEditing] = useState(initialEdit && !detail.readOnly);
@@ -540,7 +549,7 @@ function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged }
       {detail.imported ? <p className="text-xs text-fog">Imported from {detail.sourceLabel}: edits save as a draft, then Apply locally.</p> : null}
       <div className="flex flex-wrap gap-2">
         {!editing && !detail.readOnly ? <Button size="sm" onClick={() => { setText(detail.draft ?? detail.content); setEditing(true); }}>Edit SKILL.md</Button> : null}
-        {detail.source && !detail.readOnly ? <OpenInMenu onOpen={openEditor} /> : null}
+        {detail.source && !detail.readOnly ? <OpenInMenu onOpen={openEditor} quietMore /> : null}
         {detail.draft !== null ? <Button size="sm" tone="primary" onClick={() => onPlan({ verb: 'Apply locally', load: () => api.planApplyDraft(detail.name) })}>Apply locally</Button> : null}
       </div>
       {saved && detail.draft !== null ? <p className="text-xs font-medium text-bone" data-testid="draft-saved">{saved}</p> : null}
@@ -589,8 +598,27 @@ function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged }
       )}
       {/* SKILL.md alone needs no list: it is on screen. More files show as one line. */}
       {detail.files.length > 1 ? <p className="selectable text-xs text-fog" aria-label="Files" data-testid="skill-files">{detail.files.length} files: {detail.files.join(', ')}</p> : null}
-      {calls ? <p className="text-xs text-fog" data-testid="skill-calls">Calls: {calls}</p> : null}
-      {detail.workflows.length > 0 ? <p className="text-xs text-fog" data-testid="called-by">Called by {detail.workflows.join(', ')}</p> : null}
+      {calls.length > 0 ? <SkillChips label="Calls" testid="skill-calls" skills={calls} onOpen={onOpenSkill} /> : null}
+      {detail.workflows.length > 0 ? <SkillChips label="Called by" testid="called-by" skills={detail.workflows.map((name) => ({ name, missing: false }))} onOpen={onOpenSkill} /> : null}
+    </div>
+  );
+}
+
+/** "Calls" or "Called by" and its skills as small chips: each opens that skill; one not installed here is dashed and can't. */
+function SkillChips({ label, testid, skills, onOpen }: { label: string; testid: string; skills: { name: string; missing: boolean }[]; onOpen: ((name: string) => void) | undefined }) {
+  const chip = 'inline-flex h-6 items-center rounded-full border px-2 text-xs leading-none font-medium';
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs text-grave" data-testid={testid}>
+      <span className="mr-0.5">{label}</span>{' '}
+      <ul className="contents" aria-label={label}>
+        {skills.map((s) => (
+          <li key={s.name} className="contents">
+            {s.missing ? <span className={cx(chip, 'border-dashed border-line text-grave')} title="Not installed on this Mac">{s.name} (missing)</span>
+              : onOpen ? <button type="button" className={cx(chip, 'no-drag border-line text-fog hover:border-line-strong hover:text-bone')} onClick={() => onOpen(s.name)}>{s.name}</button>
+                : <span className={cx(chip, 'border-line text-fog')}>{s.name}</span>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

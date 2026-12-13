@@ -32,14 +32,15 @@ export default async ({ page, assert, shot, relaunch }) => {
   assert.equal(await tasks.getByRole('textbox').count(), 0, 'the tasks read as text, not as a form');
   assert.equal(await tasks.getByText('An empty folder · the judge decides').count(), 0, 'and no task repeats where it runs');
   assert.equal(await work.getByTestId('work-run').innerText(), 'Run 3 tasks · ≤ $3', 'Run names the tasks and the cap');
-  await assert.hidden(work.getByTestId('work-cap'), 'the cap is not a line of its own');
-  await work.getByRole('button', { name: 'About this test' }).hover();
-  assert.equal(await work.getByTestId('work-where').innerText(), 'An empty folder · the judge decides', `where the tasks on ${skill} run is said once, one ⓘ away: an empty folder, the judge decides`);
-  await assert.visible(work.getByTestId('work-cap').getByText('≤ 10 min each · stops at $3 of agent spend. Run approves these tasks under this cap.'), 'and the cap in full, and that Run is the approval');
-  await page.mouse.move(0, 0);
-  assert.equal(await work.getByTestId('work-run').getAttribute('title'), '≤ 10 min each · stops at $3 of agent spend', 'the cap is on Run\'s hover too');
+  assert.equal(await work.getByRole('button', { name: /^About/ }).count(), 0, 'no ⓘ: the heading and Run say it on hover');
+  { const said = await work.getByTestId('work-about').getAttribute('title') ?? ''; assert.ok(/\nAn empty folder · the judge decides$/.test(said), `where the tasks on ${skill} run is said once, on the heading's hover: an empty folder, the judge decides`, said); }
+  assert.equal(await work.getByTestId('work-run').getAttribute('title'), '≤ 10 min each · stops at $3 of agent spend. Run approves these tasks under this cap.', 'the cap in full on Run\'s hover, and that Run is the approval');
+  // Bone is the primary tone's fill: the next step, and only that.
+  assert.ok(/\bbg-bone\b/.test(await work.getByTestId('work-run').getAttribute('class') ?? ''), 'Run is the bone button: the next step');
+  assert.equal(await detail.locator('button.bg-bone:visible').count(), 1, 'and the only one in the drawer');
+  await assert.visible(detail.getByTestId('check-unfold'), 'the idle quick test folds to one line above it');
   assert.equal(await work.getByTestId('work-run-without').innerText(), 'Without the skill', 'Without the skill is its own button, off until clicked');
-  await assert.visible(work.getByTestId('work-chat-link').getByText('Ask the agent', { exact: true }), 'the chat sits behind a link');
+  await assert.visible(work.getByRole('button', { name: 'Ask the agent', exact: true }), 'the chat sits behind one button, named on hover');
   await assert.hidden(work.getByTestId('work-chat'), 'and stays closed until clicked');
   await shot('work-drafted');
 
@@ -74,17 +75,28 @@ export default async ({ page, assert, shot, relaunch }) => {
   await work.getByTestId('work-chat-link').click();
   const chat = work.getByTestId('work-chat');
   await assert.visible(chat, 'Ask the agent opens the drafting chat');
-  await assert.visible(work.getByTestId('work-chat-link').getByText('Hide the chat'), 'and the link now hides it');
+  await assert.visible(chat.getByRole('button', { name: 'Hide the chat' }), 'its own header hides it');
+  await assert.hidden(work.getByTestId('work-chat-link'), 'and the button that opened it steps aside');
+  const onScreen = async (locator) => {
+    const box = await locator.boundingBox();
+    const win = page.viewportSize() ?? await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    return box !== null && box.y >= 0 && box.y + box.height <= win.height;
+  };
+  await page.waitForTimeout(300);
+  assert.ok(await onScreen(chat.getByLabel('Ask the agent to change the tasks')), 'its composer is on screen without scrolling past the tasks');
+  assert.ok(await onScreen(work.getByTestId('work-run')), 'and so is Run');
   await assert.visible(chat.getByText('Draft three tasks.'), 'the chat starts with the draft request, in plain words');
   const ask = 'Ask what I would cut if the launch slipped a week';
   await chat.getByLabel('Ask the agent to change the tasks').fill(ask);
   await chat.getByRole('button', { name: 'Ask', exact: true }).click();
   await assert.visible(chat.getByText(ask), 'the request shows as yours in the chat');
   await eventuallyValue(work.locator('[data-task]').nth(2).locator('[data-field="prompt"]'), ask, assert, 'the agent rewrites the last task to the request');
-  assert.equal(await doneWhen(work, 1), edited, 'and keeps the others as they were');
+  await assert.visible(chat.getByText(/^Changed task 3: /), 'and its answer names the task it changed');
   await shot('work-chat');
-  await work.getByTestId('work-chat-link').click();
+  await chat.getByRole('button', { name: 'Hide the chat' }).click();
   await assert.hidden(chat, 'Hide the chat closes it');
+  assert.equal(await doneWhen(work, 1), edited, 'the tasks read whole again, the others kept as they were');
+  assert.ok((await doneWhen(work, 3)) !== ask, 'and the changed task\'s "done when" is its own, not the request said again');
 
   // --- Run: the result opens full width in Tests.
   await work.getByTestId('work-run').click();

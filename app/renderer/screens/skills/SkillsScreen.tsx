@@ -191,7 +191,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
 
   return (
     <div className="relative flex h-full">
-      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', LIST_WIDTH, open && (drawerName ? drawerLayout(layout, false).list : behindDrawer))} aria-label="Skills">
+      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', LIST_WIDTH, open && (drawerName ? drawerLayout(layout).list : behindDrawer))} aria-label="Skills">
         <PageHeader
           title="Skills"
           summary={
@@ -209,7 +209,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
           {bare ? null : <Button tone="primary" onClick={onAdd}><Icon name="plus" />Add skill</Button>}
         </PageHeader>
         {(kind === 'yours' && scope !== 'team' && counts.skills > 0) || inbox.count > 0 ? (
-          <div className="flex items-stretch gap-3 px-8 pb-4" role="group" aria-label="Show" data-testid="skills-strip">
+          <div className="flex flex-wrap items-stretch gap-3 px-8 pb-4" role="group" aria-label="Show" data-testid="skills-strip">
             {kind === 'yours' && scope !== 'team' && counts.skills > 0 && strip.used !== null && strip.quiet !== null ? (
               <>
                 <StripTile label="Used" value={strip.used} on={show === 'used'} onClick={() => setShow(show === 'used' ? 'all' : 'used')}
@@ -344,6 +344,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
           evidence={evidenceOf.get(drawerName)}
           team={team}
           onTeam={onTeam}
+          onOpenSkill={(name) => setSelected(name)}
         />
       ) : null}
       {syncing ? <SyncDialog home={scan.home} onApplied={(a) => onApplied(a)} onClose={() => setSyncing(false)} /> : null}
@@ -397,10 +398,13 @@ function readLayout(): DrawerLayout {
   return DRAWER_LAYOUT;
 }
 
-/** One count in the strip over Skills, which filters the list to it. The tiles share one row at every width, up to 9rem each. */
+/**
+ * One count in the strip over Skills, which filters the list to it. Up to 9rem each, and never narrower than its label
+ * and ⓘ: a squeezed strip wraps what follows the tiles (the inbox line) rather than cut a tile.
+ */
 function StripTile({ label, value, on, onClick, tip }: { label: string; value: number; on: boolean; onClick: () => void; tip?: ReactNode }) {
   return (
-    <div className={cx('group/tile flex min-w-0 flex-[0_1_9rem] items-start rounded-xl border transition-colors duration-150', on ? 'border-bone bg-ink' : 'border-line bg-panel hover:border-line-strong hover:bg-ink')}>
+    <div className={cx('group/tile flex min-w-28 flex-[0_1_9rem] items-start rounded-xl border transition-colors duration-150', on ? 'border-bone bg-ink' : 'border-line bg-panel hover:border-line-strong hover:bg-ink')}>
       <button type="button" onClick={onClick} aria-pressed={on} className="no-drag min-w-0 flex-1 rounded-xl px-4 py-3 text-left" data-testid={`strip-${label.toLowerCase()}`}>
         <span className="block text-xs font-medium text-grave">{label}</span>
         <span className="mt-1 block text-2xl leading-7 font-semibold tracking-tight tabular-nums text-bone" data-testid={`strip-${label.toLowerCase()}-number`}>{value}</span>

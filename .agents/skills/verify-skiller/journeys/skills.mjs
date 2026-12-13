@@ -221,6 +221,8 @@ export default async ({ page, assert, shot, run }) => {
   // --- Open in (stubbed apps, SKILLER_EDITORS): the first editor until one is picked; nothing shows until a file changes.
   await openSkill('write-a-prd');
   await tab('Skill').click();
+  // ▾ shows on hover or focus: the app shown is the one you use.
+  await detail.getByTestId('open-in').hover();
   await detail.getByRole('button', { name: 'More apps' }).click();
   const apps = detail.getByRole('menu', { name: 'Open in' }).getByRole('menuitem');
   assert.equal((await apps.evaluateAll((els) => els.map((e) => e.getAttribute('data-app')))).join(','), 'cursor,vscode,zed,terminal,ghostty,finder', 'the picker lists the stubbed apps, Finder last');

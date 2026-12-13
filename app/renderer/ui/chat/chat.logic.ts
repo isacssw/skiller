@@ -151,6 +151,10 @@ const EVENT_ICON: Record<Exclude<TrialEvent['kind'], 'tool'>, EventIcon> = {
   setup: 'setup', skill: 'skill', agent: 'agent', refused: 'blocked', pr: 'pr', network: 'network', limit: 'limit', check: 'check', grade: 'judge', error: 'error',
 };
 
+/** A tool's icon is its verb's; a skill step that reads the file ("Read ~/.claude/skills/x/SKILL.md") is a read, so it isn't drawn like "Loaded x". */
+const eventIcon = (e: Pick<TrialEvent, 'kind' | 'text'>): EventIcon =>
+  e.kind === 'tool' ? titleIcon(e.text) : e.kind === 'skill' && titleIcon(e.text) === 'read' ? 'read' : EVENT_ICON[e.kind];
+
 /**
  * Blood only for what went wrong: an error, a limit hit, a tool, check or PR step that failed. A refused connection
  * is the sandbox doing its job, and a refused permission on a passing try changed nothing: both stay quiet.
@@ -182,7 +186,7 @@ export function timeline(events: TrialEvent[], startedAt: string | null, outcome
   const setup = events.filter((e) => e.kind === 'setup');
   const refused = events.filter((e) => e.kind === 'network' && outcome === 'pass');
   const rows = events.filter((e) => !folds(e)).map((e): TimelineRow => ({
-    at: clock(e.at, Number.isFinite(start) ? start : null), icon: e.kind === 'tool' ? titleIcon(e.text) : EVENT_ICON[e.kind], text: e.text, detail: e.detail ?? null, tone: eventTone(e, outcome), kind: e.kind,
+    at: clock(e.at, Number.isFinite(start) ? start : null), icon: eventIcon(e), text: e.text, detail: e.detail ?? null, tone: eventTone(e, outcome), kind: e.kind,
   }));
   const line = [setup.length ? `Sandbox ready · ${plural(setup.length, 'step')}` : 'Sandbox', refused.length ? `${refused.length} blocked by sandbox` : null].filter(Boolean).join(' · ');
   return { setup: setup.length || refused.length ? { line, steps: [...setup, ...refused].map((e) => e.text) } : null, rows };

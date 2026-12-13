@@ -78,10 +78,11 @@ export function SkillMarkdown({ text, label = 'SKILL.md', header, className, ski
   const [mode, setMode] = useState<MdView>(view);
   const change = (v: MdView) => { keep(v); setMode(v); };
   return (
-    <div>
+    // The Rendered / Raw toggle shows on hover or focus: the file is what you came to read.
+    <div className="group/md">
       <div className="mb-2 flex items-center gap-2">
         {header}
-        <IconToggle label="View" value={mode} options={VIEWS} onChange={change} className="ml-auto" />
+        <IconToggle label="View" value={mode} options={VIEWS} onChange={change} className="ml-auto opacity-0 transition-opacity duration-150 group-hover/md:opacity-100 focus-within:opacity-100" />
       </div>
       {mode === 'rendered' ? <MarkdownDocument text={text} label={label} className={className} {...(skip ? { skip } : {})} /> : (
         <pre aria-label={label} data-view="raw" className={cx('selectable overflow-auto rounded-xl border border-line p-3 font-mono text-[11px] leading-5 whitespace-pre-wrap text-fog', className)}>{text}</pre>

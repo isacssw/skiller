@@ -235,9 +235,11 @@ async function revise(text, t) {
 /** A proposed edit: the skill's SKILL.md as copied, with the goal (and any request) added as a section. */
 async function edit(session, text, t) {
   const context = contextOf(text);
-  const original = (await t.tool('Read skill/SKILL.md', 'read', () => readFileSync(join(session.cwd, 'skill/SKILL.md'), 'utf8'), { path: 'skill/SKILL.md' })).text;
-  // Hold on the step a moment, as a real agent would think: a drive can read it before the edit lands.
-  if (delayMs) await sleep(delayMs);
+  // Hold the read open a moment, as a real agent would think: a drive can see the tool at work before the edit lands.
+  const original = (await t.tool('Read skill/SKILL.md', 'read', async () => {
+    if (delayMs) await sleep(delayMs);
+    return readFileSync(join(session.cwd, 'skill/SKILL.md'), 'utf8');
+  }, { path: 'skill/SKILL.md' })).text;
   t.charge(0.02);
   if (opts['bad-edit']) { t.say('I would tighten the steps and add a check before the PR.'); return; }
   const lines = [`- ${context.goal}`, ...(context.request ? [`- ${context.request}`] : [])];
@@ -352,9 +354,11 @@ function workRevise(text, t) {
   const m = /```skiller-work\s*\n([\s\S]*?)\n```/.exec(text);
   const tasks = m ? JSON.parse(m[1]).tasks : [];
   const ask = (text.split('```').at(-1) ?? '').replace(/^\s*Request:\s*/m, '').trim();
-  if (tasks.length && ask) tasks[tasks.length - 1] = { ...tasks[tasks.length - 1], title: ask.slice(0, 60), prompt: ask, doneWhen: `The answer does what was asked: ${ask}` };
+  // A measurable "done when", not the request said again; the reply names the task it changed.
+  const n = tasks.length;
+  if (n && ask) tasks[n - 1] = { ...tasks[n - 1], title: ask.slice(0, 60), prompt: ask, doneWhen: 'The answer makes one clear recommendation and gives at least one reason for it.' };
   t.charge(0.01);
-  t.say(`Changed the last task to your request.\n\n\`\`\`skiller-work\n${JSON.stringify({ tasks }, null, 2)}\n\`\`\`\n`);
+  t.say(`${n && ask ? `Changed task ${n}: ${ask.replace(/[.?!]*$/, '')}.` : 'Nothing to change.'}\n\n\`\`\`skiller-work\n${JSON.stringify({ tasks }, null, 2)}\n\`\`\`\n`);
 }
 
 /** A task with no repository: answer by each installed skill, or briefly without one. */

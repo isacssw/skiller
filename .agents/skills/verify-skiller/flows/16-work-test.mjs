@@ -70,12 +70,11 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   for (let end = Date.now() + 30000; Date.now() < end && (await title3.innerText().catch(() => '')) !== ask;) await new Promise((r) => setTimeout(r, 300));
   assert.equal(await title3.innerText(), ask, 'the agent rewrites the last task');
   await shot('chat');
-  await work.getByTestId('work-chat-link').click();
+  await chat.getByRole('button', { name: 'Hide the chat' }).click();
 
   await step();
   assert.equal(await work.getByTestId('work-run').innerText(), 'Run 3 tasks · ≤ $3', 'Run names the tasks and the cap');
-  await work.getByRole('button', { name: 'About this test' }).hover();
-  await assert.visible(work.getByTestId('work-cap').getByText(/Run approves these tasks under this cap\./), 'the cap in full, one ⓘ away, and that Run is the approval');
+  { const said = await work.getByTestId('work-run').getAttribute('title') ?? ''; assert.ok(/Run approves these tasks under this cap\.$/.test(said), 'the cap in full on Run\'s hover, and that Run is the approval', said); }
   await shot('cap');
   await work.getByTestId('work-run').click();
 
