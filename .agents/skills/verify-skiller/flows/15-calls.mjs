@@ -60,7 +60,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await calls.getByRole('button', { name: 'architect', exact: true }).click();
   await assert.visible(detail.getByRole('heading', { name: 'architect' }), 'the architect chip opens architect');
   await assert.visible(detail.getByTestId('drawer-description').getByText(/boundary/), 'architect\'s own detail has loaded');
-  assert.deepEqual(await calls.getByRole('listitem').allInnerTexts(), ['deslop'], 'architect calls only deslop, bold in its SKILL.md');
+  assert.equal((await calls.getByRole('listitem').allInnerTexts()).join(', '), 'deslop', 'architect calls only deslop, bold in its SKILL.md');
   await assert.visible(detail.getByTestId('called-by').getByText(/^Called by .*bald-mode/), 'it says bald-mode calls it');
   await shot('called-by');
 });

@@ -27,7 +27,7 @@ export default async ({ page, assert, shot, run, log }) => {
   assert.equal(await check.getByTestId('check-run').innerText(), 'Test it · ≤ $1', 'Test it shows the run cap');
   assert.equal(await check.getByTestId('check-run').getAttribute('title'), '≤ 2 min each · ≤ $1', 'Test it shows the time and cost cap on hover');
   assert.equal(await check.getByRole('button', { name: /^About/ }).count(), 0, 'no ⓘ: what the check does is on its heading\'s hover');
-  assert.match(await check.getByTestId('check-about').getAttribute('title') ?? '', /It tests the pick, not the answer\.$/, 'the heading says on hover what the check does');
+  { const said = await check.getByTestId('check-about').getAttribute('title') ?? ''; assert.ok(/It tests the pick, not the answer\.$/.test(said), 'the heading says on hover what the check does', said); }
   assert.equal(await check.getByRole('button', { name: /Approve/ }).count(), 0, 'no Approve step');
   await shot('check-ready');
 
@@ -35,14 +35,13 @@ export default async ({ page, assert, shot, run, log }) => {
   await assert.visible(check.getByTestId('check-score'), 'a score arrives', 60000);
   assert.equal(await check.getByTestId('check-score').innerText(), '4/6', 'one click drafts and scores the requests');
   assert.equal(await check.getByLabel('Should load it').getByRole('listitem').count(), 3, 'three requests should load it');
-  assert.equal(await check.getByLabel("Shouldn't load it").getByRole('listitem').count(), 3, 'three requests should leave it alone');
   assert.equal((await check.getByTestId('check-group-score').allInnerTexts()).join(' '), '1/3 3/3', 'each list heads with its own count: used it 1 of 3, left it alone 3 of 3');
   // Left alone every time: one row, "Left it alone 3/3", that opens to the three.
   const alone = check.getByTestId('check-alone');
   await assert.visible(alone.getByText('Left it alone'), 'an all-right "leave it alone" list folds to one row');
   await assert.hidden(check.getByLabel("Shouldn't load it"), 'its three requests wait behind it');
   await alone.getByRole('button', { name: /Left it alone/ }).click();
-  await assert.visible(check.getByLabel("Shouldn't load it").getByRole('listitem').first(), 'a click opens them');
+  assert.equal(await check.getByLabel("Shouldn't load it").getByRole('listitem').count(), 3, 'a click opens the three requests that should leave it alone');
   await alone.getByRole('button', { name: /Left it alone/ }).click();
   assert.equal(await check.getByTestId('check-split').count(), 0, 'no sentence restating the counts');
   const runMeta = () => check.getByTestId('check-result').getAttribute('title');

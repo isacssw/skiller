@@ -33,7 +33,7 @@ export default async ({ page, assert, shot, relaunch }) => {
   assert.equal(await tasks.getByText('An empty folder · the judge decides').count(), 0, 'and no task repeats where it runs');
   assert.equal(await work.getByTestId('work-run').innerText(), 'Run 3 tasks · ≤ $3', 'Run names the tasks and the cap');
   assert.equal(await work.getByRole('button', { name: /^About/ }).count(), 0, 'no ⓘ: the heading and Run say it on hover');
-  assert.match(await work.getByTestId('work-about').getAttribute('title') ?? '', /\nAn empty folder · the judge decides$/, `where the tasks on ${skill} run is said once, on the heading's hover: an empty folder, the judge decides`);
+  { const said = await work.getByTestId('work-about').getAttribute('title') ?? ''; assert.ok(/\nAn empty folder · the judge decides$/.test(said), `where the tasks on ${skill} run is said once, on the heading's hover: an empty folder, the judge decides`, said); }
   assert.equal(await work.getByTestId('work-run').getAttribute('title'), '≤ 10 min each · stops at $3 of agent spend. Run approves these tasks under this cap.', 'the cap in full on Run\'s hover, and that Run is the approval');
   // Bone is the primary tone's fill: the next step, and only that.
   assert.ok(/\bbg-bone\b/.test(await work.getByTestId('work-run').getAttribute('class') ?? ''), 'Run is the bone button: the next step');
@@ -92,10 +92,11 @@ export default async ({ page, assert, shot, relaunch }) => {
   await assert.visible(chat.getByText(ask), 'the request shows as yours in the chat');
   await eventuallyValue(work.locator('[data-task]').nth(2).locator('[data-field="prompt"]'), ask, assert, 'the agent rewrites the last task to the request');
   await assert.visible(chat.getByText(/^Changed task 3: /), 'and its answer names the task it changed');
-  assert.equal(await doneWhen(work, 1), edited, 'and keeps the others as they were');
   await shot('work-chat');
   await chat.getByRole('button', { name: 'Hide the chat' }).click();
   await assert.hidden(chat, 'Hide the chat closes it');
+  assert.equal(await doneWhen(work, 1), edited, 'the tasks read whole again, the others kept as they were');
+  assert.ok((await doneWhen(work, 3)) !== ask, 'and the changed task\'s "done when" is its own, not the request said again');
 
   // --- Run: the result opens full width in Tests.
   await work.getByTestId('work-run').click();

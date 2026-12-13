@@ -74,7 +74,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   assert.equal(await work.getByTestId('work-run').innerText(), 'Run 3 tasks · ≤ $3', 'Run names the tasks and the cap');
-  assert.match(await work.getByTestId('work-run').getAttribute('title') ?? '', /Run approves these tasks under this cap\.$/, 'the cap in full on Run\'s hover, and that Run is the approval');
+  { const said = await work.getByTestId('work-run').getAttribute('title') ?? ''; assert.ok(/Run approves these tasks under this cap\.$/.test(said), 'the cap in full on Run\'s hover, and that Run is the approval', said); }
   await shot('cap');
   await work.getByTestId('work-run').click();
 

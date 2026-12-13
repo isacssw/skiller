@@ -239,7 +239,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
             if (list.length === 0) return null;
             const count = shown && !running ? groupScore(shown, should) : null;
             // Left alone every time: nothing to read, so one row ("Left it alone 3/3 ✓") that opens to the list.
-            const allRight = !should && count !== null && count.right === count.of && !list.some((p) => compareOf(p));
+            const allRight = !should && count !== null && list.every((p) => resultOf(p)?.right === true) && !list.some((p) => compareOf(p));
             const shut = allRight && !aloneOpen;
             const list_ = (
                 <ul className={cx('divide-y divide-line overflow-hidden', allRight ? 'border-t border-line' : 'rounded-xl border border-line')} aria-label={should ? 'Should load it' : 'Shouldn\'t load it'}>
@@ -289,7 +289,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
                     <span className="flex-1 text-fog" data-testid="check-group">Left it alone <span className="text-fog tabular-nums" data-testid="check-group-score">{count.right}/{count.of}</span></span>
                     <ChevronMark open={!shut} />
                   </button>
-                  <div className="fold" data-open={!shut || undefined} inert={shut}><div>{list_}</div></div>
+                  {shut ? null : <div className="rise-in">{list_}</div>}
                 </div>
               );
             }

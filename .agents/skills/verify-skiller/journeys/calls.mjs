@@ -49,7 +49,7 @@ export default async ({ page, assert, shot, log }) => {
   await assert.visible(detail.getByTestId('drawer-description').getByText('Shape a change across a boundary.'), 'architect\'s own detail has loaded');
   // Its SKILL.md says "Clean up with **deslop** after": a bold skill name is a call.
   await assert.visible(detail.getByTestId('skill-calls').getByRole('button', { name: 'deslop', exact: true }), 'architect calls deslop, named in bold in its SKILL.md');
-  assert.deepEqual(await detail.getByTestId('skill-calls').getByRole('listitem').allInnerTexts(), ['deslop'], 'and only deslop');
+  assert.equal((await detail.getByTestId('skill-calls').getByRole('listitem').allInnerTexts()).join(', '), 'deslop', 'and only deslop');
   // A chip opens the skill it names.
   await detail.getByTestId('skill-calls').getByRole('button', { name: 'deslop', exact: true }).click();
   await assert.visible(detail.getByRole('heading', { name: 'deslop' }), 'the deslop chip opens deslop');
