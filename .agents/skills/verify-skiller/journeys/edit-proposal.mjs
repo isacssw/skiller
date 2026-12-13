@@ -90,7 +90,7 @@ export default async ({ page, assert, shot, run }) => {
   const applied = panel.getByTestId('proposal-applied');
   await assert.visible(panel.getByTestId('state-mark').getByText('In your skills'), 'applied, said in place by the mark', 15000);
   await assert.visible(applied.getByRole('button', { name: 'Undo' }), 'Undo sits beside what comes next');
-  assert.ok(/Also for requests to/.test(fs.readFileSync(file, 'utf8')), 'the skill has the edit');
+  assert.ok(/Also use it when asked to/.test(fs.readFileSync(file, 'utf8')), 'the skill has the edit');
   await assert.visible(detail.getByTestId('check-score').getByText('6/6'), 'Apply re-tests the edited skill', 60000);
   await page.waitForTimeout(600);
   assert.equal(await toast.count(), 0, 'no toast repeats the note: one message, one Undo');

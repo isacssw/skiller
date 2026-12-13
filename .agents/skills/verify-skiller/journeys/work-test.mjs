@@ -90,8 +90,8 @@ export default async ({ page, assert, shot, relaunch }) => {
   await chat.getByLabel('Ask the agent to change the tasks').fill(ask);
   await chat.getByRole('button', { name: 'Ask', exact: true }).click();
   await assert.visible(chat.getByText(ask), 'the request shows as yours in the chat');
-  await eventuallyValue(work.locator('[data-task]').nth(2).locator('[data-field="prompt"]'), ask, assert, 'the agent rewrites the last task to the request');
-  await assert.visible(chat.getByText(/^Changed task 3: /), 'and its answer names the task it changed');
+  await eventuallyValue(work.locator('[data-task]').nth(2).locator('[data-field="prompt"]'), 'What should I cut if the launch slipped a week?', assert, 'the agent turns the request into a real prompt for the last task, not the request copied');
+  await assert.visible(chat.getByText('Updated task 3: it now checks for one cut and its trade-off.'), 'and its answer says in plain words what changed');
   await shot('work-chat');
   await chat.getByRole('button', { name: 'Hide the chat' }).click();
   await assert.hidden(chat, 'Hide the chat closes it');
