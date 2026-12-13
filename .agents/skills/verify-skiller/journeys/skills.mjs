@@ -121,8 +121,8 @@ export default async ({ page, assert, shot, run }) => {
   await shot('add-result');
   await assert.visible(detail.getByRole('heading', { name: 'write-a-prd' }), 'then the new skill is selected');
   await tab('Agents').click();
-  await assert.visible(installRow('claude-code').getByTestId('install-state').getByText('linked'), 'Installs: Claude Code linked');
-  await assert.visible(installRow('codex').getByTestId('install-state').getByText('loads it'), 'Installs: Codex loads it, from ~/.agents');
+  await assert.visible(installRow('claude-code').getByTestId('install-state').getByText('Installed'), 'Installs: Claude Code installed');
+  await assert.visible(installRow('codex').getByTestId('install-state').getByText('Reads ~/.agents', { exact: true }), 'Installs: Codex reads it from ~/.agents');
   const sourceLine = detail.getByTestId('drawer-source').locator('p').first();
   await assert.visible(sourceLine, 'the source shows');
   assert.ok(/^[\w.-]+\/[\w.-]+$/.test(await sourceLine.innerText()), 'as one quiet line: owner/repo, no label', await sourceLine.innerText());
@@ -348,7 +348,7 @@ export default async ({ page, assert, shot, run }) => {
   await shot('removed-one');
   assert.ok(!isLink('.claude/skills/write-a-prd') && isLink('.agents/skills/write-a-prd'), 'only the Claude Code link went');
   await assert.visible(tab('Agents').and(page.locator('[aria-selected="true"]')), 'the drawer stays on Installs');
-  await assert.visible(installRow('claude-code').getByRole('button', { name: 'Install' }), 'and Claude Code now offers Install');
+  await assert.visible(installRow('claude-code').getByRole('button', { name: 'Add' }), 'and Claude Code now offers Add');
   await toast.getByRole('button', { name: 'Undo' }).click();
   await assert.visible(toast.getByText(/^Undid /), 'Undo from the toast');
   assert.ok(isLink('.claude/skills/write-a-prd'), 'and the link is back');

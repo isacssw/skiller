@@ -73,14 +73,16 @@ export function skillChecks(text: string, name: string): Check[] {
 }
 
 /** An install's state in words. */
+/** The folder a "via" row reads the skill from, as people say it: "~/.agents", not "~/.agents/skills". */
+const viaFolder = (row: InstallRow): string => row.note?.replace(/^loads it from /, '').replace(/\/skills\/?$/, '') ?? 'another folder';
+
 export function stateWord(row: InstallRow): string {
   switch (row.state) {
-    case 'linked': return 'linked';
-    case 'copied': return 'copied';
-    case 'source': return 'source here';
-    case 'via': return 'loads it';
-    case 'missing': return 'missing';
-    case 'drifted': return 'drifted';
+    case 'linked': case 'copied': return 'Installed';
+    case 'source': return 'Lives here';
+    case 'via': return `Reads ${viaFolder(row)}`;
+    case 'missing': return 'Missing';
+    case 'drifted': return 'Drifted';
   }
 }
 
@@ -171,21 +173,27 @@ export type DrawerLayout = 'split' | 'overlay' | 'page';
 export const DRAWER_LAYOUT: DrawerLayout = 'split';
 
 /**
- * Classes for the drawer (`aside`) and the list behind it, per layout. One width at all times: nothing it shows (a
- * proposal, the chat) widens it, so the list beside it never reflows mid-action; the wide diff opens in its dialog.
- * Its scrollbar keeps its gutter, so the sticky header never rewraps when the body starts to scroll.
+ * Classes for the drawer (`aside`), its scrolling `body` and the list behind it, per layout. One width at all times:
+ * nothing it shows (a proposal, the chat) widens it, so the list beside it never reflows mid-action; the wide diff
+ * opens in its dialog. The drawer is a column: its header and tabs stay put above the body, which scrolls on its own,
+ * so nothing ever slides under the tabs. The body's scrollbar keeps its gutter, so its content never rewraps when the
+ * scrollbar shows.
  */
-export function drawerLayout(layout: DrawerLayout): { aside: string; list: string } {
+export function drawerLayout(layout: DrawerLayout): { aside: string; body: string; list: string } {
+  // A short fade at its top edge: a row scrolled half under the tab rule fades out instead of reading as cut.
+  const body = 'min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] [mask-image:linear-gradient(to_bottom,transparent,black_12px)]';
   switch (layout) {
     case 'split': return {
-      aside: 'ml-auto flex w-[clamp(400px,36%,520px)] shrink-0 flex-col overflow-auto [scrollbar-gutter:stable] border-l border-line max-[1100px]:w-auto max-[1100px]:flex-1 max-[1100px]:border-l-0',
+      aside: 'ml-auto flex w-[clamp(400px,36%,520px)] shrink-0 flex-col overflow-hidden border-l border-line max-[1100px]:w-auto max-[1100px]:flex-1 max-[1100px]:border-l-0',
+      body,
       list: 'max-[1100px]:hidden',
     };
     case 'overlay': return {
-      aside: 'absolute inset-y-0 right-0 z-30 flex w-[min(520px,90%)] flex-col overflow-auto [scrollbar-gutter:stable] border-l border-line-strong shadow-2xl shadow-black max-[1100px]:w-full',
+      aside: 'absolute inset-y-0 right-0 z-30 flex w-[min(520px,90%)] flex-col overflow-hidden border-l border-line-strong shadow-2xl shadow-black max-[1100px]:w-full',
+      body,
       list: '',
     };
-    case 'page': return { aside: 'flex min-w-0 flex-1 flex-col overflow-auto [scrollbar-gutter:stable]', list: 'hidden' };
+    case 'page': return { aside: 'flex min-w-0 flex-1 flex-col overflow-hidden', body, list: 'hidden' };
   }
 }
 

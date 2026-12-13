@@ -224,8 +224,8 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
       </div>}
       {view.why && view.status !== 'failed' && !folded ? (
         <div>
-          {/* The agent's reasoning folds to one line: the diff is the answer; the why is there when you want it. */}
-          <p ref={setWhyEl} className={cx('selectable whitespace-pre-wrap text-fog', !whole && 'line-clamp-1')} data-testid="proposal-why">{view.why}</p>
+          {/* The agent's reasoning reads whole up to three lines; only a longer one folds. */}
+          <p ref={setWhyEl} className={cx('selectable whitespace-pre-wrap text-fog', !whole && 'line-clamp-3')} data-testid="proposal-why">{view.why}</p>
           {/* One fold for the rest: the agent's work ("Worked for 8s · 1 tool") opens to its tools and the why in full. */}
           {work ? (
             <button type="button" className="chat-fold-button no-drag mt-1" aria-expanded={whole} onClick={() => setWhole(!whole)} data-testid="proposal-worked">

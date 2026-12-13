@@ -39,8 +39,8 @@ export default async ({ page, assert, shot, relaunch }) => {
   assert.ok(/\bbg-bone\b/.test(await work.getByTestId('work-run').getAttribute('class') ?? ''), 'Run is the bone button: the next step');
   assert.equal(await detail.locator('button.bg-bone:visible').count(), 1, 'and the only one in the drawer');
   await assert.visible(detail.getByTestId('check-unfold'), 'the idle quick test folds to one line above it');
-  assert.equal(await work.getByTestId('work-run-without').innerText(), 'Without the skill', 'Without the skill is its own button, off until clicked');
-  await assert.visible(work.getByRole('button', { name: 'Ask the agent', exact: true }), 'the chat sits behind one button, named on hover');
+  assert.equal(await work.getByTestId('work-run-without').innerText(), 'Compare without the skill · ≤ $3', 'the run without the skill is its own button, saying what it does and costs, off until clicked');
+  await assert.visible(work.getByRole('button', { name: 'Ask agent', exact: true }), 'the chat sits behind one labelled button');
   await assert.hidden(work.getByTestId('work-chat'), 'and stays closed until clicked');
   await shot('work-drafted');
 

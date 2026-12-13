@@ -17,7 +17,7 @@ import { Composer } from './chat/Composer.tsx';
 import { WaitingCard } from './chat/WaitingCard.tsx';
 import { WorkingLine } from './chat/WorkLog.tsx';
 import { chatRows, withoutFences } from './chat/chat.logic.ts';
-import { capLine, chatLines, doneLine, fixOffered, isDirty, modeWord, progressLine, runLabel, runOff, taskInputs, taskMark, taskWhyLine, vsLine, whereLine, WORK_NAME } from './work-test.logic.ts';
+import { capLine, chatLines, compareLabel, doneLine, fixOffered, isDirty, modeWord, progressLine, runLabel, runOff, taskInputs, taskMark, taskWhyLine, vsLine, whereLine, WORK_NAME } from './work-test.logic.ts';
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave', up: 'text-bone', down: 'text-blood-hot', same: 'text-fog' } as const;
 
@@ -53,8 +53,6 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocu
   // The tasks read as text; Edit turns them into fields until Save or Cancel.
   const [editing, setEditing] = useState(false);
   const [chat, setChat] = useState(false);
-  // Once a result names the tasks, their full text folds under "3 tasks": never two lists of the same tasks.
-  const [tasksOpen, setTasksOpen] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
   const target = suiteId ? { skill: name, suiteId } : { skill: name };
 
@@ -102,25 +100,34 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocu
   const ready = view.state === 'ready';
   const stopEditing = () => { setEdited(null); setEditing(false); };
   const fixable = onFix && view.latest && fixOffered(view.latest) && !view.running ? onFix : undefined;
-  // One bone button: Fix it when the last run missed, else Run while there is no fresh result.
+  // One bone button: Fix it when the last run missed, else Run while there is no fresh result, else (all done with
+  // the skill) the comparison without it.
   const runNext = !fixable && (!view.latest || view.latest.edited);
+  const compareNext = !fixable && !runNext && !view.running && view.latest !== null && view.latest.done === view.latest.of && view.without === null;
   const hasResult = view.latest !== null || view.without !== null;
-  // While you chat, each task is one line, so the chat and its composer stay on screen.
+  // While you chat, each task reads whole and only its "done when" folds, so the chat and its composer stay on screen.
   const compact = chat && !editing;
-  const shown = editing || compact || !hasResult || tasksOpen;
+  // Once a result names the tasks, its rows open to each task: never two lists of the same tasks.
+  const shown = editing || compact || !hasResult;
   const about = [`${view.agent ?? 'Your agent'} does each task in a sandbox with ${name} installed. A judge reads the answer and the files against its “done when”; a task on a repository must also pass that repository’s tests. Nothing is written to the skill.`, sharedWhere].filter(Boolean).join('\n');
 
   return (
     <section className="space-y-4" data-testid="work-test" data-state={view.state} aria-label={WORK_NAME}>
       <div className="flex min-h-8 items-center gap-2">
         <h3 className="text-sm font-semibold text-bone" title={about} data-testid="work-about">{WORK_NAME}</h3>
+        {/* The drafting chat, named: it changes the tasks, as Edit does. */}
+        {view.tasks.length > 0 && !chat && !editing ? (
+          <Button size="sm" tone="ghost" className="ml-auto gap-1.5" aria-expanded={false} onClick={() => setChat(true)} data-testid="work-chat-link">
+            <ChatIcon name="agent" size={14} className="shrink-0" />Ask agent
+          </Button>
+        ) : null}
         {/* Edit: the tasks become fields; Save keeps them, Cancel puts them back. */}
         {tasks.length > 0 ? (editing ? (
           <span className="ml-auto flex gap-2">
             <Button size="sm" tone="ghost" disabled={busy} onClick={stopEditing}>{dirty ? 'Discard' : 'Cancel'}</Button>
             {dirty ? <Button size="sm" tone="handle" disabled={busy} onClick={() => act(api.saveWorkTasks({ ...target, tasks: taskInputs(tasks) }), () => { setEdited(null); setEditing(false); })} data-testid="work-save">Save</Button> : null}
           </span>
-        ) : <Button size="sm" tone="ghost" className="ml-auto" disabled={!ready || busy} onClick={() => { setEditing(true); setTasksOpen(true); }} data-testid="work-edit">Edit</Button>) : null}
+        ) : <Button size="sm" tone="ghost" className={chat ? 'ml-auto' : undefined} disabled={!ready || busy} onClick={() => setEditing(true)} data-testid="work-edit">Edit</Button>) : null}
       </div>
 
       {view.running ? (
@@ -131,8 +138,8 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocu
         </div>
       ) : null}
 
-      {view.latest ? <Result key={view.latest.runId} result={view.latest} onOpen={onRun} onFix={fixable} main /> : null}
-      {view.without ? <Result key={view.without.runId} result={view.without} onOpen={onRun} main={!view.latest} /> : null}
+      {view.latest ? <Result key={view.latest.runId} result={view.latest} tasks={view.tasks} onOpen={onRun} onFix={fixable} main /> : null}
+      {view.without ? <Result key={view.without.runId} result={view.without} tasks={view.tasks} onOpen={onRun} main={!view.latest} /> : null}
 
       {view.state === 'empty' ? (
         <div className="space-y-3" data-testid="work-empty">
@@ -160,22 +167,14 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocu
         </div>
       ) : null}
 
-      {tasks.length > 0 && hasResult && !editing && !compact ? (
-        // The result above names each task: their requests and "done when" fold under one line.
-        <button type="button" className="no-drag group flex min-h-7 items-center gap-2 text-xs font-medium text-fog hover:text-bone" aria-expanded={tasksOpen} onClick={() => setTasksOpen(!tasksOpen)} data-testid="work-tasks-toggle">
-          <ChatIcon name="chevron" size={12} className={cx('text-grave transition-transform duration-150', tasksOpen && 'rotate-90')} />
-          {tasks.length === 1 ? '1 task' : `${tasks.length} tasks`}
-        </button>
-      ) : null}
-
       {tasks.length > 0 && shown ? (
-        <ol className={compact ? 'divide-y divide-line overflow-hidden rounded-xl border border-line' : 'space-y-3'} aria-label="Tasks">
+        <ol className={compact ? 'divide-y divide-line rounded-xl border border-line' : 'space-y-3'} aria-label="Tasks">
           {tasks.map((t, i) => compact ? (
-            // While chatting: one line each, the request cut to fit (whole, with its "done when", on hover).
-            <li key={t.id} className="relative flex items-center gap-2.5 px-3 py-2 text-[13px] leading-5" data-task={t.id} title={`${t.prompt}\n→ ${t.doneWhen}`}>
+            // While chatting: each request whole, its "done when" on hover, so the chat has room under them.
+            <li key={t.id} className="relative flex items-start gap-2.5 px-3 py-2 text-[13px] leading-5" data-task={t.id} title={`→ ${t.doneWhen}`}>
               <Flash on={flash.has(t.id)} />
               <span aria-hidden className="w-4 shrink-0 text-xs font-medium tabular-nums text-grave">{i + 1}</span>
-              <span className="min-w-0 flex-1 truncate text-bone" aria-label={`${t.title}: ${t.prompt}`} data-title={t.title} data-field="prompt">{t.prompt}</span>
+              <span className="selectable min-w-0 flex-1 break-words text-bone" aria-label={`${t.title}: ${t.prompt}`} data-title={t.title} data-field="prompt">{t.prompt}</span>
             </li>
           ) : (
             // A card per task: the request, and "done when" set apart below a hairline.
@@ -227,12 +226,8 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocu
             <Button tone={runNext ? 'primary' : 'handle'} disabled={busy || off !== null} title={off ?? `${capLine(view.cap)}. Run approves these tasks under this cap.`} onClick={() => start(false)} data-testid="work-run">{runLabel(view.cap)}</Button>
             {/* After an edit (a fix applied, or by hand) the work test waits for you: it costs real agent time. */}
             {view.latest?.edited && !view.running ? <span className="text-xs text-bone" data-testid="work-edited">Edited since. Run again</span> : null}
-            <Button tone="ghost" disabled={busy || off !== null} title={off ?? `The same tasks with ${name} left out`} onClick={() => start(true)} data-testid="work-run-without">Without the skill</Button>
-            {chat ? null : (
-              <Button tone="ghost" className="ml-auto w-8 shrink-0 px-0!" aria-label="Ask the agent" title="Ask the agent" aria-expanded={false} onClick={() => setChat(true)} data-testid="work-chat-link">
-                <ChatIcon name="agent" size={14} className="shrink-0" />
-              </Button>
-            )}
+            {/* What it does and costs, before you start it; the one next step once every task is done with the skill. */}
+            <Button tone={compareNext ? 'primary' : 'ghost'} disabled={busy || off !== null} title={off ?? `The same tasks with ${name} left out, to see what the skill adds. ${capLine(view.cap)}.`} onClick={() => start(true)} data-testid="work-run-without">{compareLabel(view.cap)}</Button>
           </div>
           {view.blocked ? <p className="mt-2 text-xs text-fog" data-testid="work-blocked">{view.blocked}</p> : null}
         </div>
@@ -265,28 +260,51 @@ function Flash({ on }: { on: boolean }) {
   return <span aria-hidden data-flash={on || undefined} className={cx('pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-spirit/70 transition-opacity ease-(--ease-out)', on ? 'opacity-100 duration-0' : 'opacity-0 duration-[600ms]')} />;
 }
 
-function Result({ result: r, onOpen, onFix, main }: { result: WorkTestResult; onOpen: (id: string) => void; onFix?: ((runId: string) => void) | undefined; main: boolean }) {
+/**
+ * A run's result: the score (a click opens the result in full), and one row per task that opens to its request and
+ * "done when" right here.
+ */
+function Result({ result: r, tasks, onOpen, onFix, main }: { result: WorkTestResult; tasks: WorkTask[]; onOpen: (id: string) => void; onFix?: ((runId: string) => void) | undefined; main: boolean }) {
   const vs = vsLine(r);
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="rise-in" data-testid={`work-result-${r.mode}`} data-mode={r.mode}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className={cx('font-semibold tracking-tight tabular-nums', main ? 'text-3xl text-bone' : 'text-lg text-fog')} data-testid="work-score">{doneLine(r)}</span>
+        <button type="button" className={cx('no-drag -mx-1 rounded-lg px-1 font-semibold tracking-tight tabular-nums hover:bg-ink', main ? 'text-3xl text-bone' : 'text-lg text-fog hover:text-bone')} title="Open result" onClick={() => onOpen(r.runId)} data-testid="work-score">{doneLine(r)}</button>
         <span className="text-xs text-grave">{modeWord(r.mode).toLowerCase()}</span>
         {vs ? <span className={cx('text-sm font-semibold', TONE[vs.tone])} data-testid="work-vs">{vs.text}</span> : null}
-        <span className="ml-auto flex shrink-0 gap-2">
-          {onFix ? <Button size="sm" tone="primary" onClick={() => onFix(r.runId)} data-testid="work-fix">Fix it</Button> : null}
-          <Button size="sm" tone="ghost" onClick={() => onOpen(r.runId)}>Open</Button>
-        </span>
+        {onFix ? <Button size="sm" tone="primary" className="ml-auto shrink-0" onClick={() => onFix(r.runId)} data-testid="work-fix">Fix it</Button> : null}
       </div>
       {r.partial && r.note ? <p className="mt-1 text-xs text-fog">{r.note}</p> : null}
       {main ? (
-        <ul className="mt-3 space-y-1.5">
+        <ul className="mt-3 space-y-0.5" aria-label="Task results">
           {r.tasks.map((t) => {
             const m = taskMark(t.outcome);
-            return (
-              <li key={t.id} className="flex items-start gap-2.5 text-[13px] leading-5" data-outcome={t.outcome}>
+            const task = tasks.find((x) => x.id === t.id);
+            const isOpen = open === t.id;
+            const why = taskWhyLine(t.why);
+            const row = (
+              <>
                 <span aria-hidden className={cx('grid size-5 shrink-0 place-items-center rounded-full border text-[11px] leading-none font-semibold', RING[m.tone])}>{m.glyph}</span>
-                <span className="min-w-0"><span className="text-bone">{t.title}</span>{t.why ? <span className="text-xs text-grave"> · {taskWhyLine(t.why)}</span> : null}</span>
+                <span className="min-w-0 flex-1"><span className="text-bone">{t.title}</span>{why ? <span className="text-xs text-grave"> · {why}</span> : null}</span>
+                {task ? <ChatIcon name="chevron" size={12} className={cx('mt-1 shrink-0 text-grave transition-transform duration-150', isOpen && 'rotate-90')} /> : null}
+              </>
+            );
+            return (
+              <li key={t.id} className="text-[13px] leading-5" data-outcome={t.outcome}>
+                {task ? (
+                  <button type="button" className="no-drag -mx-1.5 flex w-[calc(100%+12px)] items-start gap-2.5 rounded-lg px-1.5 py-1 text-left hover:bg-ink" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : t.id)} data-testid="work-result-task">{row}</button>
+                ) : <div className="flex items-start gap-2.5 py-1">{row}</div>}
+                {task ? (
+                  <div className="fold" data-open={isOpen || undefined} inert={!isOpen}>
+                    <div>
+                      <div className="ml-[30px] space-y-1 pt-0.5 pb-2" data-task-detail={t.id}>
+                        <p className="selectable whitespace-pre-wrap break-words text-fog">{task.prompt}</p>
+                        <p className="selectable flex gap-1.5 break-words text-grave"><span aria-hidden>→</span><span className="sr-only">Done when: </span><span className="whitespace-pre-wrap">{task.doneWhen}</span></p>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
               </li>
             );
           })}
@@ -345,7 +363,7 @@ function Chat({ suiteId, link, busy, messages, onAsked, onClose }: { suiteId: st
       {/* Its own header: what it is, and ✕ to put it away. */}
       <div className="flex h-9 items-center gap-2 border-b border-line pr-1.5 pl-3">
         <ChatIcon name="agent" size={14} className="text-grave" />
-        <span className="text-xs font-medium text-fog">Ask the agent</span>
+        <span className="text-xs font-medium text-fog">Ask agent</span>
         <button type="button" className="no-drag ml-auto grid size-7 place-items-center rounded-lg text-grave hover:bg-ink hover:text-bone" aria-label="Hide the chat" title="Hide the chat" onClick={onClose} data-testid="work-chat-close">
           <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg>
         </button>
@@ -355,14 +373,15 @@ function Chat({ suiteId, link, busy, messages, onAsked, onClose }: { suiteId: st
         composer={(
           <div className="-mx-3 rounded-b-xl bg-panel px-3 pb-2">
             <Composer label="Ask the agent to change the tasks" sendLabel="Ask" placeholder="Make the last task about…" value={message} onChange={setMessage} onSend={ask}
-              busy={working} onStop={working && !sending ? stop : undefined}>
+              busy={working} onStop={working && !sending && !stopping ? stop : undefined}>
               {link ? <a className="text-grave underline-offset-2 hover:text-bone hover:underline" href={link} target="_blank" rel="noreferrer">Open in T3 Code</a> : null}
             </Composer>
             {error ? <p role="alert" className="pt-1 text-xs font-medium text-blood-hot">{error}</p> : null}
           </div>
         )}>
         {agent ? <ChatRows rows={rows} /> : <Skeleton lines={2} />}
-        {working ? <WorkingLine since={since} stopping={stopping} onStop={!sending ? stop : undefined} /> : null}
+        {/* Stop is the composer's own button while it works (Send turns into it): no second Stop here. */}
+        {working ? <WorkingLine since={since} stopping={stopping} /> : null}
         {waiting ? <WaitingCard waiting={waiting} onAnswer={(answers) => { api.answerAgent({ suiteId, requestId: waiting.requestId, answers }).then((v) => setAgent(v.agent), (e: unknown) => setError(errorText(e))); }} /> : null}
       </ChatLog>
     </div>

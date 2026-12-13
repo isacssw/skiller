@@ -166,7 +166,8 @@ describe('a work test on a skill that is not about code', NEEDS_SANDBOX, () => {
   test('the chat behind the link changes the tasks: the agent\'s answer becomes the draft', async () => {
     const v = await engine.workTest({ skill });
     await engine.askAgent({ suiteId: v.suiteId, message: 'Ask me to rank three risks in my plan' });
-    const changed = await until(engine, skill, (x) => x.state === 'ready' && x.tasks[2]?.prompt === 'Ask me to rank three risks in my plan');
+    const changed = await until(engine, skill, (x) => x.state === 'ready' && x.tasks[2]?.prompt === 'Rank three risks in my plan.');
+    assert.notEqual(changed.tasks[2]?.doneWhen, 'Ask me to rank three risks in my plan', 'its "done when" is a criterion, not the request again');
     assert.equal(changed.tasks.length, 3);
     assert.deepEqual(changed.tasks.slice(0, 2), v.tasks.slice(0, 2), 'the other tasks stay');
     assert.notEqual(changed.digest, v.digest, 'a changed task needs Run again');

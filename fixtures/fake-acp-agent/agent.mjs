@@ -401,7 +401,7 @@ async function workRevise(text, t) {
  * cut if the launch slipped a week?", judged on one cut and its trade-off.
  */
 function taskFor(ask) {
-  const bare = ask.replace(/^(please )?(make (the last task|the last one|it|task \d+) (about|ask)|ask( me)?)\s+/i, '').replace(/[.?!]+$/, '').trim();
+  const bare = ask.replace(/^(please )?(make (the last task|the last one|it|task \d+) (about|ask)|ask( me)?)\s+/i, '').replace(/^to\s+/i, '').replace(/[.?!]+$/, '').trim();
   const q = /^(what|how|why|which|who|when|whether|if)\b\s*(.*)$/i.exec(bare);
   const turned = q ? `${q[1]} ${q[2].replace(/^I would\b/, 'should I').replace(/^I should\b/, 'should I').replace(/^I can\b/, 'can I').replace(/^I\b/, 'should I')}` : bare;
   const said = q || bare.split(/\s+/).length >= 4 ? turned : `help me with ${turned}`;

@@ -114,7 +114,7 @@ export default async ({ page, assert, shot, log }) => {
   await shot('built-in');
   await row('skill-creator').first().click();
   await assert.visible(detail.getByRole('region', { name: 'Built-in skill' }).getByText(/synced from claude\.ai/), 'skill-creator: Claude Code ships it, synced from claude.ai');
-  assert.equal(await detail.getByRole('button', { name: /Edit SKILL\.md|Ask the agent/ }).count(), 0, 'a tool\'s skill has no edit and no Ask the agent');
+  assert.equal(await detail.getByRole('button', { name: /Edit SKILL\.md|Ask (the )?agent/ }).count(), 0, 'a tool\'s skill has no edit and no Ask the agent');
   assert.equal(await detail.getByRole('button', { name: 'Delete…' }).count(), 0, 'a built-in has no Delete');
   assert.equal(await detail.getByRole('tab', { name: 'Test', exact: true }).count(), 0, 'a built-in has no Test tab: Skiller can\'t test a skill it can\'t name or edit');
 };

@@ -6,7 +6,8 @@ import { composerKey } from './chat.logic.ts';
 /**
  * Where you write to the agent: a rounded well that grows from one line to six (then scrolls), with a round send
  * arrow inside it. Enter sends, Shift+Enter breaks a line (never mid-IME); Esc on an empty composer stops the agent
- * when `onStop` is given. Send is off while the composer is empty or `busy`.
+ * when `onStop` is given. While `busy` with `onStop`, the send arrow turns into Stop in place: one button, never a
+ * dead grey arrow beside a second Stop.
  */
 export function Composer({ value, onChange, onSend, label, placeholder, sendLabel = 'Send', busy, onStop, autoFocus, hint = false, children, className, button = true, allowEmpty = false }: {
   value: string; onChange: (v: string) => void; onSend: () => void; label: string; placeholder?: string;
@@ -44,7 +45,11 @@ export function Composer({ value, onChange, onSend, label, placeholder, sendLabe
             if (act === 'send') onSend();
             if (act === 'stop') { e.preventDefault(); e.stopPropagation(); stop?.(); }
           }} />
-        {button ? (
+        {button && busy && stop ? (
+          <button type="button" className="chat-send no-drag" aria-label="Stop" title="Stop (Esc)" onClick={stop} data-testid="chat-stop">
+            <ChatIcon name="stop" size={12} />
+          </button>
+        ) : button ? (
           <button type="submit" className="chat-send no-drag" aria-label={sendLabel} title={sendLabel} disabled={empty || !canSend}>
             <ChatIcon name="send" size={14} />
           </button>
