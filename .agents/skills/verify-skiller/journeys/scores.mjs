@@ -66,8 +66,8 @@ export default async ({ page, assert, shot, run }) => {
   await page.getByRole('region', { name: 'Score over time' }).locator(`[data-point="${runId(6)}"]`).click();
   await result.locator('[data-task="review-edge-case"]').getByRole('button', { name: 'Answer the reviewer\'s edge-case comment', exact: true }).click();
   const transcript = page.getByRole('complementary', { name: 'Transcript' });
-  await assert.visible(transcript.getByRole('heading', { name: "Answer the reviewer's edge-case comment · try 1" }), 'a task opens its first failed try');
-  await assert.visible(transcript.locator('[data-grade="root-cause"]').getByText('Root cause and a minimal diff: 1 / 4'), 'the judge\'s grade and why');
+  await assert.visible(transcript.getByRole('heading', { name: "Answer the reviewer's edge-case comment · Try 1", exact: true }), 'a task opens its first failed try');
+  await assert.visible(transcript.locator('[data-grade="root-cause"]').getByText('Root cause and a minimal diff 1/4', { exact: true }), 'the judge\'s grade and why');
   for (const name of ['Disagree', 'Add failure as task', 'Mark as fair test']) await assert.hidden(transcript.getByRole('button', { name }), `no ${name}`);
   await shot('transcript');
   await transcript.getByRole('button', { name: 'Close transcript' }).click();

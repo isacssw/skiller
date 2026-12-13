@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { RunView, ScoreView, TrialView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import { Button, InfoTip, Icon, LiveDot, PageHeader, Skeleton, Working, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus, ChatIcon, ChatLog, ToolRow, WorkingLine, timeline } from '../../ui/index.ts';
-import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, failuresFirst, fixOff, fixWanted, gradeLabel, labelSide, liveStep, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskLine, taskMeta, taskWhyLine, tasksDone, testSkill, vsLastRun, type ScoreChip } from './evals.logic.ts';
+import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, failuresFirst, fixOff, fixWanted, gradeLine, labelSide, setupWords, tryTitle, liveSteps, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskLine, taskMeta, taskWhyLine, tasksDone, testSkill, vsLastRun, type ScoreChip } from './evals.logic.ts';
 import { usePoll } from './usePoll.ts';
 
 const TONE = { bone: 'text-bone', blood: 'text-blood-hot', fog: 'text-fog', grave: 'text-grave' } as const;
@@ -80,7 +80,7 @@ export function TestResult({ runId, initialTrial, onRun, onSkill }: {
         </div>
         </div>
       </section>
-      {picked ? <Transcript key={`${picked.task}--${picked.attempt}`} runId={runId} task={picked.task} title={run.grid.find((r) => r.task === picked.task)?.title || picked.task} attempt={picked.attempt} criteria={run.criteria} onClose={() => setPicked(undefined)} /> : null}
+      {picked ? <Transcript key={`${picked.task}--${picked.attempt}`} runId={runId} task={picked.task} title={run.grid.find((r) => r.task === picked.task)?.title || picked.task} attempt={picked.attempt} tries={run.grid.find((r) => r.task === picked.task)?.cells.length ?? 1} criteria={run.criteria} onClose={() => setPicked(undefined)} /> : null}
     </div>
   );
 }
@@ -167,9 +167,9 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
           const mark = ok ? { glyph: '✓', cls: 'text-bone' } : ran ? { glyph: '✗', cls: 'text-blood-hot' } : null;
           // One try: the whole row opens it, and the mark says how it went. Several: each try is a chip of its own.
           const only = row.cells.length === 1 ? row.cells[0] : undefined;
-          const status = runningCell
-            ? <LiveStep runId={run.manifest.id} task={row.task} attempt={runningCell.attempt} />
-            : meta ?? (ran ? null : taskLine(row.cells));
+          const status = runningCell ? null : meta ?? (ran ? null : taskLine(row.cells));
+          // The running try opens under its row by itself: its newest steps, live.
+          const live = runningCell ? <LiveSteps runId={run.manifest.id} task={row.task} attempt={runningCell.attempt} /> : null;
           const lines = (
             <>
               <span className="block text-[13px] leading-5 font-medium break-words text-bone">{row.title}</span>
@@ -186,7 +186,7 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
           return (
             <li key={row.task} className="group/task" data-task={row.task} data-done={ok}
               data-cell={only ? `${row.task}--${only.attempt}` : undefined} data-outcome={only?.outcome}>
-              {only ? (
+              {only ? (<>
                 <button type="button" disabled={first === null} aria-label={row.title} title={row.task} aria-current={selected || undefined}
                   onClick={() => { if (first !== null) onPick({ task: row.task, attempt: first }); }}
                   className={cx('no-drag flex w-full items-start gap-3 px-4 py-3 text-left transition-colors enabled:hover:bg-ink disabled:cursor-default', selected && 'bg-ink')}>
@@ -194,7 +194,8 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
                   <span className="min-w-0 flex-1">{lines}</span>
                   {first === null ? null : <span aria-hidden className="self-center text-[15px] text-grave transition-transform group-hover/task:translate-x-0.5 group-hover/task:text-bone">›</span>}
                 </button>
-              ) : (
+                {live ? <div className="rise-in px-4 pb-3 -mt-1.5">{live}</div> : null}
+              </>) : (
                 <div className="flex items-start gap-3 px-4 py-3">
                   {markEl}
                   <div className="min-w-0 flex-1">
@@ -204,6 +205,7 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
                     </button>
                     {why ? <p className="mt-0.5 max-w-xl text-xs text-blood-hot" data-testid="task-why">{why}</p> : null}
                     {status ? <p className="mt-0.5 text-xs text-grave tabular-nums" data-testid="task-meta">{status}</p> : null}
+                    {live ? <div className="rise-in -ml-7">{live}</div> : null}
                   </div>
                   <div className="flex shrink-0 flex-wrap justify-end gap-1" aria-label={`Tries of ${row.title}`}>
                     {row.cells.map((c) => {
@@ -231,13 +233,21 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
   );
 }
 
-/** What a running try does now, as one quiet line with the spirit shine: its newest step, read from the try as it goes. */
-function LiveStep({ runId, task, attempt }: { runId: string; task: string; attempt: number }) {
-  const { value: t } = usePoll<TrialView>(() => bridge().api.trial({ runId, task, attempt }), (v) => v.outcome === 'running' || v.outcome === 'queued', 1000);
-  const step = t ? liveStep(t.events) : null;
-  // The row's mark is already the live dot: the line keeps only its words and shine.
+/**
+ * What a running try does now, opened under its row by itself: its newest steps as tool rows, the newest shining.
+ * Before the agent has done anything, the first setup step stands in, so the row never sits on a bare "Starting".
+ * The run's one clock is in the verdict above: no second one here.
+ */
+function LiveSteps({ runId, task, attempt }: { runId: string; task: string; attempt: number }) {
+  // The row turns running a moment before the try writes its first step: until then there is no try to read, so keep asking.
+  const { value: t } = usePoll<TrialView | null>(() => bridge().api.trial({ runId, task, attempt }).catch(() => null), (v) => v === null || v.outcome === 'running' || v.outcome === 'queued', 400);
+  const steps = t ? liveSteps(t.events, t.startedAt) : [];
   return (
-    <Working className="max-w-full text-xs text-fog [&>[data-testid=live-dot]]:hidden [&>span:nth-child(2)]:line-clamp-2 [&>span:nth-child(2)]:break-words" testid="task-live">{step ?? 'Starting'}</Working>
+    <ol className="chat-tools mt-1.5 pl-7" aria-label="What it does now" data-testid="task-live" aria-live="polite">
+      {steps.length ? steps.map((r, i) => (
+        <ToolRow key={r.key} icon={r.icon} title={r.text} tone={r.tone} event={r.kind} open={i === steps.length - 1} />
+      )) : <ToolRow icon="setup" title="Starting" tone="quiet" event="setup" open />}
+    </ol>
   );
 }
 
@@ -317,7 +327,7 @@ function Point({ chip: c, side, left, top, onOpen }: { chip: ScoreChip; side: 's
  * A try's transcript: a summary card on top (the verdict, time, cost, why, the judge's grades and the code checks),
  * the sandbox's setup folded into one row, then the timeline as tool rows with a time gutter. A live try follows its end.
  */
-function Transcript({ runId, task, title, attempt, criteria, onClose }: { runId: string; task: string; title: string; attempt: number; criteria: Record<string, string>; onClose: () => void }) {
+function Transcript({ runId, task, title, attempt, tries, criteria, onClose }: { runId: string; task: string; title: string; attempt: number; tries: number; criteria: Record<string, string>; onClose: () => void }) {
   const live = (v: TrialView) => v.outcome === 'running' || v.outcome === 'queued';
   const { value: t, error } = usePoll<TrialView>(() => bridge().api.trial({ runId, task, attempt }), live);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -329,7 +339,7 @@ function Transcript({ runId, task, title, attempt, criteria, onClose }: { runId:
       <div className="drag h-10 shrink-0" />
       <div className="flex shrink-0 items-start justify-between gap-3 px-6 pb-3">
         <div className="min-w-0">
-          <h2 className="text-[15px] leading-[22px] font-semibold break-words">{title} · try {attempt}</h2>
+          <h2 className="text-[15px] leading-[22px] font-semibold break-words">{tryTitle(title, attempt, tries)}</h2>
         </div>
         {/* ✕ or Esc at every width: the breadcrumb is the one way back, so no second ← Back beside it. */}
         <button type="button" onClick={onClose} aria-label="Close transcript" aria-keyshortcuts="Escape" title="Close (Esc)"
@@ -346,11 +356,14 @@ function Transcript({ runId, task, title, attempt, criteria, onClose }: { runId:
             {t.reason ? <p className="text-[13px] text-fog">{t.reason}</p> : null}
             {t.grades.length ? (
               <ul className="space-y-1.5 text-[13px]" aria-label="Grades">
-                {t.grades.map((g) => (
-                  <li key={`${g.grader}-${g.criterion}`} data-grade={g.criterion}>
-                    <span className="font-medium text-bone">{gradeLabel(g.criterion, criteria)}: {g.score === 'unknown' ? 'can\'t tell' : `${g.score} / 4`}</span> <span className="text-fog">· {g.why}</span>
-                  </li>
-                ))}
+                {t.grades.map((g) => {
+                  const l = gradeLine(g, criteria);
+                  return (
+                    <li key={`${g.grader}-${g.criterion}`} data-grade={g.criterion}>
+                      <span className="font-medium text-bone tabular-nums">{l.head}</span>{l.why ? <span className="text-fog"> · {l.why}</span> : null}
+                    </li>
+                  );
+                })}
               </ul>
             ) : null}
             {t.codeChecks.length ? (
@@ -362,7 +375,7 @@ function Transcript({ runId, task, title, attempt, criteria, onClose }: { runId:
           {line.setup ? (
             <div className="mt-4" data-testid="trial-setup">
               <button type="button" className="chat-fold-button no-drag" aria-expanded={setupOpen} onClick={() => setSetupOpen(!setupOpen)}>
-                <ChatIcon name="chevron" size={12} className="chat-chevron" />{line.setup.line}
+                <ChatIcon name="chevron" size={12} className="chat-chevron" />{setupWords(line.setup.line)}
               </button>
               <div className="fold" data-open={setupOpen || undefined} inert={!setupOpen}>
                 <div><ul className="space-y-1 py-1 pl-[18px] text-xs text-grave">{line.setup.steps.map((s, i) => <li key={i} className="selectable">{s}</li>)}</ul></div>

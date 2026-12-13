@@ -65,7 +65,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await result.locator(`[data-task="${FAILS}"]`).getByRole('button', { name: 'Fix the pager off-by-one', exact: true }).click();
   const transcript = page.getByRole('complementary', { name: 'Transcript' });
-  await assert.visible(transcript.getByRole('heading', { name: /^Fix the pager off-by-one · try 1$/i }), 'its failed try\'s transcript opens');
+  await assert.visible(transcript.getByRole('heading', { name: 'Fix the pager off-by-one', exact: true }), 'its one try\'s transcript opens, titled by the task alone');
   await assert.visible(transcript.getByTestId('trial-summary').getByText('Failed', { exact: false }), 'the try says it failed');
 
   await step();
