@@ -307,12 +307,13 @@ function ProposalReview({ view, retest, onClose, onReject, onApplied }: {
           <div className="min-w-0">
             <h2 className="text-[15px] leading-[22px] font-semibold">The agent's edit to {view.skill}</h2>
             <p className="selectable mt-1 max-w-[90ch] text-xs text-grave" data-testid="review-goal">“{view.goal}”</p>
-            <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[12px] text-fog tabular-nums">
+            {/* Several files: each with its count, before the first diff. One file says it on its own diff. */}
+            {view.files.length > 1 ? <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[12px] text-fog tabular-nums">
               {view.files.map((f) => {
                 const n = f.binary ? null : diffCount(diffLines(f.before ?? '', f.after ?? ''));
                 return <span key={f.path}>{f.path}{n ? <> <span className="text-up">+{n.added}</span> <span className="text-blood-hot">−{n.removed}</span></> : null}</span>;
               })}
-            </p>
+            </p> : null}
           </div>
           <Button size="sm" tone="ghost" onClick={onClose}>Close</Button>
         </div>

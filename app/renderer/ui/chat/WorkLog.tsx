@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cx } from '../cx.ts';
 import { Working } from '../Working.tsx';
+import { AgentReply } from './AgentReply.tsx';
 import { ChatIcon, type ChatIconName } from './ChatIcon.tsx';
 import { secondsSince, workedLine, workingFor, type ChatRow, type ToolLine } from './chat.logic.ts';
 
@@ -8,8 +9,10 @@ import { secondsSince, workedLine, workingFor, type ChatRow, type ToolLine } fro
  * One line of what the agent did: an icon by its kind, the title cut to one line (whole on hover), a blood ✗ when it
  * failed. The tool it is in now has a spirit shine passing along its title.
  */
-export function ToolRow({ icon, title, failed, open, tone, gutter, children, testid, event }: {
+export function ToolRow({ icon, title, failed, open, tone, gutter, children, testid, event, prose }: {
   icon: ChatIconName; title: string; failed?: boolean; open?: boolean; tone?: 'plain' | 'quiet' | 'bone' | 'blood'; gutter?: string;
+  /** The agent's own words: read as Markdown, whole, not cut to a line. */
+  prose?: boolean;
   /** More under the title (an event's detail), wrapped. */
   children?: ReactNode; testid?: string; event?: string;
 }) {
@@ -18,7 +21,7 @@ export function ToolRow({ icon, title, failed, open, tone, gutter, children, tes
       {gutter !== undefined ? <span className="chat-gutter">{gutter}</span> : null}
       <span className="chat-tool-icon"><ChatIcon name={icon} /></span>
       <span className="min-w-0 flex-1">
-        <span className={cx('chat-tool-title', open && 'chat-shine')} title={title}>{title}</span>
+        {prose ? <AgentReply text={title} className="chat-tool-prose" /> : <span className={cx('chat-tool-title', open && 'chat-shine')} title={title}>{title}</span>}
         {children}
       </span>
       {failed ? <span className="chat-tool-x" role="img" aria-label="failed">✗</span> : null}

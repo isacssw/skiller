@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ActionView, CheckCompareView, CheckPick, CheckPrompt, CheckResultView, CheckView, EditProposalView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { AgentReply, Button, ChatIcon, cx, errorText, InfoTip, Input, LiveDot, ProposalPanel, ProposeDialog, Skeleton, Toggle, ToolRow, Working, timeline } from '../../ui/index.ts';
+import { Button, cx, errorText, InfoTip, Input, LiveDot, ProposalPanel, ProposeDialog, Skeleton, Toggle, ToolRow, Working, timeline } from '../../ui/index.ts';
 import { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, compareSetup, delta, headline, outcome, pickWord, progress, runMeta, score, splitLine } from '../../ui/index.ts';
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave' } as const;
@@ -334,12 +334,7 @@ function Transcript({ result, children }: { result: CheckResultView; children?: 
   return (
     <div className="border-t border-line bg-void px-3 pt-2 pb-2.5">
       <ol className="chat-tools" aria-label="Transcript" data-testid="check-transcript">
-        {rows.map((e, i) => (e.kind === 'agent' ? (
-          <li key={i} className="flex gap-1.5 py-1" data-event={e.kind}>
-            <span className="chat-tool-icon"><ChatIcon name="agent" /></span>
-            <AgentReply text={e.text} className="min-w-0 flex-1 text-[13px] leading-5" />
-          </li>
-        ) : <ToolRow key={i} icon={e.icon} title={e.text} tone={e.tone} event={e.kind} failed={e.tone === 'blood'} />))}
+        {rows.map((e, i) => <ToolRow key={i} icon={e.icon} title={e.text} tone={e.tone} event={e.kind} failed={e.tone === 'blood'} prose={e.kind === 'agent'} />)}
       </ol>
       {result.reason || meta ? (
         <p className="mt-1.5 flex flex-wrap gap-x-2 pl-[30px] text-xs text-grave tabular-nums" data-testid="check-transcript-meta">

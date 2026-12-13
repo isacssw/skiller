@@ -112,6 +112,8 @@ details[open] > .disclose::before { transform: rotate(90deg); }
 /* Chat: the kit in ui/chat/ shared by every agent conversation (the work test's chat, Fix it, transcripts). One
    column of at most 68ch: your messages as an ink bubble on the right, the agent's replies as plain Markdown, its
    tools as one-line mono rows that fold per turn, a composer pinned under the log. */
+/* In the components layer, so a surface's utilities (a column's width, a log's height) win over these. */
+@layer components {
 .chat { display: flex; min-height: 0; flex-direction: column; }
 .chat-viewport { position: relative; display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .chat-scroll { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
@@ -139,6 +141,7 @@ details[open] > .disclose::before { transform: rotate(90deg); }
 .chat-tool { display: flex; min-height: 24px; align-items: flex-start; gap: 6px; font-family: var(--font-mono); font-size: 12px; line-height: 18px; color: var(--color-fog); }
 .chat-tool-icon { display: grid; height: 22px; width: 24px; flex: none; place-items: center; color: var(--color-grave); opacity: .8; }
 .chat-tool-title { display: block; overflow: hidden; padding-top: 2px; text-overflow: ellipsis; white-space: nowrap; }
+.chat-tool-prose { padding: 1px 0 2px; font-family: var(--font-sans); font-size: 13px; line-height: 20px; }
 .chat-tool-x { flex: none; padding-top: 2px; color: var(--color-blood-hot); font-family: var(--font-sans); }
 .chat-tool[data-tone="quiet"], .chat-tool[data-tone="quiet"] .chat-tool-icon { color: var(--color-grave); }
 .chat-tool[data-tone="bone"], .chat-tool[data-tone="bone"] .chat-tool-icon { color: var(--color-bone); }
@@ -226,3 +229,4 @@ details[open] > .disclose::before { transform: rotate(90deg); }
 .diff-line[data-kind="del"] { background: color-mix(in srgb, var(--color-blood) 12%, transparent); color: var(--color-blood-hot); }
 .diff-line[data-kind="same"] { color: var(--color-grave); }
 .diff-box:hover .md-copy, .diff-box .md-copy:focus-visible, .diff-box .md-copy[data-copied] { opacity: 1; }
+}

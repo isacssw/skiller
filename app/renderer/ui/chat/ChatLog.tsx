@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cx } from '../cx.ts';
-import { Markdown } from '../Markdown.tsx';
+import { AgentReply } from './AgentReply.tsx';
 import { follow, FOLLOWING, nearEnd, type ChatRow, type Follow } from './chat.logic.ts';
 import { WorkRow } from './WorkLog.tsx';
-
-/** An agent's reply: Markdown with no bubble. While it streams, each new block fades in once. */
-export function AgentReply({ text, live, className }: { text: string; live?: boolean; className?: string }) {
-  return <div className={cx('chat-agent selectable', className)} data-streaming={live || undefined}><Markdown text={text} className="chat-md" /></div>;
-}
 
 /** Your message: a bubble on the right. */
 function YouBubble({ text }: { text: string }) {
