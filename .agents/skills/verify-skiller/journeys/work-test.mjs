@@ -92,6 +92,12 @@ export default async ({ page, assert, shot, relaunch }) => {
   await assert.visible(chat.getByText(ask), 'the request shows as yours in the chat');
   await eventuallyValue(work.locator('[data-task]').nth(2).locator('[data-field="prompt"]'), 'What should I cut if the launch slipped a week?', assert, 'the agent turns the request into a real prompt for the last task, not the request copied');
   await assert.visible(chat.getByText('Updated task 3: it now checks for one cut and its trade-off.'), 'and its answer says in plain words what changed');
+  // The log scrolls inside: the three tasks and the composer stay whole between the tabs and the Run bar.
+  const tabsEnd = (await page.getByRole('tablist', { name: 'Skill tabs' }).boundingBox()).y + (await page.getByRole('tablist', { name: 'Skill tabs' }).boundingBox()).height;
+  const barTop = (await work.getByTestId('work-bar').boundingBox()).y;
+  const between = async (locator) => { const b = await locator.boundingBox(); return b !== null && b.y >= tabsEnd - 1 && b.y + b.height <= barTop + 1; };
+  for (let i = 0; i < 3; i++) assert.ok(await between(work.locator('[data-task]').nth(i)), `after the answer, task ${i + 1} reads whole between the tabs and Run`);
+  assert.ok(await between(chat.getByLabel('Ask the agent to change the tasks')), 'and so does the composer');
   await shot('work-chat');
   await chat.getByRole('button', { name: 'Hide the chat' }).click();
   await assert.hidden(chat, 'Hide the chat closes it');

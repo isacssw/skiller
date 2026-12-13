@@ -380,7 +380,7 @@ function Chat({ suiteId, link, busy, messages, onAsked, onClose }: { suiteId: st
       </div>
       {/* The log keeps one height (not the kit's flex: 1, which would let it grow): it scrolls inside, so the tasks
           above, the composer and Run stay on screen down to 600 px high. */}
-      <ChatLog label="Chat with the agent" className="px-3 [&_.chat-scroll]:h-[clamp(6rem,100vh-31rem,14rem)] [&_.chat-scroll]:flex-none"
+      <ChatLog label="Chat with the agent" className="px-3 [&_.chat-scroll]:h-[clamp(5rem,100vh-33rem,14rem)] [&_.chat-scroll]:flex-none"
         composer={(
           <div className="-mx-3 rounded-b-xl bg-panel px-3 pb-2">
             <Composer label="Ask the agent to change the tasks" sendLabel="Ask" placeholder="Make the last task about…" value={message} onChange={setMessage} onSend={ask}
