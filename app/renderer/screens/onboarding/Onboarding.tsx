@@ -4,7 +4,7 @@ import type { AgentSettingsView, CheckView, OnboardingStep, Overview, UsageView 
 import type { SkillSelect } from '../../shell/nav.logic.ts';
 import { bridge } from '../../bridge.ts';
 import { Button, Icon, cx, errorText, WORDS } from '../../ui/index.ts';
-import { CHECK_NAME, PROMPT_KIND, Working, capLine, headline, outcome, progress, splitLine } from '../../ui/index.ts';
+import { CHECK_NAME, PROMPT_KIND, Working, capLine, groupScore, headline, outcome, progress, splitLine } from '../../ui/index.ts';
 import {
   REVEAL_MAX, STEPS, STEP_LABEL, USED_MAX, agentChoices, agentRows, agentsFound, checkPicks, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, listWords, nextStep, prevStep,
   rankByUse, skillReveal, stepAnnouncement, stepIndex, type AgentChoice, type AgentRow, tourStart, type TourStep,
@@ -464,6 +464,9 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
   const drafting = view?.drafting?.status === 'drafting';
   const result = view?.last && !running ? view.last : null;
   const started = !choosing && (drafting || running || (view?.prompts.length ?? 0) > 0);
+  // On a result where every "leave it alone" prompt was left alone, they fold into one row, so the six fit at 960.
+  const quiet = result ? groupScore(result, false) : null;
+  const folded = quiet && quiet.of > 1 && quiet.right === quiet.of && result?.errors === 0 ? quiet : null;
   const primary: PrimaryAction = !view || !chosen ? { label: 'Draft 6 prompts', run: () => {}, disabled: true }
     : view.blocked && !result ? { label: 'Open Agent settings', run: () => onDone({ to: 'agent-settings' }) }
     : result ? { label: `Open ${chosen}`, run: () => onDone({ to: 'skills', select: { name: chosen, tab: 'check' } }) }
@@ -473,7 +476,8 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
     : { label: view.drafting?.status === 'failed' ? 'Draft again' : 'Draft 6 prompts', run: () => act(api.draftCheck(chosen)) };
   return (
     <>
-      <Primary label={primary.label} run={primary.run} disabled={primary.disabled ?? false} later={later}
+      {/* On the result the action is the one way on: no Later beside it. */}
+      <Primary label={primary.label} run={primary.run} disabled={primary.disabled ?? false} {...(result ? {} : { later })}
         {...(chosen && (drafting || running) ? { cancel: { run: () => act(api.cancelCheck(chosen)), testid: drafting ? 'tour-cancel-draft' : 'tour-cancel' } } : {})} />
       <H>{CHECK_NAME}</H>
       {result ? null : <p className="mt-1.5 text-pretty text-[14px] leading-6 text-fog" data-testid="tour-check-intro">Test your skill: your agent gets three requests it’s for and three it isn’t. About a minute.</p>}
@@ -506,7 +510,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
       ) : null}
       {view && view.prompts.length > 0 && !drafting && !choosing ? (
         <ul className="mt-6 min-h-24 shrink divide-y divide-line overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel" aria-label="Prompts" data-testid="tour-prompts">
-          {view.prompts.map((p, i) => {
+          {(folded ? view.prompts.filter((p) => p.should) : view.prompts).map((p, i) => {
             const r = (running ? view.latest : view.last)?.results.find((x) => x.prompt === p.id && x.text === p.text);
             const o = r ? outcome(r) : null;
             return (
@@ -517,6 +521,14 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
               </li>
             );
           })}
+          {/* Left alone every time: nothing to read, so one row, as the drawer says it. */}
+          {folded ? (
+            <li className="tour-rise grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 px-4 py-2 text-[12px] leading-[18px] sm:grid-cols-[8.5rem_minmax(0,1fr)_auto]" data-testid="tour-left-alone">
+              <span className="hidden text-grave sm:block">{PROMPT_KIND.shouldNot}</span>
+              <span className="text-fog">Left it alone <span className="tabular-nums">{folded.right}/{folded.of}</span></span>
+              <span className="text-right font-medium text-bone">✓</span>
+            </li>
+          ) : null}
         </ul>
       ) : null}
       {view && view.prompts.length > 0 && !result && !running && !drafting && !choosing ? <p className="mt-3 text-[12px] text-grave" data-testid="tour-cap">{capLine(view.limits)} · {view.agent ?? 'your agent'}</p> : null}

@@ -25,7 +25,7 @@ import { agentLine, proposable, teamRunOff } from '../app/renderer/screens/evals
 import type { Proposal, TeamSkill } from '../src/engine/model.ts';
 import type { EvalsView, InboxItem, TeamSkillRow, TeamView } from '../src/engine/types.ts';
 import { shownSkill, toolKindsOf } from '../app/renderer/ui/tool-skills.logic.ts';
-import { CELL, duration, failuresFirst, money, rowTrial, runCounts, runStatusWord, taskWhyLine } from '../app/renderer/screens/evals/evals.logic.ts';
+import { CELL, duration, failuresFirst, liveStep, money, rowTrial, runCounts, runStatusWord, taskWhyLine } from '../app/renderer/screens/evals/evals.logic.ts';
 import { markdownBlocks, skillDocument, splitFrontmatter } from '../app/renderer/ui/markdown.logic.ts';
 
 const release: AppRelease = {
@@ -184,8 +184,18 @@ test('money and time say unknown when nothing measured them, never zero', () => 
   assert.equal(money(0.15), '$0.15');
   assert.equal(duration(null), 'unknown');
   assert.equal(duration(42.4), '42s');
-  assert.equal(duration(30 * 60), '30 min');
-  assert.equal(duration(90 * 60), '1 h 30 min');
+  assert.equal(duration(65), '1m 05s', 'one format with the running clock');
+  assert.equal(duration(90 * 60), '1h 30m');
+});
+
+test('a running try says what it does now: its newest step, first line only, never the setup', () => {
+  assert.equal(liveStep([]), null);
+  assert.equal(liveStep([{ kind: 'setup', text: 'An empty folder' }]), null, 'only set up: nothing to say yet');
+  assert.equal(liveStep([
+    { kind: 'skill', text: 'loaded grill-me' },
+    { kind: 'agent', text: '\nFollowing grill-me.\n1. Name the goal.' },
+    { kind: 'network', text: 'Refused a connection to x.com' },
+  ]), 'Following grill-me.');
 });
 
 test('the run grid reads without colour: ✓ pass, ✗ fail, … running, ! errored', () => {

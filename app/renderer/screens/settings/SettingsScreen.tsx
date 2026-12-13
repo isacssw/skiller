@@ -69,9 +69,9 @@ export function SettingsScreen({ scan, team, onTeam, onConnect, initialTab = 'ge
         <div key={tab} role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label} className="rise-in max-w-3xl space-y-6">
           {tab === 'general' ? (
             <Rows>
-              <Row label="Home"><PathLine path={scan.home} testid="settings-summary" /></Row>
               <NewSkillFolder />
               <TourRow />
+              <Row label="Home"><PathLine path={scan.home} testid="settings-summary" /></Row>
               <Row label="About"><UpdateRow /></Row>
             </Rows>
           ) : null}
@@ -181,6 +181,9 @@ function Folders({ scan, home }: { scan: ScanResult; home: (path: string) => str
   );
 }
 
+/** Where a new skill goes until one is chosen. */
+const DEFAULT_NEW_SKILLS = '~/.skiller/sources';
+
 /** Where + Add skill › New skill puts a new skill. Asked on the first create; changed here. */
 function NewSkillFolder() {
   const [folder, setFolder] = useState<string | null>();
@@ -194,10 +197,10 @@ function NewSkillFolder() {
   return (
     <Row label="New skills">
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <Input aria-label="Folder for new skills" placeholder="~/.skiller/sources" value={draft} onChange={(e) => setDraft(e.target.value)} className="min-w-0 flex-1 font-mono text-xs" />
+        <Input aria-label="Folder for new skills" placeholder="A folder" value={draft} onChange={(e) => setDraft(e.target.value)} className="min-w-0 flex-1 font-mono text-xs" />
         <Button type="submit" disabled={draft.trim() === (folder ?? '')}>Save</Button>
       </form>
-      <p className="mt-1.5 text-xs text-grave" data-testid="new-skill-setting">{folder ? `New skills live in ${folder}.` : 'Not chosen.'}</p>
+      <p className="mt-1.5 text-xs text-grave" data-testid="new-skill-setting">{folder ? `New skills live in ${folder}.` : `Default: ${DEFAULT_NEW_SKILLS}`}</p>
       {error ? <p role="alert" className="mt-1 text-xs font-medium text-blood-hot">{error}</p> : null}
     </Row>
   );
@@ -233,6 +236,9 @@ function AgentCard({ home }: { home: (path: string) => string }) {
   // Drafts and runs tests with the same agent, as saved: one picker says both.
   const drafter = view.backend === 't3' ? 'T3 Code' : view.agents.find((a) => a.id === view.agent)?.name ?? view.agent;
   const same = view.trialAgent !== null && view.trialAgent === drafter;
+  const savedModel = (view.backend === 'acp' ? view.agents.find((a) => a.id === view.agent)?.model : view.t3.model) ?? '';
+  // Save shows only when something differs from what is saved: nothing to press otherwise.
+  const dirty = backend !== view.backend || (backend === 'acp' && agent !== view.agent) || model.trim() !== savedModel;
   const pick = (id: string) => {
     setSaved(false);
     if (id === T3) { setBackend('t3'); setModel(view.t3.model ?? ''); return; }
@@ -247,20 +253,31 @@ function AgentCard({ home }: { home: (path: string) => string }) {
   };
   return (
     <form role="region" aria-label="Built-in agent" className="@container rounded-xl border border-line bg-panel" onSubmit={(e) => { e.preventDefault(); save(); }}>
-      {/* One picker, named by what it does. The agent that runs tests is said apart only when it isn't the one picked. */}
+      {/* One row: the picker first, its model a quiet field beside it. The agent that runs tests is said apart only when it isn't the one picked. */}
       <Row label={same ? 'Drafts and runs tests' : 'Drafts tests'} testid="agent-setting">
-        <Select aria-label="Agent" value={backend === 't3' ? T3 : agent} onChange={(e) => pick(e.target.value)} title="Applies to the next session. Drafts read only; tests run in Skiller's sandbox.">
-          <option value={T3}>T3 Code{view.t3.installed ? '' : ' (not installed)'}</option>
-          <optgroup label={`On ${WORDS.here}`}>
-            {view.agents.map((a) => <option key={a.id} value={a.id}>{a.name}{a.installed ? '' : ' (not installed)'}</option>)}
-          </optgroup>
-        </Select>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select aria-label="Agent" value={backend === 't3' ? T3 : agent} onChange={(e) => pick(e.target.value)} title="Applies to the next session.">
+            <option value={T3}>T3 Code{view.t3.installed ? '' : ' (not installed)'}</option>
+            <optgroup label={`On ${WORDS.here}`}>
+              {view.agents.map((a) => <option key={a.id} value={a.id}>{a.name}{a.installed ? '' : ' (not installed)'}</option>)}
+            </optgroup>
+          </Select>
+          <Input aria-label="Model" placeholder="Default model" title="Model" value={model} onChange={(e) => { setModel(e.target.value); setSaved(false); }}
+            className="w-40 min-w-0 font-mono text-xs" />
+          {dirty ? <Button type="submit" size="sm" className="rise-in">Save</Button> : null}
+          {saved && !dirty ? <span className="rise-in text-xs font-medium text-bone" role="status">Saved.</span> : null}
+        </div>
+        {error ? <p role="alert" className="mt-1.5 text-xs font-medium text-blood-hot">{error}</p> : null}
         {same ? null : <p className="mt-1.5 text-[13px] text-grave">Runs tests: <span data-testid="trial-agent" className={view.trialAgent ? 'text-bone' : 'text-blood-hot'}>{view.trialAgent ?? (!view.sandbox.available ? 'nobody, no sandbox here' : 'nobody, install Claude Code')}</span></p>}
         <div className="mt-1.5 text-xs text-grave" data-testid="agent-chosen">
           {backend === 't3' ? (view.t3.installed ? null : <p>Not installed here.</p>)
             : chosen?.installed ? null
             : chosen && missingWords(chosen.missing) ? <div data-testid="agent-missing"><Markdown text={missingWords(chosen.missing) ?? ''} /></div>
             : chosen ? <p>Not installed</p> : null}
+          {/* Where it runs, in plain words; why a test can't run here, when it can't. */}
+          <p className="mt-1 text-[13px] leading-5 text-grave" data-testid="agent-sandbox">
+            {view.sandbox.available ? 'Tests run in a sandbox.' : `No sandbox on ${WORDS.here}, so tests are off. Drafting with T3 Code still works.`}
+          </p>
           <details className="mt-1" aria-label="Agent details" role="group">
             <summary className="disclose no-drag flex min-h-7 cursor-pointer items-center text-grave hover:text-bone">Details</summary>
             <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[11px] leading-4">
@@ -269,23 +286,6 @@ function AgentCard({ home }: { home: (path: string) => string }) {
             </dl>
           </details>
         </div>
-      </Row>
-      <Row label="Model" plain>
-        <div className="flex items-center gap-2">
-          <Input aria-label="Model" placeholder="the agent's default" value={model} onChange={(e) => { setModel(e.target.value); setSaved(false); }} className="min-w-0 flex-1" />
-          <Button type="submit">Save</Button>
-        </div>
-        {saved ? <p className="rise-in mt-1.5 text-xs font-medium text-bone" role="status">Saved.</p> : null}
-        {error ? <p role="alert" className="mt-1.5 text-xs font-medium text-blood-hot">{error}</p> : null}
-      </Row>
-      <Row label="Sandbox">
-        <details className="text-[13px]" aria-label="Sandbox" role="group">
-          <summary className="disclose no-drag flex min-h-8 cursor-pointer items-center text-fog hover:text-bone">{view.sandbox.available ? 'macOS sandbox-exec' : WORDS.mac ? 'Not available on this Mac' : 'None on Linux yet: trials are off'}</summary>
-          {view.sandbox.available ? <div className="mt-2 grid gap-4 @[40rem]:grid-cols-2">
-            <div><p className="text-xs font-medium text-bone">Covers</p><ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-fog">{view.sandbox.covers.map((l) => <li key={l}>{l}</li>)}</ul></div>
-            <div><p className="text-xs font-medium text-bone">Does not cover</p><ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-fog">{view.sandbox.doesNotCover.map((l) => <li key={l}>{l}</li>)}</ul></div>
-          </div> : <p className="mt-2 text-xs text-fog">Skiller runs an agent for a check only inside a sandbox, and never without one. {WORDS.mac ? 'This Mac has no sandbox-exec' : 'It has no sandbox for Linux yet'}, so trials, reference checks and drafting with an ACP agent are off here. Drafting with T3 Code still works.</p>}
-        </details>
       </Row>
     </form>
   );

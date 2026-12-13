@@ -13,13 +13,13 @@ export const useCase = {
     'Pick Codex in the Agent list: it is marked not installed.',
     'Pick Scripted agent again and set the model field.',
     'Click Save.',
-    'Open the Sandbox section and read what it covers.',
+    'Read where tests run.',
   ],
   expected: [
     'The card names the agent in use and lists each agent with installed or what is missing.',
     'An agent that is not installed is marked "not installed" on its row, with no hover.',
-    'Save keeps the choice.',
-    'The Sandbox section says trials run in macOS sandbox-exec, with no network beyond the trial\'s own ports.',
+    'Save shows only once something changed, and keeps the choice.',
+    'One plain line under the picker says tests run in a sandbox.',
   ],
   checks: [
     'Nothing runs when you only change the setting.',
@@ -51,15 +51,18 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await card.getByLabel('Agent', { exact: true }).selectOption('fake');
-  await card.getByLabel('Model').fill('scripted');
+  // The model is a quiet field beside the picker; Save shows only once it differs from what is saved.
+  assert.equal(await card.getByRole('button', { name: 'Save' }).count(), 0, 'nothing changed: no Save to press');
+  const model = await card.getByLabel('Model').inputValue();
+  await card.getByLabel('Model').fill(model ? '' : 'scripted');
 
   await step();
   await card.getByRole('button', { name: 'Save' }).click();
   await assert.visible(card.getByRole('status').getByText('Saved.', { exact: true }), 'Saved');
 
   await step();
-  await card.getByRole('group', { name: 'Sandbox' }).locator('summary').click();
-  await assert.visible(card.getByRole('group', { name: 'Sandbox' }).getByText(/sandbox-exec/).first(), 'the sandbox section names sandbox-exec');
+  await assert.visible(card.getByTestId('agent-sandbox').getByText(/^Tests run in a sandbox\.$/), 'where tests run, in one plain line');
+  assert.equal(await card.getByText(/sandbox-exec/).count(), 0, 'no engine words');
   await say('Trials run on a copy of your skills, in a sandbox, on a small test repository.');
   await shot('sandbox');
 });
