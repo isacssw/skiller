@@ -280,7 +280,7 @@ function LiveTurn({ agent: a, working }: { agent: EditProposalView['agent']; wor
   const rows = working ? all : all.filter((r) => r.kind === 'work');
   if (rows.length === 0) return null;
   return (
-    <ChatLog label="What the agent is doing" className="-mx-1 [&_.chat-col]:max-w-none [&_.chat-col]:pt-1 [&_.chat-scroll]:max-h-60" testid="proposal-live">
+    <ChatLog label="What the agent is doing" className="-mx-1 [&_.chat-col]:max-w-none [&_.chat-col]:py-0 [&_.chat-scroll]:max-h-60" testid="proposal-live">
       <ChatRows rows={rows} />
     </ChatLog>
   );

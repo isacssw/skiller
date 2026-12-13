@@ -81,7 +81,7 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
   const unreadable = detail?.builtIn && detail.content === '' ? detail.readOnly : null;
 
   return (
-    <aside ref={drawer} tabIndex={-1} className={cx(drawerLayout(layout).aside, 'outline-none bg-panel')} data-layout={layout} aria-label="Skill detail">
+    <aside ref={drawer} tabIndex={-1} className={cx(drawerLayout(layout).aside, 'scroll-pt-36 scroll-pb-24 outline-none bg-panel')} data-layout={layout} aria-label="Skill detail">
       {/* The header stays in view while the body scrolls: name, description and source, its actions, and the tabs. */}
       <header className="sticky top-0 z-20 shrink-0 bg-panel px-6" data-testid="drawer-header">
         <div className="drag h-10" />
@@ -168,7 +168,7 @@ function SourceChip({ skill, detail, home }: { skill: Skill | undefined; detail:
       : null;
   if (!known?.label) return null;
   return (
-    <div className="min-w-0 shrink-0 text-xs" data-testid="drawer-source">
+    <div className="min-w-14 shrink-[4] text-xs" data-testid="drawer-source">
       <p className="selectable max-w-44 truncate rounded-full border border-line px-2 py-px leading-[18px] font-medium text-fog" title={known.more.filter(Boolean).join(' · ') || undefined}>{known.label}</p>
     </div>
   );

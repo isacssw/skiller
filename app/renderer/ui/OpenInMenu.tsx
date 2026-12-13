@@ -48,10 +48,12 @@ export function OpenInMenu({ onOpen, quietMore = false }: {
       <button type="button" className={cx(half, 'gap-1.5 pr-2.5 pl-2', quietMore && !open ? 'rounded-lg group-hover/open:rounded-r-none group-focus-within/open:rounded-r-none' : 'rounded-l-lg')} onClick={() => pick(chosen)}>
         <AppMark app={chosen} />Open in {chosen.name}
       </button>
-      <button ref={toggle} type="button" aria-label="More apps" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
-        className={cx(half, '-ml-px rounded-r-lg px-1.5', open && 'bg-ink text-bone', quietMore && !open && 'w-0 overflow-hidden border-x-0 px-0 group-hover/open:w-auto group-hover/open:border-x group-hover/open:px-1.5 group-focus-within/open:w-auto group-focus-within/open:border-x group-focus-within/open:px-1.5')}>
-        <Icon name="chevron-down" />
-      </button>
+      {/* Quiet: ▾ steps in on hover, or when Tab reaches the pair. */}
+      <span className={quietMore && !open ? 'hidden group-focus-within/open:flex group-hover/open:flex' : 'flex'}>
+        <button ref={toggle} type="button" aria-label="More apps" aria-haspopup="menu" aria-expanded={open} className={cx(half, '-ml-px rounded-r-lg px-1.5', open && 'bg-ink text-bone')} onClick={() => setOpen(!open)}>
+          <Icon name="chevron-down" />
+        </button>
+      </span>
       {open ? (
         <div role="menu" aria-label="Open in" onKeyDown={(e) => arrowFocus(e, '[role="menuitem"]')}
           className="absolute top-8 left-0 z-20 w-52 rounded-xl border border-line-strong bg-panel p-1.5 shadow-2xl shadow-black">
