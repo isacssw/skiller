@@ -12,15 +12,15 @@ export default async ({ page, assert, shot, log }) => {
   assert.ok(!/skills of yours/.test(await page.getByTestId('skill-summary').innerText()), 'the summary line does not restate the count');
   assert.ok(/^Sessions in the last 30 days that loaded each skill: Claude Code \(\d+ sessions\), Codex \(\d+\)\. Nothing leaves/.test(await page.getByTestId('usage-note').textContent()), 'the window its uses come from, in the Used tile\'s tip');
   await assert.visible(row('architect'), 'architect is listed');
-  await assert.visible(row('tdd').getByText('lock out of date'), 'tdd is flagged lock out of date (lock says mattpocock, disk is a repo link)');
+  await assert.visible(row('tdd').getByText('source differs'), 'tdd is flagged source differs (lock says mattpocock, disk is a repo link)');
   assert.equal(await table.getByText('NO SOURCE').count(), 0, 'no source is not a pill on every row');
-  await page.locator('summary', { hasText: /^More/ }).click();
+  await page.locator('summary', { hasText: /^Filters/ }).click();
   await page.getByRole('switch', { name: /^No source/ }).check();
-  await assert.visible(page.getByTestId('no-source-note'), 'More › No source filters to skills with no source and says why, once');
+  await assert.visible(page.getByTestId('no-source-note'), 'Filters › No source filters to skills with no source and says why, once');
   await assert.visible(row('orphan'), 'orphan has no source');
   assert.equal(await row('architect').count(), 0, 'architect has one (its git remote)');
   await page.getByRole('switch', { name: /^No source/ }).uncheck();
-  await page.locator('summary', { hasText: /^More/ }).click();
+  await page.locator('summary', { hasText: /^Filters/ }).click();
   assert.equal(await row('figma-use').count(), 0, 'built-in skills are not listed with yours');
   assert.equal(await row('old-skill').count(), 0, '.trash is never listed');
   await shot('skill-map');
@@ -74,15 +74,15 @@ export default async ({ page, assert, shot, log }) => {
   assert.equal(await table.getByText('untested', { exact: true }).count(), 0, 'nor "untested"');
   await page.keyboard.press('Escape');
 
-  await assert.visible(row('handoff').getByText('same name ×2'), 'two different handoff skills of yours: same name ×2');
+  await assert.visible(row('handoff').getByText('duplicate name'), 'two different handoff skills of yours: duplicate name');
   assert.equal(await row('handoff').getByText('DRIFT').count(), 0, 'and not DRIFT');
 
   // Drift: nothing of yours has drifted in the fixture.
-  await page.locator('summary', { hasText: /^More/ }).click();
+  await page.locator('summary', { hasText: /^Filters/ }).click();
   await page.getByRole('switch', { name: 'Drift', exact: true }).check();
   await assert.visible(page.getByTestId('skills-empty'), 'Drift: none of yours has drifted');
   await page.getByRole('switch', { name: 'Drift', exact: true }).uncheck();
-  await page.locator('summary', { hasText: /^More/ }).click();
+  await page.locator('summary', { hasText: /^Filters/ }).click();
   await assert.hidden(page.getByRole('switch', { name: 'Drift', exact: true }), 'More closes from its summary');
 
   // Only your skills by default: the tools' own are hidden, with no Whose switch and none in the list.
@@ -109,7 +109,7 @@ export default async ({ page, assert, shot, log }) => {
   assert.equal(await row('pdf').getByTestId('state-mark').getAttribute('title'), 'Came with Codex · read-only', 'the lock names the tool');
   assert.equal(await row('figma-use').count(), 3, 'figma-use is three skills, one per agent (.staging skipped)');
   assert.equal(await row('figma-use').getByText('DRIFT').count(), 0, 'built-ins never drift');
-  assert.equal(await row('skill-creator').getByText('same name ×2').count(), 0, "claude.ai's and Codex's skill-creator never clash");
+  assert.equal(await row('skill-creator').getByText('duplicate name').count(), 0, "claude.ai's and Codex's skill-creator never clash");
   assert.equal(await row('access').count(), 0, 'a marketplace catalog is not installed, so not listed');
   await shot('built-in');
   await row('skill-creator').first().click();

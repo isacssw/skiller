@@ -3,7 +3,7 @@
 ## Sub-features
 
 - The Skill tab's `Calls` chips (`skill-calls`): the skills a skill calls, installed ones first (each a button that opens it), then each one that is not installed as a dashed `<name> (missing)`. No row for a skill that calls nothing. `Called by` (`called-by`) works the same way. History is in Agents › Details.
-- Skills list: one row per skill with flags (`lock out of date`, `same name ×2`); More › No source and Drift filters.
+- Skills list: one row per skill with flags (`source differs`, `duplicate name`); Filters › No source and Drift filters.
 - Agents tab: source (owner/repo), each copy with its installs, a drift diff between two versions, the name clash.
 - Skills that came with a tool: off until Settings › Folders turns them on, then `Whose` (`Yours N`, `From tools N`), grouped under `Came with <agent> · N`, read-only.
 

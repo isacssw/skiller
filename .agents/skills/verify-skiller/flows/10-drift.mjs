@@ -75,7 +75,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await nav(page, 'Skills').click();
   await assert.hidden(row('code-review').getByText('DRIFT'), 'no more DRIFT');
-  await page.locator('summary', { hasText: /^More/ }).click();
+  await page.locator('summary', { hasText: /^Filters/ }).click();
   await page.getByRole('switch', { name: 'Drift', exact: true }).check();
   await assert.visible(page.getByTestId('skills-empty'), 'Drift: nothing drifted any more');
   await say('One copy now. The other is in the Trash.');
