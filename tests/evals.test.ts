@@ -196,7 +196,10 @@ describe('a suite from draft to one trial', NEEDS_SANDBOX, () => {
     const r = await runUntil(engine, started.manifest.id, (x) => x.status !== 'running');
     assert.equal(r.status, 'complete');
     assert.deepEqual(r.counts, { scheduled: 1, completed: 1, passed: 1, failed: 0, infraErrors: 0 });
-    assert.deepEqual(r.grid, [{ task: 'off-by-one', title: 'Fix the off-by-one in the pager', cells: [{ attempt: 1, outcome: 'pass' }], why: null, more: [] }]);
+    const cell = r.grid[0]?.cells[0];
+    assert.deepEqual(r.grid, [{ task: 'off-by-one', title: 'Fix the off-by-one in the pager', cells: [{ attempt: 1, outcome: 'pass', seconds: cell?.seconds, costUsd: cell?.costUsd, startedAt: cell?.startedAt, doneWhen: null }], why: null, more: [] }]);
+    assert.ok(typeof cell?.seconds === 'number' && typeof cell.startedAt === 'string', 'each try carries its time, for the task\'s meta line');
+    assert.deepEqual((await engine.evals()).runs.find((x) => x.id === r.manifest.id)?.tasks, { done: 1, of: 1 }, 'a run\'s row counts tasks done, as its result does');
     const m = r.manifest;
     assert.deepEqual([m.suite.id, m.suite.version, m.backend, m.model, m.host, m.sandbox], ['bug-fix', 1, 'acp:fake', 'scripted', 'mac', 'sandbox-exec/skiller-1']);
     assert.deepEqual(Object.keys(m.revisions).sort(), ['architect', 'bald-mode', 'deslop', 'tdd']);

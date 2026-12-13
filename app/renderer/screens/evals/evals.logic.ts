@@ -273,8 +273,6 @@ export function clock(seconds: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
-/** How far a running result got: "3 of 9 tries done". */
-export const triesDone = (run: Pick<RunView, 'counts'>): string => `${run.counts.completed + run.counts.infraErrors} of ${run.counts.scheduled} tries done`;
 
 
 
