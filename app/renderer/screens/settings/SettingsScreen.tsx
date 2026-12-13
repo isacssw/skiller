@@ -115,7 +115,7 @@ function ShownSkills({ scan }: { scan: ScanResult }) {
         <p className="text-[13px] leading-8 font-medium text-bone">Yours <span className="font-normal text-grave">· {count('user')} · always shown</span></p>
         <div className="mt-2 border-t border-line pt-3">
           <p className="mb-1 flex items-center gap-2 text-xs text-grave"><StateMark state="tool">Came with a tool</StateMark>read-only</p>
-          <div className="grid gap-x-6 @[40rem]:grid-cols-2">
+          <div className="grid">
             {TOOL_KINDS.map((k) => (
               <Toggle key={k} on={kinds?.includes(k) ?? false} disabled={kinds === undefined} onChange={(on) => toggle(k, on)}>
                 {TOOL_KIND_LABEL[k]} <span className="font-normal text-grave tabular-nums">· {count(k)}</span>

@@ -131,7 +131,7 @@ function Verdict({ run, going }: { run: RunView; going: boolean }) {
       </div>
       <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 pb-1 text-[13px] tabular-nums">
         {vs && ended ? (
-          <div className="inline-flex items-center gap-1.5" data-testid="result-vs" data-move={vs.glyph}>
+          <div className="inline-flex items-center gap-2.5" data-testid="result-vs" data-move={vs.glyph}>
             <dt className="sr-only">Against the last run</dt>
             <dd className={vs.tone === 'blood' ? 'text-blood-hot' : vs.tone === 'bone' ? 'text-bone' : 'text-fog'}>{vs.text}</dd>
             <InfoTip label="Against the last run"><span data-testid="result-vs-tip">{vs.tip}</span></InfoTip>
@@ -251,7 +251,7 @@ function Point({ chip: c, side, left, top, onOpen }: { chip: ScoreChip; side: 's
         aria-label={`${c.date}: ${c.text} tries passed${c.without ? `, ${WITHOUT_WORD}` : ''}${c.hollow ? ', stopped early' : ''}`}
         className="no-drag group absolute grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full">
         <span aria-hidden className={cx('block rounded-full border-2 transition-transform duration-150 group-hover:scale-125', c.current ? 'size-3 ring-4 ring-bone/15' : 'size-2.5', tone, c.hollow && 'bg-panel', c.without && 'rounded-[2px] rotate-45')} />
-        <span className={cx('pointer-events-none absolute bottom-full mb-1 flex items-center gap-1.5 rounded-md border border-line-strong bg-ink px-2 py-0.5 text-[11px] whitespace-nowrap text-bone tabular-nums shadow-lg',
+        <span className={cx('pointer-events-none absolute bottom-full mb-1.5 flex items-center gap-1.5 rounded-md border border-line-strong bg-ink px-2 py-0.5 text-[11px] whitespace-nowrap text-bone tabular-nums shadow-lg',
           side === 'start' ? 'left-0' : side === 'end' ? 'right-0' : 'left-1/2 -translate-x-1/2',
           c.current ? 'visible' : 'invisible group-hover:visible group-focus-visible:visible')}>
           <span aria-hidden className={TONE[c.mark.tone]}>{c.mark.glyph}</span>{c.text}
