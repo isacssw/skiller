@@ -57,7 +57,8 @@ export function TestResult({ runId, initialTrial, onRun, onSkill }: {
   };
 
   return (
-    <div className="flex h-full">
+    // Clipped: the transcript slides in from 8 px right, and Chromium keeps that as overflow after the slide ends.
+    <div className="flex h-full overflow-hidden">
       <section className={cx('min-w-0 flex-1 overflow-auto pb-12', picked && behindDrawer)} aria-label="Test result" data-without={without || undefined}>
         <PageHeader title={skill ?? m.suite.title} wrap summary={<p className="mt-1 text-xs text-grave" data-testid="result-subtitle">{resultSubtitle(m, day)}</p>}>
           {going ? <Button tone="handle" onClick={cancel} disabled={cancelling}>{cancelling ? 'Cancelling…' : 'Cancel'}</Button> : null}
