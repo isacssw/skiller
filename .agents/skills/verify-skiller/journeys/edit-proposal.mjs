@@ -55,7 +55,7 @@ export default async ({ page, assert, shot, run }) => {
   await assert.visible(panel.getByLabel('Files it changes').getByText('SKILL.md'), 'the drawer lists the files it changes');
   const readyWidth = await width();
   assert.equal(Math.round(readyWidth), Math.round(wide), `ready: the drawer keeps its width (${Math.round(readyWidth)} px)`);
-  await assert.visible(panel.getByTestId('proposal-live').getByTestId('chat-work').getByText(/^Worked for \d+s · \d+ tools?$/), 'its work folds to one line: Worked for … · N tools');
+  await assert.visible(panel.getByTestId('proposal-worked').getByText(/^Worked for \d+s · \d+ tools?$/), 'its work folds to one line under the why: Worked for … · N tools');
   assert.equal(await panel.getByText('Proposed', { exact: true }).count(), 0, 'no Proposed pill: Review the edit says it');
   await shot('proposal-ready');
   assert.equal(await panel.getByTestId('file-diff').count(), 0, 'the diff is not squeezed into the drawer');

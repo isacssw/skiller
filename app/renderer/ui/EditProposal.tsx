@@ -10,8 +10,9 @@ import { Eyebrow, Tile } from './Tile.tsx';
 import { approveBlock, canApprove, latestStep, proposalBusy, proposalLine, skillPickerRows, workingSince, BACK_TO_RESULT } from './edit-proposal.logic.ts';
 import { ChatLog, ChatRows } from './chat/ChatLog.tsx';
 import { Composer } from './chat/Composer.tsx';
-import { Clock, CLOCK_AFTER, WorkingLine } from './chat/WorkLog.tsx';
-import { chatRows, withoutFences } from './chat/chat.logic.ts';
+import { ChatIcon } from './chat/ChatIcon.tsx';
+import { Clock, CLOCK_AFTER, ToolList, WorkingLine } from './chat/WorkLog.tsx';
+import { chatRows, withoutFences, workedLine, type ChatRow } from './chat/chat.logic.ts';
 import { cx } from './cx.ts';
 import { SkillsTouch, StateMark } from './StateMark.tsx';
 import { IMPROVE_GOAL } from './check.logic.ts';
@@ -181,6 +182,7 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
   }, [api, id, tick, revision]);
 
   const working = proposalBusy(view);
+  const work = working ? undefined : lastWork(view.agent);
 
   const act = (p: Promise<EditProposalView>, after?: (v: EditProposalView) => void) => {
     setError(undefined);
@@ -209,8 +211,8 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
         {/* Ready, the review's Reject discards it: one way out, one click away. */}
         {view.status === 'applied' ? <Button size="sm" tone="ghost" onClick={onGone}>Close</Button> : !canApprove(view) || working ? <Button size="sm" tone="ghost" onClick={reject}>Discard</Button> : null}
       </div>
-      {/* Its tools and reply as it works; once done, the tools fold into one line ("Worked for 8s · 2 tools"). */}
-      {folded ? null : <LiveTurn agent={a} working={working} />}
+      {/* Its tools and reply as it works; once done, they fold under the why (one line: "Worked for 8s · 2 tools"). */}
+      {working ? <LiveTurn agent={a} /> : null}
       {undoId ? null : <div className={tone} data-testid="proposal-line" role={view.status === 'failed' ? 'alert' : undefined}>
         {working ? (
           <WorkingLine since={workingSince(view)} testid="proposal-working" title={step ?? undefined}>
@@ -224,7 +226,14 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
         <div>
           {/* The agent's reasoning folds to one line: the diff is the answer; the why is there when you want it. */}
           <p ref={setWhyEl} className={cx('selectable whitespace-pre-wrap text-fog', !whole && 'line-clamp-1')} data-testid="proposal-why">{view.why}</p>
-          {whole || clamped ? <button type="button" className="no-drag mt-1 inline-flex min-h-6 items-center font-medium text-fog hover:text-bone" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? 'Less' : 'Why, in full'}</button> : null}
+          {/* One fold for the rest: the agent's work ("Worked for 8s · 1 tool") opens to its tools and the why in full. */}
+          {work ? (
+            <button type="button" className="chat-fold-button no-drag mt-1" aria-expanded={whole} onClick={() => setWhole(!whole)} data-testid="proposal-worked">
+              <ChatIcon name="chevron" size={12} className="chat-chevron" />
+              <span className="tabular-nums">{workedLine(work.tools, work.seconds)}</span>
+            </button>
+          ) : whole || clamped ? <button type="button" className="no-drag mt-1 inline-flex min-h-6 items-center font-medium text-fog hover:text-bone" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? 'Less' : 'Why, in full'}</button> : null}
+          {work && whole ? <div className="chat-fold-list"><ToolList tools={work.tools} /></div> : null}
         </div>
       ) : null}
       {view.status === 'applied' && changed && kept.length > 0 ? <FileDiffs diffs={kept} label="What the agent changed" fold /> : null}
@@ -270,14 +279,18 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
   );
 }
 
-/**
- * The agent's turn: while it works, the tools it uses (the open one shining) and its reply as it writes it; once done,
- * only its work, folded to one line (its reply is the why and the diff, shown below).
- */
-function LiveTurn({ agent: a, working }: { agent: EditProposalView['agent']; working: boolean }) {
+const AGENT_SAYS = { you: () => null, agent: (t: string) => withoutFences(t) || null };
+
+/** The latest turn's finished work (its tools and how long), for the fold under the why. */
+const lastWork = (a: EditProposalView['agent']): Extract<ChatRow, { kind: 'work' }> | undefined => {
   const turn = a.entries.at(-1)?.runId;
-  const all = chatRows(a.entries.filter((e) => e.runId === turn), working ? a.live : null, { you: () => null, agent: (t) => withoutFences(t) || null });
-  const rows = working ? all : all.filter((r) => r.kind === 'work');
+  return chatRows(a.entries.filter((e) => e.runId === turn), null, AGENT_SAYS).find((r): r is Extract<ChatRow, { kind: 'work' }> => r.kind === 'work');
+};
+
+/** The agent's turn as it happens: the tools it uses (the open one shining) and its reply as it writes it. */
+function LiveTurn({ agent: a }: { agent: EditProposalView['agent'] }) {
+  const turn = a.entries.at(-1)?.runId;
+  const rows = chatRows(a.entries.filter((e) => e.runId === turn), a.live, AGENT_SAYS);
   if (rows.length === 0) return null;
   return (
     <ChatLog label="What the agent is doing" className="-mx-1 [&_.chat-col]:max-w-none [&_.chat-col]:py-0 [&_.chat-scroll]:max-h-60" testid="proposal-live">

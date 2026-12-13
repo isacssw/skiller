@@ -32,7 +32,7 @@ export function ToolRow({ icon, title, failed, open, tone, gutter, children, tes
 }
 
 /** The tools of one turn. */
-function ToolList({ tools, label = 'Tools' }: { tools: ToolLine[]; label?: string }) {
+export function ToolList({ tools, label = 'Tools' }: { tools: ToolLine[]; label?: string }) {
   return (
     <ul className="chat-tools" aria-label={label}>
       {tools.map((t) => <ToolRow key={t.id} icon={t.icon} title={t.title} failed={t.failed} open={t.open} />)}

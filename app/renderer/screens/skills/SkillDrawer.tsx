@@ -168,8 +168,8 @@ function SourceChip({ skill, detail, home }: { skill: Skill | undefined; detail:
       : null;
   if (!known?.label) return null;
   return (
-    <div className="min-w-14 shrink-[4] text-xs" data-testid="drawer-source">
-      <p className="selectable max-w-44 truncate rounded-full border border-line px-2 py-px leading-[18px] font-medium text-fog" title={known.more.filter(Boolean).join(' · ') || undefined}>{known.label}</p>
+    <div className="min-w-0 shrink-0 text-xs" data-testid="drawer-source">
+      <p className="selectable max-w-40 truncate rounded-full border border-line px-2 py-px leading-[18px] font-medium text-fog" title={known.more.filter(Boolean).join(' · ') || undefined}>{known.label}</p>
     </div>
   );
 }

@@ -351,7 +351,7 @@ function Chat({ suiteId, link, busy, messages, onAsked, onClose }: { suiteId: st
         </button>
       </div>
       {/* The log keeps one height: it scrolls inside, so the composer and Run stay where they are. */}
-      <ChatLog label="Chat with the agent" className="px-3 [&_.chat-scroll]:h-[min(15rem,30vh)]"
+      <ChatLog label="Chat with the agent" className="px-3 [&_.chat-scroll]:h-[min(14rem,24vh)]"
         composer={(
           <div className="-mx-3 rounded-b-xl bg-panel px-3 pb-2">
             <Composer label="Ask the agent to change the tasks" sendLabel="Ask" placeholder="Make the last task about…" value={message} onChange={setMessage} onSend={ask}
