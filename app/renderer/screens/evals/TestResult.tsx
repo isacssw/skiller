@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { RunView, ScoreView, TrialView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Badge, Button, DrawerClose, Eyebrow, InfoTip, PageHeader, StateMark, Tile, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus } from '../../ui/index.ts';
-import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, eventBadge, failuresFirst, fixOff, fixWanted, goingLine, gradeLabel, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskWhyLine, tasksDone, testSkill, vsLastRun, type Mark } from './evals.logic.ts';
+import { Badge, Button, DrawerClose, Eyebrow, InfoTip, LiveDot, PageHeader, Skeleton, Working, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus } from '../../ui/index.ts';
+import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, eventBadge, failuresFirst, fixOff, clock, fixWanted, gradeLabel, labelSide, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskLine, taskWhyLine, tasksDone, testSkill, triesDone, vsLastRun, type ScoreChip } from './evals.logic.ts';
 import { usePoll } from './usePoll.ts';
 
 const TONE = { bone: 'text-bone', blood: 'text-blood-hot', fog: 'text-fog', grave: 'text-grave' } as const;
-const Glyph = ({ mark }: { mark: Pick<Mark, 'glyph' | 'tone'> }) => <span aria-hidden className={TONE[mark.tone]}>{mark.glyph}</span>;
+const DOT = { bone: 'bg-bone', blood: 'bg-blood-hot', fog: 'bg-fog', grave: 'border border-line-strong' } as const;
 
 /** One "does it do the job?" result, full width: tasks done, vs last run, each task and its tries, the score over time, a transcript. */
 export function TestResult({ runId, initialTrial, onRun, onSkill }: {
@@ -37,11 +37,18 @@ export function TestResult({ runId, initialTrial, onRun, onSkill }: {
     return () => window.removeEventListener('keydown', onKey);
   }, [picked]);
 
-  if (!run) return <div className="p-10 font-semibold text-fog" role={error ? 'alert' : undefined}>{error ?? 'Reading the result…'}</div>;
+  if (!run) {
+    return error ? <p className="p-10 text-sm font-medium text-blood-hot" role="alert">{error}</p> : (
+      <div className="max-w-4xl space-y-6 px-8 pt-12" aria-busy="true" aria-label="Reading the result">
+        <Skeleton className="w-48 [&>span]:h-6" />
+        <Skeleton lines={2} className="w-80" />
+        <Skeleton className="w-full [&>span]:h-40 [&>span]:rounded-xl" />
+      </div>
+    );
+  }
   const m = run.manifest;
   const going = runGoing(run.status);
   const skill = testSkill(run.target, Object.keys(m.revisions));
-  const done = tasksDone(run.grid);
   const without = m.without === true;
   const notDone = fixWanted(going, run.grid, without);
   const cancel = () => {
@@ -51,20 +58,20 @@ export function TestResult({ runId, initialTrial, onRun, onSkill }: {
 
   return (
     <div className="flex h-full">
-      <section className={cx('min-w-0 flex-1 overflow-auto pb-10', picked && behindDrawer)} aria-label="Test result" data-without={without || undefined}>
-        <PageHeader title={skill ?? m.suite.title} wrap summary={<p className="mt-1 text-[13px] text-fog" data-testid="result-subtitle">{resultSubtitle(m, day)}</p>}>
+      <section className={cx('min-w-0 flex-1 overflow-auto pb-12', picked && behindDrawer)} aria-label="Test result" data-without={without || undefined}>
+        <PageHeader title={skill ?? m.suite.title} wrap summary={<p className="mt-1 text-xs text-grave" data-testid="result-subtitle">{resultSubtitle(m, day)}</p>}>
           {going ? <Button tone="handle" onClick={cancel} disabled={cancelling}>{cancelling ? 'Cancelling…' : 'Cancel'}</Button> : null}
           {notDone && skill && onSkill && fixBlock === null ? <Button tone="primary" onClick={() => onSkill(skill, { fixRun: runId })} data-testid="result-fix">Fix it</Button> : null}
           {notDone && skill && fixBlock ? <span className="text-xs text-grave" data-testid="result-fix-off">Can't fix here <InfoTip label="Why Fix it is off">{fixBlock}</InfoTip></span> : null}
           {skill && onSkill ? <Button tone="ghost" onClick={() => onSkill(skill)}>Open {skill}</Button> : null}
         </PageHeader>
-        <div className="space-y-5 px-8">
-          <ResultLine run={run} going={going} done={done.text} />
+        <div className="max-w-4xl space-y-6 px-8">
+          <Verdict run={run} going={going} />
           {failed ? <p role="alert" className="text-sm font-medium text-blood-hot">{failed}</p> : null}
-          {run.note ? <p className="text-sm text-fog" role="note" data-testid="run-note">{run.note}</p> : null}
+          {run.note ? <p className="text-[13px] text-fog" role="note" data-testid="run-note">{run.note}</p> : null}
           <Tasks run={run} picked={picked} onPick={setPicked} />
           {!going && run.compare?.comparable && run.compare.changed.length ? (
-            <p className="text-xs text-fog" data-testid="run-changed">Changed since last run: {run.compare.changed.map((c) => c.skill).join(', ')}</p>
+            <p className="text-xs text-grave" data-testid="run-changed">Changed since last run: {run.compare.changed.map((c) => c.skill).join(', ')}</p>
           ) : null}
           {run.target ? <ScoreOverTime target={run.target} runId={runId} going={going} onRun={onRun} /> : null}
         </div>
@@ -74,55 +81,94 @@ export function TestResult({ runId, initialTrial, onRun, onSkill }: {
   );
 }
 
-/** "2/3 done · vs last run ▲ +1 · $0.77 · 2 min"; while it runs, a live mark and how many tries are done. */
-function ResultLine({ run, going, done }: { run: RunView; going: boolean; done: string }) {
+/** The verdict as the hero: "2/3 done" large with one pass or fail mark, then vs last run, spend and time. While it runs, the agent at work and how far it got. */
+function Verdict({ run, going }: { run: RunView; going: boolean }) {
+  const done = tasksDone(run.grid);
+  // The clock ticks every second between polls, from when the run started; never behind what the run itself says.
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    if (!going) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [going]);
+  const elapsed = Math.max(run.seconds, now === null ? 0 : (now - Date.parse(run.manifest.createdAt)) / 1000);
   if (going) {
     return (
-      <p className="-mt-4 flex flex-wrap items-center gap-x-2 text-sm text-fog" data-testid="result-line">
-        <StateMark state="running"><span data-testid="result-status">{runStatusWord(run.status, run.partial)}</span></StateMark>
-        <span data-testid="result-progress">{goingLine(run)}</span>
-      </p>
+      <div className="flex flex-wrap items-end gap-x-5 gap-y-2" data-testid="result-line">
+        <p className="text-[44px] leading-none font-semibold tracking-[-0.03em] text-grave tabular-nums" aria-hidden>{done.done}<span className="text-line-strong">/</span>{done.of}</p>
+        <p className="flex flex-wrap items-center gap-x-2 pb-1 text-[13px] text-fog tabular-nums">
+          <Working className="text-[13px]"><span data-testid="result-status">{runStatusWord(run.status, run.partial)}</span></Working>
+          <span aria-hidden className="text-grave">·</span>
+          <span data-testid="result-progress">{triesDone(run)}</span>
+          <span aria-hidden className="text-grave">·</span>
+          <span className="text-grave" aria-label="Elapsed" data-testid="result-clock">{clock(elapsed)}</span>
+        </p>
+      </div>
     );
   }
   const vs = vsLastRun(run.compare);
   const ended = run.status === 'complete' && !run.partial;
+  const all = done.of > 0 && done.done === done.of;
+  const fail = !all;
   return (
-    <p className="-mt-4 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-lg text-fog tabular-nums" data-testid="result-line">
-      {ended ? <span className="font-semibold text-bone" data-testid="result-done">{done}</span>
-        : <span className={cx('font-semibold', run.status === 'errored' ? 'text-blood-hot' : 'text-bone')} data-testid="result-status">{runStatusWord(run.status, run.partial)} · {done}</span>}
-      {vs && ended ? (
-        <span className="inline-flex items-center gap-1 text-sm" data-testid="result-vs" data-move={vs.glyph}>
-          <span aria-hidden className="text-grave">·</span>
-          <span className={vs.tone === 'blood' ? 'text-blood-hot' : vs.tone === 'bone' ? 'text-bone' : undefined}>{vs.text}</span>
-          <InfoTip label="Against the last run"><span data-testid="result-vs-tip">{vs.tip}</span></InfoTip>
-        </span>
-      ) : null}
-      {run.spendUsd !== null ? <span className="text-sm"><span aria-hidden className="text-grave">· </span>{money(run.spendUsd)}</span> : null}
-      <span className="text-sm"><span aria-hidden className="text-grave">· </span>{duration(run.seconds)}</span>
-    </p>
+    <div className="rise-in flex flex-wrap items-end gap-x-6 gap-y-3" data-testid="result-line">
+      <div className="flex items-center gap-4">
+        <span aria-hidden className={cx('grid size-10 shrink-0 place-items-center rounded-full border text-lg font-semibold', fail ? 'border-blood/50 bg-blood-soft text-blood-hot' : 'border-line-strong bg-ink text-bone')}>{fail ? '✗' : '✓'}</span>
+        {ended ? (
+          <p className="flex items-baseline gap-2" data-testid="result-done">
+            <span className={cx('text-[44px] leading-none font-semibold tracking-[-0.03em] tabular-nums', fail ? 'text-blood-hot' : 'text-bone')}>{done.done}/{done.of}</span>{' '}
+            <span className="text-[15px] font-medium text-fog">done</span>
+          </p>
+        ) : (
+          <p className="flex flex-col gap-1">
+            <span className="flex items-baseline gap-2">
+              <span className="text-[44px] leading-none font-semibold tracking-[-0.03em] text-fog tabular-nums">{done.done}/{done.of}</span>
+              <span className="text-[15px] font-medium text-fog">done</span>
+            </span>
+            <span className={cx('text-[13px] font-medium', run.status === 'errored' ? 'text-blood-hot' : 'text-fog')} data-testid="result-status">{runStatusWord(run.status, run.partial)} · {done.text}</span>
+          </p>
+        )}
+      </div>
+      <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 pb-1 text-[13px] tabular-nums">
+        {vs && ended ? (
+          <div className="inline-flex items-center gap-2.5" data-testid="result-vs" data-move={vs.glyph}>
+            <dt className="sr-only">Against the last run</dt>
+            <dd className={vs.tone === 'blood' ? 'text-blood-hot' : vs.tone === 'bone' ? 'text-bone' : 'text-fog'}>{vs.text}</dd>
+            <InfoTip label="Against the last run"><span data-testid="result-vs-tip">{vs.tip}</span></InfoTip>
+          </div>
+        ) : null}
+        {run.spendUsd !== null ? <div className="flex items-baseline gap-1.5"><dt className="text-xs text-grave">Spend</dt><dd className="text-fog">{money(run.spendUsd)}</dd></div> : null}
+        <div className="flex items-baseline gap-1.5"><dt className="text-xs text-grave">Time</dt><dd className="text-fog">{duration(run.seconds)}</dd></div>
+      </dl>
+    </div>
   );
 }
 
-/** Each task, not done first: ✓ or ✗, why it failed, and its tries, each opening its transcript. */
+/** Each task, not done first: one mark, its title, why it failed (or how its tries went), and its tries as chips that open the transcript. */
 function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; attempt: number } | undefined; onPick: (p: { task: string; attempt: number }) => void }) {
   return (
-    <Tile className="px-5 py-4" role="region" aria-label="Tasks">
-      <Eyebrow>Tasks</Eyebrow>
-      <ul className="divide-y divide-line">
+    <section role="region" aria-label="Tasks">
+      <h2 className="mb-2 text-xs font-medium text-grave">Tasks</h2>
+      <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel">
         {failuresFirst(run.grid).map((row) => {
           const ok = taskDone(row.cells);
           const ran = row.cells.some((c) => c.outcome === 'pass' || c.outcome === 'fail');
-          const why = !ok ? taskWhyLine(row.why) : null;
+          const live = row.cells.some((c) => c.outcome === 'running');
+          const why = !ok && ran ? taskWhyLine(row.why) : null;
           const first = rowTrial(row);
+          const mark = ok ? { glyph: '✓', cls: 'text-bone' } : ran ? { glyph: '✗', cls: 'text-blood-hot' } : null;
           return (
-            <li key={row.task} className="flex items-start gap-3 py-2" data-task={row.task} data-done={ok}>
-              <span aria-hidden className={cx('w-4 pt-0.5 text-base font-semibold', ok ? 'text-bone' : ran ? 'text-blood-hot' : 'text-grave')}>{ok ? '✓' : ran ? '✗' : '○'}</span>
+            <li key={row.task} className="flex items-start gap-3 px-4 py-3" data-task={row.task} data-done={ok}>
+              <span aria-hidden className={cx('grid h-5 w-4 shrink-0 place-items-center text-[15px] font-semibold', mark?.cls)}>
+                {mark ? <span key={mark.glyph} className="rise-in">{mark.glyph}</span> : live ? <LiveDot /> : <span className="size-1.5 rounded-full border border-line-strong" />}
+              </span>
               <div className="min-w-0 flex-1">
                 <button type="button" disabled={first === null} onClick={() => { if (first !== null) onPick({ task: row.task, attempt: first }); }}
-                  className="no-drag max-w-full text-left text-sm font-medium break-words text-bone hover:underline disabled:no-underline" title={row.task}>{row.title}</button>
-                {why ? <p className="max-w-xl text-xs text-blood-hot" data-testid="task-why">{why}</p> : null}
+                  className="no-drag max-w-full rounded text-left text-[13px] leading-5 font-medium break-words text-bone hover:underline disabled:no-underline" title={row.task}>{row.title}</button>
+                {why ? <p className="mt-0.5 max-w-xl text-xs text-blood-hot" data-testid="task-why">{why}</p>
+                  : <p className="mt-0.5 text-xs text-grave tabular-nums">{taskLine(row.cells)}</p>}
               </div>
-              <div className="flex shrink-0 gap-1" aria-label={`Tries of ${row.title}`}>
+              <div className="flex shrink-0 flex-wrap justify-end gap-1" aria-label={`Tries of ${row.title}`}>
                 {row.cells.map((c) => {
                   const cell = CELL[c.outcome];
                   const selected = picked?.task === row.task && picked.attempt === c.attempt;
@@ -130,7 +176,11 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
                     <button key={c.attempt} type="button" aria-label={`${row.title}, try ${c.attempt}: ${cell.word}`} title={`Try ${c.attempt}: ${cell.word}`}
                       data-cell={`${row.task}--${c.attempt}`} data-outcome={c.outcome} disabled={c.outcome === 'queued' || c.outcome === 'not-run'}
                       onClick={() => onPick({ task: row.task, attempt: c.attempt })}
-                      className={cx('h-7 w-7 rounded-lg border text-sm font-semibold', selected ? 'border-bone' : 'border-line hover:border-fog', TONE[cell.tone])}>{cell.glyph}</button>
+                      className={cx('no-drag inline-flex h-6 min-w-6 items-center gap-1.5 rounded-full border px-2 text-[11px] font-medium tabular-nums transition-colors disabled:cursor-default',
+                        selected ? 'border-bone bg-ink-hot text-bone' : 'border-line text-fog enabled:hover:border-line-strong enabled:hover:text-bone')}>
+                      {c.outcome === 'running' ? <LiveDot className="size-1.5" /> : <span key={c.outcome} aria-hidden className={cx('rise-in size-1.5 rounded-full', DOT[cell.tone])} />}
+                      {c.attempt}
+                    </button>
                   );
                 })}
               </div>
@@ -138,11 +188,11 @@ function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; 
           );
         })}
       </ul>
-    </Tile>
+    </section>
   );
 }
 
-/** This test's runs, oldest first, as chips: the one on screen marked, runs without the skill said, a new baseline marked where the tasks or agent changed. */
+/** This test's runs, oldest first, as points on a line: the one on screen marked and labelled, runs without the skill said, a new baseline drawn where the tasks or agent changed. */
 function ScoreOverTime({ target, runId, going, onRun }: { target: NonNullable<RunView['target']>; runId: string; going: boolean; onRun: (id: string) => void }) {
   const [view, setView] = useState<ScoreView>();
   useEffect(() => {
@@ -152,21 +202,64 @@ function ScoreOverTime({ target, runId, going, onRun }: { target: NonNullable<Ru
   }, [target, going]);
   const chips = view ? scoreChips(view, runId, day) : [];
   if (chips.length < 2) return null;
+  const n = chips.length;
+  // Each point's place in the plot, in percent: left to right, oldest first; 100% tries passed at the top.
+  const x = (i: number) => (n === 1 ? 50 : (i / (n - 1)) * 100);
+  const y = (c: ScoreChip) => 100 - c.ratio * 100;
+  const line = chips.map((c, i) => `${x(i)},${y(c)}`).join(' ');
   return (
     <section role="region" aria-label="Score over time">
-      <h2 className="mb-2 text-[13px] font-medium text-fog">Score over time <span className="text-grave">· tries passed</span></h2>
-      <ol className="flex flex-wrap items-center gap-1.5">
-        {chips.map((c) => (
-          <li key={c.run} className="flex items-center gap-1.5">
-            {c.baseline ? <span className="text-[11px] text-grave" data-testid="score-baseline">new baseline</span> : null}
-            <button type="button" data-point={c.run} data-hollow={c.hollow} aria-current={c.current || undefined} onClick={() => { if (!c.current) onRun(c.run); }}
-              className={cx('no-drag inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs tabular-nums', c.current ? 'border-bone text-bone' : 'border-line text-fog hover:border-fog', c.hollow && 'border-dashed')}>
-              <Glyph mark={c.mark} />{c.text}{c.without ? <span className="text-fog" data-testid="score-without">{WITHOUT_WORD}</span> : null}<span className="text-grave">{c.date}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
+      <h2 className="mb-2 text-xs font-medium text-grave">Score over time <span className="font-normal">· tries passed</span></h2>
+      <div className="rounded-xl border border-line bg-panel px-4 pt-3 pb-2">
+        <div className="relative ml-9 mr-3 mt-8 mb-1 h-28">
+          {/* The axis: 100%, 50% and 0 of tries passed, as hairlines. */}
+          {[0, 50, 100].map((t) => (
+            <div key={t} aria-hidden className="absolute inset-x-0 border-t border-line" style={{ top: `${t}%` }}>
+              <span className="absolute -left-9 -translate-y-1/2 text-[11px] text-grave tabular-nums">{100 - t}%</span>
+            </div>
+          ))}
+          <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+            <polyline points={line} fill="none" stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" className="text-fog/60" />
+          </svg>
+          {chips.map((c, i) => (c.baseline ? (
+            <div key={`b-${c.run}`} aria-hidden className="absolute -top-2 bottom-0 border-l border-dashed border-line-strong" style={{ left: `${(x(Math.max(0, i - 1)) + x(i)) / 2}%` }} />
+          ) : null))}
+          <ol className="absolute inset-0">
+            {chips.map((c, i) => <Point key={c.run} chip={c} side={labelSide(i, n)} left={x(i)} top={y(c)} onOpen={() => { if (!c.current) onRun(c.run); }} />)}
+          </ol>
+        </div>
+        <div className="relative ml-9 mr-3 h-6 text-[11px] text-grave tabular-nums">
+          {chips.map((c, i) => (c.baseline ? (
+            <span key={`b-${c.run}`} data-testid="score-baseline" className="absolute top-1 -translate-x-1/2 whitespace-nowrap" style={{ left: `${(x(Math.max(0, i - 1)) + x(i)) / 2}%` }}>new baseline</span>
+          ) : null))}
+          {chips.some((c) => c.baseline) ? null : <>
+            <span className="absolute top-1 left-0 -translate-x-1/4">{chips[0]?.date}</span>
+            <span className="absolute top-1 right-0 translate-x-1/4">{chips[n - 1]?.date}</span>
+          </>}
+        </div>
+      </div>
     </section>
+  );
+}
+
+/** One run on the line: a 24 px target with a dot (hollow when it stopped early, ✗ colour when it failed), its label shown when it is the one on screen, on hover or focus. */
+function Point({ chip: c, side, left, top, onOpen }: { chip: ScoreChip; side: 'start' | 'middle' | 'end'; left: number; top: number; onOpen: () => void }) {
+  const tone = c.mark.tone === 'blood' ? 'border-blood-hot bg-blood-hot' : c.current ? 'border-bone bg-bone' : 'border-fog bg-fog';
+  return (
+    <li className="absolute" style={{ left: `${left}%`, top: `${top}%` }}>
+      <button type="button" data-point={c.run} data-hollow={c.hollow} aria-current={c.current || undefined} onClick={onOpen}
+        aria-label={`${c.date}: ${c.text} tries passed${c.without ? `, ${WITHOUT_WORD}` : ''}${c.hollow ? ', stopped early' : ''}`}
+        className="no-drag group absolute grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full">
+        <span aria-hidden className={cx('block rounded-full border-2 transition-transform duration-150 group-hover:scale-125', c.current ? 'size-3 ring-4 ring-bone/15' : 'size-2.5', tone, c.hollow && 'bg-panel', c.without && 'rounded-[2px] rotate-45')} />
+        <span className={cx('pointer-events-none absolute bottom-full mb-1.5 flex items-center gap-1.5 rounded-md border border-line-strong bg-ink px-2 py-0.5 text-[11px] whitespace-nowrap text-bone tabular-nums shadow-lg',
+          side === 'start' ? 'left-0' : side === 'end' ? 'right-0' : 'left-1/2 -translate-x-1/2',
+          c.current ? 'visible' : 'invisible group-hover:visible group-focus-visible:visible')}>
+          <span aria-hidden className={TONE[c.mark.tone]}>{c.mark.glyph}</span>{c.text}
+          {c.without ? <span className="text-fog" data-testid="score-without">{WITHOUT_WORD}</span> : null}
+          <span className="text-grave">{c.date}</span>
+        </span>
+      </button>
+    </li>
   );
 }
 

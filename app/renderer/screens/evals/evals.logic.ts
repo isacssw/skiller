@@ -230,7 +230,7 @@ export function testsSummary(rows: HistoryRow[], drafts: number): string {
 export const historyTest = (r: HistoryRow): string => (r.kind === 'job' ? (r.without ? `Does the job · ${WITHOUT_WORD}` : 'Does the job') : 'Uses it');
 
 /** One point of a test's score over time, as a chip: its date, tries passed, and whether it is the one on screen. */
-export type ScoreChip = { run: string; date: string; text: string; mark: Mark; current: boolean; hollow: boolean; baseline: boolean; without: boolean };
+export type ScoreChip = { run: string; date: string; text: string; mark: Mark; current: boolean; hollow: boolean; baseline: boolean; without: boolean; ratio: number };
 
 /**
  * The test's score over time, oldest first; `baseline` marks a point where the tasks or agent changed since the run
@@ -247,11 +247,32 @@ export function scoreChips(view: Pick<ScoreView, 'points' | 'gaps'>, current: st
     hollow: p.status !== 'complete',
     baseline: gaps.has(p.run),
     without: p.without === true,
+    ratio: p.completion.ran > 0 ? p.completion.passed / p.completion.ran : 0,
   }));
 }
 
-/** The result's line while it runs: "3 of 9 tries done · 12s". */
-export function goingLine(run: Pick<RunView, 'counts' | 'seconds'>): string {
-  return `${run.counts.completed + run.counts.infraErrors} of ${run.counts.scheduled} tries done · ${duration(run.seconds)}`;
+/** Where a point's hover label hangs so it never runs past the chart's edge: from the left third, the right third, or centred. */
+export const labelSide = (i: number, n: number): 'start' | 'middle' | 'end' => (n < 3 ? (i === 0 ? 'start' : 'end') : i < n / 3 ? 'start' : i >= (2 * n) / 3 ? 'end' : 'middle');
+
+/** A task's one quiet line under its title when it is done or still going: "2/3 tries passed", "Running", "Waiting". */
+export function taskLine(cells: { outcome: TrialOutcome | 'not-run' }[]): string {
+  const ran = cells.filter((c) => c.outcome === 'pass' || c.outcome === 'fail').length;
+  const passed = cells.filter((c) => c.outcome === 'pass').length;
+  if (cells.some((c) => c.outcome === 'running')) return ran ? `${passed}/${ran} tries passed · running` : 'Running';
+  if (ran === 0) return cells.some((c) => c.outcome === 'errored') ? 'Errored' : cells.some((c) => c.outcome === 'cancelled') ? 'Cancelled' : 'Waiting';
+  return `${passed}/${ran} ${ran === 1 ? 'try' : 'tries'} passed`;
 }
+
+/** Elapsed time on a running clock: "0:07", "1:05", "1:02:09". */
+export function clock(seconds: number): string {
+  const t = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const ss = String(t % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+/** How far a running result got: "3 of 9 tries done". */
+export const triesDone = (run: Pick<RunView, 'counts'>): string => `${run.counts.completed + run.counts.infraErrors} of ${run.counts.scheduled} tries done`;
+
 

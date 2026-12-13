@@ -49,7 +49,7 @@ export function InboxScreen({ team, onTeam, onPlan, onGo }: {
       {team?.offline && team.status.state !== 'unpaired' ? <p className="px-8 pb-3 text-sm font-medium text-blood-hot" data-testid="inbox-offline">{team.offline}</p> : null}
       {items.length === 0 ? (
         <div className="border-t border-line px-8 py-6">
-          <Tile className="max-w-2xl space-y-1.5 px-5 py-4 text-sm" role="region" aria-label="Inbox is empty" data-testid="inbox-empty">
+          <Tile className="rise-in max-w-2xl space-y-1 border-dashed border-line-strong bg-transparent px-5 py-5 text-[13px]" role="region" aria-label="Inbox is empty" data-testid="inbox-empty">
             <p className="font-medium text-bone">{empty.head}</p>
             {empty.lines.map((l) => <p key={l} className="text-fog">{l}</p>)}
           </Tile>
@@ -105,7 +105,7 @@ function Detail({ item, team, onTeam, onPlan, onGo }: { item: InboxItem; team: T
     case 'eval-draft': return (
       <div className="max-w-2xl space-y-3">
         <Eyebrow>Test draft · {when(item.createdAt)}</Eyebrow>
-        <h2 className="text-lg font-semibold">{item.title}</h2>
+        <h2 className="text-[15px] font-semibold">{item.title}</h2>
         <p className="text-sm text-fog">{itemSentence(item)}</p>
         <Button tone="primary" onClick={() => onGo({ screen: 'evals', open: { kind: 'suite', id: item.suiteId } })}>Open test</Button>
       </div>
@@ -132,7 +132,7 @@ function ProposalDetail({ id, team, onTeam }: { id: string; team: TeamView; onTe
     <div className="max-w-4xl space-y-4" data-testid="proposal-detail" data-status={p.status}>
       <div>
         <Eyebrow>#{p.number} · {KIND_WORD[p.kind]} · {p.status}</Eyebrow>
-        <h2 className="text-lg font-semibold">{p.name}</h2>
+        <h2 className="text-[15px] font-semibold">{p.name}</h2>
         <p className="text-sm text-fog">by {p.authorName} · {when(p.createdAt)}{p.kind !== 'share' && p.kind !== 'eval-suite' ? ` · on team v${p.baseVersion ?? '?'}` : ''}</p>
         {p.note ? <p className="selectable mt-2 text-sm text-bone">“{p.note}”</p> : null}
         {p.reviewNote ? <p className="selectable mt-2 text-sm text-fog"><span className="font-medium text-bone">{p.reviewerName}:</span> {p.reviewNote}</p> : null}
