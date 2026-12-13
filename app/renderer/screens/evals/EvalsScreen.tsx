@@ -37,7 +37,7 @@ export function EvalsScreen({ open: initial, team, onTeam, onSkill, onPlace }: {
 }
 
 const TONE = { bone: 'text-bone', blood: 'text-blood-hot', fog: 'text-fog', grave: 'text-grave' } as const;
-/** A row's status mark: live while it runs, ✓ ✗ for a verdict, a quiet dash where there is none to give. */
+/** A row's status mark: live while it runs, ✓ ✗ for a verdict, ◐ for some right, a quiet dash where there is none to give. */
 const Glyph = ({ mark }: { mark: Mark }) => (mark.glyph === '●' ? <LiveDot />
   : mark.glyph === '○' ? <span aria-hidden className="block h-px w-2 bg-grave" />
   : <span aria-hidden className={cx('text-[13px] font-semibold', TONE[mark.tone])}>{mark.glyph}</span>);
@@ -88,7 +88,6 @@ function TestsList({ onOpen, team, onTeam, onSkill }: { onOpen: (runId: string) 
         ) : null}
         {rows.length ? (
           <section role="region" aria-label="History" className="rise-in">
-            <h2 className="mb-2 text-xs font-medium text-grave">History</h2>
             <div className="overflow-hidden rounded-xl border border-line bg-panel">
               <table className="w-full table-fixed text-[13px]">
                 <colgroup><col className="w-10" /><col /><col className="w-[30%]" /><col className="w-20" /><col className="w-36" /></colgroup>
@@ -106,7 +105,7 @@ function TestsList({ onOpen, team, onTeam, onSkill }: { onOpen: (runId: string) 
                         </div>
                       </td>
                       <td className={cx('truncate px-3 py-1.5 tabular-nums', r.mark.tone === 'blood' ? 'text-blood-hot' : r.mark.tone === 'bone' ? 'text-bone' : 'text-fog')} data-testid="history-result" title={r.result}>{r.result}</td>
-                      <td className="px-3 py-1.5 text-right text-fog tabular-nums">{r.kind === 'job' && r.spendUsd !== null ? money(r.spendUsd) : EMPTY}</td>
+                      <td className="px-3 py-1.5 text-right text-fog tabular-nums" data-testid="history-cost">{r.spendUsd !== null ? money(r.spendUsd) : r.going ? EMPTY : <span className="text-grave" title="The agent didn't say what it cost">unknown</span>}</td>
                       <td className="py-1.5 pr-4 pl-3 text-right whitespace-nowrap text-grave tabular-nums">{r.going ? <span className="text-fog">now</span> : when(r.at)}</td>
                     </tr>
                   ))}

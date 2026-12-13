@@ -80,7 +80,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await openTests(page);
   await assert.visible(page.getByTestId('tests-summary').getByText(/spent on 1 run$/), 'the summary says what it spent');
   const row = page.getByRole('region', { name: 'History' }).locator('[data-history^="job:"]').first();
-  await assert.visible(row.getByTestId('history-result').getByText(/tries passed$/), 'History lists the run with tries passed');
+  await assert.visible(row.getByTestId('history-result').getByText(/ done$/), 'History lists the run with tasks done');
   await shot('tests');
   await row.locator('[data-row-open]').click();
   await assert.visible(result.getByTestId('result-done').getByText('2/3 done'), 'the row opens the same result');

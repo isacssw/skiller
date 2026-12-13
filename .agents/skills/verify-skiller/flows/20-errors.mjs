@@ -111,6 +111,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run }) => {
   await page.getByRole('tab', { name: 'Agent' }).click();
   await card.getByLabel('Agent', { exact: true }).selectOption('fake');
   await card.getByRole('button', { name: 'Save' }).click();
-  await assert.visible(card.getByTestId('agent-setting').getByText(/Scripted agent/).first(), 'back on the Scripted agent');
+  await assert.visible(card.getByRole('region', { name: 'Drafts and runs tests' }), 'saved: one agent drafts and runs tests again');
+  assert.equal(await card.getByLabel('Agent', { exact: true }).evaluate((s) => s.selectedOptions[0]?.textContent ?? ''), 'Scripted agent', 'back on the Scripted agent');
   await say('Each error said what to do. Nothing was left half-installed.');
 });

@@ -26,7 +26,7 @@ export default async ({ page, assert, shot, run }) => {
   assert.equal(await historyTable.locator('tbody tr').count(), 9, 'nine runs in the history');
   const row = (n) => historyTable.locator(`[data-history="job:${runId(n)}"]`);
   await assert.visible(row(6).getByText('bald-mode', { exact: true }), 'run 6 is named by its skill');
-  await assert.visible(row(6).getByTestId('history-result').getByText('7/9 tries passed'), 'with how many tries passed');
+  await assert.visible(row(6).getByTestId('history-result').getByText('2/3 done', { exact: true }), 'with tasks done, the phrase its result uses');
   await assert.visible(row(5).getByTestId('history-result').getByText(/^Stopped · 4 of 9 tries ran$/), 'a stopped run says how much ran, never a pass');
   await assert.visible(row(8).getByTestId('history-result').getByText('Errored'), 'an errored run says so');
   await assert.hidden(historyTable.getByText(/Run #\d|\bv\d\b/), 'no run number or version names anything');

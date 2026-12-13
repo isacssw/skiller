@@ -8,7 +8,7 @@ import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { SkillDrawer } from './SkillDrawer.tsx';
 import { syncButton } from './sync.logic.ts';
 import { SyncDialog } from './SyncDialog.tsx';
-import { checkCell, hasScore, stripCounts, usageSources, usesText } from '../../ui/index.ts';
+import { checkCell, evidenceTasks, hasScore, stripCounts, usageSources, usesText } from '../../ui/index.ts';
 import { ALL_AGENTS, blurb, agentsCell, DRAWER_LAYOUT, drawerLayout, isDrawerLayout, quietColumns, type DrawerLayout, type Scope } from './skills.logic.ts';
 import { teamBadge, teamRowsFor } from './team.logic.ts';
 import { TeamDrawer } from './TeamDrawer.tsx';
@@ -293,7 +293,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
                     </>}
                     agents={rowAgents(s)}
                     source={sourceOf(s)}
-                    uses={s.builtIn ? undefined : usesOf(s.name)} check={s.builtIn ? undefined : checkOf.get(s.name)} deep={s.builtIn ? undefined : evidenceOf.get(s.name)?.state} columns={columns}
+                    uses={s.builtIn ? undefined : usesOf(s.name)} check={s.builtIn ? undefined : checkOf.get(s.name)} deep={s.builtIn ? undefined : evidenceOf.get(s.name)?.state} tasks={s.builtIn ? null : evidenceTasks(evidenceOf.get(s.name))} columns={columns}
                   />
                   </Fragment>
                 );
@@ -414,12 +414,12 @@ function StripTile({ label, value, on, onClick, tip }: { label: string; value: n
 /** An empty cell: a quiet dash, so the row reads as "nothing here" rather than as missing. */
 const Empty = () => <span className="text-grave" aria-hidden>—</span>;
 
-function Row({ id, name, description, selected, onSelect, badges, agents, source, uses, check, deep, testid, columns }: {
+function Row({ id, name, description, selected, onSelect, badges, agents, source, uses, check, deep, tasks = null, testid, columns }: {
   id?: string; name: string; description: string; selected: boolean; onSelect: () => void; badges: ReactNode; agents: string; source: string | null;
-  uses?: number | undefined; check?: CheckSummary | undefined; deep?: SkillEvidence['state'] | undefined; testid?: string;
+  uses?: number | undefined; check?: CheckSummary | undefined; deep?: SkillEvidence['state'] | undefined; tasks?: { done: number; of: number } | null; testid?: string;
   columns: { agents: boolean; source: boolean; used?: boolean; check?: boolean };
 }) {
-  const c = checkCell(check, deep);
+  const c = checkCell(check, deep, tasks);
   return (
     <tr onClick={onSelect} onKeyDown={(e) => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); }

@@ -31,7 +31,7 @@ test('a run without the skill says so on the result line, in the score over time
 
   const row = (id: string, without: boolean): RunRow => ({
     id, number: 1, suite: 's', version: 1, status: 'complete', partial: false, createdAt: '2026-12-01T00:00:00.000Z',
-    counts: { scheduled: 3, completed: 3, passed: 1, failed: 2, infraErrors: 0 }, spendUsd: 0.1, agent: 'Scripted agent', model: null, host: 'mac', verdict: null, smoke: false, without,
+    counts: { scheduled: 3, completed: 3, passed: 1, failed: 2, infraErrors: 0 }, tasks: { done: 1, of: 3 }, spendUsd: 0.1, agent: 'Scripted agent', model: null, host: 'mac', verdict: null, smoke: false, without,
   });
   const suites: EvalsView['suites'] = [{ id: 's', title: 'grill-me', targetKind: 'skill', version: 1, status: 'approved', approved: null, tasks: 3, skills: ['grill-me'], where: 'This Mac', lastRun: null, updatedAt: null }];
   const rows = historyRows({ runs: [row('a', true), row('b', false)], suites }, [{ skill: 'tdd', last: { right: 5, total: 6, errors: 0, at: '2026-11-01T00:00:00.000Z' }, before: null, running: false, edited: false }]);

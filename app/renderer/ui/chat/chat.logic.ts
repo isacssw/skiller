@@ -184,6 +184,6 @@ export function timeline(events: TrialEvent[], startedAt: string | null, outcome
   const rows = events.filter((e) => !folds(e)).map((e): TimelineRow => ({
     at: clock(e.at, Number.isFinite(start) ? start : null), icon: e.kind === 'tool' ? titleIcon(e.text) : EVENT_ICON[e.kind], text: e.text, detail: e.detail ?? null, tone: eventTone(e, outcome), kind: e.kind,
   }));
-  const line = [setup.length ? `Sandbox ready · ${plural(setup.length, 'step')}` : 'Sandbox', refused.length ? `${refused.length} refused` : null].filter(Boolean).join(' · ');
+  const line = [setup.length ? `Sandbox ready · ${plural(setup.length, 'step')}` : 'Sandbox', refused.length ? `${refused.length} blocked by sandbox` : null].filter(Boolean).join(' · ');
   return { setup: setup.length || refused.length ? { line, steps: [...setup, ...refused].map((e) => e.text) } : null, rows };
 }

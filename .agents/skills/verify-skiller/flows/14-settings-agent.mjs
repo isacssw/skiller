@@ -37,7 +37,9 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await page.getByRole('tab', { name: 'Agent' }).click();
 
   await step();
-  await assert.visible(card.getByTestId('agent-setting').getByText(/Scripted agent/).first(), 'the card names the Scripted agent', 20000);
+  // One picker, named for what it does: the saved agent drafts and runs tests, and the picker shows it.
+  await assert.visible(card.getByRole('region', { name: 'Drafts and runs tests' }).getByLabel('Agent', { exact: true }), 'one picker: the agent that drafts and runs tests', 20000);
+  assert.equal(await card.getByLabel('Agent', { exact: true }).evaluate((s) => s.selectedOptions[0]?.textContent ?? ''), 'Scripted agent', 'the card names the Scripted agent');
   await assert.visible(card.getByTestId('agent-chosen'), 'under the one picker, what matters about the agent picked');
   await shot('agent-card');
 

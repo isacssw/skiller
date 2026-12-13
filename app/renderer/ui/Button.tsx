@@ -41,7 +41,8 @@ export function Button({ tone = 'handle', size = 'md', keys, className, type = '
       {...rest}
     >
       {children}
-      {keys ? <kbd aria-hidden className={cx('keycap -mr-0.5 ml-0.5', tone === 'primary' ? 'text-void/55 group-disabled/btn:text-grave' : 'text-grave')}>{keys}</kbd> : null}
+      {/* A key hint only where the key would work: a disabled button shows none. */}
+      {keys && !rest.disabled ? <kbd aria-hidden className={cx('keycap -mr-0.5 ml-0.5', tone === 'primary' ? 'text-void/55' : 'text-grave')}>{keys}</kbd> : null}
     </button>
   );
 }

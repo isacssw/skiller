@@ -79,22 +79,24 @@ export function Onboarding({ start, scan, overview, error, loading, onRescan, on
       <p className="sr-only" aria-live="polite">{stepAnnouncement(step)}</p>
       {/* The step scrolls on its own; its action sits right under it and stays in view on a short window. */}
       <main className={cx('relative mx-auto flex min-h-0 w-full max-w-[560px] flex-1 flex-col', step === 'skills' ? 'pt-[11vh]' : 'pt-[6vh]')}>
-        <div className="-mx-2 min-h-0 shrink overflow-y-auto px-10 pb-1" data-testid="tour-step">
-          <div key={step} className="tour-rise">
+        {/* A long list scrolls inside its own card (the prompts), so the stage stays still; only a very short window scrolls the step. */}
+        <div className="-mx-2 flex min-h-0 shrink flex-col overflow-y-auto px-10 pb-1" data-testid="tour-step">
+          <div key={step} className="tour-rise flex min-h-0 flex-col">
             <PrimarySlot.Provider value={setPrimary}><HeadingRef.Provider value={heading}>{body()}</HeadingRef.Provider></PrimarySlot.Provider>
           </div>
         </div>
         <footer className={cx('flex shrink-0 items-center px-8 pt-6 pb-8', back || primary?.cancel ? 'justify-between' : 'justify-center')}>
           {primary?.cancel ? <Button tone="ghost" className="-ml-3 border-transparent" onClick={primary.cancel.run} data-testid={primary.cancel.testid}>Cancel</Button>
             : back ? <Button tone="ghost" className="-ml-3 border-transparent" onClick={() => go(back)}>Back</Button> : null}
-          <div className="flex items-center gap-2">
-            {primary?.later ? <Button tone="ghost" className="border-transparent" onClick={primary.later}>Later</Button> : null}
-            {primary ? (
+          {/* While the agent works, Cancel is the one way out: no Later beside it, and no disabled action repeating the progress. */}
+          {primary && !(primary.cancel && primary.disabled) ? (
+            <div className="flex items-center gap-2">
+              {primary.later && !primary.cancel ? <Button tone="ghost" className="border-transparent" onClick={primary.later}>Later</Button> : null}
               <Button tone="primary" className="h-9 px-4" onClick={primary.run} disabled={primary.disabled} data-testid="tour-primary">
-                {primary.label}<kbd aria-hidden className="ml-1 font-sans text-[11px] text-void/50">↵</kbd>
+                {primary.label}{primary.disabled ? null : <kbd aria-hidden className="ml-1 font-sans text-[11px] text-void/50">↵</kbd>}
               </Button>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </footer>
       </main>
     </div>
@@ -465,7 +467,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
   const primary: PrimaryAction = !view || !chosen ? { label: 'Draft 6 prompts', run: () => {}, disabled: true }
     : view.blocked && !result ? { label: 'Open Agent settings', run: () => onDone({ to: 'agent-settings' }) }
     : result ? { label: `Open ${chosen}`, run: () => onDone({ to: 'skills', select: { name: chosen, tab: 'check' } }) }
-    : running ? { label: `Checking · ${view.latest ? progress(view.latest) : ''}`, run: () => {}, disabled: true }
+    : running ? { label: 'Checking…', run: () => {}, disabled: true }
     : drafting ? { label: 'Drafting…', run: () => {}, disabled: true }
     : view.prompts.length > 0 ? { label: 'Run', run: () => act(api.runCheck(chosen)) }
     : { label: view.drafting?.status === 'failed' ? 'Draft again' : 'Draft 6 prompts', run: () => act(api.draftCheck(chosen)) };
@@ -503,7 +505,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
         </div>
       ) : null}
       {view && view.prompts.length > 0 && !drafting && !choosing ? (
-        <ul className="mt-6 divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel" aria-label="Prompts" data-testid="tour-prompts">
+        <ul className="mt-6 min-h-24 shrink divide-y divide-line overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel" aria-label="Prompts" data-testid="tour-prompts">
           {view.prompts.map((p, i) => {
             const r = (running ? view.latest : view.last)?.results.find((x) => x.prompt === p.id && x.text === p.text);
             const o = r ? outcome(r) : null;
@@ -518,7 +520,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
         </ul>
       ) : null}
       {view && view.prompts.length > 0 && !result && !running && !drafting && !choosing ? <p className="mt-3 text-[12px] text-grave" data-testid="tour-cap">{capLine(view.limits)} · {view.agent ?? 'your agent'}</p> : null}
-      {started && !result && !running && !drafting && picks.length > 1 ? <button type="button" className="mt-2 text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => setChoosing(true)} data-testid="tour-change-skill">Change skill</button> : null}
+      {started && !result && !running && !drafting && picks.length > 1 ? <button type="button" className="mt-2 self-start text-[12px] text-fog underline-offset-2 hover:text-bone hover:underline" onClick={() => setChoosing(true)} data-testid="tour-change-skill">Change skill</button> : null}
     </>
   );
 }
