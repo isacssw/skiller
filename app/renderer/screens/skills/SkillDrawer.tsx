@@ -124,6 +124,9 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
         <Tabs label="Skill tabs" className="mt-4" value={tab} tabs={(builtIn ? TABS.filter((t) => t.id !== 'check') : TABS).map((t) => (t.id === 'check' && testLive ? { ...t, live: true } : t))} onChange={chooseTab} />
       </header>
       <div ref={setBody} className={cx(drawerLayout(layout).body, 'scroll-pb-24')} data-testid="drawer-body">
+      {/* A short fade under the tab rule: a row scrolled half under it fades out instead of reading as cut. (Not a mask
+          on the body: that would trap the dialogs inside it.) */}
+      <div aria-hidden className="pointer-events-none sticky top-0 z-10 -mb-3 h-3 bg-linear-to-b from-panel to-transparent" />
       <div className="space-y-5 px-6 pt-5 pb-10">
         {builtIn ? (
           <Tile className="space-y-1 text-xs" role="region" aria-label="Built-in skill">
@@ -298,9 +301,9 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
   );
 }
 
-/** The fold says what it is for: "Remove from an agent · History", "History · 1 change", "Paths". */
+/** The fold says what it is for: "Remove per agent · History", "History · 1 change", "Paths". */
 const detailsLabel = (removable: number, changes: number): string =>
-  removable ? `Remove from an agent${changes ? ' · History' : ''}` : changes ? `History · ${changes} ${changes === 1 ? 'change' : 'changes'}` : 'Paths';
+  removable ? `Remove per agent${changes ? ' · History' : ''}` : changes ? `History · ${changes} ${changes === 1 ? 'change' : 'changes'}` : 'Paths';
 
 /** One copy, in Details: when it changed, where it lives, where it came from, and each agent's install of it. */
 function CopyLine({ copy, home }: { copy: Copy; home: string }) {

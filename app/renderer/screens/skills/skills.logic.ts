@@ -180,8 +180,7 @@ export const DRAWER_LAYOUT: DrawerLayout = 'split';
  * scrollbar shows.
  */
 export function drawerLayout(layout: DrawerLayout): { aside: string; body: string; list: string } {
-  // A short fade at its top edge: a row scrolled half under the tab rule fades out instead of reading as cut.
-  const body = 'min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] [mask-image:linear-gradient(to_bottom,transparent,black_12px)]';
+  const body = 'min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]';
   switch (layout) {
     case 'split': return {
       aside: 'ml-auto flex w-[clamp(400px,36%,520px)] shrink-0 flex-col overflow-hidden border-l border-line max-[1100px]:w-auto max-[1100px]:flex-1 max-[1100px]:border-l-0',

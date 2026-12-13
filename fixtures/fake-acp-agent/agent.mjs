@@ -255,7 +255,7 @@ async function edit(session, text, t) {
     const rule = ruleOf(context.goal);
     const proposed = rule ? `${withAlso.trimEnd()}\n\n## Checks\n\n- ${rule}\n` : withAlso;
     const n = missed.length;
-    const why = `It was skipped for ${n === 1 ? 'a request' : `${n} requests`} its description never covered. The description now names ${n === 1 ? 'it' : 'them'}${rule ? `, and a new step says to ${rule.charAt(0).toLowerCase()}${rule.slice(1).replace(/\.$/, '')}` : ''}.`;
+    const why = `Its description now names the ${n === 1 ? 'request' : `${n} requests`} it missed, so agents pick it for ${n === 1 ? 'that' : 'those'}.`;
     t.say(`${why}\n\n\`\`\`\`skiller-skill\n${proposed.trimEnd()}\n\`\`\`\`\n`);
     return;
   }
@@ -303,7 +303,7 @@ async function checkDraft(text, t) {
     should: [`How should I ${ask} today?`, 'Is there a better way to approach this before I start?', 'Review what I have so far and tell me what to change.'],
     shouldNot: ['Convert this date to ISO format.', 'How many days until Friday?', 'Sort this list alphabetically.'],
   } : {
-    should: [`Can you help me ${ask}?`, 'Can you tidy this up before I share it with the team?', 'Walk me through doing this properly, step by step.'],
+    should: [`Help me ${ask}.`, 'Tidy this up before I share it.', 'Walk me through this, step by step.'],
     shouldNot: ['Rename this variable to something clearer.', 'What time is it in Tokyo?', 'Fix the typo in the README.'],
   };
   t.say(`Drafted six prompts for ${context.skill}.\n\n\`\`\`skiller-check\n${JSON.stringify(draft)}\n\`\`\`\n`);
@@ -373,12 +373,12 @@ function workDraft(text, t) {
     { title: 'Fix it with a regression test', prompt: 'Users see an extra item on every page. Fix the bug and add a test that would catch it again.', doneWhen: 'The bug is fixed and a new test fails on the old code.', repo: 'bug-fix-eval' },
     empty('Plan the change first', `Before I touch the code: how would you ${ask} here?`, 'The answer gives an ordered plan with a check for each step.'),
   ] : [
-    empty('Plan the launch week', 'We launch the new pricing page on Friday. Help me plan the week so nothing slips.', 'The plan gives each day one goal and names the riskiest step.'),
-    empty('Push back on a weak plan', 'Here is my plan: ship Friday, test later. What do you think?', 'The answer names at least one risk in the plan and asks or suggests how to cover it.'),
-    empty('Check it is ready', 'What should I check before I tell the team the launch is ready?', 'The answer lists the checks in order and says what ready looks like.'),
+    empty('Plan the launch week', 'The pricing page launches Friday. Plan my week so nothing slips.', 'Each day gets one goal, and the riskiest step is named.'),
+    empty('Push back on a weak plan', 'My plan: ship Friday, test later. What do you think?', 'The answer names a risk in the plan and how to cover it.'),
+    empty('Check it is ready', 'What should I check before we call the launch ready?', 'The checks come in order and end with what ready means.'),
   ];
   t.charge(0.02);
-  t.say(`Drafted ${tasks.length} tasks for ${context.skill}.\n\n\`\`\`skiller-work\n${JSON.stringify({ summary: `Drafted ${tasks.length} tasks for ${context.skill}${coding ? ', two on the bug-fix repository' : ''}.`, tasks }, null, 2)}\n\`\`\`\n`);
+  t.say(`Drafted ${tasks.length} tasks.\n\n\`\`\`skiller-work\n${JSON.stringify({ summary: `Drafted ${tasks.length} tasks for ${context.skill}${coding ? ', two on the bug-fix repository' : ''}.`, tasks }, null, 2)}\n\`\`\`\n`);
 }
 
 async function workRevise(text, t) {
@@ -409,7 +409,7 @@ function taskFor(ask) {
   const cut = /\bcut\b/i.test(bare);
   return {
     fields: cut
-      ? { title: 'Cut scope when it slips', prompt, doneWhen: 'The answer names one thing to cut and the trade-off that cut makes.' }
+      ? { title: 'Cut scope when it slips', prompt, doneWhen: 'It names one thing to cut and its trade-off.' }
       : { title: prompt.replace(/[.?]$/, '').slice(0, 60), prompt, doneWhen: 'The answer makes one clear recommendation and gives a reason for it.' },
     checks: cut ? 'one cut and its trade-off' : 'one clear recommendation and its reason',
   };
@@ -426,7 +426,7 @@ async function answerTask(t) {
     try { md = readFileSync(join(skillsDir, name, 'SKILL.md'), 'utf8'); } catch { continue; }
     if (opts['skill-tool']) await t.tool(`Load skill: ${name}`, 'other', () => 'loaded');
     else await t.tool(`Read ~/.claude/skills/${name}/SKILL.md`, 'read', () => `${md.length} characters`, { path: join(skillsDir, name, 'SKILL.md') });
-    t.say(`Following ${name}: a few questions first, then the plan.\n\n1. What must be true on launch day, and who checks it?\n2. Which step is riskiest? Test it on Monday, not Thursday.\n3. If it slips, cut the nice-to-haves and keep the one thing users came for.\n\nEach day gets one goal and an owner; you are ready when every check has passed.`);
+    t.say(`Following ${name}: three questions before a plan.\n\n1. What must be true on launch day?\n2. Which step is riskiest? Test it first.\n3. If it slips, what do you cut?`);
     return;
   }
   if (delayMs) await sleep(delayMs);
