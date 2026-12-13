@@ -171,12 +171,19 @@ export const clock = (at: string, start: number | null): string => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-/** A try's events: setup folded into one line ("Sandbox ready · 3 steps"), the rest as rows with a time gutter. */
+/**
+ * A try's events: setup folded into one line ("Sandbox ready · 3 steps"), the rest as rows with a time gutter. On a
+ * passing try a refused connection is the sandbox doing its job: it folds in with the setup ("· 1 refused"). On any
+ * other try it stays a row, since it may be why.
+ */
 export function timeline(events: TrialEvent[], startedAt: string | null, outcome: TrialOutcome): { setup: { line: string; steps: string[] } | null; rows: TimelineRow[] } {
   const start = startedAt ? Date.parse(startedAt) : null;
+  const folds = (e: TrialEvent) => e.kind === 'setup' || (e.kind === 'network' && outcome === 'pass');
   const setup = events.filter((e) => e.kind === 'setup');
-  const rows = events.filter((e) => e.kind !== 'setup').map((e): TimelineRow => ({
+  const refused = events.filter((e) => e.kind === 'network' && outcome === 'pass');
+  const rows = events.filter((e) => !folds(e)).map((e): TimelineRow => ({
     at: clock(e.at, Number.isFinite(start) ? start : null), icon: e.kind === 'tool' ? titleIcon(e.text) : EVENT_ICON[e.kind], text: e.text, detail: e.detail ?? null, tone: eventTone(e, outcome), kind: e.kind,
   }));
-  return { setup: setup.length ? { line: `Sandbox ready · ${plural(setup.length, 'step')}`, steps: setup.map((e) => e.text) } : null, rows };
+  const line = [setup.length ? `Sandbox ready · ${plural(setup.length, 'step')}` : 'Sandbox', refused.length ? `${refused.length} refused` : null].filter(Boolean).join(' · ');
+  return { setup: setup.length || refused.length ? { line, steps: [...setup, ...refused].map((e) => e.text) } : null, rows };
 }

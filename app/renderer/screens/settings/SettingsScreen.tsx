@@ -6,7 +6,7 @@ import { TeamSettings } from './TeamSettings.tsx';
 import { SERVER_DOCS_URL } from './team-settings.logic.ts';
 import { missingWords } from './settings.logic.ts';
 import { UpdateRow } from '../../shell/UpdateRow.tsx';
-import { Badge, Button, Input, KIND_WORDS, Markdown, TOOL_KINDS, toolKindsOf, PageHeader, Segmented, Select, Skeleton, StateMark, Tabs, Toggle, cx, WORDS } from '../../ui/index.ts';
+import { Button, Input, KIND_WORDS, Markdown, TOOL_KINDS, toolKindsOf, PageHeader, Select, Skeleton, StateMark, Tabs, Toggle, cx, WORDS } from '../../ui/index.ts';
 
 export type SettingsTab = 'general' | 'agent' | 'folders' | 'team';
 const TABS: { id: SettingsTab; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'agent', label: 'Agent' }, { id: 'folders', label: 'Folders' }, { id: 'team', label: 'Team' }];
@@ -93,6 +93,9 @@ export function SettingsScreen({ scan, team, onTeam, onConnect, initialTab = 'ge
     </div>
   );
 }
+
+/** The picker's value for T3 Code: never an agent's id. */
+const T3 = ' t3';
 
 const TOOL_KIND_LABEL: Record<ToolSkillKind, string> = {
   plugin: 'Plugins', system: 'Built into the tools', synced: 'Synced from claude.ai', catalog: 'Catalogs (not loaded)',
@@ -209,7 +212,13 @@ function AgentCard({ home }: { home: (path: string) => string }) {
     );
   }
   const chosen = view.agents.find((a) => a.id === agent);
-  const pick = (id: string) => { setAgent(id); setModel(view.agents.find((a) => a.id === id)?.model ?? ''); setSaved(false); };
+  const pick = (id: string) => {
+    setSaved(false);
+    if (id === T3) { setBackend('t3'); setModel(view.t3.model ?? ''); return; }
+    setBackend('acp');
+    setAgent(id);
+    setModel(view.agents.find((a) => a.id === id)?.model ?? '');
+  };
   const save = () => {
     setError(undefined);
     bridge().api.updateAgentSettings({ backend, agent: backend === 'acp' ? agent : null, model: model.trim() || null })
@@ -218,34 +227,26 @@ function AgentCard({ home }: { home: (path: string) => string }) {
   return (
     <form role="region" aria-label="Built-in agent" className="@container rounded-xl border border-line bg-panel" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <Row label="In use">
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[13px] leading-6" data-testid="agent-setting" title="Applies to the next session.">
-          <dt className="text-grave">Drafts checks</dt><dd className="text-bone">{view.backend === 't3' ? 'T3 Code' : view.agents.find((a) => a.id === view.agent)?.name ?? view.agent} <span className="text-grave">· read-only</span></dd>
-          <dt className="text-grave">Runs trials</dt><dd data-testid="trial-agent" className={view.trialAgent ? 'text-bone' : 'text-blood-hot'}>{view.trialAgent ? <>{view.trialAgent} <span className="text-grave">· in Skiller's sandbox</span></> : !view.sandbox.available ? 'Nobody: no sandbox here' : 'Nobody: install Claude Code'}</dd>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[13px] leading-6" data-testid="agent-setting" title="Drafts read only; trials run in Skiller's sandbox. Applies to the next session.">
+          <dt className="text-grave">Drafts checks</dt><dd className="text-bone">{view.backend === 't3' ? 'T3 Code' : view.agents.find((a) => a.id === view.agent)?.name ?? view.agent}</dd>
+          <dt className="text-grave">Runs trials</dt><dd data-testid="trial-agent" className={view.trialAgent ? 'text-bone' : 'text-blood-hot'}>{view.trialAgent ?? (!view.sandbox.available ? 'Nobody: no sandbox here' : 'Nobody: install Claude Code')}</dd>
         </dl>
       </Row>
       <Row label="Agent">
-        <Segmented<'t3' | 'acp'> label="Agent backend" value={backend} options={[{ value: 't3', label: 'T3 Code' }, { value: 'acp', label: `An agent on ${WORDS.here}` }]} onChange={(b) => { setBackend(b); setModel((b === 't3' ? view.t3.model : chosen?.model) ?? ''); setSaved(false); }} />
-        {backend === 't3' ? (
-          <p className="mt-2 text-xs text-grave">{view.t3.installed ? 'T3 Code drafts.' : 'T3 Code is not installed here.'} Trials need an agent Skiller can sandbox, so they run on {view.trialAgent ?? `an agent on ${WORDS.here}`}.</p>
-        ) : (
-          <div className="mt-3 space-y-3">
-            <Select aria-label="Agent" value={agent} onChange={(e) => pick(e.target.value)} >
-              {view.agents.map((a) => <option key={a.id} value={a.id}>{a.name}{a.installed ? '' : ' (not installed)'}</option>)}
-            </Select>
-            <ul className="divide-y divide-line rounded-lg border border-line text-xs" aria-label={`Agents on ${WORDS.here}`}>
-              {view.agents.map((a) => (
-                <li key={a.id} className="flex min-h-9 items-center gap-3 px-3 py-1.5" data-agent={a.id}>
-                  <span aria-hidden className={cx('size-1.5 shrink-0 rounded-full', a.installed ? 'bg-up' : 'border border-line-strong')} />
-                  <span className={cx('w-28 shrink-0 truncate font-medium', a.installed ? 'text-bone' : 'text-fog')} title={a.name}>{a.name}</span>
-                  <Badge tone={a.installed ? 'handle' : 'outline'}>{a.installed ? `on ${WORDS.here}` : 'not installed'}</Badge>
-                  {a.installed ? <span className="min-w-0 truncate font-mono text-[11px] text-grave" title={a.command}>{home(a.command)}</span>
-                    : missingWords(a.missing) ? <div className="min-w-0 text-grave" data-testid="agent-missing"><Markdown text={missingWords(a.missing) ?? ''} /></div> : null}
-                </li>
-              ))}
-            </ul>
-            <p className="text-xs text-grave">Add an agent of your own in <span className="font-mono text-[11px]">{home(view.file)}</span>.</p>
-          </div>
-        )}
+        {/* One picker: T3 Code, or an agent on this Mac. Under it, only what matters about the one picked. */}
+        <Select aria-label="Agent" value={backend === 't3' ? T3 : agent} onChange={(e) => pick(e.target.value)}>
+          <option value={T3}>T3 Code{view.t3.installed ? '' : ' (not installed)'}</option>
+          <optgroup label={`On ${WORDS.here}`}>
+            {view.agents.map((a) => <option key={a.id} value={a.id}>{a.name}{a.installed ? '' : ' (not installed)'}</option>)}
+          </optgroup>
+        </Select>
+        <div className="mt-1.5 text-xs text-grave" data-testid="agent-chosen">
+          {backend === 't3' ? (view.t3.installed ? null : <p>Not installed here.</p>)
+            : chosen?.installed ? <p className="truncate font-mono text-[11px]" title={chosen.command}>{home(chosen.command)}</p>
+            : chosen && missingWords(chosen.missing) ? <div data-testid="agent-missing"><Markdown text={missingWords(chosen.missing) ?? ''} /></div>
+            : chosen ? <p>Not installed</p> : null}
+          <p className="mt-1">Your own: <span className="font-mono text-[11px]">{home(view.file)}</span></p>
+        </div>
       </Row>
       <Row label="Model">
         <div className="flex items-center gap-2">

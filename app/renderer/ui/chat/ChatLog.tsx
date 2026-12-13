@@ -33,6 +33,8 @@ export function ChatLog({ label, children, composer, className, testid }: {
   const inner = useRef<HTMLDivElement>(null);
   const state = useRef<Follow>(FOLLOWING);
   const [jump, setJump] = useState(false);
+  // A tab stop only when there is something to scroll: a short log is read with the page, not stopped at.
+  const [scrolls, setScrolls] = useState(false);
 
   const toEnd = useCallback((smooth?: boolean) => {
     const el = scroller.current;
@@ -51,17 +53,20 @@ export function ChatLog({ label, children, composer, className, testid }: {
     const box = inner.current;
     if (!box) return;
     const seen = new ResizeObserver(() => {
+      const el = scroller.current;
+      if (el) setScrolls(el.scrollHeight > el.clientHeight + 1);
       if (state.current.mode === 'following') toEnd();
-      else { const el = scroller.current; if (el) setJump(!nearEnd(el)); }
+      else if (el) setJump(!nearEnd(el));
     });
     seen.observe(box);
+    if (scroller.current) seen.observe(scroller.current);
     return () => seen.disconnect();
   }, [toEnd]);
 
   return (
     <div className={cx('chat', className)} data-testid={testid}>
       <div className="chat-viewport">
-        <div ref={scroller} role="log" aria-label={label} aria-live="polite" tabIndex={0} className="chat-scroll"
+        <div ref={scroller} role="log" aria-label={label} aria-live="polite" tabIndex={scrolls ? 0 : -1} className="chat-scroll"
           onWheel={(e) => { if (e.deltaY < 0) navigated(); }}
           onTouchMove={navigated}
           onKeyDown={(e) => { if (['ArrowUp', 'PageUp', 'Home'].includes(e.key)) navigated(); }}

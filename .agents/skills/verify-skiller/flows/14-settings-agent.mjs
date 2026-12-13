@@ -38,15 +38,13 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await assert.visible(card.getByTestId('agent-setting').getByText(/Scripted agent/).first(), 'the card names the Scripted agent', 20000);
-  await assert.visible(card.getByRole('list', { name: 'Agents on this Mac' }), 'it lists the agents on this Mac');
+  await assert.visible(card.getByTestId('agent-chosen'), 'under the one picker, what matters about the agent picked');
   await shot('agent-card');
 
   await step();
   await card.getByLabel('Agent', { exact: true }).selectOption('codex');
-  const codex = card.getByRole('list', { name: 'Agents on this Mac' }).getByRole('listitem').filter({ hasText: 'Codex' });
-  await assert.visible(codex.getByText('not installed'), 'Codex: not installed on this Mac');
-  assert.equal(await codex.getByTestId('agent-missing').count(), 0, 'the badge says it alone: no extra sentence');
-  await say("Codex's row says: not installed");
+  await assert.visible(card.getByTestId('agent-chosen').getByText(/not installed|Needs/i).first(), 'Codex: not installed on this Mac');
+  await say('Under the picker: Codex is not installed');
   await shot('missing');
 
   await step();

@@ -41,7 +41,7 @@ export default async ({ page, assert, shot, log }) => {
   assert.ok(missing.length >= 1, 'and a call to a skill that is not installed, marked "(missing)"', said);
   assert.ok(named.findIndex((n) => / \(missing\)$/.test(n)) > named.indexOf('tdd') && named.findIndex((n) => / \(missing\)$/.test(n)) > named.indexOf('architect'), 'installed calls come first, missing ones after', said);
   assert.ok(!named.some((n) => /not-a-skill/i.test(n)), 'a word in backticks that names no skill is not a call', said);
-  await assert.visible(detail.locator('details').filter({ has: page.locator('summary', { hasText: /^History$/ }) }), 'History is folded under it');
+  assert.equal(await detail.locator('summary').filter({ hasText: /^History$/ }).count(), 0, 'the Skill tab holds no History fold: it sits in Agents › Details');
   await shot('calls-missing');
   await row('architect').click();
   await assert.visible(detail.getByRole('heading', { name: 'architect' }), 'architect opens');
@@ -55,7 +55,10 @@ export default async ({ page, assert, shot, log }) => {
   await detail.getByRole('tab', { name: 'Agents' }).click();
   await assert.visible(detail.getByTestId('drawer-source').getByText('example/stack', { exact: true }), 'architect source is the git remote, as owner/repo');
   assert.equal(await detail.getByTestId('copy').count(), 1, 'architect is one copy');
-  await detail.getByTestId('copy').getByText(/^Changed /).click(); // one copy folds to when it changed
+  assert.equal(await detail.getByTestId('install-row').filter({ hasText: '~/.claude/skills' }).count(), 0, 'the rows name each agent and how it loads it; the paths wait in Details');
+  await detail.getByTestId('agents-details').locator('summary').click(); // one fold: paths, the copy, History
+  await assert.visible(detail.getByTestId('copy').getByText(/^Changed /), 'Details says when the copy changed');
+  await assert.visible(detail.getByTestId('agents-details').locator('[data-testid="history-empty"], [data-testid="history-entry"]').first(), 'and holds History');
   await assert.visible(detail.getByText(/Claude Code · user · symlink/), 'with a Claude Code install');
   await assert.visible(detail.getByText(/~\/\.agents · user · symlink/), 'and a ~/.agents install');
   assert.equal(await detail.getByTestId('drawer-source').innerText(), 'example/stack', 'a known source is one quiet line: owner/repo, no label');

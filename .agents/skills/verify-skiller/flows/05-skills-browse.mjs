@@ -15,7 +15,7 @@ export const useCase = {
     'Close More and click architect.',
     'Read its Skill tab: the SKILL.md as the agent reads it, and what it calls.',
     'Open the Agents tab: each agent\'s install and the copy on disk.',
-    'Back on Skill, unfold History, then press Escape.',
+    'History is in the same Details; press Escape.',
   ],
   expected: [
     'Search and the filters narrow the list as you type or pick.',
@@ -81,15 +81,13 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await detail.getByRole('tab', { name: 'Agents' }).click();
-  await detail.getByTestId('copy').getByText(/^Changed /).click();
+  await detail.getByTestId('agents-details').locator('summary').click();
   await assert.visible(detail.getByText(/Claude Code · user · symlink/), 'Claude Code install: a link');
   await assert.visible(detail.getByText(/~\/\.agents · user · symlink/), '~/.agents install: a link');
   await shot('installs');
 
   await step();
-  await detail.getByRole('tab', { name: 'Skill' }).click();
-  await detail.locator('summary').filter({ hasText: /^History$/ }).click();
-  await assert.visible(detail.getByTestId('history-empty'), 'History, folded under Skill: No changes yet');
+  await assert.visible(detail.getByTestId('history-empty'), 'History, in the same Details: No changes yet');
   await say('Skiller records every change it makes here, with Undo.');
   await page.keyboard.press('Escape');
   await assert.hidden(detail, 'Escape closes the detail');

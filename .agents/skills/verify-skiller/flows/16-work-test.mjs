@@ -12,7 +12,7 @@ export const useCase = {
     'Open grill-me, its Test tab, and scroll to Does it do the job?',
     'Click Test the work: the agent drafts three tasks, each with "Done when".',
     'Change the first task\'s "Done when": Run waits until you Save.',
-    'Click Change them with the agent and ask it to rewrite the last task.',
+    'Click Ask the agent and ask it to rewrite the last task.',
     'Read Run 3 tasks · ≤ $3 and the cap under it: clicking Run is the approval. Click it.',
     'The result opens full width in Tests: 3/3 done. Click Open grill-me.',
     'Without the skill is opt-in: click it to run the same tasks without grill-me.',
@@ -47,10 +47,11 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const tasks = work.getByRole('list', { name: 'Tasks' });
   await assert.visible(work.getByTestId('work-run'), 'the agent drafts the tasks', 30000);
   assert.equal(await tasks.locator('[data-task]').count(), 3, 'three tasks');
-  for (const i of [1, 2, 3]) assert.ok((await work.getByLabel(`Task ${i} done when`).inputValue()).length > 10, `task ${i} has a "Done when"`);
+  for (const i of [1, 2, 3]) assert.ok((await work.locator('[data-task]').nth(i - 1).locator('[data-field="done"]').innerText()).length > 10, `task ${i} has a "Done when"`);
   await shot('drafted');
 
   await step();
+  await work.getByTestId('work-edit').click();
   await work.getByLabel('Task 1 done when').fill('The answer names three risks, each with a question that tests it.');
   await assert.visible(work.getByTestId('work-save'), 'an edit offers Save');
   assert.ok(await work.getByTestId('work-run').isDisabled(), 'Run waits while the edit is not saved');
@@ -65,15 +66,16 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const ask = 'Ask what I would cut if the launch slipped a week';
   await chat.getByLabel('Ask the agent to change the tasks').fill(ask);
   await chat.getByRole('button', { name: 'Ask', exact: true }).click();
-  const title3 = work.getByLabel('Task 3 title');
-  for (let end = Date.now() + 30000; Date.now() < end && (await title3.inputValue().catch(() => '')) !== ask;) await new Promise((r) => setTimeout(r, 300));
-  assert.equal(await title3.inputValue(), ask, 'the agent rewrites the last task');
+  const title3 = work.locator('[data-task]').nth(2).locator('[data-field="prompt"]');
+  for (let end = Date.now() + 30000; Date.now() < end && (await title3.innerText().catch(() => '')) !== ask;) await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await title3.innerText(), ask, 'the agent rewrites the last task');
   await shot('chat');
   await work.getByTestId('work-chat-link').click();
 
   await step();
   assert.equal(await work.getByTestId('work-run').innerText(), 'Run 3 tasks · ≤ $3', 'Run names the tasks and the cap');
-  await assert.visible(work.getByTestId('work-cap').getByText(/Run approves these tasks under this cap\./), 'the cap in full, and that Run is the approval');
+  await work.getByRole('button', { name: 'About this test' }).hover();
+  await assert.visible(work.getByTestId('work-cap').getByText(/Run approves these tasks under this cap\./), 'the cap in full, one ⓘ away, and that Run is the approval');
   await shot('cap');
   await work.getByTestId('work-run').click();
 

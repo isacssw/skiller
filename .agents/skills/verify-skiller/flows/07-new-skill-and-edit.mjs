@@ -17,7 +17,7 @@ export const useCase = {
     'Open Settings: the folder for new skills is remembered.',
     'Open deslop, click Edit SKILL.md, add a line, and Save it.',
     'Click Undo on the toast.',
-    'On deslop\'s Skill tab, unfold History.',
+    'On deslop\'s Agents tab, unfold Details for History.',
   ],
   expected: [
     'The new skill is written once to ~/.skiller/sources/release-checklist and linked for your agents.',
@@ -102,8 +102,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await say('The toast stays a few seconds; every change also stays undoable from History.');
 
   await step();
-  await detail.getByRole('tab', { name: 'Skill' }).click();
-  await detail.locator('summary').filter({ hasText: /^History$/ }).click();
+  await detail.getByRole('tab', { name: 'Agents' }).click();
+  await detail.getByTestId('agents-details').locator('summary').click();
   await assert.visible(detail.getByTestId('history-entry').filter({ hasText: /Save deslop/ }).first(), 'History lists the save');
   await assert.visible(detail.getByTestId('history-entry').filter({ hasText: /Undo: Save deslop/ }), 'and the undo');
   await shot('history');

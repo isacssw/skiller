@@ -202,11 +202,12 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
           ) : null}
           <Eyebrow className="mb-0.5 flex items-center gap-2">
             <span>The agent's edit{view.runId && !runThere ? ' · from a run' : ''}</span>
-            {view.status === 'applied' ? <StateMark state="applied" /> : view.status === 'ready' ? <StateMark state="proposed">Proposed · not applied</StateMark> : null}
+            {view.status === 'applied' ? <StateMark state="applied" /> : view.status === 'ready' ? <StateMark state="proposed" /> : null}
           </Eyebrow>
           {folded ? null : <p className="text-bone">{view.goal}</p>}
         </div>
-        {view.status !== 'applied' ? <Button size="sm" tone="ghost" onClick={reject}>Discard</Button> : <Button size="sm" tone="ghost" onClick={onGone}>Close</Button>}
+        {/* Ready, the review's Reject discards it: one way out, one click away. */}
+        {view.status === 'applied' ? <Button size="sm" tone="ghost" onClick={onGone}>Close</Button> : !canApprove(view) || working ? <Button size="sm" tone="ghost" onClick={reject}>Discard</Button> : null}
       </div>
       {working ? <LiveTurn agent={a} /> : null}
       {undoId ? null : <div className={tone} data-testid="proposal-line" role={view.status === 'failed' ? 'alert' : undefined}>
@@ -230,7 +231,7 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
         <ul className="space-y-0.5 text-fog" aria-label="Files it changes">
           {view.files.map((f) => {
             const n = f.binary ? null : diffCount(diffLines(f.before ?? '', f.after ?? ''));
-            return <li key={f.path}><span className="text-bone">{f.path}</span> · {f.change}{n ? <span className="text-grave"> · +{n.added} −{n.removed}</span> : null}</li>;
+            return <li key={f.path} title={f.change}><span className="text-bone">{f.path}</span>{n ? <span className="tabular-nums"> <span className="text-up">+{n.added}</span> <span className="text-blood-hot">−{n.removed}</span></span> : ` · ${f.change}`}</li>;
           })}
         </ul>
       ) : null}

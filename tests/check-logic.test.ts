@@ -2,7 +2,7 @@
 // Skills list's Used and Check cells, and the strip's counts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerMeta, canImprove, capLine, checkCell, compareSetup, hasScore, headline, delta, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText } from '../app/renderer/ui/check.logic.ts';
+import { answerMeta, canImprove, capLine, checkCell, compareSetup, groupScore, hasScore, headline, delta, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText } from '../app/renderer/ui/check.logic.ts';
 import type { CheckResultView, UsageView } from '../src/engine/types.ts';
 
 const result = (state: CheckResultView['state'], should: boolean, right: boolean | null): Pick<CheckResultView, 'state' | 'right' | 'should'> => ({ state, should, right });
@@ -17,6 +17,9 @@ test('Run says its cap first; the score reads right of total, and before → aft
   assert.equal(delta(null, { right: 5 }), null, 'one run: nothing to compare');
   assert.equal(splitLine({ fires: { right: 1, of: 3 }, quiet: { right: 3, of: 3 }, errors: 0 }), "Used it 1 of 3 times it should · left it alone 3 of 3 times it shouldn't");
   assert.equal(splitLine({ fires: { right: 2, of: 2 }, quiet: { right: 0, of: 0 }, errors: 0 }), 'Used it 2 of 2 times it should', 'no half with no prompts');
+  assert.deepEqual(groupScore({ fires: { right: 1, of: 3 }, quiet: { right: 3, of: 3 } }, true), { right: 1, of: 3 }, 'each list heads with its own count');
+  assert.deepEqual(groupScore({ fires: { right: 1, of: 3 }, quiet: { right: 3, of: 3 } }, false), { right: 3, of: 3 });
+  assert.equal(groupScore({ fires: { right: 2, of: 2 }, quiet: { right: 0, of: 0 } }, false), null, 'a half with no prompts has no count');
   assert.equal(splitLine({ fires: { right: 1, of: 3 }, quiet: { right: 2, of: 3 }, errors: 1 }), "Used it 1 of 3 times it should · left it alone 2 of 3 times it shouldn't · 1 got no answer", 'an error is said, never a pass');
 });
 

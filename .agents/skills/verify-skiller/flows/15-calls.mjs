@@ -10,7 +10,7 @@ export const useCase = {
   steps: [
     'On Skills, open bald-mode: the drawer opens on its Skill tab.',
     'Read the Calls line: the installed skills it calls first, then the ones not installed, marked (missing).',
-    'Unfold History under it.',
+    'Unfold History in Agents › Details.',
     'Open architect: it calls nothing, so it has no Calls line, and it says which skill calls it.',
   ],
   expected: [
@@ -51,8 +51,9 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await shot('calls');
 
   await step();
-  await detail.locator('summary').filter({ hasText: /^History$/ }).click();
-  await assert.visible(detail.getByTestId('history-empty'), 'History is folded under it: no changes yet');
+  await detail.getByRole('tab', { name: 'Agents' }).click();
+  await detail.getByTestId('agents-details').locator('summary').click();
+  await assert.visible(detail.getByTestId('history-empty'), 'History is in Agents › Details: no changes yet');
 
   await step();
   await row('architect').click();
