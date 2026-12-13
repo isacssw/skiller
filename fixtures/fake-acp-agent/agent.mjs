@@ -72,9 +72,28 @@ const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 function turnOf(session) {
   const update = (u) => notify('session/update', { sessionId: session.id, update: u });
   const cancelled = () => session.cancelled;
+  // With --delay-ms the prose of a reply streams a few words at a time, as a real agent's does, so a chat can be
+  // watched filling in; a fenced block after it arrives whole. Each turn waits for its words before a tool or its end.
+  let words = Promise.resolve();
+  const chunk = (text) => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
+  const say = (text) => {
+    if (!delayMs) { chunk(text); return; }
+    const fence = text.indexOf('```');
+    const prose = fence < 0 ? text : text.slice(0, fence);
+    const rest = fence < 0 ? '' : text.slice(fence);
+    const parts = prose.match(/\S+\s*|\s+/g) ?? [];
+    const pieces = [];
+    for (let i = 0; i < parts.length; i += 3) pieces.push(parts.slice(i, i + 3).join(''));
+    if (rest) pieces.push(rest);
+    // Never more than about half a second per reply, so the scripted runs keep their pace.
+    const gap = Math.min(40, Math.floor(500 / Math.max(1, pieces.length)));
+    words = words.then(async () => { for (const p of pieces) { chunk(p); await sleep(gap); } });
+  };
   return {
     cancelled,
-    say: (text) => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }),
+    say,
+    /** Waits until every word said so far is sent. */
+    said: () => words,
     /** Adds to the session's cost and reports the total so far, as ACP's usage_update does. */
     charge: (usd) => {
       session.cost += usd;
@@ -82,6 +101,7 @@ function turnOf(session) {
     },
     /** Runs `work` as one tool call: reported as started, then completed (its text) or failed (the error). */
     tool: async (title, kind, work, input) => {
+      await words;
       if (session.cancelled) throw new Cancelled();
       if (delayMs) await sleep(delayMs);
       if (session.cancelled) throw new Cancelled();
@@ -479,6 +499,7 @@ async function prompt(params) {
     if (error instanceof Cancelled) return { stopReason: 'cancelled' };
     throw error;
   }
+  await t.said();
   return { stopReason: session.cancelled ? 'cancelled' : 'end_turn' };
 }
 

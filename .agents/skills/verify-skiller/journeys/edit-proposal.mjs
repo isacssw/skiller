@@ -31,7 +31,7 @@ export default async ({ page, assert, shot, run }) => {
 
   const panel = detail.getByTestId('edit-proposal');
   await assert.visible(panel.getByTestId('proposal-clock'), 'while the agent works: a clock');
-  assert.ok(/^.+ is working · \d+:\d\d$/.test(await panel.getByTestId('proposal-clock').innerText()), 'one line: who is working, and for how long', await panel.getByTestId('proposal-clock').innerText());
+  assert.ok(/^Working for (\d+s|\d+m \d\ds)$/.test(await panel.getByTestId('proposal-clock').innerText()), 'one line: working, and for how long', await panel.getByTestId('proposal-clock').innerText());
   await assert.visible(panel.getByTestId('proposal-working').locator('[data-working]'), 'said the way every agent at work is (Working)');
   // The drawer eases to its new width (180 ms): read it once it has settled.
   const width = async () => {

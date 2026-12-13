@@ -125,3 +125,125 @@ details[open] > .disclose::before { transform: rotate(90deg); }
     scroll-behavior: auto !important;
   }
 }
+
+/* Chat: the kit in ui/chat/ shared by every agent conversation (the work test's chat, Fix it, transcripts). One
+   column of at most 68ch: your messages as an ink bubble on the right, the agent's replies as plain Markdown, its
+   tools as one-line mono rows that fold per turn, a composer pinned under the log. */
+/* In the components layer, so a surface's utilities (a column's width, a log's height) win over these. */
+@layer components {
+.chat { display: flex; min-height: 0; flex-direction: column; }
+.chat-viewport { position: relative; display: flex; min-height: 0; flex: 1; flex-direction: column; }
+.chat-scroll { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.chat-scroll:focus-visible { outline-offset: -2px; }
+.chat-col { margin-inline: auto; max-width: 68ch; padding: 12px 4px 8px; }
+.chat-row { font-size: 13px; line-height: 20px; color: var(--color-bone); }
+/* Spacing by row kind: a new turn breathes, the parts of one turn sit close. */
+.chat-row + .chat-row { margin-top: 8px; }
+.chat-row + .chat-row[data-kind="you"] { margin-top: 20px; }
+.chat-row[data-kind="you"] { display: flex; justify-content: flex-end; }
+.chat-you {
+  max-width: 80%; border-radius: 12px; border-bottom-right-radius: 4px; background: var(--color-ink); border: 1px solid var(--color-line);
+  padding: 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--color-bone);
+}
+.chat-agent { overflow-wrap: anywhere; color: var(--color-bone); }
+.chat-md > * + * { margin-top: 8px; }
+/* Streaming: each new block fades in once; a reply opened later doesn't replay it. */
+@media (prefers-reduced-motion: no-preference) {
+  .chat-agent[data-streaming] .chat-md > * { transition: opacity 300ms var(--ease-out); @starting-style { opacity: 0; } }
+}
+.chat-meta { font-size: 12px; line-height: 16px; color: var(--color-grave); }
+
+/* Tool rows: a 24 px icon slot, the title on one line in mono, a blood ✗ when it failed. */
+.chat-tools { display: flex; flex-direction: column; gap: 2px; }
+.chat-tool { display: flex; min-height: 24px; align-items: flex-start; gap: 6px; font-family: var(--font-mono); font-size: 12px; line-height: 18px; color: var(--color-fog); }
+.chat-tool-icon { display: grid; height: 22px; width: 24px; flex: none; place-items: center; color: var(--color-grave); opacity: .8; }
+.chat-tool-title { display: block; overflow: hidden; padding-top: 2px; text-overflow: ellipsis; white-space: nowrap; }
+.chat-tool-prose { padding: 1px 0 2px; font-family: var(--font-sans); font-size: 13px; line-height: 20px; }
+.chat-tool-x { flex: none; padding-top: 2px; color: var(--color-blood-hot); font-family: var(--font-sans); }
+.chat-tool[data-tone="quiet"], .chat-tool[data-tone="quiet"] .chat-tool-icon { color: var(--color-grave); }
+.chat-tool[data-tone="bone"], .chat-tool[data-tone="bone"] .chat-tool-icon { color: var(--color-bone); }
+.chat-tool[data-tone="blood"], .chat-tool[data-tone="blood"] .chat-tool-icon { color: var(--color-blood-hot); }
+.chat-gutter { width: 3.5ch; flex: none; padding-top: 2px; text-align: right; color: var(--color-grave); font-variant-numeric: tabular-nums; }
+/* The tool the agent is in now: a band of spirit light passes along its title, in steps so it costs little. */
+@keyframes skiller-shine { from { background-position: 150% 0, 0 0; } to { background-position: -50% 0, 0 0; } }
+.chat-shine {
+  color: transparent; -webkit-text-fill-color: transparent;
+  background-image: linear-gradient(90deg, transparent, var(--color-spirit), transparent), linear-gradient(var(--color-fog), var(--color-fog));
+  background-size: 4.5rem 100%, 100% 100%; background-repeat: no-repeat; -webkit-background-clip: text; background-clip: text;
+  animation: skiller-shine 2.2s steps(30) infinite;
+}
+@media (prefers-reduced-motion: reduce) { .chat-shine { color: var(--color-fog); -webkit-text-fill-color: currentColor; background: none; } }
+/* A finished turn: one quiet row that opens to its tools. */
+.chat-fold-button { display: inline-flex; min-height: 24px; align-items: center; gap: 6px; border-radius: 6px; padding: 0 6px 0 6px; margin-left: -6px; font-size: 12px; color: var(--color-grave); }
+.chat-fold-button:hover { color: var(--color-bone); }
+.chat-chevron { transition: transform 160ms var(--ease-out); }
+.chat-fold-button[aria-expanded="true"] .chat-chevron { transform: rotate(90deg); }
+.chat-fold-list { max-height: min(18rem, 50dvh); overflow-y: auto; padding: 4px 0 2px 12px; }
+
+/* Working: the spirit line with its clock, Stop beside it. */
+.chat-working { display: flex; min-height: 28px; align-items: center; gap: 12px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.chat-stop {
+  display: inline-flex; height: 24px; align-items: center; gap: 6px; border-radius: 999px; border: 1px solid var(--color-line-strong);
+  padding: 0 10px 0 8px; font-size: 12px; color: var(--color-fog);
+}
+.chat-stop:hover:not(:disabled) { color: var(--color-bone); background: var(--color-ink); }
+.chat-stop:disabled { opacity: .5; }
+
+/* Jump to latest: a pill above the composer, the one shadow in the chat. */
+.chat-jump {
+  position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); height: 28px; border-radius: 999px; padding: 0 12px;
+  border: 1px solid var(--color-line-strong); background: var(--color-ink-hot); font-size: 12px; color: var(--color-bone);
+  box-shadow: 0 6px 20px #00000080; animation: skiller-rise 160ms var(--ease-out) both; white-space: nowrap;
+}
+.chat-jump:active:not(:disabled) { transform: translateX(-50%) scale(.98); }
+
+/* The composer: a rounded well, the textarea growing from one line to six, a round send arrow inside. */
+.chat-composer { padding-top: 8px; }
+.chat-well {
+  display: flex; align-items: flex-end; gap: 8px; border-radius: 12px; border: 1px solid var(--color-line-strong); background: var(--color-void);
+  padding: 6px 6px 6px 12px; transition: border-color 120ms;
+  box-shadow: inset 0 1px 0 #ffffff0a;
+}
+.chat-well:focus-within { border-color: var(--color-fog); }
+.chat-input {
+  min-height: 20px; max-height: calc(6 * 20px); flex: 1; resize: none; field-sizing: content; overflow-y: auto; align-self: center;
+  background: transparent; font-size: 13px; line-height: 20px; color: var(--color-bone); outline: none;
+}
+.chat-input:focus-visible { outline: none; }
+.chat-input::placeholder { color: var(--color-grave); }
+.chat-send {
+  display: grid; height: 28px; width: 28px; flex: none; place-items: center; border-radius: 999px; background: var(--color-bone); color: var(--color-void);
+}
+.chat-send:hover:not(:disabled) { background: #fff; }
+.chat-send:disabled { background: var(--color-ink-hot); color: var(--color-grave); }
+.chat-hint { display: flex; min-height: 24px; align-items: center; gap: 8px; padding: 2px 4px 0; font-size: 12px; color: var(--color-grave); white-space: nowrap; }
+
+/* A question the agent waits on. */
+.chat-waiting { margin-top: 12px; display: flex; flex-direction: column; gap: 12px; border-radius: 12px; border: 1px solid var(--color-line-strong); background: var(--color-ink); padding: 12px; }
+.chat-answer { width: 100%; height: 32px; border-radius: 8px; border: 1px solid var(--color-line-strong); background: var(--color-void); padding: 0 10px; font-size: 13px; color: var(--color-bone); outline: none; }
+.chat-answer:focus { border-color: var(--color-fog); }
+
+/* Code in Markdown: mono 12/18 on the canvas, its language named, Copy on hover or focus. */
+.md-code { position: relative; border-radius: 8px; border: 1px solid var(--color-line); background: var(--color-void); }
+.md-code pre { overflow-x: auto; padding: 8px 12px; font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre; color: var(--color-bone); }
+.md-code-lang { display: block; padding: 6px 12px 0; font-family: var(--font-mono); font-size: 11px; line-height: 16px; color: var(--color-grave); }
+.md-copy {
+  position: absolute; top: 4px; right: 4px; height: 24px; border-radius: 6px; border: 1px solid var(--color-line-strong); background: var(--color-ink);
+  padding: 0 8px; font-size: 11px; color: var(--color-fog); opacity: 0;
+}
+.md-code:hover .md-copy, .md-copy:focus-visible, .md-copy[data-copied] { opacity: 1; }
+.md-copy:hover { color: var(--color-bone); }
+.md-inline-code { border-radius: 4px; background: var(--color-ink-hot); padding: .1em .35em; font-family: var(--font-mono); font-size: .88em; color: var(--color-bone); }
+
+/* Diffs: a line-number gutter, tinted added and removed lines, Copy on hover. */
+.diff-box { position: relative; }
+.diff-line { display: flex; min-height: 18px; }
+.diff-num { width: 4ch; flex: none; padding-right: 1ch; text-align: right; color: var(--color-grave); opacity: .7; user-select: none; font-variant-numeric: tabular-nums; }
+.diff-sign { width: 2ch; flex: none; user-select: none; }
+.diff-text { min-width: 0; flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-line[data-kind="add"] { background: color-mix(in srgb, var(--color-up) 10%, transparent); color: var(--color-bone); }
+.diff-line[data-kind="add"] .diff-sign { color: var(--color-up); }
+.diff-line[data-kind="del"] { background: color-mix(in srgb, var(--color-blood) 12%, transparent); color: var(--color-blood-hot); }
+.diff-line[data-kind="same"] { color: var(--color-grave); }
+.diff-box:hover .md-copy, .diff-box .md-copy:focus-visible, .diff-box .md-copy[data-copied] { opacity: 1; }
+}
