@@ -11,7 +11,9 @@ import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.log
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
 import { agentsCell, blurb, loadedBy, quietColumns, failedTargets, drawerWide, skillCalls, skillChecks } from '../app/renderer/screens/skills/skills.logic.ts';
 import { addPicks, defaultTicks, isSkillName } from '../app/renderer/shell/add.logic.ts';
-import { JUMP_MAX, jumpItems, rankJump } from '../app/renderer/shell/quickjump.logic.ts';
+import { JUMP_MAX, jumpGroups, jumpItems, jumpMatch, rankJump } from '../app/renderer/shell/quickjump.logic.ts';
+import { placeForKey } from '../app/renderer/shell/nav.logic.ts';
+import { elapsedWords } from '../app/renderer/ui/working.logic.ts';
 import { updateRow } from '../app/renderer/shell/update.logic.ts';
 import { connectProblem, teamTile } from '../app/renderer/shell/team.logic.ts';
 import { missingWords } from '../app/renderer/screens/settings/settings.logic.ts';
@@ -51,6 +53,33 @@ test('the drift diff keeps shared lines and marks what each copy adds or drops',
   assert.deepEqual(diffLines('a\nb\nc', 'a\nc\nd'), [
     { kind: 'same', text: 'a' }, { kind: 'del', text: 'b' }, { kind: 'same', text: 'c' }, { kind: 'add', text: 'd' },
   ]);
+});
+
+test('⌘K: the letters you typed are marked where the ranking found them, and results group places before skills', () => {
+  assert.deepEqual(jumpMatch('tdd-helper', 'tdd'), [0, 3]);
+  assert.deepEqual(jumpMatch('make-tdd', 'tdd'), [5, 8]);
+  assert.deepEqual(jumpMatch('architect', 'chi'), [2, 5]);
+  assert.equal(jumpMatch('architect', ''), null);
+  assert.equal(jumpMatch('architect', 'zz'), null);
+  const items = jumpItems(undefined).concat([{ id: 'skill:settle', kind: 'skill', label: 'settle', detail: 'Skill', target: { screen: 'skills' } }]);
+  const groups = jumpGroups(rankJump(items, 'sett'));
+  assert.deepEqual(groups.map((g) => [g.title, g.items.map((x) => [x.item.label, x.index])]), [['Go to', [['Settings', 0]]], ['Skills', [['settle', 1]]]]);
+});
+
+test('⌘1, ⌘2, ⌘, open the places; ⌘3 the Inbox only with a team', () => {
+  assert.equal(placeForKey('1', false), 'skills');
+  assert.equal(placeForKey('2', false), 'evals');
+  assert.equal(placeForKey(',', false), 'settings');
+  assert.equal(placeForKey('3', false), undefined);
+  assert.equal(placeForKey('3', true), 'inbox');
+  assert.equal(placeForKey('k', true), undefined);
+});
+
+test('the Working line says how long only past 3 s: 12s, 1m 05s, 1h 02m', () => {
+  assert.equal(elapsedWords(2999), null);
+  assert.equal(elapsedWords(12_400), '12s');
+  assert.equal(elapsedWords(65_000), '1m 05s');
+  assert.equal(elapsedWords(3_720_000), '1h 02m');
 });
 
 test('⌘K: screens with no query; then exact, prefix, word start, anywhere; capped', () => {

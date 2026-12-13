@@ -49,12 +49,12 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 }
 
 /* Overlays fade in; nothing moves for people who asked for less motion. */
-@keyframes skiller-pop { from { opacity: 0; transform: scale(0.98); } }
+@keyframes skiller-pop { from { opacity: 0; transform: translateY(4px) scale(0.97); } }
 @keyframes skiller-fade { from { opacity: 0; } }
 @keyframes skiller-rise { from { opacity: 0; transform: translateY(6px); } }
-[role="dialog"][aria-modal="true"] { animation: skiller-pop 140ms ease-out; }
-[data-scrim] { animation: skiller-fade 140ms ease-out; }
-[role="status"][aria-label="Toast"], [data-testid="update-notice"] { animation: skiller-rise 160ms ease-out; }
+[role="dialog"][aria-modal="true"] { animation: skiller-pop 140ms cubic-bezier(.2,.7,.2,1); }
+[data-scrim] { animation: skiller-fade 140ms cubic-bezier(.2,.7,.2,1); }
+[role="status"][aria-label="Toast"], [data-testid="update-notice"] { animation: skiller-rise 160ms cubic-bezier(.2,.7,.2,1); }
 /* Motion: fast and calm, 120–200 ms on one ease-out curve (docs/design/style.md, Motion). */
 :root { --ease-out: cubic-bezier(.2,.7,.2,1); }
 @keyframes skiller-slide { from { opacity: 0; transform: translateX(8px); } }
@@ -74,7 +74,24 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 .fold[data-open] { grid-template-rows: 1fr; }
 .fold > * { min-height: 0; overflow: hidden; }
 /* A button gives under the finger. */
-@layer base { button:not(:disabled):active { transform: scale(.98); } button { transition-property: color, background-color, border-color, transform, opacity; transition-duration: 120ms; } }
+@layer base { button:not(:disabled):active { transform: scale(.98); } button { transition-property: color, background-color, border-color, box-shadow, transform, opacity; transition-duration: 120ms; transition-timing-function: var(--ease-out); } }
+@layer components {
+/* A machined edge on a raised control: one light line along its top (ui/Button.tsx). The bone primary gets a brighter
+   one and a faint shade along its foot, so it reads as a pressed blade, not a flat sticker. */
+.edge-raised { box-shadow: inset 0 1px 0 #ffffff0d; }
+.edge-bone { box-shadow: inset 0 1px 0 #ffffff, inset 0 -1px 0 #00000026, 0 1px 2px #00000066; }
+.edge-raised:active, .edge-bone:active { box-shadow: none; }
+/* A key hint inside a control or a tooltip line: ⌘K, ⌘↵. */
+.keycap { font-family: var(--font-sans); font-size: 11px; line-height: 16px; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+/* A tab's underline and a segmented pill move to the choice instead of jumping (ui/Tabs.tsx, ui/Segmented.tsx). The
+   first placement doesn't animate (data-still). */
+.slider { position: absolute; pointer-events: none; transition: transform 160ms var(--ease-out), width 160ms var(--ease-out); }
+.slider[data-still] { transition: none; }
+/* A dialog's scrim: dims and softly blurs the app behind it. */
+.scrim { background: #000000b3; backdrop-filter: blur(2px); }
+/* A command palette row's matched letters (shell/QuickJump.tsx). */
+.match { color: var(--color-bone); text-decoration: underline; text-decoration-color: var(--color-line-strong); text-underline-offset: 3px; }
+}
 /* First-launch tour */
 @keyframes skiller-breathe { 50% { opacity: .3; } }
 .tour-rise { animation: skiller-rise 320ms cubic-bezier(.2,.7,.2,1) both; }

@@ -16,11 +16,11 @@ export function AddSheet({ home, onApplied, onClose, onDone }: {
   const [tab, setTab] = useState<Tab>('github');
   return (
     <Dialog label="Add skill" onClose={onClose} wide>
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Add skill</h2>
+      <div className="mb-5 flex items-center justify-between gap-4">
+        <h2 className="text-[17px] leading-6 font-semibold tracking-tight">Add skill</h2>
         <span className="flex items-center gap-2">
           <Segmented label="How to add" value={tab} onChange={setTab} options={[{ value: 'github', label: 'From GitHub' }, { value: 'new', label: 'New skill' }]} />
-          <button type="button" onClick={onClose} aria-label="Close" className="no-drag rounded-md p-1.5 text-grave hover:bg-ink hover:text-bone"><Icon name="close" /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className="no-drag grid size-8 place-items-center rounded-lg text-grave transition-colors hover:bg-ink hover:text-bone"><Icon name="close" /></button>
         </span>
       </div>
       {tab === 'github'
@@ -127,7 +127,7 @@ function FromGitHub({ home, onApplied, onClose, onDone }: { home: string; onAppl
               {fetched.skills.map((s) => {
                 const pick = picks[s.name] ?? { on: false, as: '' };
                 return (
-                  <li key={s.name} className="py-2" data-testid="found-skill" data-name={s.name}>
+                  <li key={s.name} className="py-2.5" data-testid="found-skill" data-name={s.name}>
                     <div className="flex items-center gap-3">
                       <label className={cx('flex items-center gap-2', s.problem ? 'opacity-50' : 'cursor-pointer')}>
                         <input type="checkbox" className="size-4 accent-bone" disabled={s.problem !== null} checked={pick.on} aria-label={`Install ${s.name}`}

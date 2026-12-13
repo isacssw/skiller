@@ -6,8 +6,8 @@ export function Toggle({ on, onChange, disabled, title, children, testid }: { on
   return (
     <button type="button" role="switch" aria-checked={on} disabled={disabled} title={title} onClick={() => onChange(!on)} data-testid={testid}
       className="no-drag group flex min-h-8 items-center gap-2.5 rounded-lg text-left text-sm disabled:cursor-default disabled:opacity-40">
-      <span aria-hidden className={cx('relative h-[18px] w-8 shrink-0 rounded-full border transition-colors', on ? 'border-bone bg-bone' : 'border-line-strong bg-void group-hover:border-fog')}>
-        <span className={cx('absolute top-[2px] size-3 rounded-full transition-[left]', on ? 'left-[16px] bg-void' : 'left-[2px] bg-grave')} />
+      <span aria-hidden className={cx('relative h-[18px] w-8 shrink-0 rounded-full border transition-colors duration-150', on ? 'border-bone bg-bone' : 'border-line-strong bg-void group-hover:border-fog')}>
+        <span className={cx('absolute top-[2px] size-3 rounded-full transition-[left,background-color] duration-150 ease-(--ease-out)', on ? 'left-[16px] bg-void' : 'left-[2px] bg-grave')} />
       </span>
       <span className="min-w-0">{children}</span>
     </button>

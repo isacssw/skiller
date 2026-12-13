@@ -42,3 +42,12 @@ export function rescanTip(folders: { path: string; exists: boolean; kind: string
   const list = [...new Set(folders.filter((f) => f.exists && f.kind !== 'catalog').map((f) => tilde(f.path)))];
   return ['Read your skills again from:', ...list].join('\n');
 }
+
+/** The key that opens each place with ⌘ (Ctrl on Linux): the order of the sidebar, and ⌘, for Settings as on a Mac. */
+export const PLACE_KEY: Record<Screen, string> = { skills: '1', evals: '2', inbox: '3', settings: ',' };
+
+/** The place a ⌘-key opens, if any; Inbox only with a team. */
+export function placeForKey(key: string, paired: boolean): Screen | undefined {
+  const hit = SCREENS.map((s) => s.id).concat('inbox').find((s) => PLACE_KEY[s] === key);
+  return hit === 'inbox' && !paired ? undefined : hit;
+}

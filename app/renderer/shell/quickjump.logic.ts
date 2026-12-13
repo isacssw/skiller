@@ -38,3 +38,32 @@ export function rankJump(items: JumpItem[], query: string): JumpItem[] {
     .slice(0, JUMP_MAX)
     .map((x) => x.item);
 }
+
+/** The letters of `label` that `query` matched, as rankJump found them: [start, end), or null for none. */
+export function jumpMatch(label: string, query: string): [number, number] | null {
+  const q = query.trim().toLowerCase();
+  if (!q) return null;
+  const l = label.toLowerCase();
+  if (l.startsWith(q)) return [0, q.length];
+  let at = 0;
+  for (const word of l.split(/([-_\s])/)) {
+    if (!/^[-_\s]$/.test(word) && word.startsWith(q)) return [at, at + q.length];
+    at += word.length;
+  }
+  const i = l.indexOf(q);
+  return i < 0 ? null : [i, i + q.length];
+}
+
+export type JumpGroup = { title: string; items: { item: JumpItem; index: number }[] };
+
+/** Results in titled groups (places, then skills, in the order their best hit ranked), each item keeping its index. */
+export function jumpGroups(results: JumpItem[]): JumpGroup[] {
+  const title = (i: JumpItem) => (i.kind === 'skill' ? 'Skills' : 'Go to');
+  const groups: JumpGroup[] = [];
+  results.forEach((item, index) => {
+    const t = title(item);
+    const g = groups.find((x) => x.title === t) ?? (groups.push({ title: t, items: [] }), groups.at(-1));
+    g?.items.push({ item, index });
+  });
+  return groups;
+}

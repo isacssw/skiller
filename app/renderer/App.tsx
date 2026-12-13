@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScanResult } from '../../src/core/types.ts';
 import type { ActionView, OnboardingView, Overview, TeamView, ToolSkillKind } from '../../src/engine/types.ts';
 import { bridge } from './bridge.ts';
@@ -10,7 +10,7 @@ import { SkillsScreen } from './screens/skills/SkillsScreen.tsx';
 import { missingLinks } from './screens/skills/skills.logic.ts';
 import { AddSheet } from './shell/AddSheet.tsx';
 import { ConnectDialog } from './shell/ConnectDialog.tsx';
-import { VIEW_LABEL, type EvalOpen, type Screen, type SkillSelect, type SkillsFocus, type Target } from './shell/nav.logic.ts';
+import { VIEW_LABEL, placeForKey, type EvalOpen, type Screen, type SkillSelect, type SkillsFocus, type Target } from './shell/nav.logic.ts';
 import { QuickJump } from './shell/QuickJump.tsx';
 import { inboxBadge } from './shell/inbox.logic.ts';
 import { jumpItems } from './shell/quickjump.logic.ts';
@@ -109,6 +109,20 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  // ⌘1, ⌘2 (⌘3 Inbox with a team) and ⌘, open the places in the sidebar, as its tooltips say. Not over the tour or a
+  // dialog: a dialog owns the keys while it is open.
+  const toPlace = useRef<(s: Screen) => void>(undefined);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.defaultPrevented) return;
+      const place = placeForKey(e.key, paired);
+      if (!place || document.querySelector('[data-testid="tour"], [role="dialog"]')) return;
+      e.preventDefault();
+      toPlace.current?.(place);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [paired]);
 
   const go = (target: Target, fromSkill?: string) => {
     setBack(fromSkill);
@@ -151,6 +165,8 @@ export function App() {
     }
   };
 
+  toPlace.current = (s: Screen) => { setSettingsTab('general'); go({ screen: s }); };
+
   const endTour = (state: 'done' | 'skipped', exit: TourExit = { to: 'skills' }) => {
     setTour((t) => (t ? { ...t, state, show: false } : t));
     void bridge().api.setOnboarding({ state }).catch(() => {});
@@ -180,7 +196,7 @@ export function App() {
     <div className="flex h-full bg-void text-bone">
       <Sidebar
         screen={screen}
-        onScreen={(s) => { setSettingsTab('general'); go({ screen: s }); }}
+        onScreen={(s) => toPlace.current?.(s)}
         onTeamSettings={() => { setSettingsTab('team'); go({ screen: 'settings' }); }}
         team={team?.status ?? overview?.team}
         onConnect={() => setConnecting(true)}

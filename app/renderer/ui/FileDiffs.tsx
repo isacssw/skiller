@@ -54,11 +54,11 @@ function Line({ line: l, wrap }: { line: DiffLine; wrap?: boolean }) {
 function Folded({ lines }: { lines: DiffLine[] }) {
   const [open, setOpen] = useState<Set<number>>(new Set());
   return (
-    <div className="selectable rounded-xl border border-line bg-void py-2 font-mono text-[12px] leading-5" data-testid="diff-folded">
+    <div className="selectable overflow-hidden rounded-xl border border-line bg-void py-2 font-mono text-[12px] leading-5" data-testid="diff-folded">
       {diffParts(lines).map((p, i) => (p.kind === 'shown' || open.has(i) ? (
         <div key={i} className="px-3">{p.lines.map((l, j) => <Line key={j} line={l} wrap />)}</div>
       ) : (
-        <button key={i} type="button" onClick={() => setOpen(new Set(open).add(i))} className="no-drag my-1 block w-full border-y border-line bg-panel px-3 py-1 text-left font-sans text-xs text-grave hover:text-bone" data-testid="diff-fold">
+        <button key={i} type="button" onClick={() => setOpen(new Set(open).add(i))} className="no-drag my-1 block w-full border-y border-line bg-panel px-3 py-1 first:-mt-2 first:border-t-0 last:-mb-2 last:border-b-0 text-left font-sans text-xs text-grave hover:text-bone" data-testid="diff-fold">
           {p.lines.length} unchanged lines
         </button>
       )))}
