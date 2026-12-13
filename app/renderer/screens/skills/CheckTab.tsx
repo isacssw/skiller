@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ActionView, CheckCompareView, CheckPick, CheckPrompt, CheckResultView, CheckView, EditProposalView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, cx, errorText, InfoTip, Input, LiveDot, ProposalPanel, ProposeDialog, Skeleton, Toggle, ToolRow, Working, timeline } from '../../ui/index.ts';
-import { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, compareSetup, delta, headline, outcome, pickWord, progress, runMeta, score, splitLine } from '../../ui/index.ts';
+import { Button, cx, errorText, InfoTip, Input, LiveDot, Popover, ProposalPanel, ProposeDialog, Skeleton, Toggle, ToolRow, Working, timeline } from '../../ui/index.ts';
+import { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, compareSetup, delta, groupScore, headline, outcome, pickWord, progress, runMeta, score } from '../../ui/index.ts';
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave' } as const;
 
@@ -125,7 +125,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
       </div>
 
       {view.last && !running ? (
-        // The score is the hero: the number first and large, then the split in a sentence, then when and what it cost.
+        // The score is the hero: the number, its change and Fix it. Each half's count heads its list below; the agent, setup and cost are on hover.
         <div key={view.last.id} className="rise-in rounded-xl border border-line bg-void/40 px-4 py-4" data-testid="check-result" title={runMeta(view.last)}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="flex items-baseline gap-x-2.5">
@@ -138,8 +138,6 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
             ) : null}
             {canFix && !drafting ? <Button className="ml-auto" tone={editing ? 'handle' : 'primary'} disabled={busy} onClick={() => setFix({})} data-testid="check-improve">Fix it</Button> : null}
           </div>
-          <p className="mt-3 text-[13px] leading-5 text-fog" data-testid="check-split">{splitLine(view.last)}.</p>
-          <p className="mt-1 text-xs text-grave tabular-nums">{runMeta(view.last)}</p>
           {view.agentChanged ? <p className="mt-2 text-xs text-fog" data-testid="check-agent-changed">New agent or setup: a fresh baseline.</p> : null}
           {view.edited ? <p className="mt-2 border-l-4 border-blood pl-2 text-xs text-bone" data-testid="check-edited">Edited since. Re-check.</p> : null}
           {view.promptsChanged && !view.edited ? <p className="mt-2 text-xs text-fog" data-testid="check-prompts-changed">Prompts changed since this score.</p> : null}
@@ -153,16 +151,16 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
         </div>
       ) : null}
 
-      {view.latest?.status === 'cancelled' && !running ? <p className="text-xs text-fog" data-testid="check-cancelled">{view.last ? 'The last run was cancelled; the score is from the one before.' : 'The last run was cancelled.'}</p> : null}
+      {view.latest?.status === 'cancelled' && !running ? <p className="text-xs text-fog" data-testid="check-cancelled">{view.last ? 'Last run cancelled · score from the one before' : 'Last run cancelled'}</p> : null}
 
       {none && !drafting ? (
         <div className="space-y-3" data-testid="check-empty">
-          <p className="text-sm text-fog" data-testid="check-intro">Test {name}: your agent gets three requests it's for and three it isn't. About a minute.</p>
           {view.drafting?.status === 'failed' ? <p role="alert" className="text-xs font-medium text-blood-hot" data-testid="check-draft-error">{view.drafting.error}</p> : null}
           {view.draftBlocked ?? view.blocked ? <Blocked text={view.draftBlocked ?? view.blocked ?? ''} onAgentSettings={onAgentSettings} /> : null}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <Button tone={runTone} disabled={busy || view.draftBlocked !== null || view.blocked !== null} onClick={test} title={capLine(view.limits)} data-testid="check-run">Test it · {cap}</Button>
-            <Button tone="ghost" disabled={busy} onClick={() => setEditing(blankPrompts())}>Write my own</Button>
+            {view.draftBlocked ? <Button tone="ghost" disabled={busy} onClick={() => setEditing(blankPrompts())}>Write my own</Button> : null}
+            <span className="self-center text-xs text-grave tabular-nums" data-testid="check-intro">6 requests · ~1 min</span>
           </div>
         </div>
       ) : null}
@@ -213,9 +211,10 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
           {[true, false].map((should) => {
             const list = view.prompts.filter((p) => p.should === should);
             if (list.length === 0) return null;
+            const count = shown && !running ? groupScore(shown, should) : null;
             return (
               <div key={String(should)}>
-                <div className="mb-1.5 text-xs font-medium text-grave">{should ? PROMPT_KIND.should : PROMPT_KIND.shouldNot}</div>
+                <div className="mb-1.5 flex items-baseline gap-2 text-xs font-medium text-grave" data-testid="check-group">{should ? PROMPT_KIND.should : PROMPT_KIND.shouldNot}{count ? <span className={cx('tabular-nums', count.right < count.of ? 'text-blood-hot' : 'text-fog')} data-testid="check-group-score">{count.right}/{count.of}</span> : null}</div>
                 <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line" aria-label={should ? 'Should load it' : 'Shouldn\'t load it'}>
                   {list.map((p) => {
                     const r = resultOf(p);
@@ -234,7 +233,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
                             <Mark outcome={o} running={r?.state === 'running'} />
                             <span className="selectable min-w-0 flex-1 text-bone">“{p.text}”</span>
                             {mark ? <span className={cx('shrink-0 text-xs leading-5 font-medium', TONE[mark.tone])} data-testid="prompt-pick">{mark.word} ·</span> : null}
-                            {o ? <span key={o.word} className={cx('rise-in shrink-0 text-xs leading-5 font-medium', TONE[o.tone])} data-testid="prompt-outcome">{o.word}</span> : null}
+                            {o && o.tone !== 'right' ? <span key={o.word} className={cx('rise-in shrink-0 text-xs leading-5 font-medium', TONE[o.tone])} data-testid="prompt-outcome">{o.word}</span> : null}
                           </button>
                         </div>
                         {expanded ? (
@@ -269,24 +268,35 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
             {!view.last ? (
               <Button tone={runTone} disabled={busy || view.blocked !== null} onClick={test} title={capLine(view.limits)} data-testid="check-run">Test it · {cap}</Button>
             ) : (
-              <>
-                <Button tone={(view.edited || view.promptsChanged) && !canFix ? runTone : 'handle'} disabled={busy || view.blocked !== null} onClick={test} title={capLine(view.limits)} data-testid="check-rerun">Re-check</Button>
-              </>
+              <Button tone={(view.edited || view.promptsChanged) && !canFix ? runTone : 'handle'} disabled={busy || view.blocked !== null} onClick={test} title={capLine(view.limits)} data-testid="check-rerun">Re-check</Button>
             )}
-            <Button tone="ghost" disabled={busy} onClick={() => setEditing(view.prompts)}>Edit</Button>
-            {/* After a score, six new prompts beside these: a re-check then tests more than the examples an edit came from. */}
-            {view.last && view.prompts.length <= 6 ? <Button tone="ghost" disabled={busy || view.draftBlocked !== null} onClick={() => act(api.draftCheck(name, { fresh: true }))} title="Six new prompts beside these." data-testid="check-fresh">More prompts</Button> : null}
+            {/* The rarer moves sit behind one ⋯: edit the prompts, six more, and your other skills beside it. */}
+            <Popover label="Prompt options" summary={<><span aria-hidden>⋯</span><span className="sr-only">Prompt options</span></>} summaryClassName="h-8 w-9 justify-center rounded-lg border border-line text-fog hover:border-line-strong hover:text-bone" panelClassName="left-0 right-auto! w-60 space-y-1">
+              <MenuButton disabled={busy} onClick={() => setEditing(view.prompts)}>Edit prompts</MenuButton>
+              {/* After a score, six new prompts beside these: a re-check then tests more than the examples an edit came from. */}
+              {view.last && view.prompts.length <= 6 ? <MenuButton disabled={busy || view.draftBlocked !== null} onClick={() => act(api.draftCheck(name, { fresh: true }))} title="Six new prompts beside these." testid="check-fresh">More prompts</MenuButton> : null}
+              {view.othersAvailable > 0 ? (
+                <div className="border-t border-line px-1 pt-2" data-testid="check-others">
+                  <Toggle on={withOthers} onChange={setOthers}><span className="text-fog" title={`Your ${view.othersAvailable} other skills compete for the pick, as in real use.`}>With my other skills</span></Toggle>
+                </div>
+              ) : null}
+            </Popover>
+            {withOthers ? <span className="text-xs text-grave" data-testid="check-others-on">with my other skills</span> : null}
           </div>
           {view.drafting?.status === 'failed' ? <p role="alert" className="text-xs font-medium text-blood-hot" data-testid="check-fresh-error">{view.drafting.error}</p> : null}
-          {view.othersAvailable > 0 ? (
-            <div data-testid="check-others">
-              <Toggle on={withOthers} onChange={setOthers}><span className="text-fog" title={`Your ${view.othersAvailable} other skills compete for the pick, as in real use.`}>With my other skills</span></Toggle>
-            </div>
-          ) : null}
         </div>
       ) : null}
 
     </div>
+  );
+}
+
+/** One line in a ⋯ menu: closes the menu, then acts. */
+function MenuButton({ children, onClick, disabled, title, testid }: { children: ReactNode; onClick: () => void; disabled?: boolean; title?: string; testid?: string }) {
+  return (
+    <button type="button" disabled={disabled} title={title} data-testid={testid}
+      className="no-drag flex min-h-8 w-full items-center rounded-lg px-2 text-left text-[13px] text-fog hover:bg-ink hover:text-bone disabled:opacity-50"
+      onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); onClick(); }}>{children}</button>
   );
 }
 

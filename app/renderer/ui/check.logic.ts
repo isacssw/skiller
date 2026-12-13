@@ -40,6 +40,12 @@ export const splitLine = (r: Pick<CheckRunView, 'fires' | 'quiet' | 'errors'>): 
     r.errors ? `${r.errors} got no answer` : null,
   ].filter(Boolean).join(' · ').replace(/^./, (c) => c.toUpperCase());
 
+/** One half's count, for its list's heading: should use it 1/3, should leave it alone 3/3. Null for a half with no prompts. */
+export const groupScore = (r: Pick<CheckRunView, 'fires' | 'quiet'>, should: boolean): { right: number; of: number } | null => {
+  const half = should ? r.fires : r.quiet;
+  return half.of ? { right: half.right, of: half.of } : null;
+};
+
 
 /** Where a run ran and what it cost: "Claude Code · alone · $0.18", or "with your 7 skills" when your others were installed. */
 export const runMeta = (r: Pick<CheckRunView, 'agent' | 'others' | 'costUsd'>): string =>

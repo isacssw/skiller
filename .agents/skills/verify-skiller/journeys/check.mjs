@@ -22,7 +22,7 @@ export default async ({ page, assert, shot, run, log }) => {
   await detail.getByRole('tab', { name: 'Test' }).click();
   const check = detail.getByTestId('check');
   await assert.visible(check.getByRole('heading', { name: 'Does your agent use it?' }), 'the Test tab asks: Does your agent use it?');
-  await assert.visible(check.getByTestId('check-intro').getByText('Test architect: your agent gets three requests it\'s for and three it isn\'t. About a minute.'), 'it says what the test does, and how long');
+  assert.equal(await check.getByTestId('check-intro').innerText(), '6 requests · ~1 min', 'beside Test it: how many requests, and how long, in numbers');
   await assert.visible(check.getByTestId('check-empty'), 'no prompts yet');
   assert.equal(await check.getByTestId('check-run').innerText(), 'Test it · ≤ $1', 'Test it shows the run cap');
   assert.equal(await check.getByTestId('check-run').getAttribute('title'), '≤ 2 min each · ≤ $1', 'Test it shows the time and cost cap on hover');
@@ -38,10 +38,12 @@ export default async ({ page, assert, shot, run, log }) => {
   assert.equal(await check.getByTestId('check-score').innerText(), '4/6', 'one click drafts and scores the requests');
   assert.equal(await check.getByLabel('Should load it').getByRole('listitem').count(), 3, 'three requests should load it');
   assert.equal(await check.getByLabel("Shouldn't load it").getByRole('listitem').count(), 3, 'three requests should leave it alone');
-  assert.equal(await check.getByTestId('check-split').innerText(), "Used it 1 of 3 times it should · left it alone 3 of 3 times it shouldn't.", 'the split, in a sentence: used it 1 of 3, left it alone 3 of 3');
+  assert.deepEqual(await check.getByTestId('check-group-score').allInnerTexts(), ['1/3', '3/3'], 'each list heads with its own count: used it 1 of 3, left it alone 3 of 3');
+  assert.equal(await check.getByTestId('check-split').count(), 0, 'no sentence restating the counts');
   const runMeta = () => check.getByTestId('check-result').getAttribute('title');
   assert.ok(/^Scripted agent · alone · \$\d+\.\d\d$/.test(await runMeta()), 'and names the agent it ran on, alone, and the cost, on hover', await runMeta());
-  await assert.visible(check.getByText('Scripted agent · alone', { exact: false }), 'the score shows the agent and setup');
+  await assert.hidden(check.getByText('Scripted agent · alone', { exact: false }), 'the agent and setup are not a line of their own: they are on hover');
+  assert.equal(await check.locator('li[data-right="true"] [data-testid="prompt-outcome"]').count(), 0, 'a right prompt carries its ✓ alone; only a miss says what went wrong');
   await assert.hidden(check.getByText(/^Drafted by /), 'no "Drafted by" line: the agent is named on the score');
   assert.equal(await check.locator('li[data-right="false"]').count(), 2, 'two prompts marked wrong');
   assert.equal(await check.locator('li[data-outcome="fired"]').count(), 1, 'one prompt loaded the skill');
@@ -77,11 +79,15 @@ export default async ({ page, assert, shot, run, log }) => {
   assert.ok(/ · alone · /.test(await runMeta()), 'the run ran alone: only architect installed');
 
   // With my other skills: a switch, off by default; on, the next run installs your others beside it.
-  const others = check.getByTestId('check-others').getByRole('switch', { name: 'With my other skills', exact: true });
-  await assert.visible(others, 'Re-check offers: With my other skills');
+  const more = check.getByRole('group', { name: 'Prompt options' });
+  await check.locator('summary').filter({ hasText: 'Prompt options' }).click();
+  const others = more.getByTestId('check-others').getByRole('switch', { name: 'With my other skills', exact: true });
+  await assert.visible(others, 'beside Re-check, one ⋯ offers: With my other skills');
   assert.equal(await others.isChecked(), false, 'off by default');
   await others.check();
   await shot('check-others');
+  await page.keyboard.press('Escape');
+  await assert.visible(check.getByTestId('check-others-on'), 'closed, the ⋯ leaves a quiet word that your others are on');
   await check.getByTestId('check-rerun').click();
   await page.waitForFunction(() => /with your \d+ skills/.test(document.querySelector('[data-testid="check-result"]')?.getAttribute('title') ?? ''), null, { timeout: 60000 });
   const meta = await runMeta();
@@ -111,7 +117,8 @@ export default async ({ page, assert, shot, run, log }) => {
   await shot('check-compare');
 
   // More prompts: six new ones the edit never saw, beside the old six; Re-check runs all twelve.
-  assert.equal(await check.getByTestId('check-fresh').innerText(), 'More prompts', 'one name: More prompts');
+  await check.locator('summary').filter({ hasText: 'Prompt options' }).click();
+  assert.equal(await check.getByTestId('check-fresh').innerText(), 'More prompts', 'one name: More prompts, in the ⋯');
   await check.getByTestId('check-fresh').click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="check"] li[data-prompt]').length === 12, null, { timeout: 60000 });
   await assert.visible(check.getByTestId('check-prompts-changed'), 'the score is on the old six: it says so');
