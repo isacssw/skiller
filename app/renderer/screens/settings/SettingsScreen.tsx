@@ -15,9 +15,9 @@ const TABS: { id: SettingsTab; label: string }[] = [{ id: 'general', label: 'Gen
  * One setting: its label in a fixed column, the control beside it, so every label and control on a page share one
  * grid. Under 40rem the label sits above. A row is a region named by its label.
  */
-function Row({ label, children, className, testid }: { label: string; children: ReactNode; className?: string; testid?: string }) {
+function Row({ label, children, className, testid, plain = false }: { label: string; children: ReactNode; className?: string; testid?: string; /** No region: its one control already carries the label as its name. */ plain?: boolean }) {
   return (
-    <div role="region" aria-label={label} data-testid={testid} className={cx('grid gap-x-6 gap-y-1.5 border-t border-line px-5 py-4 first:border-t-0 @[40rem]:grid-cols-[10rem_minmax(0,1fr)]', className)}>
+    <div role={plain ? undefined : 'region'} aria-label={plain ? undefined : label} data-testid={testid} className={cx('grid gap-x-6 gap-y-1.5 border-t border-line px-5 py-4 first:border-t-0 @[40rem]:grid-cols-[10rem_minmax(0,1fr)]', className)}>
       <h3 className="pt-1.5 text-xs font-medium text-grave">{label}</h3>
       <div className="min-w-0">{children}</div>
     </div>
@@ -129,13 +129,16 @@ function ShownSkills({ scan }: { scan: ScanResult }) {
         <p className="text-[13px] leading-8 font-medium text-bone">Yours <span className="font-normal text-grave">· {count('user')} · always shown</span></p>
         <div className="mt-2 border-t border-line pt-3">
           <p className="mb-1 text-xs text-grave">From your tools · read-only</p>
-          <div className="grid">
-            {TOOL_KINDS.map((k) => (
-              <Toggle key={k} on={kinds?.includes(k) ?? false} disabled={kinds === undefined} onChange={(on) => toggle(k, on)}>
-                {TOOL_KIND_LABEL[k]} <span className="font-normal text-grave tabular-nums">· {count(k)}</span>
-              </Toggle>
-            ))}
-          </div>
+          {/* No switch until its state is read: a switch shown off while it loads would lie, and a click on it would be lost. */}
+          {kinds === undefined ? <Skeleton lines={4} className="max-w-56 py-1" /> : (
+            <div className="grid">
+              {TOOL_KINDS.map((k) => (
+                <Toggle key={k} on={kinds.includes(k)} onChange={(on) => toggle(k, on)}>
+                  {TOOL_KIND_LABEL[k]} <span className="font-normal text-grave tabular-nums">· {count(k)}</span>
+                </Toggle>
+              ))}
+            </div>
+          )}
         </div>
       </Row>
     </Rows>
@@ -267,7 +270,7 @@ function AgentCard({ home }: { home: (path: string) => string }) {
           </details>
         </div>
       </Row>
-      <Row label="Model">
+      <Row label="Model" plain>
         <div className="flex items-center gap-2">
           <Input aria-label="Model" placeholder="the agent's default" value={model} onChange={(e) => { setModel(e.target.value); setSaved(false); }} className="min-w-0 flex-1" />
           <Button type="submit">Save</Button>
