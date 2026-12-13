@@ -148,7 +148,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await openCheck(page, 'bald-mode');
     await snap('01-test');
     await page.getByRole('button', { name: 'Test the work' }).click();
-    await page.getByTestId('work-test').getByLabel('Task 1 done when').waitFor({ timeout: 30000 });
+    await page.getByTestId('work-test').locator('[data-field="done"]').first().waitFor({ timeout: 30000 });
     await snap('01-tasks');
     await page.keyboard.press('Escape');
 

@@ -13,7 +13,7 @@ export default async ({ page, assert, shot, relaunch }) => {
   let detail = await openCheck(page, skill);
   let work = detail.getByTestId('work-test');
   await assert.visible(work.getByRole('heading', { name: 'Does it do the job?' }), 'the Test tab asks a second question: Does it do the job?');
-  await assert.visible(work.getByTestId('work-empty').getByText(`Your agent does three real tasks with ${skill}, each with “done when” in plain words.`), 'before any tasks it says what the test does');
+  assert.equal(await work.getByTestId('work-intro').innerText(), '3 real tasks', 'before any tasks, beside the button: what it does, in numbers');
   assert.equal(await work.getByTestId('work-draft').innerText(), 'Test the work', 'one button: Test the work');
   await assert.hidden(work.getByTestId('work-run'), 'no Run before there are tasks');
   await assert.hidden(work.getByText(/rubric|threshold|Approve|trials per task/i), 'no rubric, threshold, Approve or trials control');
@@ -26,20 +26,26 @@ export default async ({ page, assert, shot, relaunch }) => {
   await assert.visible(work.getByTestId('work-run'), 'and Run appears with them', 30000);
   assert.equal(await tasks.locator('[data-task]').count(), 3, 'three tasks');
   for (const i of [1, 2, 3]) {
-    const done = await work.getByLabel(`Task ${i} done when`).inputValue();
+    const done = await doneWhen(work, i);
     assert.ok(done.length > 10, `task ${i} has a "Done when"`, done);
   }
-  assert.equal(await work.getByTestId('work-where').innerText(), 'An empty folder · the judge decides', `the tasks on ${skill} say where they run, once for all three: an empty folder, the judge decides`);
-  assert.equal(await tasks.getByText('An empty folder · the judge decides').count(), 0, 'and no task repeats it');
+  assert.equal(await tasks.getByRole('textbox').count(), 0, 'the tasks read as text, not as a form');
+  assert.equal(await tasks.getByText('An empty folder · the judge decides').count(), 0, 'and no task repeats where it runs');
   assert.equal(await work.getByTestId('work-run').innerText(), 'Run 3 tasks · ≤ $3', 'Run names the tasks and the cap');
-  await assert.visible(work.getByTestId('work-cap').getByText('≤ 10 min each · stops at $3 of agent spend. Run approves these tasks under this cap.'), 'the cap in full under Run, and that Run is the approval');
+  await assert.hidden(work.getByTestId('work-cap'), 'the cap is not a line of its own');
+  await work.getByRole('button', { name: 'About this test' }).hover();
+  assert.equal(await work.getByTestId('work-where').innerText(), 'An empty folder · the judge decides', `where the tasks on ${skill} run is said once, one ⓘ away: an empty folder, the judge decides`);
+  await assert.visible(work.getByTestId('work-cap').getByText('≤ 10 min each · stops at $3 of agent spend. Run approves these tasks under this cap.'), 'and the cap in full, and that Run is the approval');
+  await page.mouse.move(0, 0);
+  assert.equal(await work.getByTestId('work-run').getAttribute('title'), '≤ 10 min each · stops at $3 of agent spend', 'the cap is on Run\'s hover too');
   assert.equal(await work.getByTestId('work-run-without').innerText(), 'Without the skill', 'Without the skill is its own button, off until clicked');
   await assert.visible(work.getByTestId('work-chat-link').getByText('Change them with the agent'), 'the chat sits behind a link');
   await assert.hidden(work.getByTestId('work-chat'), 'and stays closed until clicked');
   await shot('work-drafted');
 
-  // --- Edit a "Done when": Run waits for Save; Discard is there; Save keeps it.
+  // --- Edit a "Done when": Edit turns the tasks into fields; Run waits for Save; Discard is there; Save keeps it.
   const edited = 'The answer names three risks, each with a question that tests it.';
+  await work.getByTestId('work-edit').click();
   await work.getByLabel('Task 1 done when').fill(edited);
   await assert.visible(work.getByTestId('work-save'), 'an edit offers Save');
   await assert.visible(work.getByRole('button', { name: 'Discard' }), 'and Discard');
@@ -48,7 +54,7 @@ export default async ({ page, assert, shot, relaunch }) => {
   await shot('work-edit-unsaved');
   await work.getByTestId('work-save').click();
   await assert.hidden(work.getByTestId('work-save'), 'Save closes the edit');
-  assert.equal(await work.getByLabel('Task 1 done when').inputValue(), edited, 'the saved "Done when" stays');
+  assert.equal(await doneWhen(work, 1), edited, 'the saved "Done when" stays, as text again');
   assert.ok(await work.getByTestId('work-run').isEnabled(), 'Run is on again');
 
   // --- Resume after a relaunch: the drafted, edited tasks are still there; Tests lists the draft waiting.
@@ -62,7 +68,7 @@ export default async ({ page, assert, shot, relaunch }) => {
   work = detail.getByTestId('work-test');
   await assert.visible(work.getByRole('list', { name: 'Tasks' }), 'the draft opens on its skill\'s Test tab');
   assert.equal(await detail.getByRole('tab', { name: 'Test', exact: true }).getAttribute('aria-selected'), 'true', 'on the Test tab');
-  assert.equal(await work.getByLabel('Task 1 done when').inputValue(), edited, 'with the edit kept across the relaunch');
+  assert.equal(await doneWhen(work, 1), edited, 'with the edit kept across the relaunch');
 
   // --- The chat link: ask the agent to change the last task.
   await work.getByTestId('work-chat-link').click();
@@ -74,8 +80,8 @@ export default async ({ page, assert, shot, relaunch }) => {
   await chat.getByLabel('Ask the agent to change the tasks').fill(ask);
   await chat.getByRole('button', { name: 'Ask', exact: true }).click();
   await assert.visible(chat.getByText(ask), 'the request shows as yours in the chat');
-  await eventuallyValue(work.getByLabel('Task 3 title'), ask, assert, 'the agent rewrites the last task to the request');
-  assert.equal(await work.getByLabel('Task 1 done when').inputValue(), edited, 'and keeps the others as they were');
+  await eventuallyValue(work.locator('[data-task]').nth(2).locator('[data-field="title"]'), ask, assert, 'the agent rewrites the last task to the request');
+  assert.equal(await doneWhen(work, 1), edited, 'and keeps the others as they were');
   await shot('work-chat');
   await work.getByTestId('work-chat-link').click();
   await assert.hidden(chat, 'Hide the chat closes it');
@@ -126,11 +132,14 @@ export default async ({ page, assert, shot, relaunch }) => {
   await shot('tests-history-without');
 };
 
+/** A task's "Done when", as the card shows it. */
+const doneWhen = (work, i) => work.locator('[data-task]').nth(i - 1).locator('[data-field="done"]').innerText();
+
 async function eventuallyValue(locator, want, assert, msg, timeout = 30000) {
   const end = Date.now() + timeout;
   let got = '';
   while (Date.now() < end) {
-    got = await locator.inputValue().catch(() => '');
+    got = await locator.innerText().catch(() => '');
     if (got === want) break;
     await new Promise((r) => setTimeout(r, 300));
   }
