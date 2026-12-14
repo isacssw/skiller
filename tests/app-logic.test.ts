@@ -5,13 +5,15 @@ import test from 'node:test';
 import type { AppRelease, AppUpdatePhase, AppUpdateView } from '../src/app-updates.ts';
 import type { ActionView, PlannedOp } from '../src/engine/types.ts';
 import { diffCount, diffLines, diffParts } from '../app/renderer/ui/diff.logic.ts';
-import { approveBlock, canApprove, elapsed, latestStep, proposalBusy, proposalLine, skillRoles, workingLine, workingSince, skillPickerRows, BACK_TO_RESULT } from '../app/renderer/ui/edit-proposal.logic.ts';
+import { approveBlock, canApprove, latestStep, proposalBusy, proposalLine, skillRoles, workingSince, skillPickerRows, BACK_TO_RESULT } from '../app/renderer/ui/edit-proposal.logic.ts';
 import { inboxBadge, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
-import { agentsCell, blurb, loadedBy, quietColumns, failedTargets, drawerWide, skillCalls, skillChecks } from '../app/renderer/screens/skills/skills.logic.ts';
+import { agentsCell, blurb, loadedBy, quietColumns, failedTargets, skillCalls, skillChecks } from '../app/renderer/screens/skills/skills.logic.ts';
 import { addPicks, defaultTicks, isSkillName } from '../app/renderer/shell/add.logic.ts';
-import { JUMP_MAX, jumpItems, rankJump } from '../app/renderer/shell/quickjump.logic.ts';
+import { JUMP_MAX, jumpGroups, jumpItems, jumpMatch, rankJump } from '../app/renderer/shell/quickjump.logic.ts';
+import { placeForKey } from '../app/renderer/shell/nav.logic.ts';
+import { elapsedWords } from '../app/renderer/ui/working.logic.ts';
 import { updateRow } from '../app/renderer/shell/update.logic.ts';
 import { connectProblem, teamTile } from '../app/renderer/shell/team.logic.ts';
 import { missingWords } from '../app/renderer/screens/settings/settings.logic.ts';
@@ -20,10 +22,10 @@ import { shareOff, teamActions, teamBadge, teamRowsFor } from '../app/renderer/s
 import { memberControls, SERVER_DOCS_URL, stoppable, teamStatusLine } from '../app/renderer/screens/settings/team-settings.logic.ts';
 import { opensInBrowser } from '../src/links.ts';
 import { agentLine, proposable, teamRunOff } from '../app/renderer/screens/evals/team-evals.logic.ts';
-import type { Proposal, TeamSkill } from '../src/engine/model.ts';
+import type { Proposal, TeamSkill, TrialEvent } from '../src/engine/model.ts';
 import type { EvalsView, InboxItem, TeamSkillRow, TeamView } from '../src/engine/types.ts';
 import { shownSkill, toolKindsOf } from '../app/renderer/ui/tool-skills.logic.ts';
-import { CELL, duration, eventBadge, failuresFirst, money, rowTrial, runCounts, runStatusWord, taskWhyLine } from '../app/renderer/screens/evals/evals.logic.ts';
+import { CELL, duration, failuresFirst, liveSteps, money, rowTrial, runCounts, runStatusWord, taskWhyLine } from '../app/renderer/screens/evals/evals.logic.ts';
 import { markdownBlocks, skillDocument, splitFrontmatter } from '../app/renderer/ui/markdown.logic.ts';
 
 const release: AppRelease = {
@@ -51,6 +53,33 @@ test('the drift diff keeps shared lines and marks what each copy adds or drops',
   assert.deepEqual(diffLines('a\nb\nc', 'a\nc\nd'), [
     { kind: 'same', text: 'a' }, { kind: 'del', text: 'b' }, { kind: 'same', text: 'c' }, { kind: 'add', text: 'd' },
   ]);
+});
+
+test('⌘K: the letters you typed are marked where the ranking found them, and results group places before skills', () => {
+  assert.deepEqual(jumpMatch('tdd-helper', 'tdd'), [0, 3]);
+  assert.deepEqual(jumpMatch('make-tdd', 'tdd'), [5, 8]);
+  assert.deepEqual(jumpMatch('architect', 'chi'), [2, 5]);
+  assert.equal(jumpMatch('architect', ''), null);
+  assert.equal(jumpMatch('architect', 'zz'), null);
+  const items = jumpItems(undefined).concat([{ id: 'skill:settle', kind: 'skill', label: 'settle', detail: 'Skill', target: { screen: 'skills' } }]);
+  const groups = jumpGroups(rankJump(items, 'sett'));
+  assert.deepEqual(groups.map((g) => [g.title, g.items.map((x) => [x.item.label, x.index])]), [['Go to', [['Settings', 0]]], ['Skills', [['settle', 1]]]]);
+});
+
+test('⌘1, ⌘2, ⌘, open the places; ⌘3 the Inbox only with a team', () => {
+  assert.equal(placeForKey('1', false), 'skills');
+  assert.equal(placeForKey('2', false), 'evals');
+  assert.equal(placeForKey(',', false), 'settings');
+  assert.equal(placeForKey('3', false), undefined);
+  assert.equal(placeForKey('3', true), 'inbox');
+  assert.equal(placeForKey('k', true), undefined);
+});
+
+test('the Working line says how long only past 3 s: 12s, 1m 05s, 1h 02m', () => {
+  assert.equal(elapsedWords(2999), null);
+  assert.equal(elapsedWords(12_400), '12s');
+  assert.equal(elapsedWords(65_000), '1m 05s');
+  assert.equal(elapsedWords(3_720_000), '1h 02m');
 });
 
 test('⌘K: screens with no query; then exact, prefix, word start, anywhere; capped', () => {
@@ -155,8 +184,23 @@ test('money and time say unknown when nothing measured them, never zero', () => 
   assert.equal(money(0.15), '$0.15');
   assert.equal(duration(null), 'unknown');
   assert.equal(duration(42.4), '42s');
-  assert.equal(duration(30 * 60), '30 min');
-  assert.equal(duration(90 * 60), '1 h 30 min');
+  assert.equal(duration(65), '1m 05s', 'one format with the running clock');
+  assert.equal(duration(90 * 60), '1h 30m');
+});
+
+test('a running try shows its newest steps, first line each; before the agent acts, its setup step, never a bare Starting', () => {
+  const at = '2026-12-13T10:00:01.000Z';
+  const ev = (kind: TrialEvent['kind'], text: string): TrialEvent => ({ at, kind, text, ok: null });
+  assert.deepEqual(liveSteps([], null), []);
+  assert.deepEqual(liveSteps([ev('setup', 'An empty folder'), ev('setup', 'Sandbox: writes only here')], null).map((r) => [r.kind, r.text]), [['setup', 'An empty folder']], 'only set up: the first setup step');
+  const steps = liveSteps([
+    ev('setup', 'An empty folder'),
+    ev('skill', 'loaded grill-me'),
+    ev('agent', '\nFollowing grill-me.\n1. Name the goal.'),
+    ev('network', 'Refused a connection to x.com'),
+  ], null);
+  assert.deepEqual(steps.map((r) => r.text), ['loaded grill-me', 'Following grill-me.'], 'newest last, first line, no refused connection');
+  assert.equal(liveSteps(['a', 'b', 'c', 'd'].map((t) => ev('tool', `Read ${t}`)), null).length, 3, 'the newest three');
 });
 
 test('the run grid reads without colour: ✓ pass, ✗ fail, … running, ! errored', () => {
@@ -167,13 +211,6 @@ test('the run grid reads without colour: ✓ pass, ✗ fail, … running, ! erro
   assert.equal(runCounts({ scheduled: 9, completed: 9, passed: 7, failed: 2, infraErrors: 0 }), '7/9 passed · 2 failed', 'zero counts are left out');
   assert.equal(runCounts({ scheduled: 3, completed: 0, passed: 0, failed: 0, infraErrors: 3 }), '3 errored', 'a run where every trial errored has no pass ratio, and did not stop');
   assert.equal(runCounts({ scheduled: 9, completed: 8, passed: 7, failed: 1, infraErrors: 1 }), '7/8 passed · 1 failed · 1 errored', 'an errored trial ran: the run did not stop');
-});
-
-test('transcript badges: refusals and failures are blood, skill loads, PR events, checks and judges are named', () => {
-  assert.deepEqual(eventBadge({ kind: 'refused', ok: false }), { label: 'REFUSED', tone: 'blood' });
-  assert.deepEqual(eventBadge({ kind: 'skill', ok: null }), { label: 'SKILL', tone: 'handle' });
-  assert.deepEqual(eventBadge({ kind: 'grade', ok: null }), { label: 'JUDGE', tone: 'handle' });
-  assert.equal(eventBadge({ kind: 'check', ok: false }).tone, 'blood');
 });
 
 test('a run\'s grid lists failing tasks first, then errored, keeping order', () => {
@@ -335,7 +372,6 @@ test('an edit the agent proposes: where it is, and when Approve is offered', () 
   const diff = { path: 'SKILL.md', change: 'modified' as const, before: 'a', after: 'b', binary: false };
   const drafting = { status: 'drafting' as const, agent, error: null, stale: null, files: [] };
   assert.equal(proposalLine({ ...drafting, agent: { ...agent, label: 'Claude Code via T3 Code' } }), '', 'while it works, the working mark says who');
-  assert.equal(workingLine('Claude Code', '0:42'), 'Claude Code is working · 0:42');
   assert.equal(proposalBusy(drafting), true);
   const ready = { ...drafting, status: 'ready' as const, agent: { ...agent, status: 'idle' as const }, files: [diff] };
   assert.equal(proposalBusy(ready), false);
@@ -356,8 +392,6 @@ test('an edit the agent proposes: where it is, and when Approve is offered', () 
   assert.equal(latestStep({ ...agent, entries: [{ role: 'assistant' as const, runId: 'r', text: 'x'.repeat(150), at: '' }] })?.length, 100, 'one short line');
   assert.equal(workingSince({ createdAt: '2026-12-06T10:00:00Z', agent }), '2026-12-06T10:00:00Z');
   assert.equal(workingSince({ createdAt: '2026-12-06T10:00:00Z', agent: { ...agent, entries: [{ role: 'user' as const, runId: 'r2', text: 'Shorter', at: '2026-12-06T10:05:00Z' }] } }), '2026-12-06T10:05:00Z', 'Ask again restarts the clock');
-  const t0 = Date.parse('2026-12-06T10:00:00Z');
-  assert.deepEqual([elapsed('2026-12-06T10:00:00Z', t0 + 7_000), elapsed('2026-12-06T10:00:00Z', t0 + 185_000), elapsed('2026-12-06T10:00:00Z', t0 + 3_729_000)], ['0:07', '3:05', '1:02:09']);
 
   // Approve and apply: why it can't be clicked yet, in words.
   assert.equal(approveBlock({ plan: undefined, error: undefined, busy: false }), 'Checking the skill on disk…');
@@ -474,14 +508,6 @@ test('the Ask dialog names each skill\'s role in the workflow you built, so the 
   assert.deepEqual(skillRoles(['tdd'], { entry: 'x', steps: [{ skill: 'tdd', when: '', how: 'write the test' }] }), [{ skill: 'tdd', role: 'write the test' }]);
 });
 
-test('the drawer keeps one width for the whole proposal', () => {
-  assert.deepEqual((['drafting', 'ready', 'failed', 'applied'] as const).map((s) => drawerWide(false, s)), [true, true, true, true], 'a proposal in front of you widens it');
-  assert.equal(drawerWide(false, 'discarded'), false, 'a discarded one does not');
-  // drafting → ready → applied (Undo shows) → discarded: wide all along, never snapping back.
-  const widths = (['drafting', 'ready', 'applied', 'discarded'] as const).reduce<boolean[]>((seen, s) => [...seen, drawerWide(seen.at(-1) ?? false, s)], []);
-  assert.deepEqual(widths, [true, true, true, true]);
-});
-
 test('the Ask dialog picks the skill from one list of rows, each with its role, the chosen one marked; a proposal from a run links back to it', () => {
   const rows = skillPickerRows(['bald-mode', 'tdd', 'grill-me'], [{ skill: 'bald-mode', role: 'Starts the workflow' }, { skill: 'tdd', role: 'Called in bug-fix: write the test' }], 'tdd');
   assert.deepEqual(rows, [
@@ -506,9 +532,9 @@ test('only your skills show unless a kind of tool skill is turned on', () => {
 });
 
 test('Skill calls list names and marks missing skills', () => {
-  assert.equal(skillCalls(['architect', 'tdd'], ['unslop']), 'architect, tdd, unslop (missing)');
-  assert.equal(skillCalls([], ['unslop']), 'unslop (missing)');
-  assert.equal(skillCalls([], []), '');
+  assert.deepEqual(skillCalls(['architect', 'tdd'], ['unslop']), [{ name: 'architect', missing: false }, { name: 'tdd', missing: false }, { name: 'unslop', missing: true }]);
+  assert.deepEqual(skillCalls([], ['unslop']), [{ name: 'unslop', missing: true }]);
+  assert.deepEqual(skillCalls([], []), []);
 });
 
 test('Settings › Agent: a missing agent says nothing beside its badge; a missing adapter names the command', () => {

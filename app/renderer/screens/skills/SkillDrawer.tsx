@@ -2,17 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Agent, Copy, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, EditorApp, EditProposalView, FileChange, InstallRow, Plan, SkillDetail, SkillEvidence, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, Dialog, DrawerClose, MarkdownDocument, PlanOps, PlanWarnings, Popover, Segmented, SkillMarkdown, SkillsTouch, StateMark, useDrawerFocus, Eyebrow, Input, Select, Tabs, Tile, cx, diffLines, errorText, runNow, tilde, day, when, type DiffLine, type PlanRequest } from '../../ui/index.ts';
+import { Button, Dialog, DrawerClose, MarkdownDocument, PlanOps, PlanWarnings, Popover, Segmented, Skeleton, SkillMarkdown, SkillsTouch, StateMark, useDrawerFocus, Eyebrow, Input, Select, Tabs, Tile, cx, diffLines, errorText, runNow, tilde, day, when, type DiffLine, type PlanRequest } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { CheckTab } from './CheckTab.tsx';
 import { WorkTest } from '../../ui/WorkTest.tsx';
 import { changesMoved, LOOK_EVERY_MS, OpenInMenu, stillLooking } from '../../ui/index.ts';
 import { ShareDialog } from './ShareDialog.tsx';
-import { blurb, failedTargets, drawerLayout, drawerWide, type DrawerLayout, installAction, installHint, removeAsks, skillCalls, skillChecks, stateWord } from './skills.logic.ts';
+import { failedTargets, drawerLayout, type DrawerLayout, installAction, installHint, removeAsks, skillCalls, skillChecks, stateMeaning, stateWord } from './skills.logic.ts';
 import { shareOff } from './team.logic.ts';
 
 const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
 type Tab = 'content' | 'check' | 'installs';
+/** The drawer's header shows these: the rendered SKILL.md doesn't say them again (Raw keeps the file whole). */
+const DRAWER_SHOWS = ['name', 'description'] as const;
 const TABS: { id: Tab; label: string }[] = [{ id: 'content', label: 'Skill' }, { id: 'check', label: 'Test' }, { id: 'installs', label: 'Agents' }];
 
 type Props = {
@@ -27,9 +29,11 @@ type Props = {
   onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void;
   evidence?: SkillEvidence | undefined;
   team?: TeamView | undefined; onTeam?: () => void;
+  /** Opens another skill's drawer (a Calls or Called by chip). */
+  onOpenSkill?: ((name: string) => void) | undefined;
 };
 
-export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit, suiteId, fixRun, onClose, onPlan, onChanged, onEvals, onAgentSettings, onApplied, onUndo, evidence, team, onTeam }: Props) {
+export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit, suiteId, fixRun, onClose, onPlan, onChanged, onEvals, onAgentSettings, onApplied, onUndo, evidence, team, onTeam, onOpenSkill }: Props) {
   const drawer = useDrawerFocus();
   const [sharing, setSharing] = useState(false);
   const [shared, setShared] = useState<string>();
@@ -46,11 +50,17 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
   const [dialog, setDialog] = useState<'drift' | 'clash' | 'delete' | null>(null);
   const [detail, setDetail] = useState<SkillDetail>();
   const [error, setError] = useState<string>();
-  // The agent's proposal is the work in front of you: the drawer widens for it and keeps that width until it closes.
+  // An open proposal (Fix it from the quick test): the work test's own Fix it waits until it closes.
   const [proposalOpen, setProposalOpen] = useState(false);
   // Fix it, asked from Tests (`fixRun`) or from the work test's result here: CheckTab opens the one fix dialog.
   const [fixAsk, setFixAsk] = useState<{ runId: string } | undefined>(fixRun ? { runId: fixRun } : undefined);
-  const onProposal = useCallback((status: EditProposalView['status']) => setProposalOpen((wide) => drawerWide(wide, status)), []);
+  // An agent at work in the Test tab (a check, a draft, a run): the tab carries a spirit dot while you look elsewhere.
+  const [checkLive, setCheckLive] = useState(false);
+  const [workLive, setWorkLive] = useState(false);
+  const testLive = checkLive || workLive;
+  const onProposal = useCallback((status: EditProposalView['status']) => setProposalOpen(status !== 'discarded'), []);
+  // The work test has tasks (or is drafting them): it is the job in front of you, and the quick test folds to one line.
+  const [workFocus, setWorkFocus] = useState(false);
   // Only the first read of a skill picks its tab.
   const opened = useRef<string>(undefined);
   const reload = useCallback(() => {
@@ -69,22 +79,37 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
   const canResolveDrift = skill?.drift && skill.copies.some((c) => c.installs.some((i) => i.kind === 'user'));
   const editable = !!detail && !builtIn && !detail.readOnly && !detail.imported;
   const unreadable = detail?.builtIn && detail.content === '' ? detail.readOnly : null;
+  // The header ends where the body's content does: past it by the width of the body's scrollbar gutter.
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const [gutter, setGutter] = useState(0);
+  useEffect(() => {
+    if (!body) return;
+    const measure = () => setGutter(body.offsetWidth - body.clientWidth);
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(body);
+    return () => seen.disconnect();
+  }, [body]);
 
   return (
-    <aside ref={drawer} tabIndex={-1} className={cx(drawerLayout(layout, proposalOpen).aside, 'outline-none bg-panel')} data-layout={layout} aria-label="Skill detail" data-wide={proposalOpen || undefined}>
-      <div className="drag h-10 shrink-0" />
-      <div className="space-y-4 px-6 pb-8">
+    <aside ref={drawer} tabIndex={-1} className={cx(drawerLayout(layout).aside, 'outline-none bg-panel')} data-layout={layout} aria-label="Skill detail">
+      {/* The header stays put above the body, which scrolls on its own: name and source, description, actions, tabs. */}
+      <header className="z-20 shrink-0 bg-panel px-6" style={gutter ? { paddingRight: `calc(1.5rem + ${gutter}px)` } : undefined} data-testid="drawer-header">
+        <div className="drag h-10" />
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             {/* Where it lives, only when that tells you something: plain "Private" with no team is every skill. */}
             {builtIn || onTeamSkill || detail?.imported || detail?.managed || paired ? (
-              <div className="text-xs text-grave" data-testid="drawer-scope">{builtIn ? <StateMark state="tool">{`came with ${AGENT_LABEL[builtIn]} · read-only`}</StateMark> : onTeamSkill ? 'Team' : detail?.imported ? 'Private · from GitHub' : detail?.managed ? 'Private · installed by Skiller' : 'Private'}</div>
+              <div className="mb-0.5 text-xs text-grave" data-testid="drawer-scope">{builtIn ? <StateMark state="tool">{`came with ${AGENT_LABEL[builtIn]} · read-only`}</StateMark> : onTeamSkill ? 'Team' : detail?.imported ? 'Private · from GitHub' : detail?.managed ? 'Private · installed by Skiller' : 'Private'}</div>
             ) : null}
-            <h2 className="text-lg font-semibold">{skill?.name ?? name}</h2>
-            {/* Its first sentence; the whole description is on hover, and in SKILL.md under Content. */}
-            <p className="selectable mt-1 text-sm text-fog" title={skill?.description ?? detail?.description} data-testid="drawer-description">{blurb(skill?.description ?? detail?.description ?? '', 160)}</p>
+            {/* The name with its source chip beside it; the description under them reads whole (two lines at most). */}
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="min-w-0 truncate text-[15px] leading-[22px] font-semibold tracking-tight text-bone">{skill?.name ?? name}</h2>
+              {builtIn ? null : <SourceChip skill={skill} detail={detail} home={home} />}
+            </div>
+            <p className="selectable mt-1 line-clamp-2 text-[13px] leading-5 text-fog" title={skill?.description ?? detail?.description} data-testid="drawer-description">{skill?.description ?? detail?.description}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="-mr-1 flex shrink-0 items-center gap-1">
             {detail && detail.installs.length > 0 ? (
               <Popover summary={<><span aria-hidden>⋯</span><span className="sr-only">Skill actions</span></>} label="Skill actions" summaryClassName="size-7 justify-center rounded-lg text-fog hover:bg-ink hover:text-bone">
                 <Button className="whitespace-nowrap" size="sm" tone="quiet-danger" onClick={(e) => {
@@ -96,11 +121,19 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
             <DrawerClose onClose={onClose} full={layout === 'page'} />
           </div>
         </div>
+        <Tabs label="Skill tabs" className="mt-4" value={tab} tabs={(builtIn ? TABS.filter((t) => t.id !== 'check') : TABS).map((t) => (t.id === 'check' && testLive ? { ...t, live: true } : t))} onChange={chooseTab} />
+      </header>
+      <div ref={setBody} className={cx(drawerLayout(layout).body, 'scroll-pb-24')} data-testid="drawer-body">
+      {/* A short fade under the tab rule: a row scrolled half under it fades out instead of reading as cut. (Not a mask
+          on the body: that would trap the dialogs inside it.) */}
+      <div aria-hidden className="pointer-events-none sticky top-0 z-10 -mb-3 h-3 bg-linear-to-b from-panel to-transparent" />
+      <div className="space-y-5 px-6 pt-5 pb-10">
         {builtIn ? (
           <Tile className="space-y-1 text-xs" role="region" aria-label="Built-in skill">
             <p className="text-fog">{AGENT_LABEL[builtIn]} ships this skill{skill?.copies.some((c) => c.installs.some((i) => i.kind === 'synced')) ? ' (synced from claude.ai)' : ''}. Read-only.</p>
           </Tile>
-        ) : <SourceTile skill={skill} detail={detail} home={home} />}
+        ) : null}
+        {skill?.staleLock ? <div className="border-l-4 border-handle pl-2 text-xs text-bone">The installer lock says {skill.staleLock.lockedSource}, but {skill.staleLock.reason}.</div> : null}
         {paired && !onTeamSkill && !builtIn ? (
           <div className="flex items-center gap-3" data-testid="share-row">
             <Button size="sm" tone="handle" disabled={off !== null} title={off ?? undefined} onClick={() => setSharing(true)}>Share with {team.status.state === 'unpaired' ? 'the team' : team.status.team}</Button>
@@ -110,20 +143,20 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
         {shared ? <p role="status" className="text-sm font-medium text-bone">{shared}</p> : null}
         {canResolveDrift ? <Button size="sm" tone="handle" onClick={() => setDialog('drift')}>Resolve drift…</Button> : null}
         {detail?.clash && !detail.clash.kept ? <Button size="sm" tone="handle" onClick={() => setDialog('clash')}>Resolve same name…</Button> : null}
-        <Tabs label="Skill tabs" value={tab} tabs={builtIn ? TABS.filter((t) => t.id !== 'check') : TABS} onChange={chooseTab} />
         {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
         <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
-          {tab === 'content' && !detail && !error ? <p className="text-xs text-grave" data-testid="content-loading">Reading SKILL.md…</p> : null}
+          {tab === 'content' && !detail && !error ? <div role="status" aria-label="Reading SKILL.md" data-testid="content-loading" className="space-y-4"><Skeleton className="w-28" /><Skeleton lines={6} /></div> : null}
           {tab === 'content' && unreadable ? <p className="text-xs text-fog" data-testid="content-unreadable">{unreadable}</p> : null}
-          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} initialEdit={initialEdit ?? false} evidence={evidence} onTest={() => chooseTab('check')} onPlan={onPlan} onChanged={() => { reload(); onChanged(); }} /> : null}
+          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} initialEdit={initialEdit ?? false} evidence={evidence} onOpenSkill={onOpenSkill} onTest={() => chooseTab('check')} onPlan={onPlan} onChanged={() => { reload(); onChanged(); }} /> : null}
           {testOpened && !builtIn ? (
             <div className="space-y-6" hidden={tab !== 'check'}>
-              <CheckTab name={name} editable={editable} fixRun={fixAsk} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
-              <WorkTest name={name} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} onFix={editable && !proposalOpen ? (runId) => setFixAsk({ runId }) : undefined} revision={skill?.copies[0]?.hash ?? ''} />
+              <CheckTab name={name} editable={editable} quiet={workFocus} fixRun={fixAsk} onLive={setCheckLive} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
+              <WorkTest name={name} onLive={setWorkLive} onFocus={setWorkFocus} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} onFix={editable && !proposalOpen ? (runId) => setFixAsk({ runId }) : undefined} calm={proposalOpen} revision={skill?.copies[0]?.hash ?? ''} />
             </div>
           ) : null}
           {tab === 'installs' ? <InstallsTab detail={detail} skill={skill} home={home} onPlan={onPlan} onApplied={(a) => onApplied(a)} onResolve={setDialog} onChanged={() => { reload(); onChanged(); }} /> : null}
         </div>
+      </div>
       </div>
       {dialog === 'drift' && skill ? <DriftDialog skill={skill} home={home} onClose={() => setDialog(null)} onPlan={onPlan} /> : null}
       {dialog === 'clash' && detail?.clash ? <ClashDialog detail={detail} home={home} onClose={() => setDialog(null)} onPlan={onPlan} /> : null}
@@ -134,10 +167,10 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
 }
 
 /**
- * Where the skill comes from, as one quiet line ("example/stack"), its path, commit and copy on hover. No source
- * known: no line at all (Skills' "without a source" filter lists those). A stale installer lock still says so.
+ * Where the skill comes from, as a quiet chip beside the name ("example/stack"), its path, commit and copy on
+ * hover. No source known: no chip at all (Skills' "without a source" filter lists those).
  */
-function SourceTile({ skill, detail, home }: { skill: Skill | undefined; detail: SkillDetail | undefined; home: string }) {
+function SourceChip({ skill, detail, home }: { skill: Skill | undefined; detail: SkillDetail | undefined; home: string }) {
   const p = detail?.provenance;
   const fromHub = p?.kind === 'github' ? p : undefined;
   const known = detail?.managed || detail?.owned
@@ -148,15 +181,10 @@ function SourceTile({ skill, detail, home }: { skill: Skill | undefined; detail:
     : skill?.source
       ? { label: repoOf(skill.source.url ?? ''), more: [skill.source.skillPath, skill.source.commit ? `at ${skill.source.commit.slice(0, 10)}` : null, `recorded by ${skill.source.recordedBy}`] }
       : null;
-  if (!known && !skill?.staleLock) return null;
+  if (!known?.label) return null;
   return (
-    <div className="space-y-2 text-xs" data-testid="drawer-source">
-      {known ? (
-        <p className="selectable truncate text-grave" title={known.more.filter(Boolean).join(' · ') || undefined}>
-          <span className="font-medium text-fog">{known.label}</span>
-        </p>
-      ) : null}
-      {skill?.staleLock ? <div className="border-l-4 border-handle pl-2 text-bone">The installer lock says {skill.staleLock.lockedSource}, but {skill.staleLock.reason}.</div> : null}
+    <div className="min-w-0 shrink-0 text-xs" data-testid="drawer-source">
+      <p className="selectable max-w-40 truncate rounded-full border border-line px-2 py-px leading-[18px] font-medium text-fog" title={known.more.filter(Boolean).join(' · ') || undefined}>{known.label}</p>
     </div>
   );
 }
@@ -179,6 +207,8 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
   const ownCopy = (row: InstallRow) => row.state === 'missing' ? skill?.copies.find((c) => c.installs.some((i) => i.agent === row.dest && i.kind !== 'catalog')) : undefined;
   const shipsOwn = (row: InstallRow) => !!ownCopy(row);
   const name = detail?.name ?? skill?.name ?? '';
+  const removable = detail?.installs.filter((row) => installAction(row, shipsOwn(row)) === 'remove') ?? [];
+  const single = skill?.copies.length === 1 ? skill.copies[0] : undefined;
   const install = (row: InstallRow) => onPlan({ verb: 'Install', load: () => api.planSync({ skills: [name], dests: [row.dest] }) });
   // Remove from one agent at once: Undo is in the toast.
   const remove = (row: InstallRow) => {
@@ -198,33 +228,33 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
     <div className="space-y-5">
       {detail?.clash ? (
         <Tile className="space-y-2 border-line-strong text-xs" role="region" aria-label="Same name">
-          <Eyebrow className="mb-0">Same name ×2{detail.clash.kept ? ' · kept' : ''}</Eyebrow>
+          <Eyebrow className="mb-0">Duplicate name{detail.clash.kept ? ' · kept' : ''}</Eyebrow>
           <p className="text-fog">Two different skills named {detail.name}. An agent that loads both sees two.</p>
           {detail.clash.kept ? <p className="text-fog">You chose to keep both.</p> : <Button tone="primary" onClick={() => onResolve('clash')}>Resolve…</Button>}
         </Tile>
       ) : null}
       {!detail ? null : detail.installs.length === 0 ? <p className="text-xs text-grave" data-testid="not-yours">Comes with a plugin or an agent. Read-only.</p> : (
-      <Tile className="px-4 py-3" role="region" aria-label="Agents">
-        <Eyebrow>Agents</Eyebrow>
+      <Tile className="px-4 py-2" role="region" aria-label="Agents">
+        {/* One line per agent: its name and one plain status (the path and why on hover). Add and Resolve stay on the
+            row; Remove from one agent is rarer and sits in the fold below. ~/.agents is the shared folder others read. */}
         <ul className="divide-y divide-line">
           {detail.installs.map((row) => {
             const action = installAction(row, shipsOwn(row));
+            const hint = installHint(row);
+            const where = row.state === 'via' ? null : tilde(ownCopy(row)?.realPath ?? row.path, home);
             return (
               <li key={row.dest} className="py-2 text-sm" data-testid="install-row" data-dest={row.dest} data-state={failed[row.label] ? 'failed' : row.state}>
-                <div className="flex min-h-7 items-center gap-2">
-                  <span className="w-28 shrink-0 font-medium text-bone">{row.label}</span>
-                  <span className={cx('font-medium', row.state === 'drifted' || failed[row.label] ? 'text-blood-hot' : row.state === 'missing' ? 'text-grave' : 'text-fog')} data-testid="install-state">
+                <div className="flex min-h-7 items-center gap-2" title={[row.dest === 'shared' ? '~/.agents: the shared folder other agents read' : null, where, row.state === 'via' ? hint : null].filter(Boolean).join(' · ') || undefined}>
+                  <span className="w-28 shrink-0 font-medium text-bone">{row.dest === 'shared' ? 'Shared folder' : row.label}</span>
+                  <span className={cx('font-medium', row.state === 'drifted' || failed[row.label] ? 'text-blood-hot' : row.state === 'missing' ? 'text-grave' : 'text-fog')} data-testid="install-state" title={failed[row.label] ? undefined : stateMeaning(row)}>
                     {failed[row.label] ? 'failed' : shipsOwn(row) ? 'loads its own' : stateWord(row)}
                   </span>
                   <span className="ml-auto flex gap-1.5">
                     {row.state === 'drifted' ? <Button size="sm" tone="handle" onClick={() => onResolve('drift')}>Resolve</Button> : null}
-                    {action === 'install' ? <Button size="sm" onClick={() => install(row)}>Install</Button> : null}
-                    {action === 'remove' ? <Button size="sm" tone="ghost" disabled={removing !== undefined} onClick={() => remove(row)} data-testid="install-remove">{removing === row.dest ? 'Removing…' : 'Remove'}</Button> : null}
+                    {action === 'install' ? <Button size="sm" onClick={() => install(row)} title={`Install it for ${row.label}`}>Add</Button> : null}
                   </span>
                 </div>
-                {row.state === 'via' ? null : <div className="selectable mt-0.5 font-mono text-[11px] break-all text-grave">{tilde(ownCopy(row)?.realPath ?? row.path, home)}</div>}
-                {row.state !== 'via' && row.note ? <div className="mt-0.5 text-[11px] text-grave">{row.note}</div> : null}
-                {installHint(row) ? <div className="mt-0.5 text-[11px] text-grave" data-testid="install-hint">{installHint(row)}</div> : null}
+                {hint && row.state !== 'via' ? <div className="mt-0.5 text-[11px] text-grave" data-testid="install-hint">{hint}</div> : null}
                 {failed[row.label] ? <div className="mt-0.5 text-[11px] font-medium text-blood-hot">{failed[row.label]}</div> : null}
               </li>
             );
@@ -232,42 +262,72 @@ function InstallsTab({ detail, skill, home, onPlan, onApplied, onResolve, onChan
         </ul>
         {removeError ? <p role="alert" className="mt-2 text-xs font-medium text-blood-hot">{removeError}</p> : null}
         {latest && latest.failed > 0 && !latest.undoneBy ? (
-          <Button size="sm" className="mt-2" onClick={() => { void api.retryFailed(latest.id).finally(onChanged); }}>Retry failed</Button>
+          <Button size="sm" className="my-2" onClick={() => { void api.retryFailed(latest.id).finally(onChanged); }}>Retry failed</Button>
         ) : null}
       </Tile>
       )}
-      {skill ? (
+      {skill && skill.copies.length > 1 ? (
         <div>
-          {skill.copies.length > 1 ? <Eyebrow>{skill.copies.length} copies</Eyebrow> : null}
-          <ul className="space-y-2">{skill.copies.map((c) => <CopyCard key={c.realPath} copy={c} home={home} single={skill.copies.length === 1} />)}</ul>
+          <Eyebrow>{skill.copies.length} copies</Eyebrow>
+          <ul className="space-y-2">{skill.copies.map((c) => <CopyCard key={c.realPath} copy={c} home={home} />)}</ul>
         </div>
       ) : null}
       {skill?.drift ? <DriftDiff skill={skill} home={home} /> : null}
+      {/* The one fold: each install's path with its Remove, where the copy came from, and what Skiller did to it. */}
+      {detail && (detail.installs.length > 0 || detail.history.length > 0) ? (
+        <details className="text-xs text-grave" data-testid="agents-details">
+          <summary className="disclose no-drag flex min-h-7 cursor-pointer items-center text-xs font-medium text-fog hover:text-bone">{detailsLabel(removable.length, detail.builtIn ? 0 : detail.history.length)}</summary>
+          <div className="mt-2 space-y-4">
+            {removable.length > 0 || single ? (
+              <ul className="divide-y divide-line rounded-xl border border-line" aria-label="Installs">
+                {removable.map((row) => (
+                  <li key={row.dest} className="flex min-h-9 items-center gap-2 px-3 py-1.5">
+                    <span className="min-w-0 flex-1">
+                      <span className="text-fog">{row.label}</span>
+                      <span className="selectable block font-mono text-[11px] break-all text-grave">{tilde(row.path, home)}</span>
+                    </span>
+                    <Button size="sm" tone="ghost" disabled={removing !== undefined} onClick={() => remove(row)} data-testid="install-remove" data-dest={row.dest} aria-label={`Remove from ${row.label}`}>{removing === row.dest ? 'Removing…' : 'Remove'}</Button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {single ? <CopyLine copy={single} home={home} /> : null}
+            {detail.builtIn ? null : <div><Eyebrow>History</Eyebrow><HistoryTab detail={detail} /></div>}
+          </div>
+        </details>
+      ) : null}
       {asking && detail ? <DeleteDialog detail={detail} home={home} preset={asking} onClose={() => setAsking(undefined)} onApplied={onApplied} /> : null}
     </div>
   );
 }
 
-/** One copy repeats the Agents rows above it, so it folds to when it changed; two or more each show their path. */
-function CopyCard({ copy, home, single }: { copy: Copy; home: string; single: boolean }) {
-  const path = <div className="selectable font-mono text-[11px] break-all text-bone">{tilde(copy.realPath, home)}</div>;
-  const changed = `Changed ${day(copy.modifiedAt)}${copy.repo?.dirty ? ' · uncommitted changes' : ''}`;
+/** The fold says what it is for: "Remove per agent · History", "History · 1 change", "Paths". */
+const detailsLabel = (removable: number, changes: number): string =>
+  removable ? `Remove per agent${changes ? ' · History' : ''}` : changes ? `History · ${changes} ${changes === 1 ? 'change' : 'changes'}` : 'Paths';
+
+/** One copy, in Details: when it changed, where it lives, where it came from, and each agent's install of it. */
+function CopyLine({ copy, home }: { copy: Copy; home: string }) {
   return (
-    <li className={cx('text-xs', !single && 'rounded-xl border border-line p-3')} data-testid="copy">
-      {single ? null : path}
-      {single ? null : <div className="mt-1 text-grave">{copy.installs.map((i) => AGENT_LABEL[i.agent]).join(', ')} · {changed.toLowerCase()}</div>}
-      <details className={cx('text-grave', !single && 'mt-1')}>
-        <summary className="no-drag cursor-pointer text-[11px] hover:text-fog">{single ? changed : 'Details'}</summary>
-        {single ? <div className="mt-1">{path}</div> : null}
-        <div className="mt-1 text-[11px]">from {copy.lineage} · hash {copy.hash.slice(0, 12)}</div>
-        <ul className="mt-1 space-y-0.5">
-          {copy.installs.map((i) => (
-            <li key={i.path} className="selectable text-[11px] break-all">
-              <span className="text-fog">{AGENT_LABEL[i.agent]}</span> · {i.kind} · {i.via} · {tilde(i.path, home)}
-            </li>
-          ))}
-        </ul>
-      </details>
+    <div className="space-y-1" data-testid="copy">
+      <p>Changed {day(copy.modifiedAt)}{copy.repo?.dirty ? ' · uncommitted changes' : ''} · from {copy.lineage} · hash {copy.hash.slice(0, 12)}</p>
+      <p className="selectable font-mono text-[11px] break-all text-fog">{tilde(copy.realPath, home)}</p>
+      <ul className="space-y-0.5">
+        {copy.installs.map((i) => (
+          <li key={i.path} className="selectable text-[11px] break-all">
+            <span className="text-fog">{AGENT_LABEL[i.agent]}</span> · {i.kind} · {i.via} · {tilde(i.path, home)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Two or more copies: each shows its path, the agents that load it and when it changed; the rest in its Details. */
+function CopyCard({ copy, home }: { copy: Copy; home: string }) {
+  return (
+    <li className="rounded-xl border border-line p-3 text-xs" data-testid="copy">
+      <div className="selectable font-mono text-[11px] break-all text-bone">{tilde(copy.realPath, home)}</div>
+      <div className="mt-1 text-grave">{copy.installs.map((i) => AGENT_LABEL[i.agent]).join(', ')} · changed {day(copy.modifiedAt).toLowerCase()}{copy.repo?.dirty ? ' · uncommitted changes' : ''}</div>
     </li>
   );
 }
@@ -443,8 +503,8 @@ function DeleteDialog({ detail, home, preset, onClose, onApplied }: { detail: Sk
 
 // --- Content
 
-function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged }: {
-  detail: SkillDetail; initialEdit: boolean; evidence: SkillEvidence | undefined; onTest: () => void;
+function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged, onOpenSkill }: {
+  detail: SkillDetail; initialEdit: boolean; evidence: SkillEvidence | undefined; onTest: () => void; onOpenSkill: ((name: string) => void) | undefined;
   onPlan: (r: PlanRequest) => void; onChanged: () => void;
 }) {
   const [editing, setEditing] = useState(initialEdit && !detail.readOnly);
@@ -504,7 +564,7 @@ function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged }
       {detail.imported ? <p className="text-xs text-fog">Imported from {detail.sourceLabel}: edits save as a draft, then Apply locally.</p> : null}
       <div className="flex flex-wrap gap-2">
         {!editing && !detail.readOnly ? <Button size="sm" onClick={() => { setText(detail.draft ?? detail.content); setEditing(true); }}>Edit SKILL.md</Button> : null}
-        {detail.source && !detail.readOnly ? <OpenInMenu onOpen={openEditor} /> : null}
+        {detail.source && !detail.readOnly ? <OpenInMenu onOpen={openEditor} quietMore /> : null}
         {detail.draft !== null ? <Button size="sm" tone="primary" onClick={() => onPlan({ verb: 'Apply locally', load: () => api.planApplyDraft(detail.name) })}>Apply locally</Button> : null}
       </div>
       {saved && detail.draft !== null ? <p className="text-xs font-medium text-bone" data-testid="draft-saved">{saved}</p> : null}
@@ -548,21 +608,32 @@ function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged }
         </div>
       ) : (
         <div>
-          <SkillMarkdown text={detail.content} className="max-h-96" header={<Eyebrow className="mb-0">SKILL.md{detail.draft !== null ? ' (applied copy; the draft differs)' : ''}</Eyebrow>} />
+          <SkillMarkdown text={detail.content} className="max-h-96" skip={DRAWER_SHOWS} header={<Eyebrow className="mb-0">SKILL.md{detail.draft !== null ? ' (applied copy; the draft differs)' : ''}</Eyebrow>} />
         </div>
       )}
-      <div>
-        <Eyebrow>{detail.files.length === 1 ? '1 file' : `${detail.files.length} files`}</Eyebrow>
-        <ul className="selectable text-xs text-fog" aria-label="Files">{detail.files.map((f) => <li key={f}>{f}</li>)}</ul>
-      </div>
-      {calls ? <p className="text-xs text-fog" data-testid="skill-calls">Calls: {calls}</p> : null}
-      {detail.workflows.length > 0 ? <p className="text-xs text-fog" data-testid="called-by">Called by {detail.workflows.join(', ')}</p> : null}
-      {detail.builtIn ? null : (
-        <details className="space-y-2">
-          <summary className="no-drag min-h-6 cursor-pointer text-xs font-medium text-fog">History</summary>
-          <HistoryTab detail={detail} />
-        </details>
-      )}
+      {/* SKILL.md alone needs no list: it is on screen. More files show as one line. */}
+      {detail.files.length > 1 ? <p className="selectable text-xs text-fog" aria-label="Files" data-testid="skill-files">{detail.files.length} files: {detail.files.join(', ')}</p> : null}
+      {calls.length > 0 ? <SkillChips label="Calls" testid="skill-calls" skills={calls} onOpen={onOpenSkill} /> : null}
+      {detail.workflows.length > 0 ? <SkillChips label="Called by" testid="called-by" skills={detail.workflows.map((name) => ({ name, missing: false }))} onOpen={onOpenSkill} /> : null}
+    </div>
+  );
+}
+
+/** "Calls" or "Called by" and its skills as small chips: each opens that skill; one not installed here is dashed and can't. */
+function SkillChips({ label, testid, skills, onOpen }: { label: string; testid: string; skills: { name: string; missing: boolean }[]; onOpen: ((name: string) => void) | undefined }) {
+  const chip = 'inline-flex h-6 items-center rounded-full border px-2 text-xs leading-none font-medium';
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs text-grave" data-testid={testid}>
+      <span className="mr-0.5">{label}</span>{' '}
+      <ul className="contents" aria-label={label}>
+        {skills.map((s) => (
+          <li key={s.name} className="contents">
+            {s.missing ? <span className={cx(chip, 'border-dashed border-line text-grave')} title="Not installed on this Mac">{s.name} (missing)</span>
+              : onOpen ? <button type="button" className={cx(chip, 'no-drag border-line text-fog hover:border-line-strong hover:text-bone')} onClick={() => onOpen(s.name)}>{s.name}</button>
+                : <span className={cx(chip, 'border-line text-fog')}>{s.name}</span>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { InstallKind, ScanResult } from '../../../../src/core/types.ts';
 import { bridge } from '../../bridge.ts';
 import type { AgentSettingsView, TeamView, ToolSkillKind } from '../../../../src/engine/types.ts';
@@ -6,13 +6,31 @@ import { TeamSettings } from './TeamSettings.tsx';
 import { SERVER_DOCS_URL } from './team-settings.logic.ts';
 import { missingWords } from './settings.logic.ts';
 import { UpdateRow } from '../../shell/UpdateRow.tsx';
-import { Badge, Button, Eyebrow, Input, KIND_WORDS, Markdown, TOOL_KINDS, toolKindsOf, PageHeader, Segmented, Select, StateMark, Tabs, Tile, Toggle, cx, WORDS } from '../../ui/index.ts';
+import { Button, Input, KIND_WORDS, Markdown, TOOL_KINDS, toolKindsOf, PageHeader, Select, Skeleton, Tabs, Toggle, cx, WORDS } from '../../ui/index.ts';
 
 export type SettingsTab = 'general' | 'agent' | 'folders' | 'team';
 const TABS: { id: SettingsTab; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'agent', label: 'Agent' }, { id: 'folders', label: 'Folders' }, { id: 'team', label: 'Team' }];
 
+/**
+ * One setting: its label in a fixed column, the control beside it, so every label and control on a page share one
+ * grid. Under 40rem the label sits above. A row is a region named by its label.
+ */
+function Row({ label, children, className, testid, plain = false }: { label: string; children: ReactNode; className?: string; testid?: string; /** No region: its one control already carries the label as its name. */ plain?: boolean }) {
+  return (
+    <div role={plain ? undefined : 'region'} aria-label={plain ? undefined : label} data-testid={testid} className={cx('grid gap-x-6 gap-y-1.5 border-t border-line px-5 py-4 first:border-t-0 @[40rem]:grid-cols-[10rem_minmax(0,1fr)]', className)}>
+      <h3 className="pt-1.5 text-xs font-medium text-grave">{label}</h3>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/** A page of rows: one panel, rows split by hairlines. */
+function Rows({ children, label }: { children: ReactNode; label?: string }) {
+  return <div className="@container rounded-xl border border-line bg-panel" aria-label={label}>{children}</div>;
+}
+
 /** Takes the tour again from Skills; a state that can't be saved is said, not swallowed. */
-function TourTile() {
+function TourRow() {
   const [error, setError] = useState<string>();
   const start = () => {
     setError(undefined);
@@ -20,17 +38,14 @@ function TourTile() {
       .then(() => window.dispatchEvent(new Event('skiller-tour')), (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
   return (
-    <Tile className="space-y-2 px-5 py-4" role="region" aria-label="Tour">
-      <div className="flex items-center justify-between gap-4">
-        <Eyebrow className="mb-0">Tour</Eyebrow>
-        <Button onClick={start}>Take the tour</Button>
-      </div>
-      {error ? <p role="alert" className="text-xs font-medium text-blood-hot">Couldn’t start the tour: {error}</p> : null}
-    </Tile>
+    <Row label="Tour">
+      <Button onClick={start}>Take the tour</Button>
+      {error ? <p role="alert" className="mt-2 text-xs font-medium text-blood-hot">Couldn’t start the tour: {error}</p> : null}
+    </Row>
   );
 }
 
-/** Settings, one topic at a time: General (home, new skills, updates), the built-in agent, the agent folders, the team. */
+/** Settings, one topic at a time: General (new skills, the tour, updates), the built-in agent, the agent folders, the team. */
 export function SettingsScreen({ scan, team, onTeam, onConnect, initialTab = 'general' }: { scan: ScanResult; team: TeamView | undefined; onTeam: () => void; onConnect: () => void; initialTab?: SettingsTab }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const home = (path: string) => (path.startsWith(scan.home) ? `~${path.slice(scan.home.length)}` : path);
@@ -39,37 +54,35 @@ export function SettingsScreen({ scan, team, onTeam, onConnect, initialTab = 'ge
       <PageHeader title="Settings" summary={null} />
       <div className="px-8">
         <Tabs label="Settings sections" value={tab} tabs={TABS} onChange={setTab} className="mb-6 max-w-3xl" />
-        <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label} className="max-w-3xl space-y-5">
+        <div key={tab} role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label} className="rise-in max-w-3xl space-y-6">
           {tab === 'general' ? (
-            <>
-              <Tile className="space-y-1 px-5 py-4" role="region" aria-label="Home">
-                <Eyebrow>Home</Eyebrow>
-                <p className="selectable font-mono text-xs text-bone" data-testid="settings-summary" title="Skiller reads skills under this folder.">{scan.home}</p>
-              </Tile>
+            <Rows>
               <NewSkillFolder />
-              <TourTile />
-              <Tile className="px-5 py-4" role="region" aria-label="About">
-                <Eyebrow>About</Eyebrow>
-                <UpdateRow />
-              </Tile>
-            </>
+              <TourRow />
+              <Row label="About"><UpdateRow /></Row>
+            </Rows>
           ) : null}
-          {tab === 'agent' ? <AgentCard home={home} /> : null}
+          {tab === 'agent' ? <AgentCard /> : null}
           {tab === 'folders' ? <Folders scan={scan} home={home} /> : null}
           {tab === 'team' ? (team && team.status.state !== 'unpaired' ? <TeamSettings team={team} onTeam={onTeam} /> : (
-            <Tile className="px-5 py-4 text-[13px] text-grave" role="region" aria-label="Team">
-              <p data-testid="team-not-connected">
-                Connecting shares nothing. No server?{' '}
-                <a href={SERVER_DOCS_URL} target="_blank" rel="noreferrer" className="font-medium text-bone underline underline-offset-2" data-testid="server-docs-link">skiller server ↗</a>
-              </p>
-              <Button className="mt-3" onClick={onConnect}>Connect to a team…</Button>
-            </Tile>
+            <Rows>
+              <Row label="Team">
+                <p className="text-[13px] leading-8 text-grave" data-testid="team-not-connected">
+                  Connecting shares nothing. No server?{' '}
+                  <a href={SERVER_DOCS_URL} target="_blank" rel="noreferrer" className="font-medium text-bone underline underline-offset-2" data-testid="server-docs-link">skiller server ↗</a>
+                </p>
+                <Button className="mt-2" onClick={onConnect}>Connect to a team…</Button>
+              </Row>
+            </Rows>
           )) : null}
         </div>
       </div>
     </div>
   );
 }
+
+/** The picker's value for T3 Code: never an agent's id. */
+const T3 = ' t3';
 
 const TOOL_KIND_LABEL: Record<ToolSkillKind, string> = {
   plugin: 'Plugins', system: 'Built into the tools', synced: 'Synced from claude.ai', catalog: 'Catalogs (not loaded)',
@@ -78,27 +91,44 @@ const TOOL_KIND_LABEL: Record<ToolSkillKind, string> = {
 /** Which skills Skiller shows: yours always; each kind of tool skill only when turned on, and then read-only. */
 function ShownSkills({ scan }: { scan: ScanResult }) {
   const [kinds, setKinds] = useState<ToolSkillKind[]>();
-  useEffect(() => { void bridge().api.settings().then((s) => setKinds(s.toolSkills)); }, []);
+  // The switches as last clicked, and which save is the latest: a reply to an earlier save never undoes a later click.
+  const latest = useRef<ToolSkillKind[]>(undefined);
+  const saves = useRef(0);
+  useEffect(() => { void bridge().api.settings().then((s) => { if (saves.current === 0) { latest.current = s.toolSkills; setKinds(s.toolSkills); } }); }, []);
   // Skills, not copies: a skill in two folders counts once, as the Skills screen counts it.
   const count = (kind: InstallKind) => scan.skills.filter((s) => (kind === 'user' ? !s.builtIn : toolKindsOf(s).includes(kind))).length;
   const toggle = (kind: ToolSkillKind, on: boolean) => {
-    const next = on ? [...(kinds ?? []), kind] : (kinds ?? []).filter((k) => k !== kind);
+    const now = latest.current ?? [];
+    const next = on ? [...now.filter((k) => k !== kind), kind] : now.filter((k) => k !== kind);
+    latest.current = next;
     setKinds(next);
-    void bridge().api.updateSettings({ toolSkills: next }).then((s) => { setKinds(s.toolSkills); window.dispatchEvent(new Event('skiller-settings')); });
+    const save = ++saves.current;
+    void bridge().api.updateSettings({ toolSkills: next }).then((s) => {
+      if (save !== saves.current) return;
+      latest.current = s.toolSkills;
+      setKinds(s.toolSkills);
+      window.dispatchEvent(new Event('skiller-settings'));
+    });
   };
   return (
-    <Tile className="space-y-3 px-5 py-4" role="region" aria-label="Skills shown">
-      <Eyebrow>Skills shown</Eyebrow>
-      <p className="text-sm font-medium text-fog">Yours <span className="font-normal text-grave">· {count('user')} · always shown</span></p>
-      <div className="space-y-2 border-t border-line pt-3">
-        <p className="flex items-center gap-2 text-xs text-grave"><StateMark state="tool">Came with a tool</StateMark>read-only</p>
-        {TOOL_KINDS.map((k) => (
-          <Toggle key={k} on={kinds?.includes(k) ?? false} disabled={kinds === undefined} onChange={(on) => toggle(k, on)}>
-            {TOOL_KIND_LABEL[k]} <span className="font-normal text-grave">· {count(k)}</span>
-          </Toggle>
-        ))}
-      </div>
-    </Tile>
+    <Rows>
+      <Row label="Skills shown">
+        <p className="text-[13px] leading-8 font-medium text-bone">Yours <span className="font-normal text-grave">· {count('user')} · always shown</span></p>
+        <div className="mt-2 border-t border-line pt-3">
+          <p className="mb-1 text-xs text-grave">From your tools · read-only</p>
+          {/* No switch until its state is read: a switch shown off while it loads would lie, and a click on it would be lost. */}
+          {kinds === undefined ? <Skeleton lines={4} className="max-w-56 py-1" /> : (
+            <div className="grid">
+              {TOOL_KINDS.map((k) => (
+                <Toggle key={k} on={kinds.includes(k)} onChange={(on) => toggle(k, on)}>
+                  {TOOL_KIND_LABEL[k]} <span className="font-normal text-grave tabular-nums">· {count(k)}</span>
+                </Toggle>
+              ))}
+            </div>
+          )}
+        </div>
+      </Row>
+    </Rows>
   );
 }
 
@@ -111,26 +141,35 @@ function Folders({ scan, home }: { scan: ScanResult; home: (path: string) => str
     <>
     <ShownSkills scan={scan} />
     <section role="region" aria-label="Agent folders">
-      <div className="overflow-hidden rounded-xl border border-line">
-        <table className="w-full text-[13px]">
-          <thead><tr className="border-b border-line text-left text-xs font-medium text-grave"><th className="px-4 py-2">Folder</th><th className="px-4 py-2">Agent</th><th className="px-4 py-2">Kind</th><th className="px-4 py-2 text-right">Skills</th></tr></thead>
+    <details>
+      <summary className="disclose no-drag flex min-h-8 cursor-pointer items-center text-xs font-medium text-grave hover:text-bone">
+        Agent folders <span className="ml-1 font-normal tabular-nums">· {scan.locations.length - absent} on {WORDS.here}</span>
+      </summary>
+      <div className="mt-2 overflow-hidden rounded-xl border border-line bg-panel">
+        <table className="w-full table-fixed text-[13px]">
+          <colgroup><col /><col className="w-[18%]" /><col className="w-[26%]" /><col className="w-32" /></colgroup>
+          <thead><tr className="border-b border-line text-left text-xs font-medium text-grave"><th className="px-4 py-2">Folder</th><th className="px-3 py-2">Agent</th><th className="px-3 py-2">Kind</th><th className="px-4 py-2 text-right">Skills</th></tr></thead>
           <tbody>
             {shown.map((l) => (
-              <tr key={l.path} className="border-b border-line last:border-0">
-                <td className="selectable px-4 py-2 font-mono text-xs text-bone">{home(l.path)}</td>
-                <td className="px-4 py-2 text-fog">{l.agent}</td>
-                <td className="px-4 py-2 text-fog">{KIND_WORDS[l.kind]}</td>
-                <td className={cx('px-4 py-2 text-right tabular-nums', l.exists ? 'text-fog' : 'text-grave')}>{l.exists ? l.skills : `not on ${WORDS.here}`}</td>
+              <tr key={l.path} className="border-b border-line transition-colors last:border-0 hover:bg-ink">
+                <td className="selectable truncate px-4 py-2 font-mono text-xs text-bone" title={l.path}>{home(l.path)}</td>
+                <td className="truncate px-3 py-2 text-fog" title={l.agent}>{l.agent}</td>
+                <td className="truncate px-3 py-2 text-fog" title={KIND_WORDS[l.kind]}>{KIND_WORDS[l.kind]}</td>
+                <td className={cx('px-4 py-2 text-right tabular-nums', l.exists ? 'text-fog' : 'text-xs text-grave')}>{l.exists ? (l.skills || <span className="text-grave">—</span>) : `not on ${WORDS.here}`}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {absent > 0 ? <button type="button" className="no-drag mt-2 text-xs text-grave hover:text-bone" onClick={() => setAll((a) => !a)}>{all ? `Hide folders not on ${WORDS.here}` : `Show ${absent} more not on ${WORDS.here}`}</button> : null}
+      {absent > 0 ? <button type="button" className="no-drag mt-2 mb-1 inline-flex min-h-8 items-center text-xs text-grave hover:text-bone" onClick={() => setAll((a) => !a)}>{all ? `Hide folders not on ${WORDS.here}` : `Show ${absent} more not on ${WORDS.here}`}</button> : null}
+    </details>
     </section>
     </>
   );
 }
+
+/** Where a new skill goes until one is chosen. */
+const DEFAULT_NEW_SKILLS = '~/.skiller/sources';
 
 /** Where + Add skill › New skill puts a new skill. Asked on the first create; changed here. */
 function NewSkillFolder() {
@@ -143,15 +182,14 @@ function NewSkillFolder() {
       .then((s) => { setFolder(s.newSkillFolder); setError(undefined); }, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
   return (
-    <Tile className="space-y-2 px-5 py-4" role="region" aria-label="New skills">
-      <Eyebrow>New skills</Eyebrow>
-      <p className="text-[13px] text-grave" data-testid="new-skill-setting">{folder ? `New skills live in ${folder}.` : 'Not chosen.'}</p>
+    <Row label="New skills">
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <Input aria-label="Folder for new skills" placeholder="~/.skiller/sources" value={draft} onChange={(e) => setDraft(e.target.value)} className="flex-1" />
+        <Input aria-label="Folder for new skills" placeholder="A folder" value={draft} onChange={(e) => setDraft(e.target.value)} className="min-w-0 flex-1 font-mono text-xs" />
         <Button type="submit" disabled={draft.trim() === (folder ?? '')}>Save</Button>
       </form>
-      {error ? <p role="alert" className="text-xs font-medium text-blood-hot">{error}</p> : null}
-    </Tile>
+      <p className="mt-1.5 text-xs text-grave" data-testid="new-skill-setting">{folder ? `New skills live in ${folder}.` : `Default: ${DEFAULT_NEW_SKILLS}`}</p>
+      {error ? <p role="alert" className="mt-1 text-xs font-medium text-blood-hot">{error}</p> : null}
+    </Row>
   );
 }
 
@@ -159,7 +197,7 @@ function NewSkillFolder() {
  * The built-in agent: T3 Code or an ACP agent, and the model. Applies to the next session (a draft, a trial, a judge);
  * each run records the agent and model it used. Installed means its command is on this Mac; Skiller installs nothing.
  */
-function AgentCard({ home }: { home: (path: string) => string }) {
+function AgentCard() {
   const [view, setView] = useState<AgentSettingsView>();
   const [backend, setBackend] = useState<'t3' | 'acp'>('t3');
   const [agent, setAgent] = useState('');
@@ -174,61 +212,67 @@ function AgentCard({ home }: { home: (path: string) => string }) {
     setModel((v.backend === 'acp' ? v.agents.find((a) => a.id === picked)?.model : v.t3.model) ?? '');
   };
   useEffect(() => { bridge().api.agentSettings().then(show, (e: unknown) => setError(e instanceof Error ? e.message : String(e))); }, []);
-  if (!view) return <Tile className="px-5 py-4 text-sm text-fog" role="region" aria-label="Built-in agent">{error ?? 'Reading the agent settings…'}</Tile>;
+  if (!view) {
+    return (
+      <div className="rounded-xl border border-line bg-panel px-5 py-4" role="region" aria-label="Built-in agent" aria-busy={!error}>
+        {error ? <p role="alert" className="text-sm text-blood-hot">{error}</p> : <Skeleton lines={3} className="max-w-md" />}
+      </div>
+    );
+  }
   const chosen = view.agents.find((a) => a.id === agent);
-  const pick = (id: string) => { setAgent(id); setModel(view.agents.find((a) => a.id === id)?.model ?? ''); setSaved(false); };
+  // A model is asked for only where the agent takes one: T3 Code, or an agent that talks to a model API. The scripted agent takes none.
+  const takesModel = backend === 't3' || (chosen?.apiHosts.length ?? 0) > 0;
+  // Drafts and runs tests with the same agent, as saved: one picker says both.
+  const drafter = view.backend === 't3' ? 'T3 Code' : view.agents.find((a) => a.id === view.agent)?.name ?? view.agent;
+  const same = view.trialAgent !== null && view.trialAgent === drafter;
+  const savedModel = (view.backend === 'acp' ? view.agents.find((a) => a.id === view.agent)?.model : view.t3.model) ?? '';
+  // Save shows only when something differs from what is saved: nothing to press otherwise.
+  const dirty = backend !== view.backend || (backend === 'acp' && agent !== view.agent) || (takesModel && model.trim() !== savedModel);
+  const pick = (id: string) => {
+    setSaved(false);
+    if (id === T3) { setBackend('t3'); setModel(view.t3.model ?? ''); return; }
+    setBackend('acp');
+    setAgent(id);
+    setModel(view.agents.find((a) => a.id === id)?.model ?? '');
+  };
   const save = () => {
     setError(undefined);
-    bridge().api.updateAgentSettings({ backend, agent: backend === 'acp' ? agent : null, model: model.trim() || null })
+    bridge().api.updateAgentSettings({ backend, agent: backend === 'acp' ? agent : null, ...(takesModel ? { model: model.trim() || null } : {}) })
       .then((v) => { show(v); setSaved(true); }, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
   return (
-    <Tile className="space-y-3 px-5 py-4" role="region" aria-label="Built-in agent">
-      <Eyebrow>Built-in agent</Eyebrow>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]" data-testid="agent-setting" title="Applies to the next session.">
-        <dt className="text-grave">Drafts checks</dt><dd className="text-bone">{view.backend === 't3' ? 'T3 Code' : view.agents.find((a) => a.id === view.agent)?.name ?? view.agent} <span className="text-grave">· read-only</span></dd>
-        <dt className="text-grave">Runs trials</dt><dd data-testid="trial-agent" className={view.trialAgent ? 'text-bone' : 'text-blood-hot'}>{view.trialAgent ? <>{view.trialAgent} <span className="text-grave">· in Skiller's sandbox</span></> : !view.sandbox.available ? 'Nobody: no sandbox here' : 'Nobody: install Claude Code'}</dd>
-      </dl>
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <Segmented<'t3' | 'acp'> label="Agent backend" value={backend} options={[{ value: 't3', label: 'T3 Code' }, { value: 'acp', label: `An agent on ${WORDS.here}` }]} onChange={(b) => { setBackend(b); setModel((b === 't3' ? view.t3.model : chosen?.model) ?? ''); setSaved(false); }} />
-        {backend === 't3' ? (
-          <p className="text-[13px] text-grave">{view.t3.installed ? 'T3 Code drafts.' : 'T3 Code is not installed here.'} Trials need an agent Skiller can sandbox, so they run on {view.trialAgent ?? `an agent on ${WORDS.here}`}.</p>
-        ) : (
-          <div className="space-y-2">
-            <Select aria-label="Agent" value={agent} onChange={(e) => pick(e.target.value)}>
+    <form role="region" aria-label="Built-in agent" className="@container rounded-xl border border-line bg-panel" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      {/* One row: the picker first, its model a labelled quiet field beside it when it takes one. The agent that runs tests is said apart only when it isn't the one picked. */}
+      <Row label={same ? 'Drafts and runs tests' : 'Drafts tests'} testid="agent-setting">
+        <div className="flex flex-wrap items-center gap-2">
+          <Select aria-label="Agent" value={backend === 't3' ? T3 : agent} onChange={(e) => pick(e.target.value)} title="Applies to the next session.">
+            <option value={T3}>T3 Code{view.t3.installed ? '' : ' (not installed)'}</option>
+            <optgroup label={`On ${WORDS.here}`}>
               {view.agents.map((a) => <option key={a.id} value={a.id}>{a.name}{a.installed ? '' : ' (not installed)'}</option>)}
-            </Select>
-            <ul className="space-y-1 text-xs" aria-label={`Agents on ${WORDS.here}`}>
-              {view.agents.map((a) => (
-                <li key={a.id} className="flex items-center gap-2" data-agent={a.id}>
-                  <Badge tone={a.installed ? 'handle' : 'outline'}>{a.installed ? `on ${WORDS.here}` : 'not installed'}</Badge>
-                  <span className="shrink-0 font-medium text-bone">{a.name}</span>
-                  {a.installed ? <span className="min-w-0 truncate text-grave" title={a.command}>{home(a.command)}</span>
-                    : missingWords(a.missing) ? <div className="min-w-0 text-grave" data-testid="agent-missing"><Markdown text={missingWords(a.missing) ?? ''} /></div> : null}
-                </li>
-              ))}
-            </ul>
-            <p className="text-xs text-grave">Add an agent of your own in {home(view.file)}.</p>
-          </div>
-        )}
-        <label className="flex items-center gap-2 text-sm font-medium text-fog">Model
-          <Input aria-label="Model" placeholder="the agent's default" value={model} onChange={(e) => { setModel(e.target.value); setSaved(false); }} className="flex-1" />
-        </label>
-        <div className="flex items-center gap-3">
-          <Button type="submit">Save</Button>
-          {saved ? <span className="text-xs font-medium text-bone" role="status">Saved.</span> : null}
+            </optgroup>
+          </Select>
+          {takesModel ? (
+            <label className="rise-in inline-flex min-w-0 items-center gap-2 text-xs text-grave">
+              Model
+              <Input placeholder="Default" value={model} onChange={(e) => { setModel(e.target.value); setSaved(false); }} className="w-40 min-w-0 font-mono text-xs" />
+            </label>
+          ) : null}
+          {dirty ? <Button type="submit" size="sm" className="rise-in">Save</Button> : null}
+          {saved && !dirty ? <span className="rise-in text-xs font-medium text-bone" role="status">Saved.</span> : null}
         </div>
-      </form>
-      {error ? <p role="alert" className="text-xs font-medium text-blood-hot">{error}</p> : null}
-      <details className="border-t border-line pt-3 text-sm" aria-label="Sandbox" role="group">
-        <summary className="no-drag cursor-pointer text-[13px] text-fog hover:text-bone">Sandbox · {view.sandbox.available ? 'macOS sandbox-exec' : WORDS.mac ? 'not available on this Mac' : 'none on Linux yet: trials are off'}</summary>
-        {view.sandbox.available ? <>
-          <p className="mt-2 font-medium text-bone">Covers</p>
-          <ul className="list-disc space-y-0.5 pl-5 text-fog">{view.sandbox.covers.map((l) => <li key={l}>{l}</li>)}</ul>
-          <p className="mt-2 font-medium text-bone">Does not cover</p>
-          <ul className="list-disc space-y-0.5 pl-5 text-fog">{view.sandbox.doesNotCover.map((l) => <li key={l}>{l}</li>)}</ul>
-        </> : <p className="mt-2 text-fog">Skiller runs an agent for a check only inside a sandbox, and never without one. {WORDS.mac ? 'This Mac has no sandbox-exec' : 'It has no sandbox for Linux yet'}, so trials, reference checks and drafting with an ACP agent are off here. Drafting with T3 Code still works.</p>}
-      </details>
-    </Tile>
+        {error ? <p role="alert" className="mt-1.5 text-xs font-medium text-blood-hot">{error}</p> : null}
+        {same ? null : <p className="mt-1.5 text-[13px] text-grave">Runs tests: <span data-testid="trial-agent" className={view.trialAgent ? 'text-bone' : 'text-blood-hot'}>{view.trialAgent ?? (!view.sandbox.available ? 'nobody, no sandbox here' : 'nobody, install Claude Code')}</span></p>}
+        <div className="mt-1.5 text-xs text-grave" data-testid="agent-chosen">
+          {backend === 't3' ? (view.t3.installed ? null : <p>Not installed here.</p>)
+            : chosen?.installed ? null
+            : chosen && missingWords(chosen.missing) ? <div data-testid="agent-missing"><Markdown text={missingWords(chosen.missing) ?? ''} /></div>
+            : chosen ? <p>Not installed</p> : null}
+          {/* Where it runs, in plain words; why a test can't run here, when it can't. */}
+          <p className="mt-1 text-[13px] leading-5 text-grave" data-testid="agent-sandbox">
+            {view.sandbox.available ? 'Tests run in a sandbox.' : `No sandbox on ${WORDS.here}, so tests are off. Drafting with T3 Code still works.`}
+          </p>
+        </div>
+      </Row>
+    </form>
   );
 }

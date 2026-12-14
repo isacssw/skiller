@@ -68,7 +68,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await page.getByRole('button', { name: 'Rescan' }).click();
     await assert.visible(page.getByTestId('skills-strip'), 'Skills shows');
     await snap('skills');
-    await screen('skills-more', async () => { await page.locator('summary', { hasText: 'More' }).click(); await snap('skills-more'); await page.locator('summary', { hasText: 'More' }).click(); });
+    await screen('skills-more', async () => { await page.locator('summary', { hasText: 'Filters' }).click(); await snap('skills-more'); await page.locator('summary', { hasText: 'Filters' }).click(); });
     await screen('quick-jump', async () => { await page.keyboard.press('Meta+k'); await page.getByRole('dialog', { name: 'Quick jump' }).waitFor({ timeout: 5000 }); await snap('quick-jump'); await page.keyboard.press('Escape'); });
     await screen('add-skill', async () => { await page.getByRole('button', { name: /Add skill/ }).first().click(); await snap('add-skill'); await page.keyboard.press('Escape'); });
     await screen('skill-detail', async () => {

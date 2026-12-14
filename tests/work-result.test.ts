@@ -10,7 +10,7 @@ import type { Comparison, EvalsView, RunRow, RunView } from '../src/engine/types
 import { baselineWhy, compareWith, seriesMarks } from '../src/engine/evals/scores.ts';
 import { judge } from '../src/engine/evals/graders.ts';
 import { doneWhenCriterion, spendStop } from '../src/engine/evals/work.ts';
-import { fixOff, fixWanted, gradeLabel, historyRows, historyTest, resultSubtitle, scoreChips, vsLastRun } from '../app/renderer/screens/evals/evals.logic.ts';
+import { fixOff, fixWanted, gradeLabel, gradeLine, historyRows, setupWords, tryTitle, historyTest, resultSubtitle, scoreChips, vsLastRun } from '../app/renderer/screens/evals/evals.logic.ts';
 import { vsLine } from '../app/renderer/ui/work-test.logic.ts';
 
 const point = (run: string, number: number, extra: Partial<ScorePoint> = {}): ScorePoint => ({
@@ -24,13 +24,14 @@ test('a run without the skill says so on the result line, in the score over time
   const day = (iso: string) => iso.slice(5, 10);
   assert.equal(resultSubtitle({ createdAt: '2026-12-12T00:00:00.000Z', agent: 'Scripted agent', model: null, without: true }, day), 'Does it do the job? · without the skill · 12-12 · Scripted agent');
   assert.equal(resultSubtitle({ createdAt: '2026-12-12T00:00:00.000Z', agent: 'Scripted agent', model: 'opus' }, day), 'Does it do the job? · 12-12 · Scripted agent · opus');
+  assert.equal(resultSubtitle({ createdAt: '2026-12-12T00:00:00.000Z', agent: 'Scripted agent', model: 'scripted' }, day), 'Does it do the job? · 12-12 · Scripted agent', 'a model the agent already names is said once');
 
   const chips = scoreChips({ points: [point('r1', 1), withoutPoint('r2', 2)], gaps: [] }, 'r2', day);
   assert.deepEqual(chips.map((c) => [c.run, c.without, c.baseline]), [['r1', false, false], ['r2', true, false]]);
 
   const row = (id: string, without: boolean): RunRow => ({
     id, number: 1, suite: 's', version: 1, status: 'complete', partial: false, createdAt: '2026-12-01T00:00:00.000Z',
-    counts: { scheduled: 3, completed: 3, passed: 1, failed: 2, infraErrors: 0 }, spendUsd: 0.1, agent: 'Scripted agent', model: null, host: 'mac', verdict: null, smoke: false, without,
+    counts: { scheduled: 3, completed: 3, passed: 1, failed: 2, infraErrors: 0 }, tasks: { done: 1, of: 3 }, spendUsd: 0.1, agent: 'Scripted agent', model: null, host: 'mac', verdict: null, smoke: false, without,
   });
   const suites: EvalsView['suites'] = [{ id: 's', title: 'grill-me', targetKind: 'skill', version: 1, status: 'approved', approved: null, tasks: 3, skills: ['grill-me'], where: 'This Mac', lastRun: null, updatedAt: null }];
   const rows = historyRows({ runs: [row('a', true), row('b', false)], suites }, [{ skill: 'tdd', last: { right: 5, total: 6, errors: 0, at: '2026-11-01T00:00:00.000Z' }, before: null, running: false, edited: false }]);
@@ -103,10 +104,19 @@ test('the spend-limit note only on a run the cap cut short', () => {
   assert.equal(spendStop({ spendUsd: 1, limitUsd: 3, doneWhen: true, left: 2 }).stop, false);
 });
 
-test('a work test\'s grade reads "Done when", never its id', () => {
-  assert.equal(gradeLabel('done-when', {}), 'Done when');
+test('a work test\'s grade reads "Judge", never its id', () => {
+  assert.equal(gradeLabel('done-when', {}), 'Judge');
   assert.equal(gradeLabel('clarity', { clarity: 'The fix is clear' }), 'The fix is clear');
   assert.equal(gradeLabel('other', {}), 'other');
+});
+
+test('the transcript card says Done once, a try only when there were several, and setup in plain words', () => {
+  assert.deepEqual(gradeLine({ criterion: 'done-when', score: 4, why: 'Done: each day gets one goal.' }, {}), { head: 'Judge 4/4', why: 'Each day gets one goal.' });
+  assert.deepEqual(gradeLine({ criterion: 'done-when', score: 'unknown', why: '' }, {}), { head: 'Judge: can\'t tell', why: '' });
+  assert.deepEqual(gradeLine({ criterion: 'root', score: 1, why: 'Hides the symptom.' }, { root: 'Root cause' }), { head: 'Root cause 1/4', why: 'Hides the symptom.' });
+  assert.equal(tryTitle('Plan the launch week', 1, 1), 'Plan the launch week');
+  assert.equal(tryTitle('Plan the launch week', 2, 3), 'Plan the launch week · Try 2');
+  assert.equal(setupWords('Sandbox ready · 3 steps'), 'Set up · 3 steps');
 });
 
 test('Fix it is off, with why, for a skill that isn\'t yours to edit', () => {

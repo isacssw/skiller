@@ -8,14 +8,14 @@ export const useCase = {
   goal: 'Find a skill quickly and read its source, its SKILL.md, what it calls, which agents load it and its history.',
   preconditions: 'The sample home.',
   steps: [
-    'Open Skills: one row per skill, with flags like "lock out of date" or "same name ×2".',
+    'Open Skills: one row per skill, with flags like "source differs" or "duplicate name".',
     'Type "sql" in Search.',
     'Clear Search and pick Agent: Antigravity.',
-    'Reset Agent to All agents and open More › No source.',
+    'Reset Agent to All agents and open Filters › No source.',
     'Close More and click architect.',
     'Read its Skill tab: the SKILL.md as the agent reads it, and what it calls.',
     'Open the Agents tab: each agent\'s install and the copy on disk.',
-    'Back on Skill, unfold History, then press Escape.',
+    'History is in the same Details; press Escape.',
   ],
   expected: [
     'Search and the filters narrow the list as you type or pick.',
@@ -41,8 +41,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await nav(page, 'Skills').click();
   await assert.visible(row('architect'), 'architect is listed', 30000);
-  await assert.visible(row('tdd').getByText('lock out of date'), 'tdd is flagged lock out of date');
-  await assert.visible(row('handoff').getByText('same name ×2'), 'handoff is flagged same name ×2');
+  await assert.visible(row('tdd').getByText('source differs'), 'tdd is flagged source differs');
+  await assert.visible(row('handoff').getByText('duplicate name'), 'handoff is flagged duplicate name');
   await shot('skills');
 
   await step();
@@ -59,7 +59,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await page.getByLabel('Agent').selectOption({ label: 'All agents' });
-  await page.locator('summary', { hasText: /^More/ }).click();
+  await page.locator('summary', { hasText: /^Filters/ }).click();
   await page.getByRole('switch', { name: /^No source/ }).check();
   await assert.visible(page.getByTestId('no-source-note'), 'No source says why');
   await assert.visible(row('orphan'), 'orphan has no recorded source');
@@ -67,7 +67,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await page.getByRole('switch', { name: /^No source/ }).uncheck();
 
   await step();
-  await page.locator('summary', { hasText: /^More/ }).click();
+  await page.locator('summary', { hasText: /^Filters/ }).click();
   await row('architect').click();
   await assert.visible(detail.getByRole('heading', { name: 'architect' }), 'architect opens');
   await assert.visible(detail.getByTestId('drawer-source').getByText('example/stack', { exact: true }), 'its source is the git remote, as owner/repo');
@@ -81,15 +81,13 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await detail.getByRole('tab', { name: 'Agents' }).click();
-  await detail.getByTestId('copy').getByText(/^Changed /).click();
+  await detail.getByTestId('agents-details').locator('summary').click();
   await assert.visible(detail.getByText(/Claude Code · user · symlink/), 'Claude Code install: a link');
   await assert.visible(detail.getByText(/~\/\.agents · user · symlink/), '~/.agents install: a link');
   await shot('installs');
 
   await step();
-  await detail.getByRole('tab', { name: 'Skill' }).click();
-  await detail.locator('summary').filter({ hasText: /^History$/ }).click();
-  await assert.visible(detail.getByTestId('history-empty'), 'History, folded under Skill: No changes yet');
+  await assert.visible(detail.getByTestId('history-empty'), 'History, in the same Details: No changes yet');
   await say('Skiller records every change it makes here, with Undo.');
   await page.keyboard.press('Escape');
   await assert.hidden(detail, 'Escape closes the detail');

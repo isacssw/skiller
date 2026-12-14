@@ -26,7 +26,7 @@ export default async ({ page, assert, shot, run }) => {
   assert.equal(await historyTable.locator('tbody tr').count(), 9, 'nine runs in the history');
   const row = (n) => historyTable.locator(`[data-history="job:${runId(n)}"]`);
   await assert.visible(row(6).getByText('bald-mode', { exact: true }), 'run 6 is named by its skill');
-  await assert.visible(row(6).getByTestId('history-result').getByText('7/9 tries passed'), 'with how many tries passed');
+  await assert.visible(row(6).getByTestId('history-result').getByText('2/3 done', { exact: true }), 'with tasks done, the phrase its result uses');
   await assert.visible(row(5).getByTestId('history-result').getByText(/^Stopped · 4 of 9 tries ran$/), 'a stopped run says how much ran, never a pass');
   await assert.visible(row(8).getByTestId('history-result').getByText('Errored'), 'an errored run says so');
   await assert.hidden(historyTable.getByText(/Run #\d|\bv\d\b/), 'no run number or version names anything');
@@ -66,8 +66,8 @@ export default async ({ page, assert, shot, run }) => {
   await page.getByRole('region', { name: 'Score over time' }).locator(`[data-point="${runId(6)}"]`).click();
   await result.locator('[data-task="review-edge-case"]').getByRole('button', { name: 'Answer the reviewer\'s edge-case comment', exact: true }).click();
   const transcript = page.getByRole('complementary', { name: 'Transcript' });
-  await assert.visible(transcript.getByRole('heading', { name: "Answer the reviewer's edge-case comment · try 1" }), 'a task opens its first failed try');
-  await assert.visible(transcript.locator('[data-grade="root-cause"]').getByText('Root cause and a minimal diff: 1 / 4'), 'the judge\'s grade and why');
+  await assert.visible(transcript.getByRole('heading', { name: "Answer the reviewer's edge-case comment · Try 1", exact: true }), 'a task opens its first failed try');
+  await assert.visible(transcript.locator('[data-grade="root-cause"]').getByText('Root cause and a minimal diff 1/4', { exact: true }), 'the judge\'s grade and why');
   for (const name of ['Disagree', 'Add failure as task', 'Mark as fair test']) await assert.hidden(transcript.getByRole('button', { name }), `no ${name}`);
   await shot('transcript');
   await transcript.getByRole('button', { name: 'Close transcript' }).click();

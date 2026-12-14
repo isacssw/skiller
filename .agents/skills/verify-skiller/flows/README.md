@@ -21,7 +21,7 @@ node .agents/skills/verify-skiller/flows/run-flows.mjs --only 01,04      # some 
 | 06 | Add skills from a GitHub repository |
 | 07 | Create a skill, edit one, and undo an edit |
 | 08 | Resolve two skills that share a name |
-| 09 | Spot a lock out of date and a skill with no source |
+| 09 | Spot a source differs and a skill with no source |
 | 10 | Resolve a skill that drifted between agents |
 | 11 | Make every agent load your skills (Link to all agents) |
 | 12 | Delete a skill, undo it, and read its history |

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { FileDiff } from '../../../src/engine/types.ts';
-import { cx } from './cx.ts';
-import { diffCount, diffLines, diffParts, type DiffLine } from './diff.logic.ts';
+import { diffCount, diffLines, diffParts, numbered, type DiffLine } from './diff.logic.ts';
 import { IconToggle, MarkdownDocument } from './SkillMarkdown.tsx';
 import { Eyebrow } from './Tile.tsx';
 
@@ -34,32 +33,47 @@ function OneDiff({ diff: d, fold }: { diff: FileDiff; fold?: boolean }) {
       </div>
       {d.binary ? <p className="text-xs text-fog">A binary file: Skiller doesn't show its bytes.</p>
         : readable && view === 'rendered' ? <MarkdownDocument text={d.after ?? ''} label={`${d.path} rendered`} className="max-h-[360px]" />
-        : fold ? <Folded lines={lines} /> : (
-          <pre className="selectable max-h-[360px] overflow-auto rounded-xl border border-line bg-void p-3 font-mono text-[11px] leading-5">
-            {lines.map((l, i) => <Line key={i} line={l} />)}
-          </pre>
+        : (
+          <div className="diff-box">
+            {fold ? <Folded lines={numbered(lines)} /> : (
+              <pre className="selectable max-h-[360px] overflow-auto rounded-lg border border-line bg-void py-2 font-mono text-[12px] leading-[18px]">
+                {numbered(lines).map((l, i) => <Line key={i} line={l} />)}
+              </pre>
+            )}
+            {d.after ? <CopyButton text={d.after} /> : null}
+          </div>
         )}
     </div>
   );
 }
 
-function Line({ line: l, wrap }: { line: DiffLine; wrap?: boolean }) {
+/** Copies the file as it will be: shown on hover over its diff. */
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => { navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); }, () => {}); };
+  return <button type="button" className="md-copy no-drag" onClick={copy} aria-label="Copy the new file" data-copied={copied || undefined}>{copied ? 'Copied' : 'Copy'}</button>;
+}
+
+/** One line: its number in the file, + or −, the text wrapped under itself, tinted by what changed. */
+function Line({ line: l }: { line: DiffLine & { n: number } }) {
   return (
-    <div className={cx('min-h-5', wrap && 'pl-[2ch] -indent-[2ch] break-words whitespace-pre-wrap', l.kind === 'add' ? 'bg-up/10 text-bone' : l.kind === 'del' ? 'bg-blood/10 text-blood-hot' : 'text-grave')}>
-      {l.kind === 'add' ? '+ ' : l.kind === 'del' ? '- ' : '  '}{l.text}
+    <div className="diff-line pr-3" data-kind={l.kind}>
+      <span className="diff-num" aria-hidden>{l.n}</span>
+      <span className="diff-sign" aria-hidden>{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}</span>
+      <span className="diff-text">{l.text || ' '}</span>
     </div>
   );
 }
 
-function Folded({ lines }: { lines: DiffLine[] }) {
+function Folded({ lines }: { lines: (DiffLine & { n: number })[] }) {
   const [open, setOpen] = useState<Set<number>>(new Set());
   return (
-    <div className="selectable rounded-xl border border-line bg-void py-2 font-mono text-[12px] leading-5" data-testid="diff-folded">
+    <div className="selectable overflow-hidden rounded-lg border border-line bg-void py-1 font-mono text-[12px] leading-[18px]" data-testid="diff-folded">
       {diffParts(lines).map((p, i) => (p.kind === 'shown' || open.has(i) ? (
-        <div key={i} className="px-3">{p.lines.map((l, j) => <Line key={j} line={l} wrap />)}</div>
+        <div key={i}>{p.lines.map((l, j) => <Line key={j} line={l} />)}</div>
       ) : (
-        <button key={i} type="button" onClick={() => setOpen(new Set(open).add(i))} className="no-drag my-1 block w-full border-y border-line bg-panel px-3 py-1 text-left font-sans text-xs text-grave hover:text-bone" data-testid="diff-fold">
-          {p.lines.length} unchanged lines
+        <button key={i} type="button" onClick={() => setOpen(new Set(open).add(i))} className="no-drag my-1 flex w-full items-center gap-2 border-y border-line bg-panel px-3 py-1 first:-mt-1 first:border-t-0 last:-mb-1 last:border-b-0 text-left font-sans text-xs text-grave hover:text-bone" data-testid="diff-fold">
+          <span aria-hidden>⋯</span>{p.lines.length} unchanged lines
         </button>
       )))}
     </div>

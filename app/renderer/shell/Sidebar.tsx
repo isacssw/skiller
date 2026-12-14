@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { TeamStatus } from '../../../src/engine/types.ts';
 import { BrandMark, cx, Icon, type IconName, when, WORDS } from '../ui/index.ts';
-import { checkedAgo, rescanTip, SCREENS, type Screen } from './nav.logic.ts';
+import { checkedAgo, PLACE_KEY, rescanTip, SCREENS, type Screen } from './nav.logic.ts';
 import { teamTile } from './team.logic.ts';
 import { settingsUpdateDot } from './update.logic.ts';
 import { UpdateNotice } from './UpdateNotice.tsx';
@@ -25,10 +25,13 @@ export function Sidebar({ screen, onScreen, onTeamSettings, team, scannedAt, hom
   const tip = rescanTip(folders ?? [], home ?? '');
   const [update, setUpdate] = useAppUpdate();
   const dot = settingsUpdateDot(update);
+  // The current place: a raised fill with a thin bone edge at its left (selection is neutral, docs/design/style.md).
   const item = (on: boolean) => cx(
-    'no-drag flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-medium',
-    on ? 'bg-ink-hot text-bone' : 'text-fog hover:bg-ink hover:text-bone',
+    'no-drag relative flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-medium transition-colors',
+    'before:absolute before:top-2 before:bottom-2 before:left-0 before:w-0.5 before:rounded-full before:bg-bone before:transition-opacity',
+    on ? 'edge-raised bg-ink-hot text-bone before:opacity-100' : 'text-fog before:opacity-0 hover:bg-ink hover:text-bone',
   );
+  const keyTip = (label: string, s: Screen) => `${label} (${WORDS.mod}${PLACE_KEY[s]})`;
   return (
     <aside className="flex w-56 shrink-0 flex-col border-r border-line bg-void" aria-label="Sidebar">
       {/* Room for the macOS traffic lights; Linux has the desktop's own title bar above the window. */}
@@ -37,16 +40,16 @@ export function Sidebar({ screen, onScreen, onTeamSettings, team, scannedAt, hom
         <BrandMark size={28} />
         <span className="text-[15px] font-semibold tracking-tight text-bone">Skiller</span>
       </div>
-      <button type="button" onClick={onQuickJump} aria-label="Quick jump" title={`Quick jump (${WORDS.mod}K)`} className="no-drag mx-3 mb-4 flex h-8 items-center gap-2 rounded-lg border border-line px-2.5 text-[13px] text-grave hover:border-line-strong hover:text-fog">
-        <Icon name="search" />
+      <button type="button" onClick={onQuickJump} aria-label="Quick jump" title={`Quick jump (${WORDS.mod}K)`} className="group no-drag mx-3 mb-4 flex h-8 items-center gap-2 rounded-lg border border-line bg-panel px-2.5 text-[13px] text-grave transition-colors hover:border-line-strong hover:text-fog">
+        <Icon name="search" className="transition-colors group-hover:text-fog" />
         <span>Jump to…</span>
-        <kbd className="ml-auto font-sans text-[11px] text-grave">{WORDS.mod}K</kbd>
+        <kbd className="keycap ml-auto rounded border border-line px-1 text-grave transition-colors group-hover:border-line-strong">{WORDS.mod}K</kbd>
       </button>
       <nav className="flex flex-col gap-0.5 px-3" aria-label="Places">
         {(team && team.state !== 'unpaired' ? TEAM_PLACES : PLACES).map((p) => {
           const on = screen === p.id;
           return (
-            <button key={p.id} type="button" onClick={() => onScreen(p.id)} aria-current={on ? 'page' : undefined} className={item(on)}>
+            <button key={p.id} type="button" onClick={() => onScreen(p.id)} aria-current={on ? 'page' : undefined} title={keyTip(p.label, p.id)} className={item(on)}>
               <Icon name={p.id as IconName} className={on ? 'text-bone' : 'text-grave'} />
               {p.label}
             </button>
@@ -57,7 +60,7 @@ export function Sidebar({ screen, onScreen, onTeamSettings, team, scannedAt, hom
         <UpdateNotice view={update} onView={setUpdate} onSettings={screen === 'settings'} />
         {/* A team shows here once connected; Connect is in Settings › Team. */}
         {team && team.state !== 'unpaired' ? <TeamTile team={team} onConnect={onConnect} onRetry={onTeamRetry} onSettings={onTeamSettings} /> : null}
-        <button type="button" onClick={() => onScreen('settings')} aria-current={screen === 'settings' ? 'page' : undefined} title={dot ?? undefined} className={item(screen === 'settings')}>
+        <button type="button" onClick={() => onScreen('settings')} aria-current={screen === 'settings' ? 'page' : undefined} title={dot ?? keyTip('Settings', 'settings')} className={item(screen === 'settings')}>
           <Icon name="settings" className={screen === 'settings' ? 'text-bone' : 'text-grave'} />
           Settings
           {/* A newer Skiller waits in Settings › General. */}
@@ -66,7 +69,7 @@ export function Sidebar({ screen, onScreen, onTeamSettings, team, scannedAt, hom
         <div className="flex h-8 items-center gap-2 px-2.5 text-[11px] text-grave">
           {scannedAt ? <span className="truncate" title={when(scannedAt)} data-testid="scanned-at">{loading ? 'Checking your skills…' : checkedAgo(scannedAt, now)}</span> : null}
           <button type="button" onClick={onRescan} disabled={loading} aria-label="Rescan" title={tip} className="no-drag ml-auto grid size-8 shrink-0 place-items-center rounded-md text-grave hover:bg-ink hover:text-bone disabled:opacity-40">
-            <Icon name="rescan" />
+            <Icon name="rescan" className={loading ? 'animate-spin' : undefined} />
           </button>
         </div>
       </div>

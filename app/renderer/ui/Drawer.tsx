@@ -5,9 +5,9 @@ import { cx } from './cx.ts';
 /**
  * A detail drawer beside a screen. In a narrow window (under 1100 px) it becomes a full-width detail view with Back,
  * and the screen behind it hides, keeping its search, selection and map position (plan.md section 3). Give the
- * screen's own pane `behindDrawer` while a drawer is open.
+ * screen's own pane `behindDrawer` while a drawer is open. It slides in from the right edge as it opens (180 ms).
  */
-export const drawerClass = (width: string): string => cx('flex shrink-0 flex-col overflow-auto border-l border-line', width, 'max-[1100px]:w-auto max-[1100px]:flex-1 max-[1100px]:border-l-0');
+export const drawerClass = (width: string): string => cx('slide-in flex shrink-0 flex-col overflow-auto border-l border-line', width, 'max-[1100px]:w-auto max-[1100px]:flex-1 max-[1100px]:border-l-0');
 export const behindDrawer = 'max-[1100px]:hidden';
 
 /** The drawer's close control: × beside a screen, ← Back when the drawer is the whole view. */

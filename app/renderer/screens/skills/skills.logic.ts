@@ -73,14 +73,16 @@ export function skillChecks(text: string, name: string): Check[] {
 }
 
 /** An install's state in words. */
+/** The folder a "via" row reads the skill from, as people say it: "~/.agents", not "~/.agents/skills". */
+const viaFolder = (row: InstallRow): string => row.note?.replace(/^loads it from /, '').replace(/\/skills\/?$/, '') ?? 'another folder';
+
 export function stateWord(row: InstallRow): string {
   switch (row.state) {
-    case 'linked': return 'linked';
-    case 'copied': return 'copied';
-    case 'source': return 'source here';
-    case 'via': return 'loads it';
-    case 'missing': return 'missing';
-    case 'drifted': return 'drifted';
+    case 'linked': case 'copied': return 'Installed';
+    case 'source': return 'Lives here';
+    case 'via': return `Reads ${viaFolder(row)}`;
+    case 'missing': return 'Missing';
+    case 'drifted': return 'Drifted';
   }
 }
 
@@ -143,18 +145,24 @@ export const quietColumns = (rows: { agents: string; source: string | null }[]):
   source: rows.some((r) => r.source !== null && r.source !== ''),
 });
 
-/**
- * The drawer widens once the agent's proposal shows (drafting, ready, failed or applied with Undo) and keeps that width
- * until the drawer closes or another skill opens: `wide` is whether it is wide already.
- */
-export const drawerWide = (wide: boolean, status: 'drafting' | 'ready' | 'failed' | 'applied' | 'discarded'): boolean =>
-  wide || status !== 'discarded';
-
 /** The links Sync missing makes: each agent's gaps, counted once per agent. Clashes are explained in its preview. */
 export const missingLinks = (agents: readonly AgentCoverage[]): number => agents.reduce((n, a) => n + a.missing.length, 0);
 
-export const skillCalls = (installed: readonly string[], missing: readonly string[]): string =>
-  [...installed, ...missing.map((name) => `${name} (missing)`)].join(', ');
+/** The skills a skill calls, as chips: installed ones first (each opens), then each one not installed here. */
+export const skillCalls = (installed: readonly string[], missing: readonly string[]): { name: string; missing: boolean }[] =>
+  [...installed.map((name) => ({ name, missing: false })), ...missing.map((name) => ({ name, missing: true }))];
+
+/** What an agent's state word means, on hover: "linked" and "loads it" are not self-evident. */
+export function stateMeaning(row: InstallRow): string {
+  switch (row.state) {
+    case 'linked': return 'A link to the skill\'s folder: an edit there shows here.';
+    case 'copied': return 'Its own copy: an edit elsewhere doesn\'t reach it.';
+    case 'source': return 'The skill\'s own folder.';
+    case 'via': return `It reads the skill from ${row.note?.replace(/^loads it from /, '') ?? 'another folder'}.`;
+    case 'missing': return 'This agent doesn\'t have it.';
+    case 'drifted': return 'Its copy differs from the others.';
+  }
+}
 
 /**
  * How a skill's detail opens beside Skills. `split` (the pick): a drawer beside the list, which drops its low-value
@@ -164,18 +172,27 @@ export const skillCalls = (installed: readonly string[], missing: readonly strin
 export type DrawerLayout = 'split' | 'overlay' | 'page';
 export const DRAWER_LAYOUT: DrawerLayout = 'split';
 
-/** Classes for the drawer (`aside`) and the list behind it, per layout; `wide` while the agent's edit is open. */
-export function drawerLayout(layout: DrawerLayout, wide: boolean): { aside: string; list: string } {
+/**
+ * Classes for the drawer (`aside`), its scrolling `body` and the list behind it, per layout. One width at all times:
+ * nothing it shows (a proposal, the chat) widens it, so the list beside it never reflows mid-action; the wide diff
+ * opens in its dialog. The drawer is a column: its header and tabs stay put above the body, which scrolls on its own,
+ * so nothing ever slides under the tabs. The body's scrollbar keeps its gutter, so its content never rewraps when the
+ * scrollbar shows.
+ */
+export function drawerLayout(layout: DrawerLayout): { aside: string; body: string; list: string } {
+  const body = 'min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]';
   switch (layout) {
     case 'split': return {
-      aside: `flex shrink-0 flex-col overflow-auto border-l border-line ${wide ? 'w-[min(720px,58%)]' : 'w-[clamp(400px,36%,520px)]'} max-[1100px]:w-auto max-[1100px]:flex-1 max-[1100px]:border-l-0`,
+      aside: 'ml-auto flex w-[clamp(400px,36%,520px)] shrink-0 flex-col overflow-hidden border-l border-line max-[1100px]:w-auto max-[1100px]:flex-1 max-[1100px]:border-l-0',
+      body,
       list: 'max-[1100px]:hidden',
     };
     case 'overlay': return {
-      aside: `absolute inset-y-0 right-0 z-30 flex flex-col overflow-auto border-l border-line-strong shadow-2xl shadow-black ${wide ? 'w-[min(760px,75%)]' : 'w-[min(520px,90%)]'} max-[1100px]:w-full`,
+      aside: 'absolute inset-y-0 right-0 z-30 flex w-[min(520px,90%)] flex-col overflow-hidden border-l border-line-strong shadow-2xl shadow-black max-[1100px]:w-full',
+      body,
       list: '',
     };
-    case 'page': return { aside: 'flex min-w-0 flex-1 flex-col overflow-auto', list: 'hidden' };
+    case 'page': return { aside: 'flex min-w-0 flex-1 flex-col overflow-hidden', body, list: 'hidden' };
   }
 }
 

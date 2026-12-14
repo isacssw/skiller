@@ -51,14 +51,16 @@ export function Dialog({ label, onClose, children, wide, full, footer }: { label
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className={cx('fixed inset-0 z-40 flex items-start justify-center overflow-auto bg-black/70', full ? 'py-8' : 'py-16')} data-scrim onMouseDown={onClose}>
+    // Centred a little above the middle (the optical centre). The scrim is the window's own size (h-dvh), so it reaches
+    // the bottom edge whatever scrolls beneath it.
+    <div className={cx('scrim fixed inset-0 z-40 flex h-dvh items-start justify-center overflow-auto px-6', full ? 'py-8' : 'pt-12 pb-20')} data-scrim onMouseDown={onClose}>
       <div
         ref={box}
         role="dialog"
         aria-modal="true"
         aria-label={label}
         tabIndex={-1}
-        className={cx('no-drag rounded-2xl border border-line-strong bg-panel shadow-2xl shadow-black outline-none', footer ? 'flex flex-col overflow-hidden' : 'overflow-auto p-6', full ? 'max-h-[calc(100vh-4rem)] w-[min(1200px,calc(100vw-4rem))]' : 'max-h-[calc(100vh-8rem)]', !full && (wide ? 'w-[760px]' : 'w-[640px]'))}
+        className={cx('no-drag my-auto max-w-full shrink-0 rounded-2xl border border-line-strong bg-panel shadow-2xl shadow-black outline-none', footer ? 'flex flex-col overflow-hidden' : 'overflow-auto p-6', full ? 'max-h-[calc(100dvh-4rem)] w-[min(1200px,calc(100vw-4rem))]' : 'max-h-[calc(100dvh-8rem)]', !full && (wide ? 'w-[760px]' : 'w-[640px]'))}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {footer ? (
@@ -69,10 +71,10 @@ export function Dialog({ label, onClose, children, wide, full, footer }: { label
               <div className={cx('pointer-events-none sticky bottom-0 -mx-6 mt-2 h-8', more && 'bg-linear-to-t from-panel to-transparent')} />
             </div>
             {more ? (
-              <button type="button" tabIndex={-1} data-testid="dialog-more" className="no-drag flex h-8 shrink-0 items-center justify-center gap-1 border-t border-line bg-ink text-xs font-medium text-bone hover:bg-ink-hot"
-                onClick={() => body.current?.scrollBy({ top: body.current.clientHeight * 0.8, behavior: 'smooth' })}>More below ↓</button>
+              <button type="button" tabIndex={-1} data-testid="dialog-more" className="no-drag rise-in flex h-7 shrink-0 items-center justify-center gap-1.5 border-t border-line bg-panel text-xs font-medium text-fog hover:bg-ink hover:text-bone"
+                onClick={() => body.current?.scrollBy({ top: body.current.clientHeight * 0.8, behavior: 'smooth' })}>More below <span aria-hidden className="text-grave">↓</span></button>
             ) : null}
-            <div className="shrink-0 border-t border-line px-6 py-4">{footer}</div>
+            <div className="shrink-0 border-t border-line bg-void/40 px-6 py-3.5">{footer}</div>
           </>
         ) : children}
       </div>

@@ -79,6 +79,7 @@ export default async ({ page, assert, shot, run }) => {
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('tab', { name: 'Folders' }).click();
+  await page.getByRole('region', { name: 'Agent folders' }).locator('summary').click(); // the table sits behind one disclosure
   await assert.visible(page.getByRole('region', { name: 'Agent folders' }).getByText('~/.agents/skills'), 'Settings lists the agent folders it reads');
   await shot('settings');
   await places.getByRole('button', { name: 'Skills' }).click();

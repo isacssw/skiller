@@ -578,7 +578,7 @@ export function createChecks(ctx: ChecksContext) {
     return [...new Set(names)].flatMap((name): CheckSummary[] => {
       if (!FILE_RE.test(name) || !existsSync(fileOf(name))) return [];
       const v = view(name);
-      return [{ skill: name, last: v.last ? { right: v.last.right, total: v.last.total, errors: v.last.errors, at: v.last.endedAt ?? v.last.startedAt } : null, before: v.before ? { right: v.before.right, total: v.before.total } : null, running: v.latest?.status === 'running', edited: v.edited }];
+      return [{ skill: name, last: v.last ? { right: v.last.right, total: v.last.total, errors: v.last.errors, at: v.last.endedAt ?? v.last.startedAt, costUsd: v.last.costUsd } : null, before: v.before ? { right: v.before.right, total: v.before.total } : null, running: v.latest?.status === 'running', edited: v.edited }];
     });
   };
 

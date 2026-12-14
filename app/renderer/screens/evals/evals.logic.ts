@@ -1,17 +1,19 @@
 // The Tests place's pure half: how a result reads (tasks done, vs last run), the history across skills, the task ×
 // try grid, the transcript's badges. No React, so tests import it.
 import type { CodeCheck, RunStatus, ScorePoint, TrialEvent, TrialOutcome } from '../../../../src/engine/model.ts';
+import { timeline, type TimelineRow } from '../../ui/chat/chat.logic.ts';
 import type { CheckSummary, EvalsView, RunRow, RunView, ScoreView, SkillDetail } from '../../../../src/engine/types.ts';
 
 /** Money as the agent reported it. Unknown is said, never shown as zero. */
 export const money = (usd: number | null | undefined): string => (usd === null || usd === undefined ? 'unknown' : `$${usd < 0.01 && usd > 0 ? usd.toFixed(3) : usd.toFixed(2)}`);
 
-/** A length of time in words; unknown when nothing measured it. */
+/** A length of time in words, the way a running clock says it ("4s", "1m 05s", "1h 02m"); unknown when nothing measured it. */
 export function duration(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined) return 'unknown';
-  if (seconds < 60) return `${Math.max(0, Math.round(seconds))}s`;
-  const minutes = Math.round(seconds / 60);
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  const t = Math.max(0, Math.round(seconds));
+  if (t < 60) return `${t}s`;
+  if (t < 3600) return `${Math.floor(t / 60)}m ${String(t % 60).padStart(2, '0')}s`;
+  return `${Math.floor(t / 3600)}h ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}m`;
 }
 
 /** One try of a task: ✓ pass, ✗ fail, … running, ! errored, ○ waiting. Shape and word, so it reads without colour. */
@@ -43,15 +45,6 @@ export function runCounts(c: RunRow['counts']): string {
   return parts.join(' · ');
 }
 
-/** The transcript's badge for a step of a try's timeline. Refusals and failures are blood; the rest are quiet. */
-export function eventBadge(e: Pick<TrialEvent, 'kind' | 'ok'>): { label: string; tone: 'blood' | 'handle' | 'outline' } {
-  const LABEL: Record<TrialEvent['kind'], string> = {
-    setup: 'SETUP', skill: 'SKILL', agent: 'AGENT', tool: 'TOOL', refused: 'REFUSED', pr: 'PR', network: 'NETWORK', limit: 'LIMIT', check: 'CHECK', grade: 'JUDGE', error: 'ERROR',
-  };
-  const tone = e.kind === 'refused' || e.kind === 'error' || e.ok === false ? 'blood' : e.kind === 'skill' || e.kind === 'pr' || e.kind === 'check' || e.kind === 'grade' ? 'handle' : 'outline';
-  return { label: LABEL[e.kind], tone };
-}
-
 export const CHECK_LABEL: Record<CodeCheck, string> = {
   'hidden-tests': 'hidden tests pass',
   'other-tests': 'the other tests still pass',
@@ -63,8 +56,8 @@ export const CHECK_LABEL: Record<CodeCheck, string> = {
 
 export { taskWhyLine } from '../../ui/work-test.logic.ts';
 
-/** The status glyphs: ✓ done, ✗ not done, ● live, ○ waiting or no result, ▲ ▼ = a move. */
-export type Mark = { glyph: '✓' | '✗' | '●' | '○' | '▲' | '▼' | '='; tone: 'bone' | 'blood' | 'fog' | 'grave' };
+/** The status glyphs: ✓ done, ✗ not done, ◐ some right, ● live, ○ waiting or no result, ▲ ▼ = a move. */
+export type Mark = { glyph: '✓' | '✗' | '◐' | '●' | '○' | '▲' | '▼' | '='; tone: 'bone' | 'blood' | 'fog' | 'grave' };
 
 /** A task is done in a run when more than half its tries that ran passed: the engine's rule for a task that flipped. */
 export const taskDone = (cells: { outcome: TrialOutcome | 'not-run' }[]): boolean => {
@@ -85,7 +78,9 @@ export const WITHOUT_WORD = 'without the skill';
 
 /** The result's line under its title: "Does it do the job? · without the skill · 12 Dec · Claude · opus". */
 export function resultSubtitle(m: Pick<RunView['manifest'], 'createdAt' | 'agent' | 'model' | 'without'>, day: (iso: string) => string): string {
-  return ['Does it do the job?', ...(m.without ? [WITHOUT_WORD] : []), day(m.createdAt), m.agent, ...(m.model ? [m.model] : [])].join(' · ');
+  // A model the agent's name already says ("Scripted agent · scripted") is said once.
+  const model = m.model && !m.agent.toLowerCase().includes(m.model.toLowerCase()) ? [m.model] : [];
+  return ['Does it do the job?', ...(m.without ? [WITHOUT_WORD] : []), day(m.createdAt), m.agent, ...model].join(' · ');
 }
 
 /**
@@ -100,8 +95,11 @@ export function fixOff(d: Pick<SkillDetail, 'builtIn' | 'readOnly' | 'imported'>
   return null;
 }
 
-/** A grade's name in the transcript: the rubric's criterion, or "Done when" for a work test's judge. */
-export const gradeLabel = (criterion: string, criteria: Record<string, string>): string => criteria[criterion] ?? (criterion === 'done-when' ? 'Done when' : criterion);
+/** A work test's judge scores each task against its "done when", out of 4: "Judge 4/4". */
+const JUDGE = 'Judge';
+
+/** A grade's name in the transcript: the rubric's criterion, or "Judge" for a work test's judge. */
+export const gradeLabel = (criterion: string, criteria: Record<string, string>): string => criteria[criterion] ?? (criterion === 'done-when' ? JUDGE : criterion);
 
 /** Tasks done of the tasks in the run: the result's one number, "2/3 done". */
 export function tasksDone(grid: RunView['grid']): { done: number; of: number; text: string } {
@@ -175,15 +173,15 @@ export function waitingDrafts(suites: EvalsView['suites']): { suiteId: string; s
 /** One line of history across skills: a "does the job" run, or a skill's latest "uses it" check. Newest first. */
 export type HistoryRow =
   | { kind: 'job'; key: string; runId: string; skill: string; title: string; result: string; mark: Mark; at: string; spendUsd: number | null; going: boolean; without: boolean }
-  | { kind: 'picks'; key: string; skill: string; result: string; mark: Mark; at: string; going: boolean };
+  | { kind: 'picks'; key: string; skill: string; result: string; mark: Mark; at: string; spendUsd: number | null; going: boolean };
 
-/** A run's row: its tries while it goes, else how it ended. A stopped or errored run is never a pass. */
-function jobResult(r: Pick<RunRow, 'status' | 'partial' | 'counts' | 'verdict'>): { result: string; mark: Mark } {
+/** A run's row: its tries while it goes, else tasks done ("3/3 done", as its result says). A stopped or errored run is never a pass. */
+function jobResult(r: Pick<RunRow, 'status' | 'partial' | 'counts' | 'tasks' | 'verdict'>): { result: string; mark: Mark } {
   const c = r.counts;
   if (runGoing(r.status)) return { result: `${c.completed + c.infraErrors} of ${c.scheduled} tries done`, mark: { glyph: '●', tone: 'fog' } };
   if (r.status === 'errored') return { result: 'Errored', mark: { glyph: '✗', tone: 'blood' } };
   if (r.status === 'interrupted') return { result: `Stopped · ${c.completed} of ${c.scheduled} tries ran`, mark: { glyph: '○', tone: 'grave' } };
-  const text = `${c.passed}/${c.completed} tries passed`;
+  const text = `${r.tasks.done}/${r.tasks.of} done`;
   if (r.verdict === 'pass') return { result: text, mark: { glyph: '✓', tone: 'bone' } };
   if (r.verdict === 'fail') return { result: text, mark: { glyph: '✗', tone: 'blood' } };
   return { result: r.partial ? `Partial · ${text}` : text, mark: { glyph: '○', tone: 'fog' } };
@@ -196,7 +194,11 @@ function picksResult(s: CheckSummary): { result: string; mark: Mark } | null {
   const base = `${s.last.right}/${s.last.total} right`;
   const move = s.before ? s.last.right - s.before.right : 0;
   const result = s.before && move ? `${base} · ${move > 0 ? `▲ +${move}` : `▼ −${-move}`}` : base;
-  return { result, mark: s.running ? { glyph: '●', tone: 'fog' } : s.last.right === s.last.total && !s.last.errors ? { glyph: '✓', tone: 'bone' } : { glyph: '○', tone: 'fog' } };
+  const mark: Mark = s.running ? { glyph: '●', tone: 'fog' }
+    : s.last.right === s.last.total && !s.last.errors ? { glyph: '✓', tone: 'bone' }
+    : s.last.right === 0 ? { glyph: '✗', tone: 'blood' }
+    : { glyph: '◐', tone: 'fog' };
+  return { result, mark };
 }
 
 /** Every test across skills, newest first: each "does the job" run and each skill's latest "uses it" check. */
@@ -208,21 +210,25 @@ export function historyRows(view: Pick<EvalsView, 'runs' | 'suites'>, checks: Ch
   });
   const picks: HistoryRow[] = checks.flatMap((s) => {
     const p = picksResult(s);
-    return p ? [{ kind: 'picks' as const, key: `picks:${s.skill}`, skill: s.skill, ...p, at: s.last?.at ?? new Date(0).toISOString(), going: s.running }] : [];
+    return p ? [{ kind: 'picks' as const, key: `picks:${s.skill}`, skill: s.skill, ...p, at: s.last?.at ?? new Date(0).toISOString(), spendUsd: s.last?.costUsd ?? null, going: s.running }] : [];
   });
   return [...jobs, ...picks].sort((a, b) => Number(b.going) - Number(a.going) || b.at.localeCompare(a.at));
 }
 
-/** The Tests place's summary: "1 running · 2 drafts waiting · $3.40 spent on 4 runs". Zero parts left out. */
+/**
+ * The Tests place's summary: "1 running · 2 drafts waiting · $3.40 spent on 4 runs". The spend counts every row the
+ * list shows, quick tests too; a finished row whose agent never said its cost is counted apart, never as $0.
+ */
 export function testsSummary(rows: HistoryRow[], drafts: number): string {
   const running = rows.filter((r) => r.going).length;
-  const jobs = rows.filter((r): r is Extract<HistoryRow, { kind: 'job' }> => r.kind === 'job');
-  const known = jobs.filter((r) => r.spendUsd !== null);
+  const known = rows.filter((r) => r.spendUsd !== null);
+  const unknown = rows.filter((r) => r.spendUsd === null && !r.going).length;
   const spent = known.reduce((sum, r) => sum + (r.spendUsd ?? 0), 0);
   return [
     ...(running ? [`${running} running`] : []),
     ...(drafts ? [`${drafts} draft${drafts === 1 ? '' : 's'} waiting`] : []),
     ...(known.length ? [`${money(spent)} spent on ${known.length} run${known.length === 1 ? '' : 's'}`] : []),
+    ...(unknown ? [`${unknown} cost unknown`] : []),
   ].join(' · ');
 }
 
@@ -230,7 +236,7 @@ export function testsSummary(rows: HistoryRow[], drafts: number): string {
 export const historyTest = (r: HistoryRow): string => (r.kind === 'job' ? (r.without ? `Does the job · ${WITHOUT_WORD}` : 'Does the job') : 'Uses it');
 
 /** One point of a test's score over time, as a chip: its date, tries passed, and whether it is the one on screen. */
-export type ScoreChip = { run: string; date: string; text: string; mark: Mark; current: boolean; hollow: boolean; baseline: boolean; without: boolean };
+export type ScoreChip = { run: string; date: string; text: string; mark: Mark; current: boolean; hollow: boolean; baseline: boolean; without: boolean; ratio: number };
 
 /**
  * The test's score over time, oldest first; `baseline` marks a point where the tasks or agent changed since the run
@@ -247,11 +253,71 @@ export function scoreChips(view: Pick<ScoreView, 'points' | 'gaps'>, current: st
     hollow: p.status !== 'complete',
     baseline: gaps.has(p.run),
     without: p.without === true,
+    ratio: p.completion.ran > 0 ? p.completion.passed / p.completion.ran : 0,
   }));
 }
 
-/** The result's line while it runs: "3 of 9 tries done · 12s". */
-export function goingLine(run: Pick<RunView, 'counts' | 'seconds'>): string {
-  return `${run.counts.completed + run.counts.infraErrors} of ${run.counts.scheduled} tries done · ${duration(run.seconds)}`;
+/** Where a point's hover label hangs so it never runs past the chart's edge: from the left third, the right third, or centred. */
+export const labelSide = (i: number, n: number): 'start' | 'middle' | 'end' => (n < 3 ? (i === 0 ? 'start' : 'end') : i < n / 3 ? 'start' : i >= (2 * n) / 3 ? 'end' : 'middle');
+
+/** A task's one quiet line under its title when it is done or still going: "2/3 tries passed", "Running", "Waiting". */
+export function taskLine(cells: { outcome: TrialOutcome | 'not-run' }[]): string {
+  const ran = cells.filter((c) => c.outcome === 'pass' || c.outcome === 'fail').length;
+  const passed = cells.filter((c) => c.outcome === 'pass').length;
+  if (cells.some((c) => c.outcome === 'running')) return ran ? `${passed}/${ran} tries passed · running` : 'Running';
+  if (ran === 0) return cells.some((c) => c.outcome === 'errored') ? 'Errored' : cells.some((c) => c.outcome === 'cancelled') ? 'Cancelled' : 'Waiting';
+  return `${passed}/${ran} ${ran === 1 ? 'try' : 'tries'} passed`;
 }
 
+/** A running try's step, as its row draws it: the icon by its kind, the first line of its words. */
+export type LiveStepRow = Pick<TimelineRow, 'icon' | 'text' | 'tone' | 'kind'> & { key: number };
+
+/**
+ * What a running try is doing now: its newest steps (a tool, the skill loaded, the agent's words), first line each,
+ * newest last; never a refused connection or a grade. Before the agent has done anything, its first setup step
+ * ("An empty folder"), so the row never sits on a bare "Starting". Empty before anything happened at all.
+ */
+export function liveSteps(events: TrialEvent[], startedAt: string | null, shown = 3): LiveStepRow[] {
+  const first = (text: string) => text.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+  const said = timeline(events, startedAt, 'running').rows
+    .filter((r) => r.kind !== 'grade' && r.kind !== 'network')
+    .map((r, key) => ({ key, icon: r.icon, text: first(r.text), tone: r.tone, kind: r.kind }))
+    .filter((r) => r.text);
+  if (said.length) return said.slice(-shown);
+  const setup = events.find((e) => e.kind === 'setup');
+  return setup && first(setup.text) ? [{ key: -1, icon: 'setup', text: first(setup.text), tone: 'quiet', kind: 'setup' }] : [];
+}
+
+type MetaCell = { outcome: TrialOutcome | 'not-run'; seconds?: number | null | undefined; costUsd?: number | null | undefined; doneWhen?: number | 'unknown' | null | undefined };
+
+/**
+ * A finished task's one quiet line: time · cost · Judge 3/4 for one try, "2/3 tries passed · 2 min · $0.12" for
+ * several. Unknown cost is left out, never shown as $0. Null while it waits or runs: the row says that itself.
+ */
+export function taskMeta(cells: MetaCell[]): string | null {
+  const ran = cells.filter((c) => c.outcome === 'pass' || c.outcome === 'fail' || c.outcome === 'errored');
+  if (ran.length === 0 || cells.some((c) => c.outcome === 'running')) return null;
+  const seconds = ran.reduce<number | null>((n, c) => (typeof c.seconds === 'number' ? (n ?? 0) + c.seconds : n), null);
+  const costs = ran.map((c) => c.costUsd);
+  const cost = costs.every((c) => typeof c === 'number') ? costs.reduce<number>((n, c) => n + (c ?? 0), 0) : null;
+  const only = cells.length === 1 ? cells[0] : undefined;
+  const judge = only && typeof only.doneWhen === 'number' ? `${JUDGE} ${only.doneWhen}/4` : only?.doneWhen === 'unknown' ? `${JUDGE}: can't tell` : null;
+  return [only ? null : taskLine(cells), seconds === null ? null : duration(seconds), cost === null ? null : money(cost), judge].filter(Boolean).join(' · ') || null;
+}
+
+/** A transcript's title: the task alone, or "· Try 2" when the task ran more than once. */
+export const tryTitle = (title: string, attempt: number, tries: number): string => (tries > 1 ? `${title} · Try ${attempt}` : title);
+
+/** The setup fold's line in plain words: "Set up · 3 steps", never the engine's "Sandbox ready". */
+export const setupWords = (line: string): string => line.replace(/^Sandbox ready\b/, 'Set up');
+
+/**
+ * A grade on the transcript card, said once: "Judge 4/4" and the judge's why without its own "Done:" in front
+ * ("Judge 4/4 · Each day gets one goal"); a rubric grade "Root cause 1/4". Unknown: "Judge: can't tell".
+ */
+export function gradeLine(g: { criterion: string; score: number | 'unknown'; why: string }, criteria: Record<string, string>): { head: string; why: string } {
+  const label = gradeLabel(g.criterion, criteria);
+  const head = g.score === 'unknown' ? `${label}: can't tell` : `${label} ${g.score}/4`;
+  const bare = g.why.trim().replace(/^done\s*:\s*/i, '');
+  return { head, why: bare ? `${bare.charAt(0).toUpperCase()}${bare.slice(1)}` : '' };
+}

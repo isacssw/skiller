@@ -8,8 +8,8 @@ export const useCase = {
   goal: 'See the two skills named handoff and rename one so each agent loads the skill they expect.',
   preconditions: 'The sample home: ~/.agents/skills/handoff hands a task to another agent; ~/.claude/skills/handoff writes an end-of-day note.',
   steps: [
-    'On Skills, handoff is marked "same name ×2". Open it.',
-    'On the Agents tab, read Same name ×2 and the two copies.',
+    'On Skills, handoff is marked "duplicate name". Open it.',
+    'On the Agents tab, read Duplicate name and the two copies.',
     'Click Resolve… and choose Rename your copy.',
     'Pick ~/.claude/skills/handoff and name it end-of-day-note.',
     'Click Preview and read the exact rename.',
@@ -18,7 +18,7 @@ export const useCase = {
   ],
   expected: [
     'The rename changes the folder and the name in its frontmatter.',
-    'Skills lists handoff and end-of-day-note; the "same name ×2" flag is gone.',
+    'Skills lists handoff and end-of-day-note; the "duplicate name" flag is gone.',
   ],
   checks: [
     'Keep both is offered as the other choice (for when the same name is on purpose).',
@@ -36,7 +36,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   const row = table.locator('tr[data-skill="handoff"]');
-  await assert.visible(row.getByText('same name ×2'), 'handoff: same name ×2', 30000);
+  await assert.visible(row.getByText('duplicate name'), 'handoff: duplicate name', 30000);
   await shot('flagged');
   await row.click();
 
@@ -72,7 +72,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await nav(page, 'Skills').click();
   await assert.visible(table.locator('tr[data-skill="end-of-day-note"]'), 'end-of-day-note is listed');
   await assert.visible(table.locator('tr[data-skill="handoff"]'), 'handoff is still listed');
-  assert.equal(await table.getByText('same name ×2').count(), 0, 'no more same name ×2');
+  assert.equal(await table.getByText('duplicate name').count(), 0, 'no more duplicate name');
   await say('Two names now: handoff and end-of-day-note. Undo puts it back.');
   await shot('renamed');
 });

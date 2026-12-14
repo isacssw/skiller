@@ -10,6 +10,8 @@ const usd = (n: number): string => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
 /** The Run button: what it approves and the cap it runs under. "Run 3 tasks · ≤ $3". */
 export const runLabel = (cap: WorkTestView['cap']): string => `Run ${plural(cap.tasks, 'task')} · ≤ ${usd(cap.usd)}`;
+/** The run without the skill: what it does and what it may cost, before you start it. "Compare without the skill · ≤ $3". */
+export const compareLabel = (cap: WorkTestView['cap']): string => `Compare without the skill · ≤ ${usd(cap.usd)}`;
 /** The cap in full, beside the button. */
 export const capLine = (cap: WorkTestView['cap']): string => `≤ ${cap.minutesEach} min each · stops at ${usd(cap.usd)} of agent spend`;
 

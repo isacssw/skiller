@@ -70,7 +70,7 @@ describe('does it fire?', () => {
     const fired = first.last?.results.find((r) => r.state === 'fired');
     assert.ok(fired?.events.some((e) => e.kind === 'skill' && /architect/.test(e.text)), 'the transcript shows the load');
     assert.equal(readFileSync(skillMd, 'utf8'), original, 'a check never writes to the skill');
-    assert.deepEqual((await engine.checks()).find((c) => c.skill === 'architect'), { skill: 'architect', last: { right: 4, total: 6, errors: 0, at: first.last?.endedAt ?? '' }, before: null, running: false, edited: false });
+    assert.deepEqual((await engine.checks()).find((c) => c.skill === 'architect'), { skill: 'architect', last: { right: 4, total: 6, errors: 0, at: first.last?.endedAt ?? '', costUsd: first.last?.costUsd ?? null }, before: null, running: false, edited: false });
 
     const proposal = await engine.proposeEdit({ skill: 'architect', goal: 'Fire on the prompts it missed.', fromCheck: true });
     const done = await until(() => engine.proposal(proposal.id), (p: EditProposalView) => p.status !== 'drafting', 'the proposal');

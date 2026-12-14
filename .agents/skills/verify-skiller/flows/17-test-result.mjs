@@ -65,7 +65,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await result.locator(`[data-task="${FAILS}"]`).getByRole('button', { name: 'Fix the pager off-by-one', exact: true }).click();
   const transcript = page.getByRole('complementary', { name: 'Transcript' });
-  await assert.visible(transcript.getByRole('heading', { name: /^Fix the pager off-by-one · try 1$/i }), 'its failed try\'s transcript opens');
+  await assert.visible(transcript.getByRole('heading', { name: 'Fix the pager off-by-one', exact: true }), 'its one try\'s transcript opens, titled by the task alone');
   await assert.visible(transcript.getByTestId('trial-summary').getByText('Failed', { exact: false }), 'the try says it failed');
 
   await step();
@@ -80,7 +80,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await openTests(page);
   await assert.visible(page.getByTestId('tests-summary').getByText(/spent on 1 run$/), 'the summary says what it spent');
   const row = page.getByRole('region', { name: 'History' }).locator('[data-history^="job:"]').first();
-  await assert.visible(row.getByTestId('history-result').getByText(/tries passed$/), 'History lists the run with tries passed');
+  await assert.visible(row.getByTestId('history-result').getByText(/ done$/), 'History lists the run with tasks done');
   await shot('tests');
   await row.locator('[data-row-open]').click();
   await assert.visible(result.getByTestId('result-done').getByText('2/3 done'), 'the row opens the same result');

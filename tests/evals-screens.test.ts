@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import type { Workflow } from '../src/core/types.ts';
 import type { ScorePoint } from '../src/engine/model.ts';
 import type { CheckSummary, EvalsView, RunRow, RunView } from '../src/engine/types.ts';
-import { failuresFirst, fixWanted, historyRows, scoreChips, tasksDone, testSkill, testsSummary, vsLastRun, waitingDrafts } from '../app/renderer/screens/evals/evals.logic.ts';
+import { failuresFirst, fixWanted, historyRows, scoreChips, tasksDone, testSkill, taskMeta, testsSummary, vsLastRun, waitingDrafts } from '../app/renderer/screens/evals/evals.logic.ts';
 import { runSkills } from '../app/renderer/ui/skill-roles.logic.ts';
 
 type Outcome = RunView['grid'][number]['cells'][number]['outcome'];
@@ -57,7 +57,7 @@ test('a result is about a skill: the skill itself, or the workflow\'s own skill'
 
 const counts = (passed: number, completed: number, scheduled = completed): RunRow['counts'] => ({ scheduled, completed, passed, failed: completed - passed, infraErrors: 0 });
 const runRow = (id: string, suite: string, createdAt: string, extra: Partial<RunRow> = {}): RunRow => ({
-  id, number: 1, suite, version: 1, status: 'complete', partial: false, createdAt, counts: counts(7, 9), spendUsd: 1.5, agent: 'Scripted agent', model: null, host: 'mac', verdict: 'pass', smoke: false, without: false, ...extra,
+  id, number: 1, suite, version: 1, status: 'complete', partial: false, createdAt, counts: counts(7, 9), tasks: { done: 2, of: 3 }, spendUsd: 1.5, agent: 'Scripted agent', model: null, host: 'mac', verdict: 'pass', smoke: false, without: false, ...extra,
 });
 const suiteRow = (id: string, skills: string[], status: EvalsView['suites'][number]['status'], tasks = 3): EvalsView['suites'][number] => ({
   id, title: id, targetKind: 'skill', version: 1, status, approved: null, tasks, skills, where: 'This Mac', lastRun: null, updatedAt: null,
@@ -67,24 +67,29 @@ test('Tests lists every result across skills, newest first and running on top, d
   const view = {
     suites: [suiteRow('s-tdd', ['tdd'], 'approved'), suiteRow('s-grill', ['grill-me'], 'approved')],
     runs: [
-      runRow('r2', 's-tdd', '2026-12-10T00:00:00.000Z', { verdict: 'fail', counts: counts(3, 9) }),
+      runRow('r2', 's-tdd', '2026-12-10T00:00:00.000Z', { verdict: 'fail', counts: counts(3, 9), tasks: { done: 1, of: 3 } }),
       runRow('r3', 's-grill', '2026-12-11T00:00:00.000Z', { status: 'running', counts: counts(1, 2, 9), spendUsd: null, verdict: null }),
       runRow('r1', 's-tdd', '2026-12-01T00:00:00.000Z', { status: 'interrupted', partial: true, counts: counts(2, 2, 9), spendUsd: 0.4, verdict: null }),
     ],
   };
   const checks: CheckSummary[] = [
-    { skill: 'unslop', last: { right: 5, total: 6, errors: 0, at: '2026-12-09T00:00:00.000Z' }, before: { right: 3, total: 6 }, running: false, edited: false },
+    { skill: 'unslop', last: { right: 5, total: 6, errors: 0, at: '2026-12-09T00:00:00.000Z', costUsd: 0.18 }, before: { right: 3, total: 6 }, running: false, edited: false },
+    { skill: 'architect', last: { right: 0, total: 6, errors: 0, at: '2026-12-08T00:00:00.000Z', costUsd: null }, before: null, running: false, edited: false },
     { skill: 'deslop', last: null, before: null, running: false, edited: false },
   ];
   const rows = historyRows(view, checks);
   assert.deepEqual(rows.map((r) => [r.skill, r.kind, r.result]), [
     ['grill-me', 'job', '2 of 9 tries done'],
-    ['tdd', 'job', '3/9 tries passed'],
+    ['tdd', 'job', '1/3 done'],
     ['unslop', 'picks', '5/6 right · ▲ +2'],
+    ['architect', 'picks', '0/6 right'],
     ['tdd', 'job', 'Stopped · 2 of 9 tries ran'],
-  ], 'a skill never checked has no row; a stopped run says how much ran, never a pass');
+  ], 'a skill never checked has no row; a stopped run says how much ran, never a pass; one phrase per outcome: "1/3 done", "5/6 right"');
   assert.equal(rows[1]?.mark.glyph, '✗', 'a failed run is a ✗');
-  assert.equal(testsSummary(rows, 1), '1 running · 1 draft waiting · $1.90 spent on 2 runs', 'spend counts only runs that reported it');
+  assert.equal(rows[2]?.mark.glyph, '◐', 'some right: a partial mark, never a bare dash');
+  assert.equal(rows[3]?.mark.glyph, '✗', 'none right: a ✗');
+  assert.deepEqual(rows.map((r) => r.spendUsd), [null, 1.5, 0.18, null, 0.4], 'a quick test carries its cost, unknown kept apart from $0');
+  assert.equal(testsSummary(rows, 1), '1 running · 1 draft waiting · $2.08 spent on 3 runs · 1 cost unknown', 'spend counts every row listed, quick tests too; an unknown cost is said, never summed as $0');
   assert.equal(testsSummary([], 0), '', 'nothing to say with no tests');
   for (const r of rows) assert.doesNotMatch(`${r.skill} ${r.result}`, /#\d|\bv\d/, 'no run numbers or versions as names');
 });
@@ -142,3 +147,11 @@ test('the run page\'s Edit offers every skill of the workflow, the entry first, 
   assert.deepEqual(runSkills({ a: '1', b: '2' }, { kind: 'workflow' }, null).map((r) => r.role), ['Starts the workflow', 'In the workflow'], 'before the workflow is read, or once it is gone');
 });
 
+
+test('a finished task says time · cost · the judge\'s grade in one line; an unknown cost is left out, never $0', () => {
+  assert.equal(taskMeta([{ outcome: 'pass', seconds: 1, costUsd: 0.04, doneWhen: 4 }]), '1s · $0.04 · Judge 4/4');
+  assert.equal(taskMeta([{ outcome: 'fail', seconds: 75, costUsd: null, doneWhen: 'unknown' }]), '1m 15s · Judge: can\'t tell');
+  assert.equal(taskMeta([{ outcome: 'pass', seconds: 40, costUsd: 0.05 }, { outcome: 'fail', seconds: 40, costUsd: 0.05 }, { outcome: 'pass', seconds: 40, costUsd: 0.05 }]), '2/3 tries passed · 2m 00s · $0.15');
+  assert.equal(taskMeta([{ outcome: 'running' }]), null, 'a running task says what it does now itself');
+  assert.equal(taskMeta([{ outcome: 'queued' }]), null);
+});

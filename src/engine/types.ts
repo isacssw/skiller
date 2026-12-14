@@ -674,6 +674,8 @@ export type RunRow = {
   partial: boolean;
   createdAt: string;
   counts: { scheduled: number; completed: number; passed: number; failed: number; infraErrors: number };
+  /** Tasks done of the tasks in the run, as its result counts them ("3/3 done"): most of a task's tries that ran passed. */
+  tasks: { done: number; of: number };
   spendUsd: number | null;
   agent: string;
   model: string | null;
@@ -707,7 +709,11 @@ type SuiteRow = {
 
 export type EvalsView = { suites: SuiteRow[]; runs: RunRow[]; sandbox: boolean };
 
-type GridCell = { attempt: number; outcome: TrialOutcome | 'not-run' };
+/**
+ * One try in a result's grid. `seconds` and `costUsd` as the try reported them (null: unknown, never zero), `startedAt`
+ * for a running try's clock, `doneWhen` the judge's Done when grade of 4 ('unknown': it couldn't tell). Absent before it ran.
+ */
+type GridCell = { attempt: number; outcome: TrialOutcome | 'not-run'; seconds?: number | null; costUsd?: number | null; startedAt?: string | null; doneWhen?: number | 'unknown' | null };
 
 /** Why a task's trials failed, from one failed trial: a failed code check, else the trial's own reason, else its lowest rubric grade. */
 export type TaskWhy =
@@ -727,6 +733,8 @@ export type SuiteEvidence = {
   state: EvidenceState;
   /** The latest run with a verdict, the one the state comes from. */
   point: ScorePoint | null;
+  /** That run's tasks done of its tasks ("3/3 done"); null with no such run. */
+  tasks: { done: number; of: number } | null;
   agent: string | null;
   /** The skill's revision in that run, and on disk now. */
   tested: string | null;
@@ -1082,7 +1090,8 @@ export type CheckView = {
 
 export type CheckSummary = {
   skill: string;
-  last: { right: number; total: number; errors: number; at: string } | null;
+  /** `costUsd`: what the run cost, null when the agent never said; absent from older callers. */
+  last: { right: number; total: number; errors: number; at: string; costUsd?: number | null } | null;
   before: { right: number; total: number } | null;
   running: boolean;
   edited: boolean;

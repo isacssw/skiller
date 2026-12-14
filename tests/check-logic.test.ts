@@ -2,14 +2,14 @@
 // Skills list's Used and Check cells, and the strip's counts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerMeta, canImprove, capLine, checkCell, compareSetup, hasScore, headline, delta, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText } from '../app/renderer/ui/check.logic.ts';
+import { answerMeta, canImprove, capLine, checkCell, compareSetup, evidenceTasks, groupScore, hasScore, headline, delta, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText } from '../app/renderer/ui/check.logic.ts';
 import type { CheckResultView, UsageView } from '../src/engine/types.ts';
 
 const result = (state: CheckResultView['state'], should: boolean, right: boolean | null): Pick<CheckResultView, 'state' | 'right' | 'should'> => ({ state, should, right });
 
 test('Run says its cap first; the score reads right of total, and before → after says how it moved', () => {
   assert.equal(capLine({ trials: 6, secondsEach: 120, spendUsd: 1, atOnce: 3 }), '≤ 2 min each · ≤ $1', 'the cap, not the prompt count: the prompts are on screen');
-  assert.equal(capLine({ trials: 1, secondsEach: 45, spendUsd: 1, atOnce: 3 }), '≤ 45 s each · ≤ $1');
+  assert.equal(capLine({ trials: 1, secondsEach: 45, spendUsd: 1, atOnce: 3 }), '≤ 45s each · ≤ $1');
   assert.equal(score({ right: 4, total: 6 }), '4/6');
   assert.deepEqual(delta({ right: 4 }, { right: 6 }), { text: '▲ +2', tone: 'up' });
   assert.deepEqual(delta({ right: 6 }, { right: 5 }), { text: '▼ −1', tone: 'down' });
@@ -17,6 +17,9 @@ test('Run says its cap first; the score reads right of total, and before → aft
   assert.equal(delta(null, { right: 5 }), null, 'one run: nothing to compare');
   assert.equal(splitLine({ fires: { right: 1, of: 3 }, quiet: { right: 3, of: 3 }, errors: 0 }), "Used it 1 of 3 times it should · left it alone 3 of 3 times it shouldn't");
   assert.equal(splitLine({ fires: { right: 2, of: 2 }, quiet: { right: 0, of: 0 }, errors: 0 }), 'Used it 2 of 2 times it should', 'no half with no prompts');
+  assert.deepEqual(groupScore({ fires: { right: 1, of: 3 }, quiet: { right: 3, of: 3 } }, true), { right: 1, of: 3 }, 'each list heads with its own count');
+  assert.deepEqual(groupScore({ fires: { right: 1, of: 3 }, quiet: { right: 3, of: 3 } }, false), { right: 3, of: 3 });
+  assert.equal(groupScore({ fires: { right: 2, of: 2 }, quiet: { right: 0, of: 0 } }, false), null, 'a half with no prompts has no count');
   assert.equal(splitLine({ fires: { right: 1, of: 3 }, quiet: { right: 2, of: 3 }, errors: 1 }), "Used it 1 of 3 times it should · left it alone 2 of 3 times it shouldn't · 1 got no answer", 'an error is said, never a pass');
 });
 
@@ -57,7 +60,13 @@ test('Skills: the Used and Check cells, and the strip counts used, quiet and che
   assert.equal(usesText(30), '30×');
   assert.equal(usesText(0), '');
   assert.deepEqual(checkCell(undefined), { text: '', delta: null, label: 'not checked' });
-  assert.deepEqual(checkCell(undefined, 'pass'), { text: 'job pass', delta: null, label: 'does the job: pass' }, 'no quick test score: the level 2 result');
+  assert.deepEqual(checkCell(undefined, 'pass', { done: 3, of: 3 }), { text: '3/3 done', delta: null, label: '3/3 done' }, 'no quick test score: the work test result, said as its result says it');
+  assert.equal(checkCell(undefined, 'fail', { done: 1, of: 3 }).text, '1/3 done');
+  assert.equal(checkCell(undefined, 'stale', { done: 2, of: 3 }).label, '2/3 done, edited since');
+  assert.equal(checkCell(undefined, 'pass').text, 'done', 'no task count: the verdict alone');
+  assert.equal(evidenceTasks({ state: 'fail', suites: [{ state: 'pass', tasks: { done: 3, of: 3 } }, { state: 'fail', tasks: { done: 1, of: 2 } }] })?.done, 1, 'the suite the skill\'s state comes from');
+  assert.equal(evidenceTasks(undefined), null);
+  for (const deep of ['pass', 'fail', 'stale'] as const) assert.doesNotMatch(checkCell(undefined, deep, { done: 1, of: 2 }).text, /job|tries|passed/, 'one phrase per outcome: never "job done" or "tries passed"');
   const at = '';
   assert.equal(checkCell({ skill: 'a', last: { right: 6, total: 6, errors: 0, at }, before: { right: 4, total: 6 }, running: false, edited: false }).label, '6/6 right, ▲ +2 from 4/6');
   assert.equal(checkCell({ skill: 'a', last: null, before: null, running: true, edited: false }).text, 'checking…');

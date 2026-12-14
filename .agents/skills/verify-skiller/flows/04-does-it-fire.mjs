@@ -48,11 +48,13 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await check.getByTestId('check-run').click();
   await assert.visible(check.getByTestId('check-score'), 'one click drafts and scores the requests', 60000);
   assert.equal(await check.getByLabel('Should load it').getByRole('listitem').count(), 3, '3 should load it');
-  assert.equal(await check.getByLabel("Shouldn't load it").getByRole('listitem').count(), 3, "3 shouldn't");
+  // All three left alone: one row, "Left it alone 3/3", that opens to them.
+  await check.getByTestId('check-alone').getByRole('button', { name: /Left it alone/ }).click();
+  assert.equal(await check.getByLabel("Shouldn't load it").getByRole('listitem').count(), 3, "3 shouldn't, one click under Left it alone");
 
   await step();
   assert.equal(await check.getByTestId('check-score').innerText(), '4/6', '4/6');
-  assert.equal(await check.getByTestId('check-split').innerText(), "Used it 1 of 3 times it should · left it alone 3 of 3 times it shouldn't.", 'the split, in a sentence');
+  assert.equal((await check.getByTestId('check-group-score').allInnerTexts()).join(' '), '1/3 3/3', 'each list heads with its count');
   await check.locator('li[data-outcome="fired"] button').first().click();
   await assert.visible(check.getByTestId('check-transcript').getByText('Loaded architect').first(), 'the transcript shows the load');
   await say('Two prompts it should have loaded architect for: missed.');
@@ -85,5 +87,13 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   // The drawer stays wide after the agent's edit, so the list drops its Check column: close it to read the row.
   await detail.getByRole('button', { name: 'Close detail' }).click();
   await assert.visible(table.getByRole('row', { name: 'architect' }).getByTestId('check-cell').getByText(/6\/6/), 'the row says 6/6');
-  await say('Your agent now uses architect 6/6, up from 4/6.', 3500);
+  await say('The row\'s Check now reads 6/6.', 2200);
+  // Open it again: the payoff, 4/6 → 6/6 ▲ +2, stays on screen under the last captions.
+  await table.getByRole('row', { name: 'architect' }).click();
+  await detail.getByRole('tab', { name: 'Test', exact: true }).click();
+  const payoff = check.getByTestId('check-result');
+  await assert.visible(payoff.getByText(/vs last run ▲ \+2/), 'the drawer opens again on vs last run ▲ +2');
+  assert.ok(/4\/6 → 6\/6 .*vs last run ▲ \+2/.test((await payoff.innerText()).replace(/\s+/g, ' ')), 'and 4/6 → 6/6 above it');
+  await payoff.scrollIntoViewIfNeeded();
+  await say('Your agent now uses architect 6/6, up from 4/6 (▲ +2).', 3500);
 });

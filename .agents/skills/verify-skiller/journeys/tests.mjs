@@ -45,9 +45,10 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await assert.visible(cancel, 'Cancel is on the result while it runs');
   await shot('result-running');
   // Cancel once one try has finished, so the stopped run has something to keep.
+  // The result says how far it got once, as tasks done; the tries behind it are on data-tries.
   const progress = await eventually(async () => {
-    const t = (await result.getByTestId('result-progress').innerText().catch(() => '')).trim();
-    return /^[12] of 3 tries done/.test(t) ? t : null;
+    const t = await result.getByTestId('result-progress').getAttribute('data-tries').catch(() => null);
+    return t === '1' || t === '2' ? `${t} of 3 tries done` : null;
   }, { timeout: 60000, every: 200 });
   if (!progress) return assert.inconclusive('the run never showed a finished try while it was still going, so Cancel could not be driven mid-run');
   await cancel.click();
@@ -110,10 +111,10 @@ export default async ({ page, assert, shot, eventually, run }) => {
   // --- A try's transcript: read-only, with the judge's grade and why.
   await result.locator(`[data-task="${FAILS}"]`).getByRole('button', { name: 'Fix the pager off-by-one', exact: true }).click();
   const transcript = page.getByRole('complementary', { name: 'Transcript' });
-  await assert.visible(transcript.getByRole('heading', { name: /^Fix the pager off-by-one · try 1$/i }), 'the task opens its failed try\'s transcript');
+  await assert.visible(transcript.getByRole('heading', { name: 'Fix the pager off-by-one', exact: true }), 'the task opens its one try\'s transcript, titled by the task alone');
   await assert.visible(transcript.getByTestId('trial-summary').getByText('Failed', { exact: false }), 'the try says it failed');
   await assert.visible(transcript.getByRole('list', { name: 'Timeline' }).getByText('Edit test/pager.test.js').first(), 'the timeline shows the agent editing the test');
-  await assert.visible(transcript.locator('[data-grade="done-when"]').getByText(/^Done when: /), 'and the judge\'s grade with why, named "Done when", never its id');
+  await assert.visible(transcript.locator('[data-grade="done-when"]').getByText(/^Judge \d\/4$/), 'and the judge\'s grade with why, named "Judge" once, never its id');
   await assert.hidden(transcript.getByText('done-when:'), 'no raw "done-when:" label');
   // Beside the result at this size: the tasks keep their room, the tries never run into a title, nothing scrolls sideways.
   const crowd = await page.evaluate(() => {
@@ -136,7 +137,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await openTests(page);
   await jobRows.first().waitFor();
   assert.equal(await jobRows.count(), 3, 'Tests lists the three runs');
-  await assert.visible(jobRows.first().getByTestId('history-result').getByText(/tries passed$/), 'the newest first, with tries passed');
+  await assert.visible(jobRows.first().getByTestId('history-result').getByText(/^\d\/3 done$/), 'the newest first, with tasks done, as its result says it');
   await assert.visible(page.getByTestId('tests-summary').getByText(/spent on 3 runs$/), 'the summary adds up what they spent');
   await shot('tests-history');
   await jobRows.first().locator('[data-row-open]').click();

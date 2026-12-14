@@ -68,7 +68,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await row('skill-creator').first().click();
   await assert.visible(detail.getByRole('region', { name: 'Built-in skill' }), 'skill-creator is a built-in skill');
-  assert.equal(await detail.getByRole('button', { name: /Edit SKILL\.md|Ask the agent/ }).count(), 0, 'no Edit and no Ask the agent');
+  assert.equal(await detail.getByRole('button', { name: /Edit SKILL\.md|Ask (the )?agent/ }).count(), 0, 'no Edit and no Ask the agent');
   assert.equal(await detail.locator('summary').filter({ hasText: /Skill actions/ }).count(), 0, 'no ⋯ menu, so no Delete');
   await shot('built-in');
   await page.keyboard.press('Escape');

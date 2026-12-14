@@ -99,7 +99,7 @@ export default async ({ page, assert, shot, run }) => {
   await assert.visible(add.getByRole('button', { name: 'Pick a skill' }), 'the button asks you to pick one');
   await found('write-a-prd').getByRole('checkbox').check();
   assert.ok(!(await found('tdd').getByRole('checkbox').isChecked()), 'tdd (a clash) starts unticked');
-  await assert.visible(found('tdd').getByText('same name ×2'), 'tdd is marked same name ×2');
+  await assert.visible(found('tdd').getByText('duplicate name'), 'tdd is marked duplicate name');
   await assert.visible(found('grill-me').getByText(/You already have grill-me from mattpocock\/skills/), 'the clash says where yours came from');
   await found('tdd').getByRole('button', { name: 'Compare' }).click();
   await assert.visible(found('tdd').getByText('+ Write the failing test first.'), 'Compare shows the content difference');
@@ -121,8 +121,8 @@ export default async ({ page, assert, shot, run }) => {
   await shot('add-result');
   await assert.visible(detail.getByRole('heading', { name: 'write-a-prd' }), 'then the new skill is selected');
   await tab('Agents').click();
-  await assert.visible(installRow('claude-code').getByTestId('install-state').getByText('linked'), 'Installs: Claude Code linked');
-  await assert.visible(installRow('codex').getByTestId('install-state').getByText('loads it'), 'Installs: Codex loads it, from ~/.agents');
+  await assert.visible(installRow('claude-code').getByTestId('install-state').getByText('Installed'), 'Installs: Claude Code installed');
+  await assert.visible(installRow('codex').getByTestId('install-state').getByText('Reads ~/.agents', { exact: true }), 'Installs: Codex reads it from ~/.agents');
   const sourceLine = detail.getByTestId('drawer-source').locator('p').first();
   await assert.visible(sourceLine, 'the source shows');
   assert.ok(/^[\w.-]+\/[\w.-]+$/.test(await sourceLine.innerText()), 'as one quiet line: owner/repo, no label', await sourceLine.innerText());
@@ -221,6 +221,8 @@ export default async ({ page, assert, shot, run }) => {
   // --- Open in (stubbed apps, SKILLER_EDITORS): the first editor until one is picked; nothing shows until a file changes.
   await openSkill('write-a-prd');
   await tab('Skill').click();
+  // ▾ shows on hover or focus: the app shown is the one you use.
+  await detail.getByTestId('open-in').hover();
   await detail.getByRole('button', { name: 'More apps' }).click();
   const apps = detail.getByRole('menu', { name: 'Open in' }).getByRole('menuitem');
   assert.equal((await apps.evaluateAll((els) => els.map((e) => e.getAttribute('data-app')))).join(','), 'cursor,vscode,zed,terminal,ghostty,finder', 'the picker lists the stubbed apps, Finder last');
@@ -271,7 +273,7 @@ export default async ({ page, assert, shot, run }) => {
   fs.writeFileSync(at('.claude/skills/access/SKILL.md'), '---\nname: access\ndescription: Grant access to the staging box.\n---\n\nAsk ops.\n');
   await rescan();
   await openSkill('access');
-  await assert.visible(detail.getByRole('region', { name: 'Same name' }).getByText('Same name ×2'), 'one name: same name, as on the badge');
+  await assert.visible(detail.getByRole('region', { name: 'Same name' }).getByText('Duplicate name'), 'one name: same name, as on the badge');
   await detail.getByRole('button', { name: 'Resolve…', exact: true }).click();
   const clash = page.getByRole('dialog', { name: 'Same name' });
   await clash.getByRole('radio', { name: 'Rename your copy' }).check();
@@ -290,7 +292,7 @@ export default async ({ page, assert, shot, run }) => {
   await dialog.getByRole('button', { name: 'Keep both' }).click();
   await assert.hidden(dialog, 'kept both: the dialog closes at once');
   await nav('Skills').click();
-  await assert.visible(row('handoff').getByText('same name ×2 · kept'), 'a kept clash says it was kept');
+  await assert.visible(row('handoff').getByText('duplicate name · kept'), 'a kept clash says it was kept');
 
   // --- Delete: installs versus source, then Undo; History keeps it.
   await openSkill('write-a-prd');
@@ -313,9 +315,9 @@ export default async ({ page, assert, shot, run }) => {
   await assert.visible(row('write-a-prd'), 'Undo brings it back');
   assert.ok(isLink('.agents/skills/write-a-prd') && fs.existsSync(at('.skiller/sources/write-a-prd/references/checklist.md')), 'links and source restored');
   await openSkill('write-a-prd');
-  await tab('Skill').click();
-  await detail.locator('summary').filter({ hasText: /^History$/ }).click();
-  await assert.visible(detail.getByTestId('history-entry').filter({ hasText: 'Undo: Delete write-a-prd' }), 'History keeps the undo');
+  await tab('Agents').click();
+  await detail.getByTestId('agents-details').locator('summary').click();
+  await assert.visible(detail.getByTestId('history-entry').filter({ hasText: 'Undo: Delete write-a-prd' }), 'History, in Agents › Details, keeps the undo');
   await assert.visible(detail.getByTestId('history-entry').filter({ hasText: /^Delete write-a-prd/ }).getByText(/undone/), 'and the delete, marked undone');
   await shot('history');
 
@@ -338,13 +340,15 @@ export default async ({ page, assert, shot, run }) => {
   await openSkill('write-a-prd');
   await tab('Agents').click();
   assert.ok(isLink('.claude/skills/write-a-prd'), 'write-a-prd is linked into Claude Code');
-  await installRow('claude-code').getByTestId('install-remove').click();
+  assert.equal(await installRow('claude-code').getByTestId('install-remove').count(), 0, 'a row shows how the agent loads it; Remove from one agent sits in Details');
+  await detail.getByTestId('agents-details').locator('summary').click();
+  await detail.locator('[data-testid="install-remove"][data-dest="claude-code"]').click();
   await assert.visible(toast.getByText('Removed write-a-prd from Claude Code.'), 'Remove runs at once, into the toast');
   await assert.visible(toast.getByRole('button', { name: 'Undo' }), 'with Undo');
   await shot('removed-one');
   assert.ok(!isLink('.claude/skills/write-a-prd') && isLink('.agents/skills/write-a-prd'), 'only the Claude Code link went');
   await assert.visible(tab('Agents').and(page.locator('[aria-selected="true"]')), 'the drawer stays on Installs');
-  await assert.visible(installRow('claude-code').getByRole('button', { name: 'Install' }), 'and Claude Code now offers Install');
+  await assert.visible(installRow('claude-code').getByRole('button', { name: 'Add' }), 'and Claude Code now offers Add');
   await toast.getByRole('button', { name: 'Undo' }).click();
   await assert.visible(toast.getByText(/^Undid /), 'Undo from the toast');
   assert.ok(isLink('.claude/skills/write-a-prd'), 'and the link is back');
@@ -353,7 +357,8 @@ export default async ({ page, assert, shot, run }) => {
   // still trash its source (the plan names it first, and what that breaks).
   await openSkill('architect');
   await tab('Agents').click();
-  await assert.visible(detail.getByTestId('install-remove').first(), 'an agent that loads architect through a link offers Remove');
+  await detail.getByTestId('agents-details').locator('summary').click();
+  await assert.visible(detail.getByTestId('install-remove').first(), 'an agent that loads architect through a link offers Remove, in Details');
   assert.equal(await detail.getByText(/read-only/).count(), 0, 'no read-only tag on its installs');
   await dismiss();
   await tab('Agents').click();
@@ -369,7 +374,7 @@ export default async ({ page, assert, shot, run }) => {
   await openSkill('notes');
   await tab('Agents').click();
   await assert.visible(installRow('claude-code').getByTestId('install-hint').getByText('The skill itself lives here. Delete removes it.'), 'the source row says Delete removes it, instead of a Remove');
-  assert.equal(await installRow('claude-code').getByTestId('install-remove').count(), 0, 'and has no Remove');
+  assert.equal(await detail.locator('[data-testid="install-remove"][data-dest="claude-code"]').count(), 0, 'and has no Remove');
 
   // --- Every file the journey didn't name is exactly as it was.
   const after = snapshot(home);

@@ -15,7 +15,7 @@ export const useCase = {
     'Read every path that will change, in the dialog.',
     'Click Delete: the dialog closes and standup-notes leaves the list.',
     'Click Undo on the toast: it comes back.',
-    'On its Skill tab, unfold History.',
+    'On its Agents tab, unfold Details for History.',
     'Open architect (a skill Skiller did not make), ⋯ › Delete…, and compare Delete everywhere with Remove from agents.',
   ],
   expected: [
@@ -79,8 +79,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   if (await toast.isVisible().catch(() => false)) await toast.getByRole('button', { name: 'Dismiss' }).click();
   await row('standup-notes').click();
-  await detail.getByRole('tab', { name: 'Skill' }).click();
-  await detail.locator('summary').filter({ hasText: /^History$/ }).click();
+  await detail.getByRole('tab', { name: 'Agents' }).click();
+  await detail.getByTestId('agents-details').locator('summary').click();
   await assert.visible(detail.getByTestId('history-entry').filter({ hasText: 'Undo: Delete standup-notes' }), 'History has the undo');
   await assert.visible(detail.getByTestId('history-entry').filter({ hasText: /^Delete standup-notes/ }).getByText(/undone/), 'and the delete, marked undone');
   await shot('history');

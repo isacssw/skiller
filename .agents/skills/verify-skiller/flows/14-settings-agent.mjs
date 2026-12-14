@@ -11,19 +11,20 @@ export const useCase = {
     'Open Settings › Agent.',
     'Read the Built-in agent card: the agent in use, the backend, and the agents on this Mac.',
     'Pick Codex in the Agent list: it is marked not installed.',
-    'Pick Scripted agent again and set the model field.',
+    'Pick Scripted agent again: it takes no model, so no model field shows.',
+    'Pick T3 Code and set its model field.',
     'Click Save.',
-    'Open the Sandbox section and read what it covers.',
+    'Read where tests run.',
   ],
   expected: [
     'The card names the agent in use and lists each agent with installed or what is missing.',
     'An agent that is not installed is marked "not installed" on its row, with no hover.',
-    'Save keeps the choice.',
-    'The Sandbox section says trials run in macOS sandbox-exec, with no network beyond the trial\'s own ports.',
+    'Save shows only once something changed, and keeps the choice.',
+    'One plain line under the picker says tests run in a sandbox.',
   ],
   checks: [
     'Nothing runs when you only change the setting.',
-    'The model field shows the agent\'s default as a placeholder when empty.',
+    'The model field, where the agent takes one, carries a visible Model label and shows the default as a placeholder when empty.',
   ],
 };
 
@@ -37,29 +38,38 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await page.getByRole('tab', { name: 'Agent' }).click();
 
   await step();
-  await assert.visible(card.getByTestId('agent-setting').getByText(/Scripted agent/).first(), 'the card names the Scripted agent', 20000);
-  await assert.visible(card.getByRole('list', { name: 'Agents on this Mac' }), 'it lists the agents on this Mac');
+  // One picker, named for what it does: the saved agent drafts and runs tests, and the picker shows it.
+  await assert.visible(card.getByRole('region', { name: 'Drafts and runs tests' }).getByLabel('Agent', { exact: true }), 'one picker: the agent that drafts and runs tests', 20000);
+  assert.equal(await card.getByLabel('Agent', { exact: true }).evaluate((s) => s.selectedOptions[0]?.textContent ?? ''), 'Scripted agent', 'the card names the Scripted agent');
+  await assert.visible(card.getByTestId('agent-chosen'), 'under the one picker, what matters about the agent picked');
   await shot('agent-card');
 
   await step();
   await card.getByLabel('Agent', { exact: true }).selectOption('codex');
-  const codex = card.getByRole('list', { name: 'Agents on this Mac' }).getByRole('listitem').filter({ hasText: 'Codex' });
-  await assert.visible(codex.getByText('not installed'), 'Codex: not installed on this Mac');
-  assert.equal(await codex.getByTestId('agent-missing').count(), 0, 'the badge says it alone: no extra sentence');
-  await say("Codex's row says: not installed");
+  await assert.visible(card.getByTestId('agent-chosen').getByText(/not installed|Needs/i).first(), 'Codex: not installed on this Mac');
+  await say('Under the picker: Codex is not installed');
   await shot('missing');
 
   await step();
   await card.getByLabel('Agent', { exact: true }).selectOption('fake');
-  await card.getByLabel('Model').fill('scripted');
+  // The scripted agent takes no model: no unlabelled box beside the picker. Save shows only once something differs.
+  assert.equal(await card.getByRole('button', { name: 'Save' }).count(), 0, 'nothing changed: no Save to press');
+  assert.equal(await card.getByLabel('Model').count(), 0, 'the scripted agent takes no model: no model field');
+
+  await step();
+  await card.getByLabel('Agent', { exact: true }).selectOption({ value: ' t3' });
+  // T3 Code takes a model: a quiet field with its visible label.
+  await assert.visible(card.locator('label').getByText('Model', { exact: true }), 'the model field is labelled Model');
+  assert.equal(await card.getByLabel('Model').getAttribute('placeholder'), 'Default', 'empty: the default model');
+  await card.getByLabel('Model').fill('gpt-x');
 
   await step();
   await card.getByRole('button', { name: 'Save' }).click();
   await assert.visible(card.getByRole('status').getByText('Saved.', { exact: true }), 'Saved');
 
   await step();
-  await card.getByRole('group', { name: 'Sandbox' }).locator('summary').click();
-  await assert.visible(card.getByRole('group', { name: 'Sandbox' }).getByText(/sandbox-exec/).first(), 'the sandbox section names sandbox-exec');
+  await assert.visible(card.getByTestId('agent-sandbox').getByText(/^Tests run in a sandbox\.$/), 'where tests run, in one plain line');
+  assert.equal(await card.getByText(/sandbox-exec/).count(), 0, 'no engine words');
   await say('Trials run on a copy of your skills, in a sandbox, on a small test repository.');
   await shot('sandbox');
 });

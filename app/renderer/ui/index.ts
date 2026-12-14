@@ -1,5 +1,6 @@
 // Shared UI components. Screens import from here, never from each other.
 export { Badge } from './Badge.tsx';
+export { Skeleton } from './Skeleton.tsx';
 export { BrandMark } from './BrandMark.tsx';
 export { Button } from './Button.tsx';
 export { cx } from './cx.ts';
@@ -37,4 +38,8 @@ export { Markdown } from './Markdown.tsx';
 export { MarkdownDocument, SkillMarkdown } from './SkillMarkdown.tsx';
 export { StateMark, SkillsTouch } from './StateMark.tsx';
 export { KIND_WORDS, TOOL_KINDS, shownSkill, toolKindsOf } from './tool-skills.logic.ts';
-export { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, checkCell, compareSetup, hasScore, headline, delta, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText } from './check.logic.ts';
+export { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, checkCell, compareSetup, evidenceTasks, groupScore, hasScore, headline, delta, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText } from './check.logic.ts';
+export { ChatLog } from './chat/ChatLog.tsx';
+export { ToolRow, WorkingLine } from './chat/WorkLog.tsx';
+export { ChatIcon } from './chat/ChatIcon.tsx';
+export { timeline } from './chat/chat.logic.ts';

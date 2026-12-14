@@ -66,6 +66,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Folders' }).click();
   const folders = page.getByRole('region', { name: 'Agent folders' });
+  await folders.locator('summary').click(); // the table sits behind one disclosure
   for (const f of ['~/.agents/skills', '~/.claude/skills', '~/.codex/skills', '~/.cursor/skills', '~/.gemini/config/skills']) {
     await assert.visible(folders.getByText(f, { exact: true }).first(), `Settings lists ${f}`);
   }

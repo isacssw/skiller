@@ -22,6 +22,7 @@ export default async ({ page, assert, shot, run }) => {
   const original = fs.readFileSync(file, 'utf8');
 
   await detail.getByRole('tab', { name: 'Test' }).click();
+  const before = (await detail.boundingBox())?.width ?? 0;
   await detail.getByTestId('check-run').click();
   await assert.visible(detail.getByTestId('check-score').getByText('4/6'), 'the quick test produces evidence for the fix', 60000);
   await detail.getByRole('button', { name: 'Fix it', exact: true }).click();
@@ -31,11 +32,17 @@ export default async ({ page, assert, shot, run }) => {
 
   const panel = detail.getByTestId('edit-proposal');
   await assert.visible(panel.getByTestId('proposal-clock'), 'while the agent works: a clock');
-  assert.ok(/^.+ is working · \d+:\d\d$/.test(await panel.getByTestId('proposal-clock').innerText()), 'one line: who is working, and for how long', await panel.getByTestId('proposal-clock').innerText());
+  // "Working", then "Working for 3s" from 3 s: a clock at 0s says nothing.
+  assert.ok(/^Working( for (\d+s|\d+m \d\ds))?$/.test(await panel.getByTestId('proposal-clock').innerText()), 'one line: working, and for how long once it is long', await panel.getByTestId('proposal-clock').innerText());
   await assert.visible(panel.getByTestId('proposal-working').locator('[data-working]'), 'said the way every agent at work is (Working)');
-  const width = async () => (await detail.boundingBox())?.width ?? 0;
+  // One drawer width in every state: the list beside it never reflows mid-action.
+  const width = async () => {
+    await page.waitForFunction(() => document.querySelector('aside[aria-label="Skill detail"]')?.getAnimations().every((x) => x.playState !== 'running') ?? true, null, { timeout: 5000 });
+    return (await detail.boundingBox())?.width ?? 0;
+  };
   const wide = await width();
-  assert.ok(wide > 600, `the drawer widens while the proposal is open (${Math.round(wide)} px)`);
+  assert.equal(Math.round(wide), Math.round(before), `the drawer keeps its width while the agent works (${Math.round(wide)} px)`);
+  await assert.visible(panel.getByTestId('proposal-live').locator('.chat-tool').first(), 'its tools show as it works', 30000);
   assert.equal(await panel.getByTestId('proposal-milestones').count(), 0, 'no milestones trail');
   // The scripted agent can finish before its first step is read: then the step can't be seen here (the unit test has it).
   const sawStep = await page.waitForFunction(() => document.querySelector('[data-testid="proposal-working"]')?.getAttribute('title')
@@ -48,6 +55,8 @@ export default async ({ page, assert, shot, run }) => {
   await assert.visible(panel.getByLabel('Files it changes').getByText('SKILL.md'), 'the drawer lists the files it changes');
   const readyWidth = await width();
   assert.equal(Math.round(readyWidth), Math.round(wide), `ready: the drawer keeps its width (${Math.round(readyWidth)} px)`);
+  await assert.visible(panel.getByTestId('proposal-worked').getByText(/^Worked for \d+s · \d+ tools?$/), 'its work folds to one line under the why: Worked for … · N tools');
+  assert.equal(await panel.getByText('Proposed', { exact: true }).count(), 0, 'no Proposed pill: Review the edit says it');
   await shot('proposal-ready');
   assert.equal(await panel.getByTestId('file-diff').count(), 0, 'the diff is not squeezed into the drawer');
   await panel.getByRole('button', { name: 'Review the edit' }).click();
@@ -81,7 +90,7 @@ export default async ({ page, assert, shot, run }) => {
   const applied = panel.getByTestId('proposal-applied');
   await assert.visible(panel.getByTestId('state-mark').getByText('In your skills'), 'applied, said in place by the mark', 15000);
   await assert.visible(applied.getByRole('button', { name: 'Undo' }), 'Undo sits beside what comes next');
-  assert.ok(/Also for requests to/.test(fs.readFileSync(file, 'utf8')), 'the skill has the edit');
+  assert.ok(/Also use it when asked to/.test(fs.readFileSync(file, 'utf8')), 'the skill has the edit');
   await assert.visible(detail.getByTestId('check-score').getByText('6/6'), 'Apply re-tests the edited skill', 60000);
   await page.waitForTimeout(600);
   assert.equal(await toast.count(), 0, 'no toast repeats the note: one message, one Undo');
