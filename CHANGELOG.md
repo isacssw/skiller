@@ -6,32 +6,21 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 
 ## 0.1.0-alpha.1 (2026-12-14)
 
-Skiller's first alpha. Skiller shows which of your agent skills your agents actually use, checks that each one loads
-when it should, and helps you improve it with a before → after. It reads the skills of Claude Code, Codex, Cursor and
-`~/.agents`, and runs tests in a sandbox on your Mac with the agent you already use.
+Skiller's first alpha. Skiller shows which of your agent skills your agents actually use, checks that each one loads when it should, and helps you improve it with a before → after. It reads the skills of Claude Code, Codex, Cursor and `~/.agents`, and runs tests in a sandbox on your Mac with the agent you already use.
 
 **What's in this alpha**
 
-- **Skills:** every skill of yours, ranked by how often Claude Code and Codex loaded it in the last 30 days, with the
-  quiet ones counted. Add from GitHub, create, edit, link to every agent, fix drift and same-name clashes, and delete
-  with Undo.
-- **Test, quick:** "Does your agent use it?" sends your agent 3 requests the skill is for and 3 it isn't, in a sandbox,
-  and reads "4/6 right". Fix it proposes an edit to the skill; Apply re-tests at once.
-- **Test, deep:** "Does it do the job?" drafts three tasks with what counts as done, runs them with and without the
-  skill under a cost cap you approve, and compares runs ("2/3 done · vs last run ▲ +1").
+- **Skills:** every skill of yours, ranked by how often Claude Code and Codex loaded it in the last 30 days, with the quiet ones counted. Add from GitHub, create, edit, link to every agent, fix drift and same-name clashes, and delete with Undo.
+- **Test, quick:** "Does your agent use it?" sends your agent 3 requests the skill is for and 3 it isn't, in a sandbox, and reads "4/6 right". Fix it proposes an edit to the skill; Apply re-tests at once.
+- **Test, deep:** "Does it do the job?" drafts three tasks with what counts as done, runs them with and without the skill under a cost cap you approve, and compares runs ("2/3 done · vs last run ▲ +1").
 - **Tests:** drafts, every result by skill and date, and what you spent.
 - **Agent chat:** talk to the agent that drafts tasks and fixes skills, with its work shown as it goes.
-- **Team (early):** `skiller server` hosts a team on a machine you run; pair a Mac, share skills, review suggested
-  changes, and run team evals on the server.
+- **Team (early):** `skiller server` hosts a team on a machine you run; pair a Mac, share skills, review suggested changes, and run team evals on the server.
 - **A first-launch tour** that connects your agent and checks your most used skill.
-- **In-app updates:** Skiller checks GitHub Releases, downloads a newer alpha on a click, checks it against
-  `SHA256SUMS` and installs it with a restart.
+- **In-app updates:** Skiller checks GitHub Releases, downloads a newer alpha on a click, checks it against `SHA256SUMS` and installs it with a restart.
 - **Downloads:** a Mac `.dmg` for Apple silicon, and an AppImage for Linux x64 and arm64.
 
-**Opening it on a Mac.** The app is not signed with an Apple Developer ID or notarized yet, so macOS blocks the first
-open. Drag Skiller to Applications, open it once, then choose **System Settings › Privacy & Security › Open Anyway**
-(on macOS 14 and earlier, right-click the app › **Open**). Or, in Terminal:
-`xattr -dr com.apple.quarantine /Applications/Skiller.app`.
+**Opening it on a Mac.** The app is not signed with an Apple Developer ID or notarized yet, so macOS blocks the first open. Drag Skiller to Applications, open it once, then choose **System Settings › Privacy & Security › Open Anyway** (on macOS 14 and earlier, right-click the app › **Open**). Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/Skiller.app`.
 
 **Known gaps**
 
