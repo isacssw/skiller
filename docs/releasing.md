@@ -1,6 +1,7 @@
 # Building, installing and releasing
 
-Skiller's source is on GitHub ([isacssw/skiller](https://github.com/isacssw/skiller)); no release is published yet.
+Skiller's source and releases are on GitHub ([isacssw/skiller](https://github.com/isacssw/skiller)). Releases are
+published by `.github/workflows/release.yml`; alphas (`0.1.0-alpha.N`) are GitHub pre-releases.
 
 ## Build the `.dmg` (macOS)
 
@@ -10,7 +11,7 @@ pnpm app:package        # app:build, then electron-builder: release/Skiller-<ver
 pnpm app:smoke          # opens the packaged app, waits for the skill map, quits: 0 = ok
 ```
 
-The app is ad-hoc signed (`identity: "-"`, no certificate), not signed with a Developer ID and not notarized, as in Serra and slice 1. On another Mac, open it once through System Settings › Privacy & Security › Open Anyway.
+The app is ad-hoc signed (`identity: "-"`, no certificate), not signed with a Developer ID and not notarized, as Serra ships today. A downloaded copy is quarantined, so the first open needs System Settings › Privacy & Security › Open Anyway (right-click › Open on macOS 14 and earlier), or `xattr -dr com.apple.quarantine /Applications/Skiller.app`. Each release's notes say so.
 
 Install: open the `.dmg` and drag Skiller to Applications.
 
@@ -28,7 +29,7 @@ the architecture it is for is what CI does. Install and what differs from the Ma
 
 ## Versions and the changelog
 
-- `package.json`'s `version` is the last released version. The app shows it, and the `.dmg` is named after it. `0.0.0` means nothing is released yet.
+- `package.json`'s `version` is the last released version. The app shows it, and the `.dmg` is named after it.
 - `CHANGELOG.md` keeps unreleased changes under `## Unreleased`. Add a line in each change a user would notice.
 - `node scripts/release.ts prepare <version>` raises the version and dates the changelog section. Tags are `v<version>`; a version with a `-` is a prerelease.
 
@@ -38,7 +39,7 @@ The packaged app checks GitHub Releases of `isacssw/skiller` 15 seconds after la
 
 On Linux the AppImage updates the same way. It downloads the AppImage for its architecture, checks it against `SHA256SUMS`, makes it executable and reads the `package.json` inside it (without starting it) to check it is Skiller at the release's version. **Restart to update** replaces the AppImage file you started (`$APPIMAGE`), keeping the old one as `<file>.previous` until the new version opens its window; if it doesn't within two minutes, or exits, Skiller stops it and puts the old file back. When Skiller can't write to the file or its folder, or wasn't started from an AppImage, **Show download** shows the checked file in the file manager, to move over the old one by hand.
 
-Until the first release, a check says "Up to date." ("No releases are published yet." means GitHub answered 404). The download, check and swap are tested only with fakes; no real update has run end to end yet, because nothing is published. A copy run from source (`pnpm app:dev`) never checks. To try updates locally, serve a releases list on this Mac and set `SKILLER_UPDATES_FEED=http://127.0.0.1:<port>/releases.json` (only a loopback feed is accepted).
+An installed alpha is offered newer pre-releases (`includePrereleases`: a prerelease version sees prereleases); a stable version sees only stable releases. "No releases are published yet." means GitHub answered 404. There is no `latest*.yml`: the feed is the GitHub releases list (`/repos/isacssw/skiller/releases`) and each release's `SHA256SUMS`. The download, check and swap are tested with fakes; the first real update end to end is from 0.1.0-alpha.1 to the next alpha. A copy run from source (`pnpm app:dev`) never checks. To try updates locally, serve a releases list on this Mac and set `SKILLER_UPDATES_FEED=http://127.0.0.1:<port>/releases.json` (only a loopback feed is accepted).
 
 A release has four assets, and the updater finds its file by name, so keep these names:
 
@@ -51,13 +52,18 @@ A release has four assets, and the updater finds its file by name, so keep these
 
 ## Publishing a release
 
-`.github/workflows/release.yml` has not run yet. Run by hand (Actions › Release › Run workflow) after a commit that raised the version, it checks and tests on macOS, builds and smoke-tests the `.dmg`, then tests, builds and smoke-tests an AppImage on an x64 and an arm64 Ubuntu 24.04 runner (on a virtual display). Only when every build passed does one job collect them, write `SHA256SUMS` over all three, and create one GitHub Release with the changelog section as notes, so its download list has the Mac and Linux files side by side. If any build fails, nothing is published.
+1. On a branch `release/v<version>`, run `node scripts/release.ts prepare <version>`: it sets `package.json`'s version and turns `## Unreleased` into `## <version> (<date>)`, which becomes the release notes. Edit that section into short notes for users (what's new, known gaps, and for the Mac how to open an unsigned app).
+2. Open a PR and squash-merge it once CI is green. `main` requires a code owner's review; with the maintainer's go, `gh pr merge --squash --admin` when that review is the only block.
+3. Dry run from the branch or `main`: `gh workflow run release.yml --ref <branch> -f dry_run=true`, then `gh run download <run-id> -n release-dry-run` and `shasum -a 256 -c SHA256SUMS` in its `release-assets/`.
+4. Release: `gh workflow run release.yml --ref main`. It refuses any other branch, a `0.0.0` version and a version whose tag exists. Nothing is tagged by hand: the publish job creates the tag `v<version>` on the exact commit it built (`gh release create --target`), and a version with a `-` is published as a pre-release that isn't marked Latest.
+
+The workflow checks and tests on macOS, builds and smoke-tests the `.dmg`, then tests, builds and smoke-tests an AppImage on an x64 and an arm64 Ubuntu 24.04 runner (on a virtual display). Only when every build passed does one job collect them, write `SHA256SUMS` over all three, and create one GitHub Release with the changelog section as notes, so its download list has the Mac and Linux files side by side. If any build fails, nothing is published.
 
 To check a change to the workflow first, run it from a branch with **dry_run** on (`gh workflow run release.yml --ref <branch> -f dry_run=true`): it builds and smoke-tests every leg and keeps the would-be release folder and `SHA256SUMS` as the run's `release-dry-run` artifact. It creates no tag and no release.
 
 Every PR and push to `main` also builds the app in CI: the `.dmg` (`app`) and both AppImages (`app-linux`), each smoke-tested and kept for a week, and runs the tests on Linux (`linux`).
 
-Signing and notarization are not set up; add them as Serra's `docs/releasing.md` describes when Skiller needs them. The AppImages are unsigned either way.
+Signing and notarization are not set up. Adding them needs a paid Apple Developer account and the `CSC_LINK`, `CSC_KEY_PASSWORD` and `APPLE_API_KEY*` secrets in a `release` environment, wired as Serra's `release-publish.yml` does. The AppImages are unsigned either way.
 
 ## Repository setup
 

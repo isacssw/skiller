@@ -12,8 +12,7 @@ import { isBoolean, isNumber, isRecord, isString, isStringOrNull } from './lib/g
 import { REPOSITORY } from './links.ts';
 
 /**
- * The releases list of the repository the packaged app updates from; until `.github/workflows/release.yml` cuts the
- * first release, a check finds no newer version. `/releases/latest` is not enough: alphas are published as
+ * The releases list of the repository the packaged app updates from, which `.github/workflows/release.yml` publishes to. `/releases/latest` is not enough: alphas are published as
  * prereleases, and it skips those. `SKILLER_UPDATES_FEED` points at another list (a fake feed on this computer, for tests
  * and local checks).
  */
