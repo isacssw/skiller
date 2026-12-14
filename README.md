@@ -9,9 +9,9 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/isacssw/skiller?color=1a1a1c"></a>
 </p>
 
-> **Unreleased.** Skiller is a desktop app for macOS (Apple silicon) and Linux (x64 and arm64) with no published build
-> yet: build it from source below. The Mac app is ad-hoc signed, not notarized. On Linux, evals don't run trials yet
-> ([docs/linux.md](docs/linux.md)).
+> **Alpha.** Skiller is a desktop app for macOS (Apple silicon) and Linux (x64 and arm64). Download it from
+> [Releases](https://github.com/isacssw/skiller/releases). The Mac app is not signed with a Developer ID or notarized
+> yet ([opening it](#install)). On Linux, evals don't run trials yet ([docs/linux.md](docs/linux.md)).
 
 - [What it does](#what-it-does) · [Requirements](#requirements) · [Install](#install) · [Build from source](#build-from-source)
 - [Command line](#command-line) · [Team server](#team-server) · [Development](#development) · [Docs](#docs) · [License](#license)
@@ -46,8 +46,8 @@ runs for evals use their own sign-in and providers.
 
 ## Install
 
-There is no published release yet. Each release on [GitHub Releases](https://github.com/isacssw/skiller/releases) will
-have these downloads, and one `SHA256SUMS` to check them against:
+Each release on [GitHub Releases](https://github.com/isacssw/skiller/releases) has these downloads, and one
+`SHA256SUMS` to check them against. Alphas are marked pre-release.
 
 | Download | For |
 |---|---|
@@ -55,8 +55,9 @@ have these downloads, and one `SHA256SUMS` to check them against:
 | `Skiller-<version>-x86_64.AppImage` | Linux, x64 |
 | `Skiller-<version>-arm64.AppImage` | Linux, arm64 |
 
-**macOS:** open the `.dmg` and drag Skiller to Applications. The first open needs **System Settings › Privacy &
-Security › Open Anyway**, because the app isn't signed with a Developer ID.
+**macOS:** open the `.dmg` and drag Skiller to Applications. The app isn't signed with a Developer ID or notarized, so
+macOS blocks the first open: open it once, then choose **System Settings › Privacy & Security › Open Anyway** (on macOS
+14 and earlier, right-click the app › **Open**). Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/Skiller.app`.
 
 **Linux:** keep the AppImage in a folder you own, so an update can replace it, then check it and run it:
 
@@ -70,7 +71,7 @@ chmod +x Skiller-*.AppImage && ./Skiller-<version>-x86_64.AppImage
 It needs FUSE 3 (`fusermount3`, the `fuse3` package, which Ubuntu desktops have), not `libfuse2`. What differs from the
 Mac: [docs/linux.md](docs/linux.md).
 
-Until then, build it from source below. The app checks GitHub Releases and updates itself after a click, on macOS and
+Or build it from source below. The app checks GitHub Releases and updates itself after a click, on macOS and
 from an AppImage ([docs/releasing.md](docs/releasing.md)).
 
 ## Build from source

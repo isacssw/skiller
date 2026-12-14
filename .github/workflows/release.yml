@@ -1,7 +1,6 @@
 name: Release
 
-# Not run yet: nothing is released. Run by hand, on main, after a commit made by
-# `node scripts/release.ts prepare <version>`. It publishes the version in package.json as one GitHub Release with the
+# Run by hand, on main, after the PR with the commit made by `node scripts/release.ts prepare <version>` is merged. It publishes the version in package.json as one GitHub Release with the
 # Mac's arm64 .dmg, an AppImage for each Linux architecture (x64, arm64) and one SHA256SUMS over them, which the in-app
 # updater reads (src/app-updates.ts). If any build fails, nothing is published. See docs/releasing.md.
 #
@@ -45,6 +44,7 @@ jobs:
           node scripts/release.ts should-publish | tee decision.txt
           version=$(sed -n 's/^version=//p' decision.txt)
           if [ "$DRY_RUN" = true ]; then echo "version=$version" >> "$GITHUB_OUTPUT"; echo "prerelease=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$GITHUB_REF" != refs/heads/main ]; then echo "::error::A release runs from main (this is $GITHUB_REF). Use dry_run on a branch."; exit 1; fi
           if [ -z "$version" ] || [ "$version" = 0.0.0 ]; then echo "::error::package.json has no released version."; exit 1; fi
           if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then echo "::error::v$version is already released."; exit 1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
