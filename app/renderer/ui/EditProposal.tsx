@@ -8,18 +8,19 @@ import { FileDiffs } from './FileDiffs.tsx';
 import { diffCount, diffLines } from './diff.logic.ts';
 import { TextArea } from './TextArea.tsx';
 import { Eyebrow, Tile } from './Tile.tsx';
-import { approveBlock, canApprove, elapsed, latestStep, proposalBusy, proposalLine, skillPickerRows, workingLine, workingSince, backToRun } from './edit-proposal.logic.ts';
+import { approveBlock, canApprove, elapsed, latestStep, proposalBusy, proposalLine, skillPickerRows, workingLine, workingSince, BACK_TO_RESULT } from './edit-proposal.logic.ts';
 import { Working } from './Working.tsx';
 import { cx } from './cx.ts';
 import { SkillsTouch, StateMark } from './StateMark.tsx';
+import { IMPROVE_GOAL } from './check.logic.ts';
 import { runSkills } from './skill-roles.logic.ts';
 
 /**
  * Ask the agent to improve a skill: say the goal (and pick the skill, from a run). The agent starts read-only on a
  * copy; `onStarted` gets the proposal while it works.
  */
-export function ProposeDialog({ skills, runId, goal: initialGoal, roles: given, onClose, onStarted }: {
-  skills: string[]; runId?: string | undefined; goal?: string; onClose: () => void; onStarted: (p: EditProposalView) => void;
+export function ProposeDialog({ skills, runId, goal: initialGoal, fix, roles: given, onClose, onStarted }: {
+  skills: string[]; runId?: string | undefined; goal?: string; fix?: boolean; onClose: () => void; onStarted: (p: EditProposalView) => void;
   /** Each skill's role in the workflow, when the caller has read it; else it is read for a workflow you built. */
   roles?: { skill: string; role: string }[] | undefined;
 }) {
@@ -53,21 +54,23 @@ export function ProposeDialog({ skills, runId, goal: initialGoal, roles: given, 
   const start = () => {
     setBusy(true);
     setError(undefined);
-    bridge().api.proposeEdit({ skill, goal: goal.trim(), ...(runId ? { runId } : {}) })
+    const fromCheck = fix && !runId;
+    const fallback = fromCheck ? IMPROVE_GOAL : 'Improve the skill using the failed tasks from this test.';
+    api.proposeEdit({ skill, goal: goal.trim() || fallback, ...(runId ? { runId } : {}), ...(fromCheck ? { fromCheck } : {}) })
       .then((p) => { onClose(); onStarted(p); }, (e: unknown) => { setError(errorText(e)); setBusy(false); });
   };
   return (
-    <Dialog label="Ask the agent" onClose={onClose}>
-      <h2 className="text-lg font-semibold">{skills.length === 1 ? `Ask the agent to improve ${skill}` : 'Ask the agent to propose a fix'}</h2>
-      <p className="mt-1 text-sm text-fog">It reads a copy of the skill{runId ? ' and the run\'s failed trials' : ''} and proposes a new version. You see the diff first.</p>
+    <Dialog label={fix ? 'Fix it' : 'Ask the agent'} onClose={onClose}>
+      <h2 className="text-lg font-semibold">{fix ? `Fix ${skill}` : skills.length === 1 ? `Ask the agent to improve ${skill}` : 'Ask the agent to propose a fix'}</h2>
+      <p className="mt-1 text-sm text-fog">It reads a copy of the skill{runId ? ' and the run\'s failed tries' : ''} and proposes a new version. You see the diff first.</p>
       {skills.length > 1 ? <SkillPicker rows={skillPickerRows(skills, roles, skill)} onPick={(s) => { picked.current = true; setSkill(s); }} /> : null}
-      <label className="mt-4 block text-xs text-fog">What should it do better?
+      <label className="mt-4 block text-xs text-fog">What should it do better?{fix ? ' (optional)' : null}
         <TextArea aria-label="Goal" rows={3} className="mt-1 w-full" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Say to write the failing test before the fix." />
       </label>
       {error ? <p role="alert" className="mt-3 text-xs font-medium text-blood-hot">{error}</p> : null}
       <div className="mt-5 flex justify-end gap-3">
         <Button tone="ghost" onClick={onClose}>Cancel</Button>
-        <Button tone="primary" disabled={busy || !skill || !goal.trim()} onClick={start}>{busy ? 'Starting…' : 'Ask the agent'}</Button>
+        <Button tone="primary" disabled={busy || !skill || (!fix && !goal.trim())} onClick={start}>{busy ? 'Starting…' : fix ? 'Propose a fix' : 'Ask the agent'}</Button>
       </div>
     </Dialog>
   );
@@ -105,19 +108,20 @@ function SkillPicker({ rows, onPick }: { rows: { skill: string; role: string; ch
  * The agent's proposal in the skill's drawer: its progress (a clock and its latest step), why, the files it changes,
  * and Review, which opens the diff in a wide view with Approve and apply. Once applied, Undo sits right here.
  */
-export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, onRun, rerun = [], rerunLabel, revision }: {
+export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, onRun, rerun = [], rerunLabel, revision, retest }: {
   /** `onApplied` gets the action once it is applied; Undo for it sits in this panel, so no toast repeats it. */
   initial: EditProposalView; onApplied: (a: ActionView) => void; onUndo: (actionId: string) => void; onGone: () => void;
   /** Where the proposal is, each time that changes: the drawer widens while one is open. */
   onStatus?: (status: EditProposalView['status']) => void;
-  /** Opens the run the proposal was asked from: "← Back to run #N" shows when it is given and the run is there. */
+  /** Opens the run the proposal was asked from: "← Back to the result" shows when it is given and the run is there. */
   onRun?: ((runId: string) => void) | undefined;
   /** Once applied, the evals that test the skill, each a button that runs it again: the step that answers "did it help?". */
   rerun?: { title: string; start: () => void }[];
-  /** The one re-run button's label ("Re-check"); else "Run the deep check again". */
+  /** The one re-run button's label ("Re-check"); else "Test again". */
   rerunLabel?: string;
   /** Changes when the skill changes (after Apply or Undo): the panel reads the proposal again. */
   revision?: string;
+  retest?: 'ready' | 'busy' | undefined;
 }) {
   const [view, setView] = useState(initial);
   const [error, setError] = useState<string>();
@@ -144,14 +148,14 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
   const id = initial.id;
   const status = view.status;
   useEffect(() => { onStatus?.(status); }, [onStatus, status]);
-  // Asked from a run: its number, for the link back to it.
+  // Asked from a run: the link back to its result shows once the run is there.
   const runId = initial.runId;
-  const [runNumber, setRunNumber] = useState<number>();
+  const [runThere, setRunThere] = useState(false);
   const back = onRun !== undefined;
   useEffect(() => {
     if (!runId || !back) return;
     let stopped = false;
-    api.run(runId).then((r) => { if (!stopped) setRunNumber(r.manifest.number); }, () => {});
+    api.run(runId).then(() => { if (!stopped) setRunThere(true); }, () => {});
     return () => { stopped = true; };
   }, [api, runId, back]);
   // The diff is read against the skill on disk, so it empties once applied: what the agent changed is kept from before.
@@ -194,11 +198,11 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
     <Tile className="space-y-3 px-4 py-3 text-xs" role="region" aria-label="Agent's proposal" data-testid="edit-proposal" data-status={view.status}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          {runId && runNumber !== undefined && onRun ? (
-            <button type="button" className="no-drag mb-1 font-medium text-fog hover:text-bone" onClick={() => onRun(runId)} data-testid="proposal-run">{backToRun(runNumber)}</button>
+          {runId && runThere && onRun ? (
+            <button type="button" className="no-drag mb-1 font-medium text-fog hover:text-bone" onClick={() => onRun(runId)} data-testid="proposal-run">{BACK_TO_RESULT}</button>
           ) : null}
           <Eyebrow className="mb-0.5 flex items-center gap-2">
-            <span>The agent's edit{view.runId && runNumber === undefined ? ' · from a run' : ''}</span>
+            <span>The agent's edit{view.runId && !runThere ? ' · from a run' : ''}</span>
             {view.status === 'applied' ? <StateMark state="applied" /> : view.status === 'ready' ? <StateMark state="proposed">Proposed · not applied</StateMark> : null}
           </Eyebrow>
           {folded ? null : <p className="text-bone">{view.goal}</p>}
@@ -232,9 +236,9 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
       ) : null}
       {/* The mark above says it is in your skills; this row says what's next, with Undo beside it. */}
       {view.status === 'applied' ? (
-        <div className="flex items-center gap-2" data-testid="proposal-applied">
-          {rerun.length ? <span className="text-fog" data-testid="proposal-next">See if it helped:</span> : <span className="mr-auto text-fog" data-testid="proposal-next">Next: Re-check.</span>}
-          {rerun.map((r, i) => <Button key={r.title} size="sm" tone="primary" className={i === rerun.length - 1 ? 'mr-auto' : undefined} onClick={r.start} data-testid="proposal-rerun">{rerun.length > 1 ? `Run ${r.title} again` : rerunLabel ?? 'Run the deep check again'}</Button>)}
+        <div className={cx('flex items-center gap-2', retest && 'justify-end')} data-testid="proposal-applied">
+          {retest ? null : rerun.length ? <span className="text-fog" data-testid="proposal-next">See if it helped:</span> : <span className="mr-auto text-fog" data-testid="proposal-next">Next: Re-check.</span>}
+          {rerun.map((r, i) => <Button key={r.title} size="sm" tone="primary" className={i === rerun.length - 1 ? 'mr-auto' : undefined} onClick={r.start} data-testid="proposal-rerun">{rerun.length > 1 ? `Run ${r.title} again` : rerunLabel ?? 'Test again'}</Button>)}
           {undoId ? <Button size="sm" onClick={() => { setApplied(undefined); onUndo(undoId); }}>Undo</Button> : null}
         </div>
       ) : null}
@@ -259,7 +263,7 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
         </div>
       ) : null}
       {reviewing ? (
-        <ProposalReview view={view} onClose={() => setReviewing(false)} onReject={() => { setReviewing(false); reject(); }}
+        <ProposalReview view={view} retest={retest} onClose={() => setReviewing(false)} onReject={() => { setReviewing(false); reject(); }}
           onApplied={(action) => { setApplied(action.canUndo ? action.id : undefined); onApplied(action); setTick((t) => t + 1); }} />
       ) : null}
     </Tile>
@@ -270,8 +274,8 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
  * The proposed edit in most of the window: why, then only the changed lines with a little context (the rest folded),
  * wrapped. A bar that stays in view holds Reject and Approve and apply: that click is the only thing that writes.
  */
-function ProposalReview({ view, onClose, onReject, onApplied }: {
-  view: EditProposalView; onClose: () => void; onReject: () => void; onApplied: (a: ActionView) => void;
+function ProposalReview({ view, retest, onClose, onReject, onApplied }: {
+  view: EditProposalView; retest?: 'ready' | 'busy' | undefined; onClose: () => void; onReject: () => void; onApplied: (a: ActionView) => void;
 }) {
   const [plan, setPlan] = useState<Plan>();
   const [error, setError] = useState<string>();
@@ -302,9 +306,9 @@ function ProposalReview({ view, onClose, onReject, onApplied }: {
         </div>
         <div className="-mx-6 -mb-6 flex shrink-0 items-center gap-3 border-t border-line px-6 py-3">
           {error ? <p role="alert" className="mr-auto text-xs font-medium text-blood-hot">{error}</p>
-            : block ? <p className="mr-auto text-xs text-grave" data-testid="approve-note">{block}</p> : <SkillsTouch writes className="mr-auto" />}
+            : block ? <p className="mr-auto text-xs text-grave" data-testid="approve-note">{block}</p> : retest === 'busy' ? <p className="mr-auto text-xs text-grave">Wait for the quick test to finish.</p> : <SkillsTouch writes className="mr-auto" />}
           <Button tone="ghost" disabled={busy} onClick={onReject}>Reject</Button>
-          <Button tone="primary" disabled={!plan || busy || block !== null} onClick={apply} data-testid="approve-apply">{busy ? 'Applying…' : 'Approve and apply'}</Button>
+          <Button tone="primary" disabled={!plan || busy || retest === 'busy' || block !== null} onClick={apply} data-testid="approve-apply">{busy ? 'Applying…' : retest ? 'Apply & re-test' : 'Approve and apply'}</Button>
         </div>
       </div>
     </Dialog>

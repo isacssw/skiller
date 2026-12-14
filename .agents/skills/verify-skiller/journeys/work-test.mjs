@@ -1,0 +1,137 @@
+// "Does it do the job?" (level 2 of the Test tab) on the fixture home with the scripted agent: Test the work drafts
+// three tasks, each with "Done when"; an edit waits for Save; Run says its cap and is the approval; Running opens the
+// full-width result in Tests; the result comes back to the drawer; "Without the skill" is one opt-in click with its
+// own result; a draft resumes after a relaunch; and "Change them with the agent" opens the drafting chat, where a
+// request rewrites the last task. No real agent, no network beyond loopback.
+import { openCheck, openTests } from './nav.mjs';
+
+export default async ({ page, assert, shot, relaunch }) => {
+  if (process.env.VERIFY_REAL_HOME === '1') return assert.inconclusive('runs on the fixture home only: it writes a work test to the scratch home');
+  const skill = 'grill-me';
+
+  // --- Empty: one button, and what the test does.
+  let detail = await openCheck(page, skill);
+  let work = detail.getByTestId('work-test');
+  await assert.visible(work.getByRole('heading', { name: 'Does it do the job?' }), 'the Test tab asks a second question: Does it do the job?');
+  await assert.visible(work.getByTestId('work-empty').getByText(`Your agent does three real tasks with ${skill}, each with “done when” in plain words.`), 'before any tasks it says what the test does');
+  assert.equal(await work.getByTestId('work-draft').innerText(), 'Test the work', 'one button: Test the work');
+  await assert.hidden(work.getByTestId('work-run'), 'no Run before there are tasks');
+  await assert.hidden(work.getByText(/rubric|threshold|Approve|trials per task/i), 'no rubric, threshold, Approve or trials control');
+  await shot('work-empty');
+
+  // --- Draft: three tasks, each with "Done when" and where it runs.
+  await work.getByTestId('work-draft').click();
+  const tasks = work.getByRole('list', { name: 'Tasks' });
+  await assert.visible(tasks, 'the agent drafts the tasks', 30000);
+  await assert.visible(work.getByTestId('work-run'), 'and Run appears with them', 30000);
+  assert.equal(await tasks.locator('[data-task]').count(), 3, 'three tasks');
+  for (const i of [1, 2, 3]) {
+    const done = await work.getByLabel(`Task ${i} done when`).inputValue();
+    assert.ok(done.length > 10, `task ${i} has a "Done when"`, done);
+  }
+  assert.equal(await tasks.getByText('An empty folder · the judge decides').count(), 3, `each task on ${skill} says where it runs: an empty folder, the judge decides`);
+  assert.equal(await work.getByTestId('work-run').innerText(), 'Run 3 tasks · ≤ $3', 'Run names the tasks and the cap');
+  await assert.visible(work.getByTestId('work-cap').getByText('≤ 10 min each · stops at $3 of agent spend. Run approves these tasks under this cap.'), 'the cap in full under Run, and that Run is the approval');
+  assert.equal(await work.getByTestId('work-run-without').innerText(), 'Without the skill', 'Without the skill is its own button, off until clicked');
+  await assert.visible(work.getByTestId('work-chat-link').getByText('Change them with the agent'), 'the chat sits behind a link');
+  await assert.hidden(work.getByTestId('work-chat'), 'and stays closed until clicked');
+  await shot('work-drafted');
+
+  // --- Edit a "Done when": Run waits for Save; Discard is there; Save keeps it.
+  const edited = 'The answer names three risks, each with a question that tests it.';
+  await work.getByLabel('Task 1 done when').fill(edited);
+  await assert.visible(work.getByTestId('work-save'), 'an edit offers Save');
+  await assert.visible(work.getByRole('button', { name: 'Discard' }), 'and Discard');
+  assert.ok(await work.getByTestId('work-run').isDisabled(), 'Run waits while an edit is not saved');
+  assert.equal(await work.getByTestId('work-run').getAttribute('title'), 'Save your edits first.', 'and says why');
+  await shot('work-edit-unsaved');
+  await work.getByTestId('work-save').click();
+  await assert.hidden(work.getByTestId('work-save'), 'Save closes the edit');
+  assert.equal(await work.getByLabel('Task 1 done when').inputValue(), edited, 'the saved "Done when" stays');
+  assert.ok(await work.getByTestId('work-run').isEnabled(), 'Run is on again');
+
+  // --- Resume after a relaunch: the drafted, edited tasks are still there; Tests lists the draft waiting.
+  page = await relaunch();
+  await openTests(page);
+  const waiting = page.getByRole('region', { name: 'Drafts waiting' });
+  await assert.visible(waiting.getByRole('button', { name: new RegExp(`^${skill}`) }), 'after a relaunch, Tests lists the draft waiting');
+  await shot('tests-draft-waiting');
+  await waiting.getByRole('button', { name: new RegExp(`^${skill}`) }).click();
+  detail = page.getByRole('complementary', { name: 'Skill detail' });
+  work = detail.getByTestId('work-test');
+  await assert.visible(work.getByRole('list', { name: 'Tasks' }), 'the draft opens on its skill\'s Test tab');
+  assert.equal(await detail.getByRole('tab', { name: 'Test', exact: true }).getAttribute('aria-selected'), 'true', 'on the Test tab');
+  assert.equal(await work.getByLabel('Task 1 done when').inputValue(), edited, 'with the edit kept across the relaunch');
+
+  // --- The chat link: ask the agent to change the last task.
+  await work.getByTestId('work-chat-link').click();
+  const chat = work.getByTestId('work-chat');
+  await assert.visible(chat, 'Change them with the agent opens the drafting chat');
+  await assert.visible(work.getByTestId('work-chat-link').getByText('Hide the chat'), 'and the link now hides it');
+  await assert.visible(chat.getByText('Draft three tasks.'), 'the chat starts with the draft request, in plain words');
+  const ask = 'Ask what I would cut if the launch slipped a week';
+  await chat.getByLabel('Ask the agent to change the tasks').fill(ask);
+  await chat.getByRole('button', { name: 'Ask', exact: true }).click();
+  await assert.visible(chat.getByText(ask), 'the request shows as yours in the chat');
+  await eventuallyValue(work.getByLabel('Task 3 title'), ask, assert, 'the agent rewrites the last task to the request');
+  assert.equal(await work.getByLabel('Task 1 done when').inputValue(), edited, 'and keeps the others as they were');
+  await shot('work-chat');
+  await work.getByTestId('work-chat-link').click();
+  await assert.hidden(chat, 'Hide the chat closes it');
+
+  // --- Run: the result opens full width in Tests.
+  await work.getByTestId('work-run').click();
+  const result = page.getByRole('region', { name: 'Test result' });
+  await assert.visible(result, 'Run opens the result full width in Tests');
+  await assert.visible(page.getByRole('heading', { name: skill, level: 1 }), 'named by its skill');
+  await assert.visible(result.getByTestId('result-done').getByText('3/3 done'), 'all three tasks done with the skill', 60000);
+  await assert.hidden(result.getByTestId('result-vs'), 'a first run has no "vs last run"');
+  await shot('work-result-full');
+
+  // --- Back in the drawer: the score, each task, and Open.
+  await page.getByRole('button', { name: `Open ${skill}` }).click();
+  detail = page.getByRole('complementary', { name: 'Skill detail' });
+  work = detail.getByTestId('work-test');
+  const withResult = work.getByTestId('work-result-with');
+  await assert.visible(withResult.getByTestId('work-score').getByText('3/3 done'), 'Open grill-me brings the result to the drawer: 3/3 done');
+  await assert.visible(withResult.getByText('with the skill'), 'marked with the skill');
+  assert.equal(await withResult.locator('[data-outcome="pass"]').count(), 3, 'each task ✓');
+  await shot('work-result-drawer');
+
+  // --- Without the skill: one opt-in click, its own result beside the first.
+  await work.getByTestId('work-run-without').click();
+  await assert.visible(result.getByTestId('result-done'), 'Without the skill opens its result full width too', 60000);
+  await assert.visible(result.getByTestId('result-subtitle').getByText(/^Does it do the job\? · without the skill · /), 'the full-width result says it ran without the skill');
+  await assert.hidden(result.getByTestId('result-vs'), 'the first run without the skill is set against nothing: no "setup changed: new baseline"');
+  await assert.hidden(page.getByRole('button', { name: 'Fix it', exact: true }), 'a run without the skill never offers Fix it, though no task was done');
+  const chips = page.getByRole('region', { name: 'Score over time' });
+  await assert.visible(chips.locator('[aria-current="true"]').getByTestId('score-without'), 'its chip in the score over time says without the skill');
+  await assert.hidden(chips.getByTestId('score-baseline'), 'and switching to without the skill is no new baseline');
+  await shot('result-without');
+  await page.getByRole('button', { name: `Open ${skill}` }).click();
+  work = page.getByRole('complementary', { name: 'Skill detail' }).getByTestId('work-test');
+  const without = work.getByTestId('work-result-without');
+  await assert.visible(without.getByText('without the skill'), 'the drawer shows the run without the skill, marked as such');
+  await assert.visible(without.getByTestId('work-score').getByText('0/3 done'), 'without the skill: 0/3 done');
+  await assert.visible(work.getByTestId('work-result-with').getByTestId('work-score').getByText('3/3 done'), 'and the run with the skill stays the main score');
+  await assert.hidden(without.getByTestId('work-vs'), 'nor does the drawer set it against the run with the skill');
+  await shot('work-with-and-without');
+
+  // --- Tests › History says which run went without the skill.
+  await openTests(page);
+  const rows = page.getByRole('region', { name: 'History' }).locator('[data-history^="job:"]');
+  await assert.visible(rows.first().getByTestId('history-test').getByText('Does the job · without the skill'), 'History marks the run without the skill');
+  await assert.visible(rows.nth(1).getByTestId('history-test').getByText('Does the job', { exact: true }), 'and the run with it plainly');
+  await shot('tests-history-without');
+};
+
+async function eventuallyValue(locator, want, assert, msg, timeout = 30000) {
+  const end = Date.now() + timeout;
+  let got = '';
+  while (Date.now() < end) {
+    got = await locator.inputValue().catch(() => '');
+    if (got === want) break;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  assert.equal(got, want, msg);
+}

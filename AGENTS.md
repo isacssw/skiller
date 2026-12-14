@@ -12,7 +12,7 @@ Skiller maps your agent skills and workflows and proves them with evals (docs/pr
 - `pnpm app:package` builds `release/Skiller-<version>-arm64.dmg`; `pnpm app:smoke` smoke-tests the packaged app.
 - `pnpm skiller scan | overview | workflow <entry>`, and `pnpm skiller server …` for the team server (docs/server.md).
 - `pnpm brand:icons` renders `assets/brand/icon.png` and `icon.icns` from the chosen logo.
-- Proof in the real app: the `verify-skiller` skill (`.agents/skills/verify-skiller/SKILL.md`), one journey per area in `journeys/` (overview, skills, workflows, evals, scores, team, team-evals, …); `--app release/mac-arm64/Skiller.app` drives the packaged app.
+- Proof in the real app: the `verify-skiller` skill (`.agents/skills/verify-skiller/SKILL.md`), one journey per area in `journeys/` (home, skills, check, work-test, tests, calls, scores, team, team-evals, …); `--app release/mac-arm64/Skiller.app` drives the packaged app.
 
 ## Layers
 

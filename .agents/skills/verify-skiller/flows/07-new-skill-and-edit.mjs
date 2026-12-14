@@ -17,12 +17,12 @@ export const useCase = {
     'Open Settings: the folder for new skills is remembered.',
     'Open deslop, click Edit SKILL.md, add a line, and Save it.',
     'Click Undo on the toast.',
-    'Open deslop\'s History tab.',
+    'On deslop\'s Skill tab, unfold History.',
   ],
   expected: [
     'The new skill is written once to ~/.skiller/sources/release-checklist and linked for your agents.',
     'Frontmatter mistakes are caught before saving.',
-    'Saving deslop lists the workflows that use it; Undo puts it back exactly.',
+    'Saving deslop lists the skills that call it; Undo puts it back exactly.',
     'History lists the save and the undo.',
   ],
   checks: [
@@ -85,12 +85,12 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   if (await toast.isVisible().catch(() => false)) await toast.getByRole('button', { name: 'Dismiss' }).click();
   await nav(page, 'Skills').click();
   await page.getByRole('table', { name: 'Skills' }).getByRole('row', { name: 'deslop' }).click();
-  await detail.getByRole('tab', { name: 'Content' }).click();
+  await detail.getByRole('tab', { name: 'Skill' }).click();
   await detail.getByRole('button', { name: 'Edit SKILL.md' }).click();
   const before = await editor.inputValue();
   await editor.fill(`${before}\n- No TODOs without an issue link.\n`);
   await detail.getByRole('button', { name: 'Save…' }).click();
-  await assert.visible(dialog.getByTestId('plan-workflows'), 'Save lists the workflows that use deslop');
+  await assert.visible(dialog.getByTestId('plan-workflows'), 'Save lists the skills that call deslop');
   await shot('deslop-save');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await assert.hidden(dialog, 'saved: the dialog closes at once, into the toast');
@@ -102,7 +102,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await say('The toast stays a few seconds; every change also stays undoable from History.');
 
   await step();
-  await detail.getByRole('tab', { name: 'History' }).click();
+  await detail.getByRole('tab', { name: 'Skill' }).click();
+  await detail.locator('summary').filter({ hasText: /^History$/ }).click();
   await assert.visible(detail.getByTestId('history-entry').filter({ hasText: /Save deslop/ }).first(), 'History lists the save');
   await assert.visible(detail.getByTestId('history-entry').filter({ hasText: /Undo: Save deslop/ }), 'and the undo');
   await shot('history');

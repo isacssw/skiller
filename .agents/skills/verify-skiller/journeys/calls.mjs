@@ -1,6 +1,9 @@
-// Skill map on the fixture home: one copy behind two agent folders, a stale lock, no source, the one clash, and each
-// agent's built-in skills as its own, read-only and never merged (drift with its diff is driven in skills.mjs).
-export default async ({ page, assert, shot }) => {
+// What a skill calls and where it comes from, on the fixture home. The Skill tab's "Calls:" line names the skills a skill
+// calls, installed first and then any that is not installed as "<name> (missing)"; a skill that calls nothing has no
+// line; the skill it calls says who calls it. Then the Skills list and the Agents tab: one copy behind two agent
+// folders, a stale lock, no source, the one clash, and each agent's built-in skills as its own, read-only and never
+// merged (drift with its diff is driven in skills.mjs).
+export default async ({ page, assert, shot, log }) => {
   const table = page.getByRole('table', { name: 'Skills' });
   const row = (name) => table.getByRole('row').filter({ has: page.getByText(name, { exact: true }) });
 
@@ -22,9 +25,34 @@ export default async ({ page, assert, shot }) => {
   assert.equal(await row('old-skill').count(), 0, '.trash is never listed');
   await shot('skill-map');
 
-  await row('architect').click();
+  // --- Calls: bald-mode calls architect and tdd, and a skill nobody has installed.
   const detail = page.getByRole('complementary', { name: 'Skill detail' });
-  await detail.getByRole('tab', { name: 'Installs' }).click();
+  await row('bald-mode').click();
+  assert.equal((await detail.getByRole('tab').allTextContents()).join(', '), 'Skill, Test, Agents', 'the drawer has three tabs');
+  await assert.visible(detail.getByRole('tab', { name: 'Skill', selected: true }), 'it opens on Skill');
+  const calls = detail.getByTestId('skill-calls');
+  await assert.visible(calls, 'bald-mode\'s Skill tab has a Calls line');
+  const said = (await calls.innerText()).trim();
+  log(`calls line: ${said}`);
+  const named = said.replace(/^Calls: /, '').split(', ');
+  assert.equal(said, 'Calls: architect, deslop, tdd, principle-laziness-protocol, why, ghost (missing), unslop (missing)', 'the fixture\'s Calls line, word for word');
+  assert.ok(named.includes('architect') && named.includes('tdd'), 'it names the installed skills it calls: architect and tdd', said);
+  const missing = named.filter((n) => / \(missing\)$/.test(n));
+  assert.ok(missing.length >= 1, 'and a call to a skill that is not installed, marked "(missing)"', said);
+  assert.ok(named.findIndex((n) => / \(missing\)$/.test(n)) > named.indexOf('tdd') && named.findIndex((n) => / \(missing\)$/.test(n)) > named.indexOf('architect'), 'installed calls come first, missing ones after', said);
+  assert.ok(!named.some((n) => /not-a-skill/i.test(n)), 'a word in backticks that names no skill is not a call', said);
+  await assert.visible(detail.locator('details').filter({ has: page.locator('summary', { hasText: /^History$/ }) }), 'History is folded under it');
+  await shot('calls-missing');
+  await row('architect').click();
+  await assert.visible(detail.getByRole('heading', { name: 'architect' }), 'architect opens');
+  await assert.visible(detail.getByTestId('drawer-description').getByText('Shape a change across a boundary.'), 'architect\'s own detail has loaded');
+  // Its SKILL.md says "Clean up with **deslop** after": a bold skill name is a call.
+  await assert.visible(detail.getByTestId('skill-calls').getByText('Calls: deslop', { exact: true }), 'architect calls deslop, named in bold in its SKILL.md');
+  await row('deslop').click();
+  await assert.visible(detail.getByText(/^Called by /), 'deslop\'s detail has loaded: who calls it');
+  await assert.hidden(detail.getByTestId('skill-calls'), 'a skill that calls nothing has no Calls line');
+  await row('architect').click();
+  await detail.getByRole('tab', { name: 'Agents' }).click();
   await assert.visible(detail.getByTestId('drawer-source').getByText('example/stack', { exact: true }), 'architect source is the git remote, as owner/repo');
   assert.equal(await detail.getByTestId('copy').count(), 1, 'architect is one copy');
   await detail.getByTestId('copy').getByText(/^Changed /).click(); // one copy folds to when it changed
@@ -81,4 +109,5 @@ export default async ({ page, assert, shot }) => {
   await assert.visible(detail.getByRole('region', { name: 'Built-in skill' }).getByText(/synced from claude\.ai/), 'skill-creator: Claude Code ships it, synced from claude.ai');
   assert.equal(await detail.getByRole('button', { name: /Edit SKILL\.md|Ask the agent/ }).count(), 0, 'a tool\'s skill has no edit and no Ask the agent');
   assert.equal(await detail.getByRole('button', { name: 'Delete…' }).count(), 0, 'a built-in has no Delete');
+  assert.equal(await detail.getByRole('tab', { name: 'Test', exact: true }).count(), 0, 'a built-in has no Test tab: Skiller can\'t test a skill it can\'t name or edit');
 };

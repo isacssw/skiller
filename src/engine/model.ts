@@ -85,6 +85,12 @@ export type SuiteContent = {
   trialsPerTask: number;
   limits: { minutes: number; spendUsd: number; tools: string[] };
   passPolicy: { completionAtLeast: number };
+  /**
+   * done-when: a work test (level 2, "Does it do the job?"). One judge reads each trial and says whether the task's
+   * `expected` ("done when …") is met; a task passes only when its code checks pass and the judge says done.
+   * Absent on deep checks, whose digest it never touches.
+   */
+  judge?: 'done-when';
 };
 
 /** A versioned eval suite. Any edit to an approved version makes a new draft that needs approval again. */
@@ -163,6 +169,8 @@ export type RunManifest = {
   scheduled: { task: string; attempt: number }[];
   /** The model API hosts the proxy lets through. */
   apiHosts: string[];
+  /** Run without the skill: the same tasks with none of the target's skills installed, a baseline for it. */
+  without?: true;
 };
 
 /** A run: its manifest, and its state as it goes. */
@@ -201,6 +209,8 @@ export type ScorePoint = {
   why: string | null;
   /** A one-trial run: a smoke test, never evidence, so it has no verdict and no move against other runs. */
   smoke?: true;
+  /** A run without the skill: a baseline, never evidence about the skill, so it has no verdict. */
+  without?: true;
   /** Each skill's revision in this run. */
   revisions: Record<string, string>;
 };

@@ -11,7 +11,7 @@ export const useCase = {
   preconditions: 'An empty home folder: no ~/.claude, ~/.agents, ~/.codex, ~/.cursor or ~/.gemini skills folders.',
   steps: [
     'Open Skiller: Skills is the first screen, and it is empty.',
-    'The one action is + Add skill. Press ⌘K: Skills and Settings are the only places.',
+    'The one action is + Add skill. Press ⌘K: Skills, Tests and Settings are the only places.',
     'Install a skill in Claude Code\'s folder (~/.claude/skills), then click Rescan in the sidebar.',
     'Skills lists it: 1 of yours.',
   ],
@@ -20,7 +20,7 @@ export const useCase = {
     'After Rescan, Skills counts 1 of yours and lists code-review.',
   ],
   checks: [
-    'The sidebar has one place, Skills, and marks it.',
+    'The sidebar has Skills and Tests, with Settings at the foot, and marks Skills; no Team or Inbox until you connect.',
     'While Skills is empty, no health score or count shows as 0.',
     'Rescan updates the "last scanned" time and finds the new skill without a restart.',
   ],
@@ -33,6 +33,7 @@ export default flow(useCase, async ({ page, assert, shot, step, run }) => {
   await assert.visible(page.getByTestId('skills-empty').getByText('No skills yet.', { exact: true }), 'Skills: one line on what to do', 30000);
   await assert.visible(nav(page, 'Skills').and(page.locator('[aria-current="page"]')), 'the sidebar marks Skills');
   assert.equal(await page.getByTestId('skills-strip').count(), 0, 'no strip of zeros');
+  assert.equal(await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: /^(Team|Inbox)/ }).count(), 0, 'no Team or Inbox before connecting');
   await shot('skills-empty');
 
   await step();
@@ -41,7 +42,7 @@ export default flow(useCase, async ({ page, assert, shot, step, run }) => {
   const jump = page.getByRole('dialog', { name: 'Quick jump' });
   await assert.visible(jump, '⌘K opens quick jump');
   const options = await jump.getByRole('option').allInnerTexts();
-  assert.ok(options.length === 2 && options.every((o) => /Skills|Settings/.test(o)), `two places: ${options.join(' / ')}`);
+  assert.ok(options.length === 3 && ['Skills', 'Tests', 'Settings'].every((p) => options.some((o) => o.includes(p))), `three places: ${options.join(' / ').replace(/\s+/g, ' ')}`);
   await shot('quick-jump');
   await page.keyboard.press('Escape');
 

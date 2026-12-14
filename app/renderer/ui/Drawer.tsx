@@ -21,10 +21,10 @@ export function DrawerClose({ onClose, label = 'Close detail', full = false }: {
   );
 }
 
-/** Escape on a screen with a drawer open closes it, unless a dialog or popover above it takes the key. */
+/** Escape on a screen with a drawer open closes it, unless a dialog or popover above it takes the key. A fold (History) is not a popover. */
 export const escapeClosesDrawer = (e: { key: string; target: EventTarget | null; defaultPrevented: boolean }): boolean =>
   e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"]')
-  && !(e.target instanceof Element && e.target.closest('details[open], [role="dialog"]'));
+  && !(e.target instanceof Element && e.target.closest('details[open][data-popover], [role="dialog"]'));
 
 /**
  * Put on the drawer's `<aside>`. When the drawer opens as the whole view, the row or node that opened it is hidden and

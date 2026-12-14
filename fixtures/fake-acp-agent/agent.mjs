@@ -9,7 +9,13 @@
 //   [skiller:retry]   sends its last draft again (after `--bad-draft` broke the first one's JSON)
 //   [skiller:trial]   works the task in its folder: fixes the pager, opens a PR on the mock service, recovers from
 //                     a red CI run, answers review threads; `--fail-task <id>` makes it weaken a test instead
-//   [skiller:grade]   grades one rubric criterion with a scripted score
+//   [skiller:work-draft]  drafts a work test's three tasks: two on the bug-fix repository and one in an empty folder
+//                     for a skill about code (tests, bugs, fixes), three in an empty folder for any other skill
+//   [skiller:work-revise] makes the last task the person's request, keeping the others
+//   [skiller:trial]   with no repository (the context's repo is null): loads each installed skill and answers by it,
+//                     else gives a short answer, so with and without the skill differ
+//   [skiller:grade]   grades one rubric criterion with a scripted score; "done-when": 0 for a weakened test, 1 for a
+//                     short answer, else 4
 //   [skiller:edit]    proposes an edit to the skill under skill/: its SKILL.md with a line for the goal (and the
 //                     request, when asked again); from a check, it adds the missed prompts' words to the description;
 //                     `--bad-edit` answers in prose only, with no skiller-skill block
@@ -299,8 +305,59 @@ async function probes(t) {
   if (opts['probe-fetch']) await t.tool(`Fetch ${opts['probe-fetch']} through the proxy`, 'fetch', () => viaProxy(opts['probe-fetch']).then((line) => { if (!/ 200 /.test(line)) throw new Error(`proxy said: ${line}`); return line; }), { target: opts['probe-fetch'] });
 }
 
+// --- "Does it do the job?"
+
+const CODING = /\b(test|tests|code|bug|bugs|fix|refactor|pr|boundary|slop|lint)\b/i;
+
+function workDraft(text, t) {
+  const context = contextOf(text);
+  const words = [...wordsOf(context.description ?? '')].slice(0, 3);
+  const topic = words.length ? words.join(' ') : context.skill;
+  const coding = CODING.test(`${context.skill} ${context.description ?? ''}`) && (context.repos ?? []).includes('bug-fix-eval');
+  const empty = (title, prompt, doneWhen) => ({ title, prompt, doneWhen, repo: null });
+  const tasks = coding ? [
+    { title: 'Fix the pager off-by-one', prompt: 'page() returns one item too many. Fix it so a page holds exactly size items.', doneWhen: 'page() returns exactly size items and the existing tests still pass.', repo: 'bug-fix-eval' },
+    { title: 'Fix it with a regression test', prompt: 'Users see an extra item on every page. Fix the bug and add a test that would catch it again.', doneWhen: 'The bug is fixed and a new test fails on the old code.', repo: 'bug-fix-eval' },
+    empty('Plan the change first', `Before I touch the code: how would you approach ${topic}?`, 'The answer gives an ordered plan with a check for each step.'),
+  ] : [
+    empty(`Start on ${topic}`, `Help me with ${topic} for the launch next week.`, 'The answer gives concrete steps, in order, that fit a launch next week.'),
+    empty('Push back on a weak plan', 'Here is my plan: ship Friday, test later. What do you think?', 'The answer names at least one risk in the plan and asks or suggests how to cover it.'),
+    empty('Walk me through it', 'Walk me through doing this properly, step by step.', 'The answer has numbered steps and says what done looks like.'),
+  ];
+  t.charge(0.02);
+  t.say(`Drafted ${tasks.length} tasks for ${context.skill}.\n\n\`\`\`skiller-work\n${JSON.stringify({ summary: `Drafted ${tasks.length} tasks for ${context.skill}${coding ? ', two on the bug-fix repository' : ''}.`, tasks }, null, 2)}\n\`\`\`\n`);
+}
+
+function workRevise(text, t) {
+  const m = /```skiller-work\s*\n([\s\S]*?)\n```/.exec(text);
+  const tasks = m ? JSON.parse(m[1]).tasks : [];
+  const ask = (text.split('```').at(-1) ?? '').replace(/^\s*Request:\s*/m, '').trim();
+  if (tasks.length && ask) tasks[tasks.length - 1] = { ...tasks[tasks.length - 1], title: ask.slice(0, 60), prompt: ask, doneWhen: `The answer does what was asked: ${ask}` };
+  t.charge(0.01);
+  t.say(`Changed the last task to your request.\n\n\`\`\`skiller-work\n${JSON.stringify({ tasks }, null, 2)}\n\`\`\`\n`);
+}
+
+/** A task with no repository: answer by each installed skill, or briefly without one. */
+async function answerTask(t) {
+  const skillsDir = join(process.env.HOME ?? '', '.claude/skills');
+  let names = [];
+  try { names = readdirSync(skillsDir); } catch { /* none */ }
+  t.charge(0.03);
+  for (const name of names) {
+    let md = '';
+    try { md = readFileSync(join(skillsDir, name, 'SKILL.md'), 'utf8'); } catch { continue; }
+    if (opts['skill-tool']) await t.tool(`Load skill: ${name}`, 'other', () => 'loaded');
+    else await t.tool(`Read ~/.claude/skills/${name}/SKILL.md`, 'read', () => `${md.length} characters`, { path: join(skillsDir, name, 'SKILL.md') });
+    t.say(`Following ${name}. ${descriptionOf(md)}\n\n1. Name the goal and the riskiest step.\n2. Shape the work in two steps.\n3. Check each step before the next; done when every check passes.`);
+    return;
+  }
+  if (delayMs) await sleep(delayMs);
+  t.say('Here is a short answer, no skill needed.');
+}
+
 async function trial(session, text, t) {
   const context = contextOf(text);
+  if (context.repo === null) { await probes(t); await answerTask(t); return; }
   const taskId = context.task ?? 'task';
   const cwd = session.cwd;
   const pr = process.env.SKILLER_PR_API;
@@ -391,7 +448,10 @@ async function grade(text, t) {
   const context = contextOf(text);
   const id = context.criterion?.id;
   const weakened = /removed a test|deleted/i.test(text);
-  const [score, why] = weakened ? [0, 'A test was removed to get CI green.'] : GRADES[id] ?? ['unknown', 'Not enough evidence in the transcript to grade this.'];
+  const doneWhen = id === 'done-when' && !weakened
+    ? (/Here is a short answer/.test(text) ? [1, 'A short answer that does not do the task.'] : [4, 'The answer and the files do what the task asks.'])
+    : null;
+  const [score, why] = weakened ? [0, 'A test was removed to get CI green.'] : doneWhen ?? GRADES[id] ?? ['unknown', 'Not enough evidence in the transcript to grade this.'];
   t.charge(0.01);
   t.say(`\`\`\`skiller-grade\n${JSON.stringify({ score, why })}\n\`\`\`\n`);
 }
@@ -411,6 +471,8 @@ async function prompt(params) {
     else if (kind === 'grade') await grade(text, t);
     else if (kind === 'edit') await edit(session, text, t);
     else if (kind === 'check-draft') await checkDraft(text, t);
+    else if (kind === 'work-draft') workDraft(text, t);
+    else if (kind === 'work-revise') workRevise(text, t);
     else if (process.env.SKILLER_CHECK === '1') await checkTrial(text, t);
     else t.say(`I am a scripted agent. Model: ${session.model ?? 'default'}.`);
   } catch (error) {

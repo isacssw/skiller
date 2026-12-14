@@ -105,6 +105,7 @@ describe('skiller scan', () => {
     const tdd = skills.find((s) => s.name === 'tdd');
     assert.equal(tdd?.source?.kind, 'local-repo');
     assert.equal(tdd.staleLock?.lockedSource, 'mattpocock/skills');
+    assert.equal(tdd.staleLock?.reason, 'on disk it comes from ~/src/stack', 'the reason names the folder under ~, never the home path');
     const grill = skills.find((s) => s.name === 'grill-me');
     assert.equal(grill?.source?.url, 'https://github.com/mattpocock/skills');
     assert.equal(grill.staleLock, undefined);

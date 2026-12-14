@@ -1,21 +1,21 @@
-// The Check tab: the quick check (CHECK_NAME) on one skill. Six prompts, one Run that says its cap, a score that reads 4/6, and,
-// after an edit, 4/6 → 6/6. Improve asks the agent for an edit from the misses; Re-check runs the same prompts again.
-// A run can install your other skills beside it; Compare answers shows one prompt answered with the skill and without.
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ActionView, CheckCompareView, CheckPick, CheckPrompt, CheckResultView, CheckView, EditProposalView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, cx, errorText, InfoTip, Input, LiveDot, ProposalPanel, Toggle, Working } from '../../ui/index.ts';
-import { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, compareSetup, delta, editPanel, headline, IMPROVE_GOAL, outcome, pickWord, progress, runMeta, score, splitLine } from '../../ui/index.ts';
+import { Button, cx, errorText, InfoTip, Input, LiveDot, ProposalPanel, ProposeDialog, Toggle, Working } from '../../ui/index.ts';
+import { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, compareSetup, delta, headline, outcome, pickWord, progress, runMeta, score, splitLine } from '../../ui/index.ts';
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave' } as const;
 
 /** The last view of each skill's check: a tab opened again shows it at once, never a "Reading…" flash. */
 const seen = new Map<string, CheckView>();
+const starting = new Map<string, AbortController>();
 
-export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgentSettings, revision }: {
+export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgentSettings, revision, fixRun, onRun }: {
   name: string;
-  /** Yours to edit: Improve is offered. */
   editable: boolean;
+  /** Asks for Fix it on a run (a level 2 result, here or from Tests): a new object each time it is asked. */
+  fixRun?: { runId: string } | undefined;
+  onRun: (id: string) => void;
   onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void;
   onProposal: (status: EditProposalView['status']) => void;
   /** Settings › Agent, when no agent can run the check here. */
@@ -29,9 +29,12 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   const [error, setError] = useState<string>();
   const [editing, setEditing] = useState<CheckPrompt[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [fix, setFix] = useState<{ runId?: string } | null>(fixRun ? { runId: fixRun.runId } : null);
+  useEffect(() => { if (fixRun) setFix({ runId: fixRun.runId }); }, [fixRun]);
+  const fixRunId = fixRun?.runId;
   const [proposal, setProposal] = useState<EditProposalView>();
   const [busy, setBusy] = useState(false);
-  // An applied edit's panel stays until the check after it has a score: then that score says whether it helped.
+  // A new score can offer another fix while the previous edit still offers Undo.
   const [checkedAfter, setCheckedAfter] = useState<number | null>(null);
   // With your other skills installed beside it: off until you tick it, then as the last run had it.
   const [others, setOthers] = useState<boolean | null>(null);
@@ -48,10 +51,15 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
     const t = setInterval(read, 700);
     return () => clearInterval(t);
   }, [live, read]);
-  // An edit asked from this check that is still open shows again when the tab opens; an applied one is in History.
   useEffect(() => {
-    api.skillProposals(name).then((list) => { const p = list.find((x) => x.goal === IMPROVE_GOAL && x.status !== 'applied'); if (p) setProposal(p); }, () => {});
-  }, [api, name]);
+    if (!editable) return;
+    let stopped = false;
+    api.skillProposals(name).then((list) => {
+      const p = list.find((x) => x.status !== 'applied' && (!fixRunId || x.runId === fixRunId));
+      if (!stopped && p) setProposal((current) => current ?? p);
+    }, () => {});
+    return () => { stopped = true; };
+  }, [api, name, editable, fixRunId]);
 
   const act = (p: Promise<CheckView>, after?: () => void) => {
     setBusy(true);
@@ -59,16 +67,35 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
     p.then((v) => { setView(v); after?.(); }, (e: unknown) => setError(errorText(e))).finally(() => setBusy(false));
   };
   const withOthers = others ?? (view?.last?.others ?? 0) > 0;
-  const run = () => act(api.runCheck(name, { others: withOthers }));
+  const run = async (): Promise<CheckView> => {
+    if (starting.has(name)) return api.check(name);
+    const controller = new AbortController();
+    starting.set(name, controller);
+    try {
+      let next = await api.check(name);
+      if (next.blocked || next.latest?.status === 'running') return next;
+      if (!next.prompts.length) {
+        if (next.draftBlocked) return next;
+        next = await api.draftCheck(name);
+        setView(next);
+        while (!controller.signal.aborted && next.drafting?.status === 'drafting') {
+          await new Promise((resolve) => setTimeout(resolve, 700));
+          next = await api.check(name);
+        }
+      }
+      if (controller.signal.aborted || !next.prompts.length || next.blocked) return next;
+      return await api.runCheck(name, { others: withOthers });
+    } finally {
+      starting.delete(name);
+    }
+  };
+  const test = () => act(run());
+  const cancel = () => {
+    starting.get(name)?.abort();
+    act(api.cancelCheck(name));
+  };
   const compare = (prompt: string) => { setComparing(prompt); act(api.compareAnswers({ skill: name, prompt, others: withOthers })); };
   const pick = (prompt: string, p: CheckPick) => act(api.pickAnswer({ skill: name, prompt, pick: p }));
-  const improve = () => {
-    setBusy(true);
-    setError(undefined);
-    // A new edit opens its own panel, even after an applied one was re-checked.
-    api.proposeEdit({ skill: name, goal: IMPROVE_GOAL, fromCheck: true }).then((p) => { setCheckedAfter(null); setProposal(p); }, (e: unknown) => setError(errorText(e))).finally(() => setBusy(false));
-  };
-
   if (!view) return error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : <p className="text-xs text-grave">Reading the check…</p>;
 
   const shown = view.latest?.status === 'running' ? view.latest : view.last;
@@ -78,11 +105,14 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   const running = view.latest?.status === 'running';
   const none = view.prompts.length === 0 && !editing;
   const compareOf = (p: CheckPrompt): CheckCompareView | undefined => view.compares.find((c) => c.prompt === p.id && c.text === p.text);
-  // An applied edit's panel says "See if it helped: Re-check": one Re-check, not a second under the prompts.
-  const { show: panel, rechecks: panelRechecks } = editPanel(proposal !== undefined, checkedAfter, view.last?.number ?? 0, view.edited);
+  const fixPending = !!proposal && (checkedAfter === null || (view.last?.number ?? 0) <= checkedAfter);
+  const canFix = canImprove(view, editable) && !view.edited && !fixPending;
+  // One primary on the tab: an open edit (Review the edit) or the prompt form (Save prompts) owns it, then Fix it, then the run.
+  const runTone = proposal || editing ? 'handle' : 'primary';
+  const cap = `≤ $${view.limits.spendUsd}`;
 
   return (
-    <div className="space-y-4" data-testid="check" role="region" aria-label="Check">
+    <div className="space-y-4" data-testid="check" role="region" aria-label="Quick test">
       <div className="flex items-center gap-1.5">
         <h3 className="text-sm font-semibold text-bone">{CHECK_NAME}</h3>
         <InfoTip label="About the check">
@@ -92,15 +122,17 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
 
       {view.last && !running ? (
         <div data-testid="check-result" title={runMeta(view.last)}>
-          <div className="flex items-baseline gap-3">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             {d && view.before ? <span className="text-2xl font-semibold tabular-nums text-grave" data-testid="check-before">{score(view.before)} →</span> : null}
             <span className={cx('font-semibold tabular-nums', headline(view.last).complete ? 'text-4xl text-bone' : 'text-2xl text-blood-hot')} data-testid="check-score">{headline(view.last).text}</span>
-            {d && view.before ? (
-              <span className={cx('text-sm font-semibold', d.tone === 'up' ? 'text-bone' : d.tone === 'down' ? 'text-blood-hot' : 'text-fog')} data-testid="check-delta" data-tone={d.tone}>{d.text}</span>
-            ) : null}
             {headline(view.last).complete ? <span className="text-sm text-fog">right</span> : null}
+            {d && view.before ? (
+              <span className={cx('text-sm font-semibold', d.tone === 'up' ? 'text-bone' : d.tone === 'down' ? 'text-blood-hot' : 'text-fog')} data-testid="check-delta" data-tone={d.tone}>vs last run {d.text}</span>
+            ) : null}
+            {canFix && !drafting ? <Button className="ml-auto" tone={editing ? 'handle' : 'primary'} disabled={busy} onClick={() => setFix({})} data-testid="check-improve">Fix it</Button> : null}
           </div>
           <p className="mt-1 text-sm text-fog" data-testid="check-split">{splitLine(view.last)}.</p>
+          <p className="mt-1 text-xs text-grave">{runMeta(view.last)}</p>
           {view.agentChanged ? <p className="mt-2 text-xs text-fog" data-testid="check-agent-changed">New agent or setup: a fresh baseline.</p> : null}
           {view.edited ? <p className="mt-2 border-l-4 border-blood pl-2 text-xs text-bone" data-testid="check-edited">Edited since. Re-check.</p> : null}
           {view.promptsChanged && !view.edited ? <p className="mt-2 text-xs text-fog" data-testid="check-prompts-changed">Prompts changed since this score.</p> : null}
@@ -110,11 +142,11 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
       {running && view.latest ? (
         <div className="flex items-center gap-2" data-testid="check-running">
           <Working>Testing {name} · {progress(view.latest)}</Working>
-          <Button size="sm" tone="ghost" className="ml-auto" onClick={() => act(api.cancelCheck(name))}>Cancel</Button>
+          <Button size="sm" tone="ghost" className="ml-auto" onClick={cancel}>Cancel</Button>
         </div>
       ) : null}
 
-      {view.latest?.status === 'cancelled' && !running ? <p className="text-xs text-fog" data-testid="check-cancelled">Run #{view.latest.number} was cancelled{view.last ? `; the score is from run #${view.last.number}` : ''}.</p> : null}
+      {view.latest?.status === 'cancelled' && !running ? <p className="text-xs text-fog" data-testid="check-cancelled">{view.last ? 'The last run was cancelled; the score is from the one before.' : 'The last run was cancelled.'}</p> : null}
 
       {none && !drafting ? (
         <div className="space-y-3" data-testid="check-empty">
@@ -122,8 +154,8 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
           {view.drafting?.status === 'failed' ? <p role="alert" className="text-xs font-medium text-blood-hot" data-testid="check-draft-error">{view.drafting.error}</p> : null}
           {view.draftBlocked ?? view.blocked ? <Blocked text={view.draftBlocked ?? view.blocked ?? ''} onAgentSettings={onAgentSettings} /> : null}
           <div className="flex flex-wrap gap-2">
-            <Button tone="primary" disabled={busy || view.draftBlocked !== null} onClick={() => act(api.draftCheck(name))}>{view.drafting?.status === 'failed' ? 'Draft again' : 'Draft 6 prompts'}</Button>
-            <Button tone="ghost" onClick={() => setEditing(blankPrompts())}>Write my own</Button>
+            <Button tone={runTone} disabled={busy || view.draftBlocked !== null || view.blocked !== null} onClick={test} title={capLine(view.limits)} data-testid="check-run">Test it · {cap}</Button>
+            <Button tone="ghost" disabled={busy} onClick={() => setEditing(blankPrompts())}>Write my own</Button>
           </div>
         </div>
       ) : null}
@@ -131,8 +163,31 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
       {drafting ? (
         <div className="flex items-center gap-2" data-testid="check-drafting">
           <Working>{view.agent ?? 'Your agent'} is writing test requests…</Working>
-          <Button size="sm" tone="ghost" className="ml-auto" onClick={() => act(api.cancelCheck(name))}>Cancel</Button>
+          <Button size="sm" tone="ghost" className="ml-auto" onClick={cancel}>Cancel</Button>
         </div>
+      ) : null}
+
+      {fix && editable ? (
+        <ProposeDialog skills={[name]} fix runId={fix.runId}
+          onClose={() => setFix(null)} onStarted={(p) => { setCheckedAfter(null); setProposal(p); }} />
+      ) : null}
+      {proposal ? (
+        <ProposalPanel
+          key={proposal.id}
+          initial={proposal}
+          revision={revision}
+          retest={busy || running || drafting ? 'busy' : 'ready'}
+          onRun={onRun}
+          onStatus={onProposal}
+          onApplied={(a) => {
+            onApplied(a, a.failed === 0);
+            if (a.failed) return;
+            setCheckedAfter(view.last?.number ?? 0);
+            test();
+          }}
+          onUndo={(id) => { setCheckedAfter(null); onUndo(id); }}
+          onGone={() => { setProposal(undefined); onProposal('discarded'); }}
+        />
       ) : null}
 
       {editing ? (
@@ -177,7 +232,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
                           </Transcript>
                         ) : null}
                         {c && (comparing === p.id || c.status === 'running') ? (
-                          <Compare name={name} compare={c} busy={busy} limits={view.limits} onPick={(x) => pick(p.id, x)} onAgain={() => compare(p.id)} onCancel={() => act(api.cancelCheck(name))} />
+                          <Compare name={name} compare={c} busy={busy} limits={view.limits} onPick={(x) => pick(p.id, x)} onAgain={() => compare(p.id)} onCancel={cancel} />
                         ) : null}
                       </li>
                     );
@@ -196,14 +251,13 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
           {view.blocked ? <Blocked text={view.blocked} onAgentSettings={onAgentSettings} /> : null}
           <div className="flex flex-wrap items-center gap-2">
             {!view.last ? (
-              <Button tone="primary" disabled={busy || view.blocked !== null} onClick={run} title={capLine(view.limits)} data-testid="check-run">Run the test</Button>
+              <Button tone={runTone} disabled={busy || view.blocked !== null} onClick={test} title={capLine(view.limits)} data-testid="check-run">Test it · {cap}</Button>
             ) : (
               <>
-                {canImprove(view, editable) && !view.edited && !panel ? <Button tone="primary" disabled={busy} onClick={improve} data-testid="check-improve">Improve…</Button> : null}
-                {panelRechecks ? null : <Button tone={view.edited || view.promptsChanged ? 'primary' : 'handle'} disabled={busy || view.blocked !== null} onClick={run} data-testid="check-rerun">Re-check</Button>}
+                <Button tone={(view.edited || view.promptsChanged) && !canFix ? runTone : 'handle'} disabled={busy || view.blocked !== null} onClick={test} title={capLine(view.limits)} data-testid="check-rerun">Re-check</Button>
               </>
             )}
-            <Button tone="ghost" onClick={() => setEditing(view.prompts)}>Edit</Button>
+            <Button tone="ghost" disabled={busy} onClick={() => setEditing(view.prompts)}>Edit</Button>
             {/* After a score, six new prompts beside these: a re-check then tests more than the examples an edit came from. */}
             {view.last && view.prompts.length <= 6 ? <Button tone="ghost" disabled={busy || view.draftBlocked !== null} onClick={() => act(api.draftCheck(name, { fresh: true }))} title="Six new prompts beside these." data-testid="check-fresh">More prompts</Button> : null}
           </div>
@@ -216,19 +270,6 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
         </div>
       ) : null}
 
-      {proposal && panel ? (
-        <ProposalPanel
-          key={proposal.id}
-          initial={proposal}
-          revision={revision}
-          rerunLabel="Re-check"
-          rerun={[{ title: 'the check', start: run }]}
-          onStatus={onProposal}
-          onApplied={(a) => { setCheckedAfter(view.last?.number ?? 0); onApplied(a, true); read(); }}
-          onUndo={(id) => { setCheckedAfter(null); onUndo(id); }}
-          onGone={() => { setProposal(undefined); onProposal('discarded'); }}
-        />
-      ) : null}
     </div>
   );
 }

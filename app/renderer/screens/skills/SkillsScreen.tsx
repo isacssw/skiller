@@ -33,10 +33,10 @@ const scrollToRow = (name: string) => {
  * Home: your skills ranked by how often your agents loaded them, with a strip (Used · Quiet · Checked) that filters,
  * and each skill's check score. `focus` narrows the list to a few names (from ⌘K) until cleared; `select` opens one.
  */
-export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan, onApplied, onUndo, onChanged, onEvals, onMap, onAgentSettings, inbox, onInbox, missing, team, onTeam }: {
+export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan, onApplied, onUndo, onChanged, onEvals, onAgentSettings, inbox, onInbox, missing, team, onTeam }: {
   scan: ScanResult; focus?: SkillsFocus; select?: SkillSelect & { n: number }; onClearFocus: () => void;
   onAdd: () => void; onPlan: (request: PlanRequest) => void; onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void;
-  onChanged: () => void; onEvals: (open: EvalOpen, from?: string) => void; onMap: (name: string) => void; onAgentSettings: () => void;
+  onChanged: () => void; onEvals: (open: EvalOpen, from?: string) => void; onAgentSettings: () => void;
   /** The team's Inbox: a line over the list while something waits on you, and where it goes. */
   inbox: { count: number; words: string }; onInbox: () => void;
   /** Installs missing across your agents, for Sync N missing. */
@@ -189,7 +189,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
 
   return (
     <div className="relative flex h-full">
-      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', open && (drawerName ? drawerLayout(layout, false).list : behindDrawer))} aria-label="Skill map">
+      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', open && (drawerName ? drawerLayout(layout, false).list : behindDrawer))} aria-label="Skills">
         <PageHeader
           title="Skills"
           summary={
@@ -234,7 +234,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
             <option value="all">All agents</option>
             {AGENTS.map((a) => <option key={a} value={a}>{AGENT_LABEL[a]}</option>)}
           </Select>
-          <details ref={more} className="relative">
+          <details ref={more} data-popover className="relative">
             <summary className={cx('no-drag flex h-8 cursor-pointer list-none items-center rounded-lg border px-3 text-[13px] hover:text-bone [&::-webkit-details-marker]:hidden', driftOnly || noSourceOnly ? 'border-line-strong text-bone' : 'border-line text-fog')}>
               More{driftOnly || noSourceOnly ? ` · ${Number(driftOnly) + Number(noSourceOnly)}` : ''}
             </summary>
@@ -318,20 +318,21 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
       </section>
       {drawerName ? (
         <SkillDrawer
-          key={drawerName}
+          key={select?.name === drawerName ? `${drawerName}:${select.n}` : drawerName}
           layout={layout}
           name={drawerName}
           skill={skill}
           scan={scan}
           initialTab={select?.name === drawerName ? select.tab : undefined}
           initialEdit={select?.name === drawerName ? select.edit : undefined}
+          suiteId={select?.name === drawerName ? select.suiteId : undefined}
+          fixRun={select?.name === drawerName ? select.fixRun : undefined}
           onClose={closeDrawer}
           onPlan={onPlan}
           onApplied={onApplied}
           onUndo={onUndo}
           onChanged={onChanged}
           onEvals={(open) => onEvals(open, drawerName)}
-          onMap={onMap}
           onAgentSettings={onAgentSettings}
           evidence={evidenceOf.get(drawerName)}
           team={team}
@@ -407,7 +408,7 @@ function Row({ id, name, description, selected, onSelect, badges, agents, source
       </td> : null}
       {columns.check ? <td className={cx('py-2.5 pl-4 text-xs', columns.agents || columns.source ? 'pr-4' : 'pr-8', NARROW)} data-testid="check-cell" aria-label={c.label} title={c.label}>
         {c.label === 'checking' ? <Working className="text-xs font-medium">{c.text}</Working>
-          : c.text ? <span className={cx('font-medium tabular-nums', c.text === 'deep fail' ? 'text-blood-hot' : 'text-bone')}>{c.text}</span> : null}
+          : c.text ? <span className={cx('font-medium tabular-nums', c.text === 'job fail' ? 'text-blood-hot' : 'text-bone')}>{c.text}</span> : null}
         {c.delta ? <span className={cx('ml-1.5 font-semibold', c.delta.tone === 'up' ? 'text-bone' : c.delta.tone === 'down' ? 'text-blood-hot' : 'text-grave')}>{c.delta.text.split(' ')[0]}</span> : null}
         {check?.edited ? <span className="ml-1.5 text-grave">· edited</span> : null}
       </td> : null}

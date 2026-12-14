@@ -7,8 +7,8 @@ import { settingsUpdateDot } from './update.logic.ts';
 import { UpdateNotice } from './UpdateNotice.tsx';
 import { useAppUpdate } from './useAppUpdate.ts';
 
-/** Skills is the one place; Settings sits in the footer. A skill's Map, a Deep check and the Inbox open from Skills. */
 const PLACES = SCREENS.filter((s) => s.id !== 'settings');
+const TEAM_PLACES = [...PLACES, { id: 'inbox', label: 'Inbox' } as const];
 
 export function Sidebar({ screen, onScreen, onTeamSettings, team, scannedAt, home, folders, loading, onRescan, onQuickJump, onConnect, onTeamRetry }: {
   screen: Screen; onScreen: (screen: Screen) => void; onTeamSettings: () => void;
@@ -43,9 +43,8 @@ export function Sidebar({ screen, onScreen, onTeamSettings, team, scannedAt, hom
         <kbd className="ml-auto font-sans text-[11px] text-grave">{WORDS.mod}K</kbd>
       </button>
       <nav className="flex flex-col gap-0.5 px-3" aria-label="Places">
-        {PLACES.map((p) => {
-          // The views opened from Skills keep Skills marked: they are inside it.
-          const on = screen === p.id || (p.id === 'skills' && screen !== 'settings');
+        {(team && team.state !== 'unpaired' ? TEAM_PLACES : PLACES).map((p) => {
+          const on = screen === p.id;
           return (
             <button key={p.id} type="button" onClick={() => onScreen(p.id)} aria-current={on ? 'page' : undefined} className={item(on)}>
               <Icon name={p.id as IconName} className={on ? 'text-bone' : 'text-grave'} />

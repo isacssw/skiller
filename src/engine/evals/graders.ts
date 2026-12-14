@@ -210,14 +210,28 @@ function parseGrade(reply: string, criterion: string): Grade {
   return { grader: 'model', criterion, score, why: isString(value.why) ? value.why.slice(0, 500) : '' };
 }
 
-/** One judge: a fresh session on `backend`, read-only, that grades one criterion. Unknown when it fails. */
-export async function judge(backend: AgentBackend, input: { task: EvalTask; criterion: RubricCriterion; transcript: string; diff: string; cwd: string; timeoutMs: number }): Promise<Grade> {
+/**
+ * One judge: a fresh session on `backend`, read-only, that grades one criterion. Unknown when it fails. `signal`
+ * cancels it: a judge never starts once the run is cancelled, and one already grading is interrupted.
+ */
+export async function judge(backend: AgentBackend, input: { task: EvalTask; criterion: RubricCriterion; transcript: string; diff: string; cwd: string; timeoutMs: number; onCost?: (usd: number) => void; signal?: AbortSignal }): Promise<Grade> {
+  const cancelled: Grade = { grader: 'model', criterion: input.criterion.id, score: 'unknown', why: 'Cancelled before the judge finished.' };
+  if (input.signal?.aborted) return cancelled;
+  let stop: (() => void) | null = null;
   try {
     const id = await backend.start({ cwd: input.cwd, title: `grade ${input.criterion.id}`, brief: judgeBrief(input), access: 'read-only' });
+    stop = () => { void backend.interrupt(id).catch(() => {}); };
+    input.signal?.addEventListener('abort', stop, { once: true });
+    if (input.signal?.aborted) stop();
     const state = await backend.wait(id, input.timeoutMs);
+    if (state.cost) input.onCost?.(state.cost.amount);
+    if (input.signal?.aborted) return cancelled;
     if (state.status !== 'idle') return { grader: 'model', criterion: input.criterion.id, score: 'unknown', why: state.error ?? `The judge did not finish (${state.status}).` };
     return parseGrade(state.answer ?? '', input.criterion.id);
   } catch (error) {
+    if (input.signal?.aborted) return cancelled;
     return { grader: 'model', criterion: input.criterion.id, score: 'unknown', why: error instanceof Error ? error.message : String(error) };
+  } finally {
+    if (stop) input.signal?.removeEventListener('abort', stop);
   }
 }

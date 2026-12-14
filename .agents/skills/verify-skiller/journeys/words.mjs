@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { openCheck, openDeepChecks, openMap } from './nav.mjs';
+import { openCheck, openTests } from './nav.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const { makeScoreHistory } = await import(pathToFileURL(path.join(REPO, 'tests/fixture-home.ts')).href);
@@ -71,54 +71,28 @@ export default async ({ page, assert, shot, run, log }) => {
     await screen('skills-more', async () => { await page.locator('summary', { hasText: 'More' }).click(); await snap('skills-more'); await page.locator('summary', { hasText: 'More' }).click(); });
     await screen('quick-jump', async () => { await page.keyboard.press('Meta+k'); await page.getByRole('dialog', { name: 'Quick jump' }).waitFor({ timeout: 5000 }); await snap('quick-jump'); await page.keyboard.press('Escape'); });
     await screen('add-skill', async () => { await page.getByRole('button', { name: /Add skill/ }).first().click(); await snap('add-skill'); await page.keyboard.press('Escape'); });
-    await screen('skill-content', async () => {
+    await screen('skill-detail', async () => {
       await page.getByRole('table', { name: 'Skills' }).locator('tbody tr').filter({ hasText: 'handoff' }).first().click();
-      await snap('skill-content');
+      await snap('skill-detail');
       const detail = page.getByRole('complementary', { name: 'Skill detail' });
-      for (const tab of ['Installs', 'History']) { await detail.getByRole('tab', { name: tab }).click(); await snap(`skill-${tab.toLowerCase()}`); }
+      for (const tab of ['Agents']) { await detail.getByRole('tab', { name: tab }).click(); await snap(`skill-${tab.toLowerCase()}`); }
       await page.keyboard.press('Escape');
     });
     await screen('skill-check', async () => {
       const detail = await openCheck(page, 'architect');
       await snap('check-empty');
-      await detail.getByRole('button', { name: /^Draft/ }).first().click();
-      await page.getByTestId('check-run').waitFor({ timeout: 30000 }); await snap('check-drafted');
-      await page.getByTestId('check-run').click();
+      await detail.getByRole('button', { name: /^Test it/ }).click();
       await page.getByTestId('check-score').waitFor({ timeout: 60000 }); await snap('check-score');
-      // Compare sits under a prompt's transcript: open the first prompt, then Compare.
       await detail.locator('li[data-prompt]').first().locator('button').first().click();
       await snap('check-transcript');
-      await detail.getByTestId('compare-open').first().click();
-      await page.waitForTimeout(4000); await snap('check-compare');
       await page.keyboard.press('Escape');
     });
-    await screen('skill-map-tab', async () => {
-      await nav('Skills').click();
-      await page.getByRole('table', { name: 'Skills' }).locator('tbody tr[aria-label="bald-mode"]').first().click();
-      await page.getByRole('complementary', { name: 'Skill detail' }).getByRole('tab', { name: 'Map' }).click();
-      await snap('skill-map-tab'); await page.keyboard.press('Escape');
-    });
-    await screen('map', async () => {
-      await openMap(page, 'bald-mode/playbooks/bug-fix.md');
-      await page.getByRole('heading', { name: 'bug-fix', level: 1 }).waitFor();
-      await snap('map');
-      await page.locator('summary', { hasText: 'Legend' }).click(); await snap('map-legend'); await page.locator('summary', { hasText: 'Legend' }).click();
-      await page.locator('[data-node="doc:bald-mode/playbooks/bug-fix.md"]').click(); await snap('map-selected');
-      await page.keyboard.press('Escape');
-    });
-    await screen('deep-checks', async () => { await openDeepChecks(page); await snap('deep-checks'); });
-    await screen('deep-check-run', async () => { await page.getByRole('region', { name: 'Runs' }).locator('tr[data-run]').first().click(); await page.waitForTimeout(1500); await snap('deep-check-run'); });
-    await screen('deep-check-studio', async () => {
-      await openDeepChecks(page);
-      await page.getByRole('region', { name: 'Your deep checks' }).locator('[data-suite]').filter({ hasText: 'bug-fix' }).first().getByRole('button').first().click();
-      await page.getByRole('region', { name: 'Deep check' }).waitFor({ timeout: 10000 });
-      await page.waitForTimeout(1500); await snap('deep-check-studio');
-    });
-    await screen('inbox', async () => {
-      await page.keyboard.press('Meta+k');
-      const jump = page.getByRole('dialog', { name: 'Quick jump' });
-      await jump.getByRole('textbox').fill('Inbox'); await page.keyboard.press('Enter');
-      await settle(); await page.getByTestId('inbox-item').first().click({ timeout: 5000 }).catch(() => {}); await snap('inbox');
+    await screen('tests', async () => {
+      await openTests(page);
+      await snap('tests');
+      await page.getByRole('region', { name: 'History' }).locator('[data-history^="job:"] [data-row-open]').first().click();
+      await page.getByTestId('result-line').waitFor();
+      await snap('result');
     });
     await screen('settings', async () => {
       await page.getByRole('button', { name: 'Settings', exact: true }).click();

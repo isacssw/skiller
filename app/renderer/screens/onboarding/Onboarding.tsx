@@ -3,14 +3,14 @@ import type { ScanResult } from '../../../../src/core/types.ts';
 import type { AgentSettingsView, CheckView, OnboardingStep, Overview, UsageView } from '../../../../src/engine/types.ts';
 import type { SkillSelect } from '../../shell/nav.logic.ts';
 import { bridge } from '../../bridge.ts';
-import { BrandMark, Button, Icon, cx, errorText, WORDS } from '../../ui/index.ts';
+import { Button, Icon, cx, errorText, WORDS } from '../../ui/index.ts';
 import { CHECK_NAME, PROMPT_KIND, Working, capLine, headline, outcome, progress, splitLine } from '../../ui/index.ts';
 import {
   REVEAL_MAX, STEPS, STEP_LABEL, USED_MAX, agentChoices, agentRows, agentsFound, checkPicks, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, listWords, nextStep, prevStep,
-  rankByUse, skillReveal, stepAnnouncement, stepIndex, type AgentChoice, type AgentRow,
+  rankByUse, skillReveal, stepAnnouncement, stepIndex, type AgentChoice, type AgentRow, tourStart, type TourStep,
 } from './onboarding.logic.ts';
 
-/** Where the tour leaves you: Skills (on the skill it checked, its Check tab), + Add skill, or Settings › Agent. */
+/** Where the tour leaves you: Skills (on the skill it checked, its Test tab), + Add skill, or Settings › Agent. */
 export type TourExit = { to: 'skills'; select?: SkillSelect } | { to: 'add' } | { to: 'agent-settings' };
 
 /**
@@ -28,10 +28,10 @@ export function Onboarding({ start, scan, overview, error, loading, onRescan, on
   onSkip: () => void;
   onDone: (exit: TourExit) => void;
 }) {
-  const [step, setStep] = useState<OnboardingStep>(start);
+  const [step, setStep] = useState<TourStep>(() => tourStart(start));
   const [primary, setPrimary] = useState<PrimaryAction>();
   const heading = useRef<HTMLHeadingElement>(null);
-  const go = (to: OnboardingStep) => {
+  const go = (to: TourStep) => {
     // The next step names its own action once it renders; until then Enter does nothing, so a fast double press never skips a step.
     setPrimary(undefined);
     setStep(to);
@@ -60,7 +60,6 @@ export function Onboarding({ start, scan, overview, error, loading, onRescan, on
 
   const body = (): ReactNode => {
     switch (step) {
-      case 'welcome': return <Welcome onBegin={forward} />;
       case 'skills': return <Skills scan={scan} overview={overview} error={error} loading={loading} onRescan={onRescan} onNext={forward} onDone={onDone} />;
       case 'agents': return <Agents scan={scan} overview={overview} error={error} loading={loading} onRescan={onRescan} onNext={forward} onDone={onDone} />;
       case 'check': return <TourCheck scan={scan} error={error} loading={loading} onRescan={onRescan} onDone={onDone} />;
@@ -79,8 +78,8 @@ export function Onboarding({ start, scan, overview, error, loading, onRescan, on
       </header>
       <p className="sr-only" aria-live="polite">{stepAnnouncement(step)}</p>
       <main className="relative min-h-0 flex-1 overflow-auto">
-        <div className={cx('mx-auto w-full max-w-[560px] px-8 pb-12', step === 'welcome' ? 'pt-[18vh]' : step === 'skills' ? 'pt-[11vh]' : 'pt-[7vh]')}>
-          <div key={step} className={cx('tour-rise', step === 'welcome' && 'text-center')}>
+        <div className={cx('mx-auto w-full max-w-[560px] px-8 pb-12', step === 'skills' ? 'pt-[11vh]' : 'pt-[7vh]')}>
+          <div key={step} className="tour-rise">
             <PrimarySlot.Provider value={setPrimary}><HeadingRef.Provider value={heading}>{body()}</HeadingRef.Provider></PrimarySlot.Provider>
           </div>
           {/* The action sits under what it acts on, not at the window's foot. */}
@@ -128,7 +127,7 @@ function H({ children, className }: { children: ReactNode; className?: string })
 }
 
 /** The steps as short bars: done ones lit and clickable, this one bone, later ones a hairline. */
-function Rail({ step, onGo }: { step: OnboardingStep; onGo: (s: OnboardingStep) => void }) {
+function Rail({ step, onGo }: { step: TourStep; onGo: (s: TourStep) => void }) {
   const at = stepIndex(step);
   return (
     <ol aria-label="Tour steps" className="no-drag flex items-center gap-1.5">
@@ -141,19 +140,6 @@ function Rail({ step, onGo }: { step: OnboardingStep; onGo: (s: OnboardingStep) 
         </li>
       ))}
     </ol>
-  );
-}
-
-function Welcome({ onBegin }: { onBegin: () => void }) {
-  return (
-    <div className="relative flex flex-col items-center">
-      <Primary label="Begin" run={onBegin} />
-      <div aria-hidden className="tour-glow pointer-events-none absolute -top-40 left-1/2 size-[520px] -translate-x-1/2 rounded-full" />
-      <div className="tour-pop relative"><BrandMark size={84} /></div>
-      <H className="tour-flicker relative mt-8 text-[40px] tracking-[-0.03em]">Skiller</H>
-      <span aria-hidden className="tour-cut relative mt-3 block h-px w-14 bg-blood" />
-      <p className="relative mt-5 text-[15px] text-fog">Which of your skills earn their place?<br />Find out in a minute.</p>
-    </div>
   );
 }
 
@@ -460,7 +446,7 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
       <>
         <Primary label="Add a skill" run={() => onDone({ to: 'add' })} later={later} />
         <H>Add your first skill</H>
-        <p className="mt-2 text-[14px] text-fog">Then check whether your agent picks it.</p>
+        <p className="mt-2 text-[14px] text-fog">Then check whether your agent uses it.</p>
       </>
     );
   }

@@ -43,6 +43,8 @@ const canonical = (value: unknown): string => {
 /** The content a suite's digest covers: everything that decides what a run does and how it is graded. */
 const contentOf = (s: SuiteContent): SuiteContent => ({
   target: s.target, tasks: s.tasks, rubric: s.rubric, graders: s.graders, trialsPerTask: s.trialsPerTask, limits: s.limits, passPolicy: s.passPolicy,
+  // Only a work test has a judge: a deep check's content, and so its digest, stay as they were.
+  ...(s.judge ? { judge: s.judge } : {}),
 });
 
 export const suiteDigest = (s: SuiteContent): string => createHash('sha256').update(canonical(contentOf(s))).digest('hex');
@@ -70,7 +72,12 @@ export type DraftContext = {
   fixtures: Record<string, string>;
 };
 
-function checkTask(v: unknown, i: number, ctx: DraftContext): EvalTask {
+/** A work test's task that needs no repository: it runs in an empty folder and the judge alone says whether it's done. */
+export const NO_REPO = 'none';
+const NO_REPO_FIXTURE = { repo: NO_REPO, commit: '', reset: 'An empty folder.' } as const;
+
+/** `judged`: the suite has a done-when judge, so a task may run in an empty folder with no code check. */
+function checkTask(v: unknown, i: number, ctx: DraftContext, judged: boolean): EvalTask {
   const p = `tasks[${i}]`;
   const t = obj(v, p);
   const id = str(t.id, `${p}.id`, 60);
@@ -78,18 +85,22 @@ function checkTask(v: unknown, i: number, ctx: DraftContext): EvalTask {
   const kind = t.kind === 'should' || t.kind === 'should-not' ? t.kind : fail(`${p}.kind`, 'must be "should" or "should-not"');
   const fixture = obj(t.fixture, `${p}.fixture`);
   const repo = str(fixture.repo, `${p}.fixture.repo`, 100);
-  const dir = ctx.fixtures[repo] ?? fail(`${p}.fixture.repo`, `must be one of Skiller's fixtures: ${Object.keys(ctx.fixtures).join(', ')}`);
+  const none = judged && repo === NO_REPO;
+  const dir = none ? null : ctx.fixtures[repo] ?? fail(`${p}.fixture.repo`, `must be one of Skiller's fixtures: ${Object.keys(ctx.fixtures).join(', ')}`);
   const pr = isRecord(t.pr) ? t.pr : {};
   const checks = list(t.codeChecks, `${p}.codeChecks`).map((c, j) => (CODE_CHECKS.find((k) => k === c) ?? fail(`${p}.codeChecks[${j}]`, `must be one of ${CODE_CHECKS.join(', ')}`)));
-  if (!checks.length) fail(`${p}.codeChecks`, 'must name at least one check');
+  if (!checks.length && !judged) fail(`${p}.codeChecks`, 'must name at least one check');
+  if (checks.length && none) fail(`${p}.codeChecks`, 'must be empty for a task with no repository');
   const reference = t.reference === null || t.reference === undefined ? null : str(t.reference, `${p}.reference`, 100);
-  if (reference !== null && !referencesIn(dir).includes(reference)) fail(`${p}.reference`, `must be null or the name (not the path) of a folder in the fixture's .eval/: ${referencesIn(dir).map((r) => `"${r}"`).join(', ') || 'none'}`);
+  if (reference !== null && (dir === null || !referencesIn(dir).includes(reference))) fail(`${p}.reference`, `must be null or the name (not the path) of a folder in the fixture's .eval/: ${dir ? referencesIn(dir).map((r) => `"${r}"`).join(', ') || 'none' : 'none'}`);
+  const expected = isString(t.expected) ? t.expected.trim() : '';
+  if (judged && !expected) fail(`${p}.expected`, 'must say when the task is done');
   return {
     id,
     title: str(t.title, `${p}.title`, 200),
     prompt: str(t.prompt, `${p}.prompt`),
-    expected: isString(t.expected) ? t.expected.trim() : '',
-    fixture: { repo, commit: hashFolder(dir).hash, reset: isString(fixture.reset) && fixture.reset.trim() ? fixture.reset.trim() : 'Fresh copy, git init, a local bare remote.' },
+    expected,
+    fixture: dir === null ? { ...NO_REPO_FIXTURE } : { repo, commit: hashFolder(dir).hash, reset: isString(fixture.reset) && fixture.reset.trim() ? fixture.reset.trim() : 'Fresh copy, git init, a local bare remote.' },
     kind,
     class: t.class === 'regression' ? 'regression' : 'capability',
     pr: {
@@ -116,7 +127,8 @@ function checkCriterion(v: unknown, i: number): RubricCriterion {
 /** Checks a suite's content (from an agent's draft or an edit) and fills what Skiller decides. Throws a DraftError naming the field. */
 export function checkContent(value: unknown, ctx: DraftContext): SuiteContent {
   const v = obj(value, 'the suite');
-  const tasks = list(v.tasks, 'tasks').map((t, i) => checkTask(t, i, ctx));
+  const judged = v.judge === 'done-when';
+  const tasks = list(v.tasks, 'tasks').map((t, i) => checkTask(t, i, ctx, judged));
   if (!tasks.length) fail('tasks', 'must have at least one task');
   const ids = new Set<string>();
   for (const t of tasks) { if (ids.has(t.id)) fail('tasks', `has two tasks named ${t.id}`); ids.add(t.id); }
@@ -134,6 +146,7 @@ export function checkContent(value: unknown, ctx: DraftContext): SuiteContent {
     trialsPerTask: int(v.trialsPerTask ?? 1, 'trialsPerTask', 1, 10),
     limits: { minutes: num(limits.minutes, 'limits.minutes', 1, 240), spendUsd: num(limits.spendUsd, 'limits.spendUsd', 0, 1000), tools: [...new Set(tools)] },
     passPolicy: { completionAtLeast: num(policy.completionAtLeast, 'passPolicy.completionAtLeast', 0, 1) },
+    ...(judged ? { judge: 'done-when' as const } : {}),
   };
 }
 

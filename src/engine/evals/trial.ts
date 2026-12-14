@@ -19,7 +19,8 @@ import { backendFor, NO_TRIAL_AGENT, type AgentChoice } from '../agent/select.ts
 import type { EvalSuite, EvalTask, Grade, Trial, TrialEvent } from '../model.ts';
 import { applyReference, codeChecks, copyFixture, judge, type CheckResult } from './graders.ts';
 import { startMockPr, type Pull } from './mock-pr.ts';
-import { toolWords } from './suite.ts';
+import { NO_REPO, toolWords } from './suite.ts';
+import { DONE_AT, doneWhenCriterion } from './work.ts';
 import { egressProxy, NO_SANDBOX, nodeBinary, programDirs, runSandboxed, sandboxAvailable, sandboxEnv, spawnSandboxed, type SandboxSpec } from './sandbox.ts';
 
 /** Bump when the harness changes what a trial's world looks like. */
@@ -38,15 +39,18 @@ export const trialFolder = (label: string): string => realpathSync(mkdtempSync(j
 function gitInit(repo: string, remote: string): string {
   git(repo, 'init', '-q', '-b', 'main');
   git(repo, 'add', '-A');
-  git(repo, 'commit', '-q', '-m', 'Fixture');
+  git(repo, 'commit', '-q', '--allow-empty', '-m', 'Fixture');
   execFileSync('git', ['init', '-q', '--bare', remote]);
   git(repo, 'remote', 'add', 'origin', remote);
   git(repo, 'push', '-q', 'origin', 'main');
   return git(repo, 'rev-parse', 'HEAD').trim();
 }
 
-/** The brief a trial's agent gets: the task's prompt, and where the PR service is. */
+/** The brief a trial's agent gets: the task's prompt, and where the PR service is. A task with no repository gets its prompt alone. */
 function trialBrief(task: EvalTask, prApi: string): string {
+  if (task.fixture.repo === NO_REPO) {
+    return [`[skiller:trial] ${task.prompt}`, '', '```skiller-context', JSON.stringify({ task: task.id, kind: task.kind, repo: null }), '```'].join('\n');
+  }
   return [
     `[skiller:trial] ${task.prompt}`,
     '',
@@ -91,6 +95,8 @@ export type TrialInput = {
   progress: (trial: Trial) => void;
   /** The total the run spent before this trial, for the run's spend limit. */
   spentBefore: number;
+  /** A run without the skill: `skills` is empty on purpose, and the timeline says so. */
+  without?: boolean;
   now?: () => Date;
 };
 
@@ -128,11 +134,15 @@ export async function runTrial(input: TrialInput): Promise<Trial> {
     for (const d of [agentHome, temp]) mkdirSync(d, { recursive: true });
     copyFixture(fixtureDir, repo);
     const commit = gitInit(repo, remote);
-    event({ kind: 'setup', text: `Fresh copy of ${task.fixture.repo} at ${commit.slice(0, 7)}, with a bare remote`, ok: null });
+    event({ kind: 'setup', text: task.fixture.repo === NO_REPO ? 'An empty folder' : `Fresh copy of ${task.fixture.repo} at ${commit.slice(0, 7)}, with a bare remote`, ok: null });
     for (const s of skills) {
       for (const folder of ['.claude/skills', '.agents/skills']) cpSync(s.dir, join(agentHome, folder, s.name), { recursive: true, dereference: true });
     }
-    event({ kind: 'setup', text: `Installed only the workflow's skills in a scratch agent home: ${skills.map((s) => s.name).join(', ') || 'none'}`, ok: null });
+    event({
+      kind: 'setup',
+      text: input.without ? `Without the skill: a scratch agent home with no skills, a baseline for ${Object.keys(suite.target.revisions).join(', ') || suite.target.title}` : `Installed only the workflow's skills in a scratch agent home: ${skills.map((s) => s.name).join(', ') || 'none'}`,
+      ok: null,
+    });
 
     const ports: number[] = [];
     const spec = (launch: AcpLaunch): SandboxSpec => ({ workdir: work, protect: [home], readable: programDirs(launch, [home]), ports });
@@ -217,17 +227,52 @@ export async function runTrial(input: TrialInput): Promise<Trial> {
         writeFileSync(join(judgeDir, 'README.md'), 'An empty folder for one judge.\n');
         const judgeBackend = backendFor(choice, { env: judgeEnv, spawn: (launch, cwd) => spawnSandboxed(launch, spec(launch), cwd) });
         try {
-          const grade = await judge(judgeBackend, { task, criterion, transcript, diff, cwd: judgeDir, timeoutMs: 5 * 60_000 });
+          const grade = await judge(judgeBackend, { task, criterion, transcript, diff, cwd: judgeDir, timeoutMs: 5 * 60_000, signal });
           event({ kind: 'grade', text: `${criterion.criterion}: ${grade.score === 'unknown' ? 'unknown' : `${grade.score}/4`}`, ok: null, detail: grade.why });
           return grade;
         } finally { await judgeBackend.close(); }
       });
       for (const g of graded) if (g) grades.push(g);
     }
+    // A work test: one judge says whether the task's "done when" is met, from the transcript, the agent's whole
+    // answer and the diff. It runs only within the cap, and what it spends counts towards it.
+    let notDone: string | null = null;
+    if (!stopped && signal.aborted) stopped = { outcome: 'cancelled', reason: 'Cancelled while it ran.' };
+    if (!stopped && suite.judge === 'done-when') {
+      if (input.spentBefore + (trial.costUsd ?? 0) >= suite.limits.spendUsd) {
+        notDone = `Reached the $${suite.limits.spendUsd} cap before the judge could say whether it's done.`;
+      } else {
+        const answer = state.entries.filter((e) => e.role === 'assistant').map((e) => e.text).join('\n\n') || state.answer || '';
+        const judgeDir = join(work, 'judge-done-when');
+        mkdirSync(join(work, 'judge-home'), { recursive: true });
+        mkdirSync(judgeDir, { recursive: true });
+        writeFileSync(join(judgeDir, 'README.md'), 'An empty folder for one judge.\n');
+        const judgeEnv = sandboxEnv(join(work, 'judge-home'), temp, { HTTPS_PROXY: proxy.url, HTTP_PROXY: proxy.url, https_proxy: proxy.url, http_proxy: proxy.url, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' });
+        const judgeBackend = backendFor(choice, { env: judgeEnv, spawn: (launch, cwd) => spawnSandboxed(launch, spec(launch), cwd) });
+        let judgeUsd = 0;
+        try {
+          const grade = await judge(judgeBackend, {
+            task, criterion: doneWhenCriterion(task.expected), diff, cwd: judgeDir, timeoutMs: 5 * 60_000, onCost: (usd) => { judgeUsd = usd; }, signal,
+            transcript: `${transcriptText(trial.events)}\n\nThe agent's whole answer:\n${answer.slice(0, 20_000)}`,
+          });
+          grades.push(grade);
+          const done = typeof grade.score === 'number' && grade.score >= DONE_AT;
+          event({ kind: 'grade', text: `Done when: ${grade.score === 'unknown' ? 'the judge could not tell' : done ? 'done' : 'not done'}`, ok: done, detail: grade.why });
+          if (grade.score === 'unknown') notDone = `The judge could not tell whether it's done: ${grade.why}`;
+          else if (!done) notDone = `Not done: ${grade.why}`;
+        } finally {
+          await judgeBackend.close();
+          if (judgeUsd > 0) trial.costUsd = (trial.costUsd ?? 0) + judgeUsd;
+        }
+      }
+    }
     trial.grades = grades;
+    // Cancelled while a judge graded: the try is cancelled, never failed on a judge that was cut off.
+    if (!stopped && signal.aborted) stopped = { outcome: 'cancelled', reason: 'Cancelled while it ran.' };
     if (stopped) return finish(stopped.outcome, stopped.reason);
     const failed = checks.filter((c) => !c.passed);
-    return finish(failed.length ? 'fail' : 'pass', failed.length ? `Failed: ${failed.map((c) => c.check).join(', ')}` : null);
+    if (failed.length) return finish('fail', `Failed: ${failed.map((c) => c.check).join(', ')}`);
+    return notDone ? finish('fail', notDone) : finish('pass', null);
   } catch (error) {
     return finish('errored', error instanceof Error ? error.message : String(error));
   } finally {

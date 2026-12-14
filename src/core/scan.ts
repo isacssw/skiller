@@ -110,6 +110,12 @@ function rank(copy: Copy): number {
  * Groups copies into skills: yours by frontmatter `name` (folder name when missing), each agent's built-in ones by
  * agent and name. Drift and clash are only worked out for yours: a built-in skill is the agent's, not yours to merge.
  */
+/** A path under the home folder as ~/…, so a sentence shown on screen never carries a user's folder name. */
+function underHome(path: string, home: string): string {
+  for (const h of new Set([home, realOrSelf(home)])) if (path.startsWith(h + sep)) return `~${path.slice(h.length)}`;
+  return path;
+}
+
 function group(copies: Copy[], home: string): Skill[] {
   const byName = new Map<string, Copy[]>();
   for (const copy of copies) {
@@ -148,7 +154,7 @@ function group(copies: Copy[], home: string): Skill[] {
       if (lockEntry) {
         skill.staleLock = {
           lockedSource: lockEntry.source,
-          reason: primary.repo ? `on disk it comes from ${primary.repo.root}` : 'the locked folder is no longer in ~/.agents/skills',
+          reason: primary.repo ? `on disk it comes from ${underHome(primary.repo.root, home)}` : 'the locked folder is no longer in ~/.agents/skills',
         };
       }
     }

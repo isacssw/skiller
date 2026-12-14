@@ -19,9 +19,9 @@ One name per concept, everywhere it shows. `pnpm lint:repo` fails a renderer str
 
 | Say | Not | Means |
 | --- | --- | --- |
-| Check, Does your agent use it? | trigger test, eval, Does it fire? (for this) | six prompts sent to your agent: does it load the skill when it should, and only then |
-| Deep check | Eval, Eval Studio, Evals | the optional bug-fix eval on a sample repository, for coding skills |
-| Map | Workflow (for a skill's map), Workflows | a skill that runs others, drawn: its playbooks and the skills they call |
+| Test, Does your agent use it? | trigger test, eval, Does it fire? (for this) | six prompts sent to your agent: does it load the skill when it should, and only then |
+| Does it do the job? | Deep check, Eval Studio | three tasks and what counts as done |
+| Calls | Map | the skills this skill calls, with missing ones marked |
 | Used, Quiet | popular, unused | loaded in the last 30 days by your agents (session logs), or not |
 | Before / after | before and after, Compare before and after | two runs of a suite compared against its thresholds |
 | Better / Worse / Mixed / Same (▲ ▼ ◆ =) | Helped, Hurt, No change | a comparison's verdict (`ui/verdict.logic.ts`) |
@@ -58,8 +58,7 @@ Shared parts live in `app/renderer/ui/` (`Button`, `Badge`, `Input`, `Select`, `
 - `Badge`: `blood` (tinted) for DRIFT, FAIL, MISSING; `handle` for CLASH, STALE LOCK; `outline` for BUILT-IN and NOT INSTALLED (a skill with no source is a filter, not a badge).
 - `Icon`: small line icons drawn in-app (no icon package), always beside a text label or inside a named control.
 - `Dialog`: focus moves in on open, Tab stays inside, focus returns on close.
-- Workflow map: the entry node is bone, called skills are raised tiles, docs are outlines, missing nodes are dashed blood. Calls differ by dash pattern; the legend is behind Legend.
 
 ## Motion
 
-Dialogs and toasts fade in (140–160 ms). Nothing else moves, except the first-launch tour (`screens/onboarding/`): each step rises in (320 ms) with its rows one after another, the skills count up, and the welcome's name flickers on and a short blood cut draws under it once. An agent at work breathes: the spirit orb drifts and its halo pulses (2.4 s), and a glint passes along its words. `prefers-reduced-motion` turns all of it off.
+Dialogs and toasts fade in (140–160 ms). Nothing else moves, except the first-launch tour (`screens/onboarding/`): each step rises in (320 ms) with its rows one after another, the skills count up. An agent at work breathes: the spirit orb drifts and its halo pulses (2.4 s), and a glint passes along its words. `prefers-reduced-motion` turns all of it off.

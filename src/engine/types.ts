@@ -123,6 +123,22 @@ export type SkillerApi = {
   /** Which skills your agents loaded in the last 30 days, from the session logs on this computer. Read-only, rough. */
   usage(): Promise<UsageView>;
 
+  // --- "Does it do the job?": the work test on one skill (evals/work.ts), level 2 after the quick check. Three tasks
+  // in plain words with "done when …", run on your agent in the sandbox. A work test is an eval suite with a done-when
+  // judge: Run approves exactly the tasks and cap shown, by digest, then runs them; there is no other approval.
+
+  /** A skill's work test: its draft or tasks, the run going, the latest result with the skill and without it. `suiteId` picks a suite other than the skill's own. */
+  workTest(input: { skill: string; suiteId?: string }): Promise<WorkTestView>;
+  /** The agent drafts three tasks, read-only, in the background; `workTest` follows it. A skill that has tasks keeps them: this only returns them. */
+  draftWorkTest(input: { skill: string; suiteId?: string }): Promise<WorkTestView>;
+  /** Saves tasks edited by hand. An approved version stays; the edit is a new draft that the next Run approves. */
+  saveWorkTasks(input: { skill: string; suiteId?: string; tasks: WorkTaskInput[] }): Promise<WorkTestView>;
+  /**
+   * Run is the approval: approves exactly the version whose `digest` the view showed (its tasks and its cap), then
+   * runs every task once. Refused when the tasks changed since. `without`: the same tasks with the skill left out.
+   */
+  runWorkTest(input: { skill: string; suiteId?: string; digest: string; without?: boolean }): Promise<WorkTestView>;
+
   // --- The built-in agent and evals (slice 5).
 
   /** Settings' agent card: T3 or an ACP agent, the model, which agents are installed here, what the sandbox covers. */
@@ -248,6 +264,7 @@ const METHODS: Record<ApiMethod, true> = {
   planResolveDrift: true, planResolveClash: true, planDelete: true, applyPlan: true, retryFailed: true, undo: true, history: true,
   proposeEdit: true, proposal: true, skillProposals: true, askProposal: true, discardProposal: true, planProposal: true,
   check: true, draftCheck: true, saveCheckPrompts: true, runCheck: true, compareAnswers: true, pickAnswer: true, cancelCheck: true, checks: true, usage: true,
+  workTest: true, draftWorkTest: true, saveWorkTasks: true, runWorkTest: true,
   agentSettings: true, updateAgentSettings: true, evals: true, draftEval: true, studio: true, answerAgent: true, askAgent: true, editSuite: true,
   discardDraft: true, endDraft: true, testPlan: true, startTest: true, approvalSummary: true, approveSuite: true, startRun: true, run: true, trial: true,
   cancelRun: true, scores: true, evidence: true, reviewGrade: true, markTask: true, addFailureAsTask: true,
@@ -665,6 +682,8 @@ export type RunRow = {
   verdict: 'pass' | 'fail' | null;
   /** A one-trial run: a smoke test, not evidence. */
   smoke: boolean;
+  /** A run without the skill: a baseline, never evidence about it. */
+  without: boolean;
 };
 
 type SuiteRow = {
@@ -1067,6 +1086,66 @@ export type CheckSummary = {
   before: { right: number; total: number } | null;
   running: boolean;
   edited: boolean;
+};
+
+// --- "Does it do the job?" (evals/work.ts)
+
+/** One task of a work test as a person reads and edits it. `repo` null: an empty folder, and the judge alone decides. */
+export type WorkTaskInput = { id?: string; title: string; prompt: string; doneWhen: string; repo: string | null };
+export type WorkTask = WorkTaskInput & { id: string; /** The checks that read the final repository; empty with no repo. */ checks: CodeCheck[] };
+
+/** One run of a work test, as its result reads. */
+export type WorkTestResult = {
+  runId: string;
+  number: number;
+  /** with: the skill installed, as your agent has it. without: the same tasks with the skill left out. */
+  mode: 'with' | 'without';
+  status: RunStatus;
+  /** Stopped early (a cancel, the cap, a quit): finished tasks are kept, never counted as a pass. */
+  partial: boolean;
+  note: string | null;
+  /** Tasks done (code checks passed and the judge said done), of the tasks scheduled; errored ones apart. */
+  done: number;
+  of: number;
+  errored: number;
+  tasks: { id: string; title: string; outcome: TrialOutcome | 'not-run'; why: TaskWhy | null }[];
+  spendUsd: number | null;
+  at: string;
+  /** Against the last complete run in the same cohort and mode, as the result page compares: "2/3 done · vs last run ▲ +1". */
+  vsLast: { runId: string; number: number; done: number; of: number; delta: number } | null;
+  /**
+   * Why this run starts a new baseline, in a few words ("tasks changed", "agent changed", "last run stopped early"),
+   * by the result page's rule: no earlier complete run in the same cohort and mode. Null for a first run or a compared one.
+   */
+  newBaseline: string | null;
+  /** The skill changed since this run: run it again to test the change. */
+  edited: boolean;
+};
+
+export type WorkTestView = {
+  skill: string;
+  suiteId: string;
+  /** empty: no tasks yet. drafting: the agent is writing or changing them. ready: Run can start. running: a run is going. */
+  state: 'empty' | 'drafting' | 'ready' | 'running';
+  tasks: WorkTask[];
+  /** What Run approves, the tasks and the cap; pass it back to runWorkTest. Null with no tasks. */
+  digest: string | null;
+  /** The cap shown on Run and enforced: trials, agent spend in dollars, minutes per trial. */
+  cap: { tasks: number; trials: number; usd: number; minutesEach: number };
+  /** Why Run can't start here, in a sentence; null when it can. */
+  blocked: string | null;
+  /** The agent the tasks run on. */
+  agent: string | null;
+  /** The drafting agent: its last error, and what it said about its draft. */
+  draft: { status: 'drafting' | 'failed' | 'idle'; error: string | null; summary: string | null };
+  /** The drafting chat, behind a link: how many messages, T3 Code's link to it, and whether the agent is still there to ask. */
+  chat: { messages: number; link: string | null; live: boolean };
+  running: WorkTestResult | null;
+  /** The latest finished run with the skill, and without it. */
+  latest: WorkTestResult | null;
+  without: WorkTestResult | null;
+  /** Finished runs, oldest first, for a small history. */
+  history: { runId: string; number: number; mode: 'with' | 'without'; done: number; of: number; at: string }[];
 };
 
 /** Uses per skill in the last `days` days: sessions that loaded it, from each agent's logs here. */

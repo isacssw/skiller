@@ -2,7 +2,7 @@
 // Skills list's Used and Check cells, and the strip's counts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerMeta, canImprove, capLine, checkCell, compareSetup, editPanel, hasScore, headline, delta, isCoding, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText } from '../app/renderer/ui/check.logic.ts';
+import { answerMeta, canImprove, capLine, checkCell, compareSetup, hasScore, headline, delta, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText } from '../app/renderer/ui/check.logic.ts';
 import type { CheckResultView, UsageView } from '../src/engine/types.ts';
 
 const result = (state: CheckResultView['state'], should: boolean, right: boolean | null): Pick<CheckResultView, 'state' | 'right' | 'should'> => ({ state, should, right });
@@ -57,7 +57,7 @@ test('Skills: the Used and Check cells, and the strip counts used, quiet and che
   assert.equal(usesText(30), '30×');
   assert.equal(usesText(0), '');
   assert.deepEqual(checkCell(undefined), { text: '', delta: null, label: 'not checked' });
-  assert.deepEqual(checkCell(undefined, 'pass'), { text: 'deep pass', delta: null, label: 'deep check: pass' }, 'no fire score: the deep check result');
+  assert.deepEqual(checkCell(undefined, 'pass'), { text: 'job pass', delta: null, label: 'does the job: pass' }, 'no quick test score: the level 2 result');
   const at = '';
   assert.equal(checkCell({ skill: 'a', last: { right: 6, total: 6, errors: 0, at }, before: { right: 4, total: 6 }, running: false, edited: false }).label, '6/6 right, ▲ +2 from 4/6');
   assert.equal(checkCell({ skill: 'a', last: null, before: null, running: true, edited: false }).text, 'checking…');
@@ -66,12 +66,6 @@ test('Skills: the Used and Check cells, and the strip counts used, quiet and che
   assert.deepEqual(stripCounts(['a'], undefined, []), { used: null, quiet: null, checked: 0 }, 'no logs: no used or quiet, never 0');
   assert.deepEqual(stripCounts(['a', 'b'], undefined, [], ['a']), { used: null, quiet: null, checked: 1 }, 'a deep check result counts as checked');
   assert.equal(usageSources(usage), 'Claude Code (312 sessions), Codex (40)');
-});
-
-test('the deep check is offered for skills about code', () => {
-  assert.equal(isCoding('tdd', 'Test first.'), true);
-  assert.equal(isCoding('fix-bugs', ''), true);
-  assert.equal(isCoding('grill-me', 'Interview the user about a plan.'), false);
 });
 
 test('Sync N missing counts each agent\'s gaps', async () => {
@@ -100,13 +94,4 @@ test('Checked: one predicate for the count and the filter', () => {
   assert.equal(hasScore({ skill: 'a', last: { right: 0, total: 2, errors: 2, at }, before: null, running: false, edited: false }), false, 'all errors: not checked');
   assert.equal(hasScore({ skill: 'a', last: { right: 1, total: 2, errors: 1, at }, before: null, running: false, edited: false }), true);
   assert.equal(hasScore(undefined), false);
-});
-
-test('the edit panel: shown until a Re-check after Apply answers it; a new edit shows again', () => {
-  assert.deepEqual(editPanel(true, null, 1, false), { show: true, rechecks: false }, 'proposed, not applied');
-  assert.deepEqual(editPanel(true, 1, 1, true), { show: true, rechecks: true }, 'applied on run #1: Re-check is in the panel');
-  assert.deepEqual(editPanel(true, 1, 2, false), { show: false, rechecks: false }, 'run #2 answers it: the panel folds away');
-  assert.deepEqual(editPanel(true, 1, 2, true), { show: true, rechecks: true }, 'edited again since: the panel stays');
-  assert.deepEqual(editPanel(true, null, 2, false), { show: true, rechecks: false }, 'Improve… again after that: the new edit shows');
-  assert.deepEqual(editPanel(false, null, 2, false), { show: false, rechecks: false });
 });

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fixture, reseedDemo } from './demo-home.mjs';
 import { flow } from './lib.mjs';
-import { openMap } from '../journeys/nav.mjs';
+import { openCheck } from '../journeys/nav.mjs';
 
 // One line of an error, short enough for the caption band.
 const clip = (text) => { const line = text.split('\n')[0]; return line.length > 110 ? `${line.slice(0, 110)}…` : line; };
@@ -19,13 +19,13 @@ export const useCase = {
     'With Codex\'s skills folder made read-only outside Skiller, click Install: Codex fails, Claude Code succeeds.',
     'Make the folder writable again and click Retry failed: the sheet closes into a toast.',
     'In Settings › Agent, pick Codex (not installed) and Save.',
-    'Open bald-mode\'s map, pick bug-fix, and click Deep check › Quick draft.',
+    'Open architect\'s Test tab: Test it is off and says what is missing, with Agent settings beside it.',
     'Set the agent back to Scripted agent in Settings.',
   ],
   expected: [
     'An unreachable repository gives a plain error in the dialog; nothing is written.',
     'A failed target shows the reason (permission denied); the others still install; Retry failed retries only what failed.',
-    'Drafting with an agent that is not installed says the agent is missing instead of spinning.',
+    'Testing with an agent that is not installed says the agent is missing before anything runs, instead of spinning.',
   ],
   checks: [
     'Errors use the accent colour sparingly and say what to do next.',
@@ -96,11 +96,11 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run }) => {
   await assert.visible(card.getByRole('status').getByText(/Saved/), 'saved');
 
   await step();
-  await openMap(page, 'bald-mode/playbooks/bug-fix.md');
-  await page.getByRole('button', { name: 'Deep check' }).click();
-  await page.getByRole('menu', { name: 'Draft size' }).getByRole('menuitem', { name: 'Quick draft (3 tasks)' }).click();
-  const alert = page.getByRole('alert').first();
-  await assert.visible(alert, 'the deep check says the agent can\'t start', 30000);
+  const check = (await openCheck(page, 'architect')).getByTestId('check');
+  const alert = check.getByTestId('check-blocked').first();
+  await assert.visible(alert, 'the Test tab says the agent can\'t start', 30000);
+  assert.ok(await check.getByTestId('check-run').isDisabled(), 'Test it is off');
+  await assert.visible(alert.getByRole('button', { name: 'Agent settings' }), 'with Agent settings beside the reason');
   const why = (await alert.innerText().catch(() => '')).trim();
   assert.ok(/Codex|install|can't find|missing/i.test(why), `it names the problem: "${why.split('\n')[0]}"`);
   await say(`It says: ${clip(why)}`);
