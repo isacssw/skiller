@@ -10,10 +10,10 @@ export const useCase = {
   steps: [
     'In Skills, click + Add skill and choose New skill.',
     'Enter the name release-checklist and a one-line description.',
-    'Read where it will live (asked only the first time) and the file it writes, then click Create and edit.',
+    'Read where it will live (asked only the first time), open What it writes, then click Create and edit.',
     'In the editor, change the name in the frontmatter to Release-Checklist: a live check fails and Save waits.',
     'Put the name back and add a few steps: every check passes.',
-    'Click Save…, read the changed file, click Save, then Done.',
+    'Click Save…, read the changed file, and click Save: the dialog closes into a toast.',
     'Open Settings: the folder for new skills is remembered.',
     'Open deslop, click Edit SKILL.md, add a line, and Save it.',
     'Click Undo on the toast.',
@@ -52,6 +52,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await assert.visible(add.getByText(/Skiller's folder, ~\/\.skiller\/sources/), 'it asks where new skills live');
+  await add.getByTestId('add-plan').getByText('What it writes').click();
   await assert.visible(add.getByText(/Write ~\/\.skiller\/sources\/release-checklist\/SKILL\.md/), 'and previews the file');
   await shot('new-skill');
   await add.getByRole('button', { name: 'Create and edit' }).click();
@@ -73,7 +74,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await assert.visible(dialog.getByTestId('plan-files').getByText(/SKILL\.md \(modified\)/), 'Save shows the changed file');
   await shot('save-plan');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await assert.hidden(dialog, 'saved: the dialog closes at once');
+  await assert.visible(toast.getByText('Saved release-checklist.'), 'the toast says so');
 
   await step();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -91,7 +93,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await assert.visible(dialog.getByTestId('plan-workflows'), 'Save lists the workflows that use deslop');
   await shot('deslop-save');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await assert.hidden(dialog, 'saved: the dialog closes at once, into the toast');
   await assert.visible(detail.getByLabel('SKILL.md').getByText(/No TODOs without an issue link/), 'deslop has the new line');
 
   await step();

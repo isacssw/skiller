@@ -1,5 +1,5 @@
 // The first-launch tour (run with VERIFY_TOUR=1, so the seed leaves it on): welcome; your skills, counted and ranked by
-// how often your agents loaded them; your agent, connected; then "Does it fire?" on your most used skill: six prompts
+// how often your agents loaded them; your agent, connected; then "Does your agent use it?" (step 4, Test a skill) on your most used skill: six prompts
 // drafted, one Run, a real score, and the tour ends on that skill's Check tab. A restart resumes where it was; done, it
 // stays closed; Settings › General starts it again and Esc skips it. Then the edge states on the same scratch home: no
 // agents and no skills, a skill folder Skiller can't read, and no agent to run the check. Scripted agent, offline.
@@ -86,15 +86,17 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   assert.equal(JSON.parse(fs.readFileSync(agentFile, 'utf8')).backend, undefined, 'picking alone changed nothing');
   await page.getByRole('radiogroup', { name: 'Your agent' }).locator('[data-agent="acp:claude"]').getByRole('radio').focus();
   await page.keyboard.press('Enter');
-  await at('check', 'Enter on the picked agent connects it: Does it fire?');
+  await at('check', 'Enter on the picked agent connects it: Test a skill');
+  await assert.visible(tour().getByRole('button', { name: 'Test a skill (now)' }), 'step 4 is labelled Test a skill');
+  await assert.visible(tour().getByText('Does your agent use it?', { exact: true }), 'and asks: Does your agent use it?');
   const saved = JSON.parse(fs.readFileSync(agentFile, 'utf8'));
   assert.equal(`${saved.backend}:${saved.agent}`, 'acp:claude', 'Settings › Agent now has it (agent.json)');
 
-  // --- 4 Does it fire?: the most used skill, six prompts, one Run, a score; it ends on that skill's Check tab.
+  // --- 4 Test a skill (Does your agent use it?): the most used skill, six prompts, one Run, a score; it ends on that skill's Check tab.
   const picks = page.getByRole('radiogroup', { name: 'Skill to check' });
   await assert.visible(picks.getByRole('radio', { name: /bald-mode/ }), 'skills to check, most used first');
   assert.equal(await picks.getByRole('radio', { name: /bald-mode/ }).isChecked(), true, 'bald-mode picked');
-  await assert.visible(tour().getByText(/^Three should fire it, three shouldn’t\. About a minute\.$/), 'what happens and how long, in one line');
+  await assert.visible(page.getByTestId('tour-check-intro').getByText(/^Test your skill: your agent gets three requests it’s for and three it isn’t\. About a minute\.$/), 'what happens and how long, in one line');
   await settle();
   await shot('04-check-pick');
   await primary().click();
@@ -118,7 +120,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await assert.visible(page.getByTestId('tour-score'), 'one Run: a score', 60000);
   const scoreText = await page.getByTestId('tour-score').innerText();
   assert.ok(/^\d\/6$/.test(scoreText), `the first real result: ${scoreText}`);
-  await assert.visible(page.getByTestId('tour-split').getByText(/^fired \d\/3 · stayed off \d\/3$/), 'the split, in numbers');
+  await assert.visible(page.getByTestId('tour-split').getByText(/^Used it \d of 3 times it should · left it alone \d of 3 times it shouldn't$/), 'the split, in numbers');
   await assert.visible(primary().getByText('Open bald-mode'), 'the action opens the skill');
   const minutes = (Date.now() - t0) / 60000;
   assert.ok(minutes < 10, `welcome to first result in ${minutes.toFixed(1)} min (under 10)`);

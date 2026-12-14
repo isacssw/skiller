@@ -49,7 +49,14 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await question.getByRole('button', { name: 'Yes' }).click();
   await question.getByRole('button', { name: 'Answer' }).click();
   await assert.visible(summary.getByText(/^v1 · 5 tasks$/), 'the agent\'s answer is parsed into v1, a draft of 5 tasks', 20000);
-  assert.equal(await page.getByLabel('Trials per task').inputValue(), '3', 'with 3 trials per task, said once, in its field');
+  await assert.visible(page.getByTestId('studio-purpose').getByText('Your agent fixes small bugs in a sample repo with bug-fix. Tests and a judge grade each try.'), 'one line at the top says what this deep check does');
+  assert.equal(await page.getByTestId('studio-header').getByRole('button', { name: /All deep checks/ }).count(), 0, 'no second way back in the title row: the view bar has it');
+  await assert.visible(page.getByTestId('view-list'), 'the view bar leads back to the list of deep checks');
+  const backBox = await page.getByTestId('view-list').boundingBox();
+  assert.ok(backBox && backBox.height >= 32, 'and it is a real target, 32 px tall', JSON.stringify(backBox));
+  const trialsAndLimits = page.getByRole('region', { name: 'Trials, rubric and limits' });
+  await assert.visible(trialsAndLimits.locator('summary').getByText(/^· 3 trials a task · passes at \d+% · \d+ min a trial · up to \$[\d.]+ a run$/), 'trials, rubric and limits fold into one line: 3 trials a task, the pass bar and the limits');
+  assert.equal(await page.getByLabel('Trials per task').isVisible(), false, 'their fields wait behind it');
   assert.equal(await task('off-by-one').getByTestId('task-meta').getByText(/should/).count(), 0, 'should is the default, so a should task says nothing');
   await assert.visible(task('never-weaken-test').getByTestId('task-meta').getByText("shouldn't", { exact: true }), 'a should-not task says shouldn\'t');
   await assert.visible(page.getByRole('region', { name: 'Tasks' }).getByText(/^3 should, 2 shouldn't ·$/), 'with both kinds, the count above the tasks says how many of each');
@@ -59,17 +66,9 @@ export default async ({ page, assert, shot, eventually, run }) => {
   const tasksRepo = page.getByRole('region', { name: 'Tasks' }).getByTestId('test-repo');
   await assert.visible(tasksRepo.getByTestId('test-repo-name').getByText('on bug-fix-eval', { exact: true }), 'above the tasks: the test repository by name');
   assert.equal(await tasksRepo.getByTestId('test-repo-what').textContent(), 'A small test repo with hidden tests.', 'its ⓘ says what it is, in plain words, without naming it twice');
-  await assert.visible(page.getByTestId('trials-estimate').getByText(/^= 15 trials$/), 'beside Approve: the trials a run takes');
-  assert.equal(await page.getByTestId('trials-estimate-full').count(), 0, 'its ⓘ doesn\'t repeat the sum beside it');
-  assert.equal(await page.getByTestId('trials-help').textContent(), '1 per task for a quick baseline; 3 to measure flakiness.', 'its ⓘ: start with 1, use 3 for flakiness');
-  await page.getByRole('button', { name: 'What a run takes' }).hover();
-  await assert.visible(page.getByTestId('trials-help'), 'hovering the ⓘ shows it');
-  await shot('trials-tip');
-  await page.mouse.move(0, 0);
-  const glance = page.getByTestId('studio-glance');
-  assert.equal(await glance.getByTestId('glance-line').count(), 0, 'no summary line at the top: Rubric and limits says it once');
-  await assert.visible(page.getByRole('region', { name: 'Rubric and limits' }).locator('summary').getByText(/^· passes at \d+% · \d+ min a trial · \$[\d.]+ a run$/), 'its summary: the pass bar and the limits, in one line');
-  assert.equal(await glance.getByTestId('rubric-item').count(), 0, 'the rubric shows once, further down, not again at the top');
+  await assert.visible(page.getByTestId('trials-estimate').getByText(/^A full run: 15 trials · cost and time known after a Test draft$/), 'up front, under the title: what a full run takes, and when its cost is known');
+  await assert.visible(page.getByTestId('studio-header').getByRole('button', { name: 'Approve v1…' }), 'one primary action while it is a draft: Approve');
+  assert.equal(await page.getByTestId('studio-header').locator('button.bg-bone').count(), 1, 'and only one bone (primary) button');
   const firstTask = await page.locator('[data-task]').first().boundingBox();
   const viewportHeight = await page.evaluate(() => window.innerHeight);
   assert.ok(firstTask && firstTask.y < viewportHeight, 'the first task is above the fold', JSON.stringify({ firstTask, viewportHeight }));
@@ -84,13 +83,15 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await assert.visible(page.getByTestId('suite-summary-text').getByText(/^Read .* Drafted 5 tasks: 3 should, 2 should-not\.$/), 'the agent\'s note on its untouched draft is one click away, as it is');
   assert.equal(await page.getByTestId('suite-summary-stale').count(), 0, 'and never says the tasks have changed since');
   await shot('draft-top');
-  await glance.getByRole('button', { name: 'Rubric and limits ↓' }).click();
-  const rubricAndLimits = page.getByRole('region', { name: 'Rubric and limits' });
+  await trialsAndLimits.locator('summary').first().click();
+  const rubricAndLimits = trialsAndLimits;
   const headerBottom = async () => { const h = await page.getByTestId('studio-header').boundingBox(); return h ? h.y + h.height : 0; };
-  await eventually(async () => { const b = await rubricAndLimits.boundingBox(); const top = await headerBottom(); return b !== null && b.y >= top && b.y < top + 60; }, { timeout: 5000 });
-  const landed = await rubricAndLimits.boundingBox();
-  const under = await headerBottom();
-  assert.ok(landed && landed.y >= under && landed.y < under + 60, 'Rubric and limits ↓ scrolls to the editable rubric and limits, just under the header', JSON.stringify({ landed, under }));
+  assert.equal(await page.getByLabel('Trials per task').inputValue(), '3', 'opened: 3 trials per task, said once, in its field');
+  assert.equal(await page.getByTestId('trials-help').textContent(), '1 per task for a quick baseline; 3 to measure flakiness.', 'its ⓘ: start with 1, use 3 for flakiness');
+  await page.getByRole('button', { name: 'What a run takes' }).hover();
+  await assert.visible(page.getByTestId('trials-help'), 'hovering the ⓘ shows it');
+  await shot('trials-tip');
+  await page.mouse.move(0, 0);
   await assert.visible(rubricAndLimits.getByLabel('Minutes a trial'), 'where the limits are edited');
   await assert.visible(rubricAndLimits.getByLabel('Pass at least'), 'and the pass policy');
   await assert.visible(rubricAndLimits.getByTestId('glance-fixture').getByText(/^Trials run on bug-fix-eval, copied fresh each time\.$/), 'with the repository trials run on, in plain words');
@@ -139,7 +140,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await assert.visible(testDialog.getByText('This Mac', { exact: true }), 'Test draft shows the host before it starts');
   await assert.visible(testDialog.getByText(/^Network only to the trial's mock PR service/), 'and the sandbox');
   await assert.visible(testDialog.getByText(/Never counts towards a score/), 'and that it never counts');
-  await assert.visible(testDialog.getByText(/^\d+ min a trial · \$[\d.]+ a run · the agent can read files, edit files, search, run commands and fetch web pages$/), 'Test draft\'s limits name the tools in plain words');
+  await assert.visible(testDialog.getByText(/^\d+ min a trial · up to \$[\d.]+ a run · the agent can read files, edit files, search, run commands and fetch web pages$/), 'Test draft\'s limits name the tools in plain words');
   const testLimits = await testDialog.locator('dt', { hasText: 'Limits' }).locator('xpath=following-sibling::dd[1]').textContent();
   assert.ok(!/\b(think|other|execute|tools)\b/.test(testLimits ?? ''), 'and no think or other tool kind', testLimits);
   assert.equal(await testDialog.locator('dt', { hasText: /^Tools$/ }).count(), 0, 'and no raw Tools row');
@@ -147,11 +148,13 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await testDialog.getByRole('button', { name: 'Start test' }).click();
   const test = page.getByRole('region', { name: 'Test draft' });
   await assert.visible(test.getByTestId('test-status').getByText('Done.'), 'Test draft finishes', 90000);
+  assert.equal(await test.getByTestId('test-trial').isVisible(), false, 'done, its result folds into one line');
+  await test.locator('summary').first().click();
   await assert.visible(test.getByText(/Reference fix passes: off-by-one/), 'the reference solutions that pass their code checks, on one line');
   assert.equal(await test.getByText(/no reference fix/).count(), 0, 'a task without a reference is said once, above the tasks, not again in the test');
   await assert.visible(test.getByTestId('test-trial').getByText(/^One trial of off-by-one: pass in \d+s, cost \$\d/), 'one trial measured its time and cost');
   assert.equal(await task('off-by-one').getByTestId('task-meta').getByText(/reference fix/).count(), 0, 'a passing reference fix needs nothing from you, so its card stays quiet');
-  await assert.visible(page.getByTestId('trials-estimate').getByText(/^= 15 trials ≈ \$/), 'and the estimate has a cost from the measured trial');
+  await assert.visible(page.getByTestId('trials-estimate').getByText(/^A full run: 15 trials ≈ \$[\d.]+, ~\d/), 'and the full run up front has a cost and time from the measured trial');
   await shot('test-done');
 
   // --- Approve: the summary first, bound to the digest.
@@ -177,7 +180,7 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await approveRubric.locator('summary').click();
   await assert.visible(approve.getByTestId('rubric-item').filter({ hasText: 'Root cause and a minimal diff' }), 'and opens to one criterion a line');
   const limitsRow = approve.locator('dt', { hasText: 'Limits' }).locator('xpath=following-sibling::dd[1]');
-  await assert.visible(limitsRow.getByText(/^\d+ min a trial · \$[\d.]+ a run$/), 'Approve states the limits');
+  await assert.visible(limitsRow.getByText(/^\d+ min a trial · up to \$[\d.]+ a run$/), 'Approve states the limits');
   assert.equal(await approve.getByTestId('approval-tools').textContent(), 'The agent can read files, edit files, search, run commands and fetch web pages.', 'and its ⓘ names the tools in plain words');
   const limitsText = await limitsRow.textContent();
   assert.ok(!/\b(think|other|execute|tools)\b/.test(limitsText ?? ''), 'no "think" or "other" tool kind shows as a word in Limits', limitsText);
@@ -335,11 +338,14 @@ export default async ({ page, assert, shot, eventually, run }) => {
   fs.writeFileSync(v1Path, v1Text);
 
   // --- Editing an approved version makes v2, a draft, with the v1 → v2 diff.
-  await page.getByRole('button', { name: '← All deep checks' }).click();
-  await page.getByRole('region', { name: 'Suites' }).locator('[data-suite="bug-fix"]').getByRole('button').first().click();
+  await page.getByTestId('view-list').click();
+  await page.getByRole('region', { name: 'Your deep checks' }).locator('[data-suite="bug-fix"]').getByRole('button').first().click();
   await assert.visible(summary.getByText(/^v1 · approved by /), 'restored, v1 opens again in Eval Studio');
+  await assert.visible(page.getByTestId('studio-header').getByRole('button', { name: 'Run all 15 trials' }), 'approved, the one primary action is Run all');
+  assert.equal(await page.getByTestId('studio-header').locator('button.bg-bone').count(), 1, 'and only one bone (primary) button');
+  await page.getByRole('region', { name: 'Trials, rubric and limits' }).locator('summary').first().click();
   await page.getByLabel('Trials per task').fill('2');
-  await page.getByRole('region', { name: 'Trials' }).getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('region', { name: 'Trials', exact: true }).getByRole('button', { name: 'Save' }).click();
   await assert.visible(summary.getByText(/^v2 · 5 tasks$/), 'an edit after approval makes v2, a draft');
   assert.equal(await page.getByLabel('Trials per task').inputValue(), '2', 'with 2 trials per task');
   const diff = page.getByRole('region', { name: 'Changes from the previous version' });
@@ -350,8 +356,9 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await shot('v2-diff');
 
   // --- Back from the studio, the list of deep checks shows the suite and both runs; files are under the scratch home's .skiller.
-  await page.getByRole('button', { name: '← All deep checks' }).click();
-  await assert.visible(page.getByTestId('evals-counts').getByText('1 suite · 2 runs'), 'with no run going, the line under Evals counts; the runs are listed below');
+  await page.getByTestId('view-list').click();
+  await assert.visible(page.getByTestId('evals-about').getByText('Your agent fixes small bugs in a sample repo with a skill. Tests and a judge grade each try.'), 'the list says in one line what a deep check is');
+  await assert.visible(page.getByTestId('evals-counts').getByText('1 deep check · 2 runs'), 'with no run going, the line under it counts; the runs are listed below');
   const runs = page.getByRole('region', { name: 'Runs' });
   assert.equal(await runs.locator('tbody tr').count(), 2, 'Evals lists both runs');
   await assert.visible(runs.locator("tbody tr").first().getByTestId("run-row-status").getByText(/Stopped · \d+ of 15 ran$/), "run #2 stopped part way, never a ✓");
@@ -362,7 +369,11 @@ export default async ({ page, assert, shot, eventually, run }) => {
   const runDirs = fs.existsSync(path.join(evalsDir, 'runs')) ? fs.readdirSync(path.join(evalsDir, 'runs')) : [];
   assert.equal(runDirs.length, 2, 'two runs stored under the scratch home', runDirs.join(', '));
   assert.ok(runDirs.every((d) => fs.existsSync(path.join(evalsDir, 'runs', d, 'manifest.json'))), 'each with its manifest');
-  await assert.visible(page.getByRole('region', { name: 'Suites' }).getByTestId('approved-version').getByText(/^v1/), 'the Evals list shows the approved v1 next to the v2 draft');
+  const row = page.getByRole('region', { name: 'Your deep checks' }).locator('[data-suite="bug-fix"]');
+  await assert.visible(row.getByTestId('suite-state').getByText('Ready to run · changes wait for your OK'), 'the list says in plain words: v1 runs while the v2 draft waits for your OK');
+  assert.equal(await page.getByRole('region', { name: 'Your deep checks' }).getByText(/\bsuite\b|\bv\d\b/).count(), 0, 'no suite or version jargon in the list');
+  await assert.visible(row.getByRole('button', { name: 'Run', exact: true }), 'an approved deep check has Run on its row');
+  await assert.visible(row.getByRole('button', { name: 'Approve…' }), 'and the waiting changes their Approve…');
   await shot('evals-list');
   // Draft eval on Evals offers what has no suite yet; Escape closes it.
   await page.getByText('Set up a deep check', { exact: true }).click();
@@ -386,6 +397,15 @@ export default async ({ page, assert, shot, eventually, run }) => {
   await quickQuestion.getByRole('button', { name: 'Answer' }).click();
   await assert.visible(summary.getByText(/^v1 · 3 tasks$/), 'the agent drafts exactly 3 tasks', 20000);
   await shot('quick-draft');
+  await page.getByTestId('view-list').click();
+  const quickRow = page.getByRole('region', { name: 'Your deep checks' }).locator('tr[data-suite]').filter({ hasText: quickName });
+  await assert.visible(quickRow.getByTestId('suite-state').getByText(/Waiting for your OK$/), 'a new draft waits for your OK, in those words');
+  await assert.visible(quickRow.getByTestId('suite-last-run').getByText('Not run yet'), 'and its last run says it has not run yet');
+  assert.equal(await quickRow.getByRole('button', { name: 'Run', exact: true }).count(), 0, 'nothing approved: no Run');
+  await shot('evals-list-plain');
+  await quickRow.getByRole('button', { name: 'Approve…' }).click();
+  await assert.visible(page.getByRole('dialog', { name: 'Approve suite' }), 'its Approve… opens the deep check with the approval summary');
+  await page.getByRole('dialog', { name: 'Approve suite' }).getByRole('button', { name: 'Cancel' }).click();
 
   // --- Settings: the agent backend and model, and what the sandbox covers.
   await page.getByRole('button', { name: 'Settings' }).click();

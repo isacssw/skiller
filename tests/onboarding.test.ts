@@ -111,7 +111,7 @@ describe('what the steps show', () => {
     assert.equal(nextStep('skills'), 'agents');
     assert.equal(nextStep('check'), null, 'the tour ends on the check');
     assert.equal(prevStep('welcome'), null);
-    assert.equal(stepAnnouncement('check'), 'Step 4 of 4: Does it fire?');
+    assert.equal(stepAnnouncement('check'), 'Step 4 of 4: Test a skill');
   });
 
   test('agents: found ones first with your skills counted (a tool\'s left out); the shared folder is no agent', () => {

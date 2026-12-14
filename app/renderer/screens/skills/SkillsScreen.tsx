@@ -3,11 +3,13 @@ import type { Agent, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, CheckSummary, LibrarySkill, SkillEvidence, TeamView, ToolSkillKind, UsageView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import type { SkillSelect, SkillsFocus } from '../../shell/nav.logic.ts';
-import { Badge, Button, Check, Icon, InfoTip, Input, PageHeader, Segmented, Select, StateMark, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
+import { Badge, Button, Icon, InfoTip, Input, PageHeader, Segmented, Select, StateMark, Toggle, Working, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { SkillDrawer } from './SkillDrawer.tsx';
+import { syncButton } from './sync.logic.ts';
+import { SyncDialog } from './SyncDialog.tsx';
 import { checkCell, hasScore, stripCounts, usageSources, usesText } from '../../ui/index.ts';
-import { ALL_AGENTS, blurb, agentsCell, quietColumns, type Scope } from './skills.logic.ts';
+import { ALL_AGENTS, blurb, agentsCell, DRAWER_LAYOUT, drawerLayout, isDrawerLayout, quietColumns, type DrawerLayout, type Scope } from './skills.logic.ts';
 import { teamBadge, teamRowsFor } from './team.logic.ts';
 import { TeamDrawer } from './TeamDrawer.tsx';
 
@@ -54,6 +56,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
   const [show, setShow] = useState<Show>('all');
   const [usage, setUsage] = useState<UsageView>();
   const [checks, setChecks] = useState<CheckSummary[]>([]);
+  const [syncing, setSyncing] = useState(false);
+  const [layout] = useState(readLayout);
   const focusNames = useMemo(() => (focus && focus.names.length > 0 ? new Set(focus.names) : null), [focus]);
   // Only your skills unless Settings › Folders turns on a kind of tool skill.
   const [toolKinds, setToolKinds] = useState<ToolSkillKind[]>([]);
@@ -184,8 +188,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
   }, [open]);
 
   return (
-    <div className="flex h-full">
-      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', open && behindDrawer)} aria-label="Skill map">
+    <div className="relative flex h-full">
+      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', open && (drawerName ? drawerLayout(layout, false).list : behindDrawer))} aria-label="Skill map">
         <PageHeader
           title="Skills"
           summary={
@@ -199,7 +203,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
             </p>
           }
         >
-          {missing > 0 ? <Button onClick={() => onPlan({ verb: 'Sync', load: () => bridge().api.planSync({}) })}>Sync {missing} missing {missing === 1 ? 'link' : 'links'}</Button> : null}
+          {missing > 0 ? <Button tone="ghost" onClick={() => setSyncing(true)} title="Some agents can't load some of your skills yet" data-testid="sync-open">{syncButton(missing)}</Button> : null}
           <Button tone="primary" onClick={onAdd}><Icon name="plus" />Add skill</Button>
         </PageHeader>
         {(kind === 'yours' && scope !== 'team' && counts.skills > 0) || inbox.count > 0 ? (
@@ -235,8 +239,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
               More{driftOnly || noSourceOnly ? ` · ${Number(driftOnly) + Number(noSourceOnly)}` : ''}
             </summary>
             <div className="absolute top-9 right-0 z-20 w-64 space-y-2 rounded-xl border border-line-strong bg-panel p-3 shadow-2xl shadow-black">
-              <Check checked={driftOnly} onChange={setDriftOnly}>Drift</Check>
-              <Check checked={noSourceOnly} onChange={setNoSourceOnly}>No source{counts.orphans > 0 ? ` (${counts.orphans})` : ''}</Check>
+              <Toggle on={driftOnly} onChange={setDriftOnly}>Drift</Toggle>
+              <Toggle on={noSourceOnly} onChange={setNoSourceOnly}>No source{counts.orphans > 0 ? ` (${counts.orphans})` : ''}</Toggle>
             </div>
           </details>
           {focus ? (
@@ -249,14 +253,14 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
         </div>
         <div className="@container min-h-0 flex-1 overflow-auto">
           <table className={cx('w-full table-fixed text-sm', visible.length + extra.length + teamList.length === 0 && 'hidden')} aria-label="Skills">
-            <colgroup><col />{columns.used ? <col className={cx('w-24', NARROW)} /> : null}{columns.check ? <col className={cx('w-28', NARROW)} /> : null}{columns.agents ? <col className={cx('w-44', MID)} /> : null}{columns.source ? <col className={cx('w-44', MID)} /> : null}</colgroup>
+            <colgroup><col />{columns.used ? <col className={cx('w-24', NARROW)} /> : null}{columns.check ? <col className={cx('w-28', NARROW)} /> : null}{columns.agents ? <col className={cx('w-44', MID)} /> : null}{columns.source ? <col className={cx('w-44', WIDE)} /> : null}</colgroup>
             <thead className="sticky top-0 z-10 border-b border-line bg-void text-left text-[11px] font-medium text-grave">
               <tr>
                 <th className="py-2.5 pr-4 pl-8">Skill</th>
                 {columns.used ? <th className={cx('px-4 py-2.5', NARROW)}>Used</th> : null}
                 {columns.check ? <th className={cx('py-2.5 pl-4', columns.agents || columns.source ? 'pr-4' : 'pr-8', NARROW)}>Check</th> : null}
                 {columns.agents ? <th className={cx('px-4 py-2.5', MID)}>Loaded by</th> : null}
-                {columns.source ? <th className={cx('py-2.5 pr-8 pl-4', MID)}>Source</th> : null}
+                {columns.source ? <th className={cx('py-2.5 pr-8 pl-4', WIDE)}>Source</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -266,9 +270,17 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
                 return (
                   <Fragment key={s.id}>
                   {heading ? (
-                    <tr className="border-b border-line bg-void" data-testid="harness-heading"><td colSpan={1 + Number(columns.used) + Number(columns.check) + Number(columns.agents) + Number(columns.source)} className="px-8 pt-5 pb-2 text-[11px] font-semibold tracking-wide text-grave uppercase">
-                      Came with {AGENT_LABEL[heading]} · {visible.filter((x) => x.builtIn === heading).length}
-                    </td></tr>
+                    // One cell per column, each hidden as its column is: a cell spanning a hidden column would halve the
+                    // name column in a narrow list, and a click on the right of a row would land on no row.
+                    <tr className="border-b border-line bg-void" data-testid="harness-heading">
+                      <td className="px-8 pt-5 pb-2 text-[11px] font-semibold tracking-wide text-grave uppercase">
+                        Came with {AGENT_LABEL[heading]} · {visible.filter((x) => x.builtIn === heading).length}
+                      </td>
+                      {columns.used ? <td className={NARROW} /> : null}
+                      {columns.check ? <td className={NARROW} /> : null}
+                      {columns.agents ? <td className={MID} /> : null}
+                      {columns.source ? <td className={WIDE} /> : null}
+                    </tr>
                   ) : null}
                   <Row id={s.id} name={s.name} description={s.description} selected={s.id === selected} onSelect={() => { setSelected(s.id); setTeamSelected(undefined); }}
                     badges={<>
@@ -307,6 +319,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
       {drawerName ? (
         <SkillDrawer
           key={drawerName}
+          layout={layout}
           name={drawerName}
           skill={skill}
           scan={scan}
@@ -325,6 +338,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
           onTeam={onTeam}
         />
       ) : null}
+      {syncing ? <SyncDialog home={scan.home} onApplied={(a) => onApplied(a)} onClose={() => setSyncing(false)} /> : null}
       {!drawerName && teamRow && team ? (
         <TeamDrawer key={`team:${teamRow.name}`} row={teamRow} team={team} onClose={closeDrawer} onPlan={onPlan} onTeam={onTeam} />
       ) : null}
@@ -343,8 +357,16 @@ function builtInSource(s: Skill): string {
 }
 
 /** Columns a narrow list drops (a small window, or the drawer open): the drawer shows them for the open skill. */
-const MID = '@max-[46rem]:hidden';
-const NARROW = '@max-[30rem]:hidden';
+// Columns drop one at a time as the list narrows (a drawer beside it): Loaded by first, then Source, then Used and Check.
+const MID = '@max-[52rem]:hidden';
+const WIDE = '@max-[40rem]:hidden';
+const NARROW = '@max-[34rem]:hidden';
+
+/** DRAWER_LAYOUT, unless this Mac tried another (`skiller.drawerLayout` in local storage, for comparing them). */
+function readLayout(): DrawerLayout {
+  try { const v = localStorage.getItem('skiller.drawerLayout'); if (isDrawerLayout(v)) return v; } catch { /* storage off: the default */ }
+  return DRAWER_LAYOUT;
+}
 
 /** One count in the strip over Skills, which filters the list to it. */
 function StripTile({ label, value, on, onClick, tip }: { label: string; value: number; on: boolean; onClick: () => void; tip?: ReactNode }) {
@@ -384,13 +406,14 @@ function Row({ id, name, description, selected, onSelect, badges, agents, source
         {uses ? <span className="font-medium text-bone tabular-nums">{usesText(uses)}</span> : uses === 0 ? <span className="text-grave">quiet</span> : null}
       </td> : null}
       {columns.check ? <td className={cx('py-2.5 pl-4 text-xs', columns.agents || columns.source ? 'pr-4' : 'pr-8', NARROW)} data-testid="check-cell" aria-label={c.label} title={c.label}>
-        {c.text ? <span className={cx('font-medium tabular-nums', c.text === 'deep fail' ? 'text-blood-hot' : 'text-bone')}>{c.text}</span> : null}
+        {c.label === 'checking' ? <Working className="text-xs font-medium">{c.text}</Working>
+          : c.text ? <span className={cx('font-medium tabular-nums', c.text === 'deep fail' ? 'text-blood-hot' : 'text-bone')}>{c.text}</span> : null}
         {c.delta ? <span className={cx('ml-1.5 font-semibold', c.delta.tone === 'up' ? 'text-bone' : c.delta.tone === 'down' ? 'text-blood-hot' : 'text-grave')}>{c.delta.text.split(' ')[0]}</span> : null}
         {check?.edited ? <span className="ml-1.5 text-grave">· edited</span> : null}
       </td> : null}
       {/* Every agent loading it is the usual case, so that cell is empty; a gap names the agents. */}
       {columns.agents ? <td className={cx('px-4 py-2.5 text-xs text-fog', MID)} data-testid="agents-cell" aria-label={agents === ALL_AGENTS ? ALL_AGENTS : undefined}>{agents === ALL_AGENTS ? '' : agents}</td> : null}
-      {columns.source ? <td className={cx('truncate py-2.5 pr-8 pl-4 text-xs text-fog', MID)} title={source ?? undefined}>{source ?? ''}</td> : null}
+      {columns.source ? <td className={cx('truncate py-2.5 pr-8 pl-4 text-xs text-fog', WIDE)} title={source ?? undefined}>{source ?? ''}</td> : null}
     </tr>
   );
 }

@@ -107,7 +107,14 @@ export default async ({ page, assert, shot, run, log }) => {
     await assert.visible(page.getByRole('tab', { name: 'Check', selected: true }), 'ArrowRight picks the Check tab');
     await tabs('Check tab', 4);
     await shot('check-tab-keyboard');
+    // Escape on an ⓘ hides its tip first; the next Escape closes the drawer (below 1100 px it fills the pane).
+    const onTip = await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'info-tip');
     await k('Escape');
+    if (onTip) {
+      await assert.visible(page.getByRole('complementary', { name: 'Skill detail' }), 'Escape on an ⓘ hides its tip, not the drawer');
+      await k('Escape');
+    }
+    await assert.hidden(page.getByRole('complementary', { name: 'Skill detail' }), 'Escape closes the drawer');
 
     // Inbox: the strip's Inbox button, then Tab to an item, Enter opens it.
     await go('Skills');

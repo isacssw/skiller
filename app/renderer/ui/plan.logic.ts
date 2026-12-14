@@ -42,16 +42,24 @@ export function groupByTarget(ops: PlannedOp[], results?: OpResult[]): TargetGro
   return [...groups.values()];
 }
 
+/** The warning for a copy inside a git repo; when the copy is the repo itself, its history goes with it. */
+export function repoWarning(r: Plan['repos'][number], home: string): string {
+  const dirty = r.dirty ? ' It has uncommitted changes.' : '';
+  if (r.path === r.repo) return `${tilde(r.path, home)} is a git repo: all of it, its history included, goes to the Trash.${dirty}`;
+  return `${tilde(r.path, home)} is in the git repo ${tilde(r.repo, home)}. It shows there as deleted.${dirty}`;
+}
+
 /** Operations that would change something (not the ones a plan only explains). */
 export const runnable = (plan: Plan): number => plan.ops.filter((o) => o.kind !== 'skip').length;
 
 const PAST: Record<string, string> = {
   Apply: 'Applied', Save: 'Saved', Create: 'Created', Install: 'Installed', Resolve: 'Resolved', Keep: 'Kept', Rename: 'Renamed',
-  Delete: 'Deleted', Remove: 'Removed', Get: 'Got',
+  Delete: 'Deleted', Remove: 'Removed', Get: 'Got', Link: 'Linked',
 };
 
 /** An action's title ("Save deslop") as what happened ("Saved deslop"). */
 function happened(title: string): string {
+  // Actions saved before Sync was renamed still read well.
   const sync = /^Sync missing: (.+)$/.exec(title);
   if (sync) return `Synced the missing ${sync[1] ?? ''}`;
   const [verb = '', ...rest] = title.split(' ');

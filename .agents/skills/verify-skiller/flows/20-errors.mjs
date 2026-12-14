@@ -17,7 +17,7 @@ export const useCase = {
     'Click + Add skill, paste github.com/example/missing and click Fetch.',
     'Fetch github.com/example/skills instead and pick write-a-prd for Claude Code and Codex only.',
     'With Codex\'s skills folder made read-only outside Skiller, click Install: Codex fails, Claude Code succeeds.',
-    'Make the folder writable again and click Retry failed.',
+    'Make the folder writable again and click Retry failed: the sheet closes into a toast.',
     'In Settings › Agent, pick Codex (not installed) and Save.',
     'Open bald-mode\'s map, pick bug-fix, and click Deep check › Quick draft.',
     'Set the agent back to Scripted agent in Settings.',
@@ -64,9 +64,12 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run }) => {
   await assert.visible(found('write-a-prd'), 'write-a-prd found', 20000);
   await found('write-a-prd').getByRole('checkbox').check();
   const targets = add.getByRole('group', { name: 'Install for' });
-  for (const label of await targets.getByRole('checkbox').evaluateAll((cs) => cs.map((c) => c.getAttribute('aria-label') ?? c.closest('label')?.textContent?.trim() ?? ''))) {
-    if (!/^(Claude Code|Codex)$/.test(label) && label) await targets.getByLabel(label, { exact: true }).uncheck().catch(() => {});
+  for (const sw of await targets.getByRole('switch').all()) {
+    const on = (await sw.getAttribute('aria-checked')) === 'true';
+    const want = /^(Claude Code|Codex)\b/.test(((await sw.textContent()) ?? '').trim());
+    if (on !== want) await sw.click();
   }
+  await add.getByTestId('add-plan').getByText('What it writes').click();
   await assert.visible(add.getByText(/Link ~\/\.codex\/skills\/write-a-prd/).first(), 'the plan links Codex directly');
 
   await step('Done outside Skiller: chmod 555 ~/.codex/skills');
@@ -80,9 +83,10 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run }) => {
   await step('Done outside Skiller: chmod 755 ~/.codex/skills');
   fs.chmodSync(codexDir, 0o755);
   await add.getByRole('button', { name: 'Retry failed' }).click();
-  await assert.visible(add.locator('[data-target="Codex"][data-status="done"]'), 'Retry failed: Codex done', 20000);
+  await assert.hidden(add, 'Retry failed runs cleanly: the sheet closes at once', 20000);
+  await assert.visible(page.getByRole('status', { name: 'Toast' }), 'and the toast says what happened');
+  assert.ok(fs.lstatSync(path.join(codexDir, 'write-a-prd')).isSymbolicLink(), 'the Codex link is on disk');
   await shot('retried');
-  await add.getByRole('button', { name: 'Done' }).click();
 
   await step();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

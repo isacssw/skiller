@@ -34,7 +34,8 @@ const bridge: SkillerBridge = {
     planSave: (input) => call('planSave', input),
     saveDraft: (input) => call('saveDraft', input),
     planApplyDraft: (name) => call('planApplyDraft', name),
-    openInEditor: (name) => call('openInEditor', name),
+    editors: () => call('editors'),
+    openInEditor: (name, app) => call('openInEditor', name, app),
     editorChanges: (name) => call('editorChanges', name),
     planSync: (input) => call('planSync', input),
     planResolveDrift: (input) => call('planResolveDrift', input),
@@ -135,6 +136,13 @@ const bridge: SkillerBridge = {
       const handler = (_event: IpcRendererEvent, view: AppUpdateView) => listener(view);
       ipcRenderer.on(CHANNELS.updateChanged, handler);
       return () => { ipcRenderer.removeListener(CHANNELS.updateChanged, handler); };
+    },
+    dismissed: () => ipcRenderer.invoke(CHANNELS.updateDismissed),
+    dismiss: (key) => ipcRenderer.invoke(CHANNELS.updateDismiss, key),
+    onOpen: (listener) => {
+      const handler = () => listener();
+      ipcRenderer.on(CHANNELS.updateOpen, handler);
+      return () => { ipcRenderer.removeListener(CHANNELS.updateOpen, handler); };
     },
   },
 };

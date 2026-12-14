@@ -1,6 +1,6 @@
 # Skiller UI style
 
-Calm, dark and high end, after Serra and T3 Code: a near-black canvas, panels a step above it, hairline borders, normal type weights and little copy. The app icon (`assets/brand/logo-chosen/skiller-bold-grave-nodrop.svg`, the knife with blood on the blade) gives the one accent: blood.
+Calm, dark and high end, after Serra and T3 Code: a near-black canvas, panels a step above it, hairline borders, normal type weights and little copy. The app icon (`assets/brand/logo-chosen/skiller-bold-grave-nodrop.svg`, the knife with blood on the blade) gives the accent: blood. A second, `spirit`, means only that an agent is at work.
 
 ## Rules
 
@@ -9,6 +9,7 @@ Calm, dark and high end, after Serra and T3 Code: a near-black canvas, panels a 
 - **Type.** System font. Titles `font-semibold`, labels and names `font-medium`, body normal. Labels are small sentence case in `grave`; no spaced capitals. Badges are small lowercase pills.
 - **Blood only where something needs you.** A failure, drift, a missing file, a destructive action, the Inbox count, and the logo. Never for decoration, selection or a healthy state. Red text uses `blood-hot` for contrast.
 - **Primary is bone.** The one action that matters on a screen is a bone button with dark text. Everyday buttons are `handle`; quiet ones `ghost`.
+- **Spirit only while an agent works.** Drafting, testing, a run, an agent's edit: `<Working>` (the orb and a glint on its words). Nothing static is spirit.
 - **Status colour.** `up` (green) marks a healthy connection. Selection is neutral: a raised fill and a thin bone edge.
 - **Few words.** One short line under a title. Rules, legends and plumbing sit in a tooltip or a disclosure until asked for. Don't narrate what isn't wrong.
 
@@ -18,7 +19,7 @@ One name per concept, everywhere it shows. `pnpm lint:repo` fails a renderer str
 
 | Say | Not | Means |
 | --- | --- | --- |
-| Check, Does it fire? | trigger test, eval (for this) | six prompts sent to your agent: does it load the skill when it should, and only then |
+| Check, Does your agent use it? | trigger test, eval, Does it fire? (for this) | six prompts sent to your agent: does it load the skill when it should, and only then |
 | Deep check | Eval, Eval Studio, Evals | the optional bug-fix eval on a sample repository, for coding skills |
 | Map | Workflow (for a skill's map), Workflows | a skill that runs others, drawn: its playbooks and the skills they call |
 | Used, Quiet | popular, unused | loaded in the last 30 days by your agents (session logs), or not |
@@ -47,6 +48,7 @@ Defined once in `app/renderer/styles.css` (`@theme`). `pnpm lint:repo` fails a `
 | `up` | `#3ecf8e` | a healthy team connection, added diff lines (tint) |
 | `blood` / `blood-hot` | `#e01e37` / `#f2596c` | the accent / red text on dark (4.5:1 on every surface) |
 | `blood-soft` | `#e01e3726` | a blood badge's tint |
+| `spirit` / `spirit-soft` | `#a58bff` / 16% of it | an agent at work: the orb, the glint, a running mark (one token: `styles.css`) |
 
 ## Components
 
@@ -60,4 +62,4 @@ Shared parts live in `app/renderer/ui/` (`Button`, `Badge`, `Input`, `Select`, `
 
 ## Motion
 
-Dialogs and toasts fade in (140–160 ms). Nothing else moves, except the first-launch tour (`screens/onboarding/`): each step rises in (320 ms) with its rows one after another, the skills count up, and the welcome's name flickers on and a short blood cut draws under it once. `prefers-reduced-motion` turns all of it off.
+Dialogs and toasts fade in (140–160 ms). Nothing else moves, except the first-launch tour (`screens/onboarding/`): each step rises in (320 ms) with its rows one after another, the skills count up, and the welcome's name flickers on and a short blood cut draws under it once. An agent at work breathes: the spirit orb drifts and its halo pulses (2.4 s), and a glint passes along its words. `prefers-reduced-motion` turns all of it off.

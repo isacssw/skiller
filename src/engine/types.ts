@@ -56,18 +56,26 @@ export type SkillerApi = {
   saveDraft(input: { name: string; content: string }): Promise<SkillDetail>;
   /** Applying a draft to the local copy. */
   planApplyDraft(name: string): Promise<Plan>;
-  /** Opens the skill's folder in your editor and remembers its files, to show what changed on return. */
-  openInEditor(name: string): Promise<{ opened: string }>;
+  /** The apps a skill's folder can open in, and the one the picker shows first (the last used while it is still here). */
+  editors(): Promise<EditorsView>;
+  /**
+   * Opens the skill's folder in `app` (an id from `editors()`; the picker's first one when left out), remembers it as
+   * the last used, and remembers the folder's files, to show what changed on return.
+   */
+  openInEditor(name: string, app?: string): Promise<{ opened: string; app: EditorApp }>;
   /** The files changed since `openInEditor`, and the workflows that use the skill. */
-  editorChanges(name: string): Promise<{ files: FileChange[]; workflows: string[] }>;
+  editorChanges(name: string): Promise<{ files: FileChange[]; workflows: string[]; revision: string }>;
   /** Links for your skills an agent can't load yet. `skills` and `dests` narrow it. */
   planSync(input: { skills?: string[]; dests?: Destination[] }): Promise<Plan>;
   /** Drift: `winner` (a copy's folder) stays; the other versions go to the Trash, replaced by links to it. */
   planResolveDrift(input: { name: string; winner: string }): Promise<Plan>;
   /** Clash: rename your copy, or keep both (recorded, so it stops asking). */
   planResolveClash(input: { name: string; action: 'keep' } | { name: string; action: 'rename'; copy: string; newName: string }): Promise<Plan>;
-  /** Delete: remove Skiller's installs, and optionally move a source Skiller owns to the Trash. */
-  planDelete(input: { name: string; installs: boolean; source: boolean }): Promise<Plan>;
+  /**
+   * Delete: remove the skill from every agent (or only `dests`), whoever installed it, and with `source` move every
+   * copy of it to the Trash. Undo puts it all back.
+   */
+  planDelete(input: { name: string; installs: boolean; source: boolean; dests?: Destination[] }): Promise<Plan>;
   /** Runs a plan from a `plan…` call, exactly as previewed. Returns the result per operation. */
   applyPlan(planId: string): Promise<ActionView>;
   /** Runs an action's failed operations again. */
@@ -236,7 +244,7 @@ export type ApiMethod = keyof SkillerApi;
 const METHODS: Record<ApiMethod, true> = {
   scan: true, workflows: true, workflow: true, createWorkflow: true, updateWorkflow: true, deleteWorkflow: true, restoreWorkflow: true, readSkillFile: true, overview: true, skills: true,
   library: true, skillDetail: true, settings: true, updateSettings: true, onboarding: true, setOnboarding: true, fetchRepo: true, planAdd: true, planCreate: true,
-  planSave: true, saveDraft: true, planApplyDraft: true, openInEditor: true, editorChanges: true, planSync: true,
+  planSave: true, saveDraft: true, planApplyDraft: true, editors: true, openInEditor: true, editorChanges: true, planSync: true,
   planResolveDrift: true, planResolveClash: true, planDelete: true, applyPlan: true, retryFailed: true, undo: true, history: true,
   proposeEdit: true, proposal: true, skillProposals: true, askProposal: true, discardProposal: true, planProposal: true,
   check: true, draftCheck: true, saveCheckPrompts: true, runCheck: true, compareAnswers: true, pickAnswer: true, cancelCheck: true, checks: true, usage: true,
@@ -426,6 +434,11 @@ export type FetchResult = { id: string; url: string; display: string; commit: st
 
 export type FileChange = { path: string; change: 'added' | 'modified' | 'removed' };
 
+/** An app a folder can open in. `path`: the `.app` on disk (null for the file manager and stubbed apps); `icon`: a data URL. */
+export type EditorApp = { id: string; name: string; kind: 'editor' | 'terminal' | 'files'; path: string | null; icon: string | null };
+/** The "Open in" picker: the apps on this machine, the file manager last, and the id of the one shown first. */
+export type EditorsView = { apps: EditorApp[]; chosen: string };
+
 /** One filesystem operation. Paths are absolute and always inside home. */
 export type Op =
   | { kind: 'copy-dir'; from: string; path: string }
@@ -472,6 +485,10 @@ export type Plan = {
   workflows: string[];
   /** The skill to select once it is applied. */
   select: string | null;
+  /** Folders the plan moves to the Trash that sit inside a git repository: the app warns before it runs. */
+  repos: { path: string; repo: string; dirty: boolean }[];
+  /** A removal that leaves the skill's folder: that folder. Its note comes first in `notes`, and is no news. */
+  kept?: string;
 };
 
 export type OpResult = { ok: boolean; skipped: boolean; error: string | null };

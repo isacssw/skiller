@@ -13,8 +13,8 @@ export const useCase = {
     'Open Skiller: the tour asks one question. Click Begin.',
     'Your skills: counted, and which ones your agents loaded in the last 30 days.',
     'Your agent: Claude Code is picked. Click Connect Claude Code.',
-    'Does it fire?: your most used skill is picked. Click Draft 6 prompts.',
-    'Six prompts: three should load the skill, three shouldn\'t. Run shows its limits. Click Run.',
+    'Test a skill (Does your agent use it?): your most used skill is picked. Click Draft 6 prompts.',
+    'Six requests: three it should use the skill for, three it should leave it alone. Run shows its limits. Click Run.',
     'The score. Click Open to see it on the skill.',
   ],
   expected: [
@@ -26,7 +26,7 @@ export const useCase = {
   checks: [
     'Nothing runs before Run; Run says its limits first (≤ 2 min each · ≤ $1).',
     'The skill folder is not changed by the check.',
-    'Each prompt shows what the agent did: fired, missed or quiet.',
+    'Each prompt shows what the agent did: used it, missed it or left it alone.',
   ],
 };
 
@@ -69,7 +69,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await primary.click();
 
   await step();
-  await assert.visible(at('check'), 'Does it fire?');
+  await assert.visible(at('check'), 'Test a skill');
+  await assert.visible(tour.getByText('Does your agent use it?', { exact: true }), 'Does your agent use it?');
   const picks = page.getByRole('radiogroup', { name: 'Skill to check' });
   assert.equal(await picks.getByRole('radio', { name: /bald-mode/ }).isChecked(), true, 'the most used skill, bald-mode, is picked');
   await shot('check-pick');
@@ -86,6 +87,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   const score = (await page.getByTestId('tour-score').innerText()).trim();
   assert.ok(/^\d\/6$/.test(score), `the first real result: ${score}`);
+  await assert.visible(page.getByTestId('tour-split').getByText(/^Used it \d of 3 times it should · left it alone \d of 3 times it shouldn't$/), 'the split, in a sentence');
   await shot('score');
   await primary.click();
   await assert.hidden(tour, 'the tour ends');
@@ -93,6 +95,6 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await assert.visible(detail.getByTestId('check-score').getByText(score), 'on bald-mode\'s Check tab, with the same score');
   const minutes = (Date.now() - started) / 60000;
   assert.ok(minutes < 10, `launch to first result in ${minutes.toFixed(1)} min`);
-  await say(`bald-mode fires ${score}, ${Math.max(1, Math.round(minutes))} min after launch. Open a prompt for its transcript.`, 3500);
+  await say(`Your agent uses bald-mode ${score}, ${Math.max(1, Math.round(minutes))} min after launch. Open a prompt for its transcript.`, 3500);
   await shot('skill-check');
 });

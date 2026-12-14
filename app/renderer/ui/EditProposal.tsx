@@ -8,7 +8,8 @@ import { FileDiffs } from './FileDiffs.tsx';
 import { diffCount, diffLines } from './diff.logic.ts';
 import { TextArea } from './TextArea.tsx';
 import { Eyebrow, Tile } from './Tile.tsx';
-import { approveBlock, canApprove, elapsed, isLong, latestStep, proposalBusy, proposalLine, proposalMilestones, skillPickerRows, workingSince, backToRun } from './edit-proposal.logic.ts';
+import { approveBlock, canApprove, elapsed, latestStep, proposalBusy, proposalLine, skillPickerRows, workingLine, workingSince, backToRun } from './edit-proposal.logic.ts';
+import { Working } from './Working.tsx';
 import { cx } from './cx.ts';
 import { SkillsTouch, StateMark } from './StateMark.tsx';
 import { runSkills } from './skill-roles.logic.ts';
@@ -127,6 +128,17 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
   const [tick, setTick] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [whole, setWhole] = useState(false);
+  // "Why, in full" shows only when the folded line really cuts the text off, measured at the drawer's width.
+  const [whyEl, setWhyEl] = useState<HTMLParagraphElement | null>(null);
+  const [clamped, setClamped] = useState(false);
+  useEffect(() => {
+    if (!whyEl || whole) return;
+    const measure = () => setClamped(whyEl.scrollHeight > whyEl.clientHeight + 1);
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(whyEl);
+    return () => seen.disconnect();
+  }, [whyEl, whole, view.why]);
   const [changed, setChanged] = useState(false);
   const api = bridge().api;
   const id = initial.id;
@@ -174,12 +186,10 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
   const reject = () => act(api.discardProposal(id), onGone);
   const a = view.agent;
   const step = working ? latestStep(a) : null;
-  const milestones = working ? proposalMilestones(view) : null;
   const tone = view.status === 'failed' || view.stale ? 'border-l-4 border-blood pl-2 text-bone' : 'text-fog';
   const undoId = view.status === 'applied' ? applied : undefined;
   // Once applied, the proposal folds away behind one toggle: what stays is that it was applied, and Undo.
   const folded = view.status === 'applied' && !changed;
-  const long = view.why ? isLong(view.why) : false;
   return (
     <Tile className="space-y-3 px-4 py-3 text-xs" role="region" aria-label="Agent's proposal" data-testid="edit-proposal" data-status={view.status}>
       <div className="flex items-start justify-between gap-2">
@@ -189,31 +199,26 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
           ) : null}
           <Eyebrow className="mb-0.5 flex items-center gap-2">
             <span>The agent's edit{view.runId && runNumber === undefined ? ' · from a run' : ''}</span>
-            {view.status === 'applied' ? <StateMark state="applied" /> : working ? <StateMark state="running">Agent working</StateMark> : view.status === 'ready' ? <StateMark state="proposed">Proposed · not applied</StateMark> : null}
+            {view.status === 'applied' ? <StateMark state="applied" /> : view.status === 'ready' ? <StateMark state="proposed">Proposed · not applied</StateMark> : null}
           </Eyebrow>
           {folded ? null : <p className="text-bone">{view.goal}</p>}
         </div>
         {view.status !== 'applied' ? <Button size="sm" tone="ghost" onClick={reject}>Discard</Button> : <Button size="sm" tone="ghost" onClick={onGone}>Close</Button>}
       </div>
-      {undoId ? null : <div className={tone} data-testid="proposal-line" role={view.status === 'failed' ? 'alert' : 'status'}>
-        {milestones ? (
-          <ol className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5" aria-label="Progress" data-testid="proposal-milestones">
-            <li className="font-medium text-bone tabular-nums" data-testid="proposal-clock">{elapsed(workingSince(view), now)}</li>
-            {milestones.map((m, i) => (
-              <li key={m.label} data-state={m.state} className={m.state === 'now' ? 'font-medium text-bone' : m.state === 'done' ? 'text-fog' : 'text-grave'}>
-                {i > 0 ? <span aria-hidden className="mr-2 text-grave">→</span> : null}{m.state === 'done' ? '✓ ' : ''}{m.label}{m.state === 'now' ? '…' : ''}
-              </li>
-            ))}
-          </ol>
+      {undoId ? null : <div className={tone} data-testid="proposal-line" role={view.status === 'failed' ? 'alert' : undefined}>
+        {working ? (
+          <span title={step ?? undefined} data-testid="proposal-working">
+            <Working className="text-xs"><span data-testid="proposal-clock">{workingLine(a.label, elapsed(workingSince(view), now))}</span></Working>
+          </span>
         ) : null}
         {proposalLine(view)}
-        {a.link ? <> <a href={a.link} target="_blank" rel="noreferrer" className="font-medium text-bone underline underline-offset-2" data-testid="thread-link">Its T3 Code thread ↗</a></> : null}
-        {step ? <div className="mt-1 truncate text-grave" title={step} data-testid="proposal-step">{step}</div> : null}
+        {a.link ? <> <a href={a.link} target="_blank" rel="noreferrer" className="font-medium text-bone underline underline-offset-2" data-testid="thread-link">Open in T3 Code ↗</a></> : null}
       </div>}
       {view.why && view.status !== 'failed' && !folded ? (
         <div>
-          <p className={cx('selectable whitespace-pre-wrap text-bone', long && !whole && 'line-clamp-4')} data-testid="proposal-why">{view.why}</p>
-          {long ? <button type="button" className="no-drag mt-1 font-medium text-fog hover:text-bone" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? 'Show less' : 'Show all'}</button> : null}
+          {/* The agent's reasoning folds to one line: the diff is the answer; the why is there when you want it. */}
+          <p ref={setWhyEl} className={cx('selectable whitespace-pre-wrap text-fog', !whole && 'line-clamp-1')} data-testid="proposal-why">{view.why}</p>
+          {whole || clamped ? <button type="button" className="no-drag mt-1 inline-flex min-h-6 items-center font-medium text-fog hover:text-bone" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? 'Less' : 'Why, in full'}</button> : null}
         </div>
       ) : null}
       {view.status === 'applied' && changed && kept.length > 0 ? <FileDiffs diffs={kept} label="What the agent changed" fold /> : null}

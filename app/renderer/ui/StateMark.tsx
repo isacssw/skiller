@@ -13,7 +13,7 @@ const LOOK: Record<MarkState, string> = {
   draft: 'border border-dashed border-fog/60 text-fog',
   proposed: 'border border-dashed border-fog/60 text-fog',
   approved: 'border border-line-strong text-bone',
-  running: 'border border-line-strong text-bone',
+  running: 'border border-spirit/40 bg-spirit-soft text-bone',
   applied: 'bg-bone text-void',
   tool: 'border border-line text-grave',
 };

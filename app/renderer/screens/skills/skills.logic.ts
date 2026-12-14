@@ -1,7 +1,7 @@
 // The Skills screen's words and checks. Pure: live frontmatter checks for the editor, install states in words, the
 // scope filter, and which target failed in the latest action.
 import type { Agent, ScanResult, Skill } from '../../../../src/core/types.ts';
-import type { ActionView, AgentCoverage, InstallRow, SuiteEvidence } from '../../../../src/engine/types.ts';
+import type { ActionView, AgentCoverage, InstallRow, Plan, SuiteEvidence } from '../../../../src/engine/types.ts';
 
 export type Scope = 'all' | 'private' | 'team';
 
@@ -72,9 +72,6 @@ export function skillChecks(text: string, name: string): Check[] {
   ];
 }
 
-/** The SKILL.md body below the frontmatter, for the preview. */
-export const body = (text: string): string => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
-
 /** An install's state in words. */
 export function stateWord(row: InstallRow): string {
   switch (row.state) {
@@ -87,8 +84,29 @@ export function stateWord(row: InstallRow): string {
   }
 }
 
-/** A present install Skiller didn't make: read-only. */
-export const isForeign = (row: InstallRow): boolean => !row.managed && row.state !== 'missing' && row.state !== 'via';
+/**
+ * What an agent's row offers: Install where it's missing, Remove where a link or a copy of its own loads it. Not for
+ * the folder that is the skill itself (Delete takes that), an agent that reads another folder (remove it there), or
+ * a copy claude.ai syncs, or a drifted copy (it holds edits: Resolve first).
+ */
+export function installAction(row: InstallRow, shipsOwn: boolean): 'install' | 'remove' | null {
+  if (row.state === 'missing') return row.dest !== 'shared' && !shipsOwn ? 'install' : null;
+  if (row.note === 'synced from claude.ai') return null;
+  return row.state === 'linked' || row.state === 'copied' ? 'remove' : null;
+}
+
+/** A one-agent Remove runs at once, unless it does more than that row says (other agents, callers, the list): then it asks. */
+export function removeAsks(plan: Pick<Plan, 'ops' | 'notes' | 'workflows' | 'repos' | 'kept'>): boolean {
+  return plan.ops.filter((o) => o.kind !== 'skip').length > 1 || plan.workflows.length > 0 || plan.repos.length > 0 || plan.notes.length > (plan.kept ? 1 : 0);
+}
+
+/** Why a row has no Remove, in a few words. */
+export function installHint(row: InstallRow): string | null {
+  if (row.state === 'source') return 'The skill itself lives here. Delete removes it.';
+  if (row.state === 'via') return `It reads ${row.note?.replace(/^loads it from /, '') ?? 'another folder'}. Remove it there to stop it here.`;
+  if (row.note === 'synced from claude.ai') return 'Remove it on claude.ai.';
+  return null;
+}
 
 /** The targets that failed in the latest action on this skill, if it wasn't undone: target → error. */
 export function failedTargets(history: ActionView[]): Record<string, string> {
@@ -148,3 +166,28 @@ export function mapTabLine(name: string, installed: number, missing: number): st
   const n = installed + missing;
   return `${name} calls ${n === 1 ? '1 skill' : `${n} skills`}${missing ? ` · ${missing} missing` : ''}.`;
 }
+
+/**
+ * How a skill's detail opens beside Skills. `split` (the pick): a drawer beside the list, which drops its low-value
+ * columns rather than squeeze the names. `overlay`: the drawer slides over the list, which keeps its width. `page`:
+ * the skill takes the whole pane, with Back. One constant: change it here to try another.
+ */
+export type DrawerLayout = 'split' | 'overlay' | 'page';
+export const DRAWER_LAYOUT: DrawerLayout = 'split';
+
+/** Classes for the drawer (`aside`) and the list behind it, per layout; `wide` while the agent's edit is open. */
+export function drawerLayout(layout: DrawerLayout, wide: boolean): { aside: string; list: string } {
+  switch (layout) {
+    case 'split': return {
+      aside: `flex shrink-0 flex-col overflow-auto border-l border-line ${wide ? 'w-[min(720px,58%)]' : 'w-[clamp(400px,36%,520px)]'} max-[1100px]:w-auto max-[1100px]:flex-1 max-[1100px]:border-l-0`,
+      list: 'max-[1100px]:hidden',
+    };
+    case 'overlay': return {
+      aside: `absolute inset-y-0 right-0 z-30 flex flex-col overflow-auto border-l border-line-strong shadow-2xl shadow-black ${wide ? 'w-[min(760px,75%)]' : 'w-[min(520px,90%)]'} max-[1100px]:w-full`,
+      list: '',
+    };
+    case 'page': return { aside: 'flex min-w-0 flex-1 flex-col overflow-auto', list: 'hidden' };
+  }
+}
+
+export const isDrawerLayout = (v: unknown): v is DrawerLayout => v === 'split' || v === 'overlay' || v === 'page';

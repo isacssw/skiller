@@ -150,6 +150,7 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     planSave: life.planSave,
     saveDraft: async (input) => { await life.saveDraft(input); return life.skillDetail(input.name); },
     planApplyDraft: life.planApplyDraft,
+    editors: life.editors,
     openInEditor: life.openInEditor,
     editorChanges: life.editorChanges,
     planSync: life.planSync,

@@ -104,14 +104,18 @@ const APP = {
   },
 
   // The app scans SKILLER_HOME. Point it at the scratch home, or at the real one for a real-data drive.
-  // SKILLER_OPEN_STUB: Open in editor records the folder in the run folder instead of opening an app.
+  // SKILLER_OPEN_STUB: Open in records `<app id>\t<folder>` in the run folder instead of opening an app.
+  // SKILLER_EDITORS: on a fake home, the apps Open in lists (VERIFY_EDITORS overrides), not the ones on this Mac.
   env: (run) => ({
     SKILLER_HOME: USE_REAL_HOME ? REAL_HOME : GIVEN_HOME ?? path.join(run.dir, 'home'),
     SKILLER_OPEN_STUB: path.join(run.dir, 'opened.log'),
+    SKILLER_EDITORS: process.env.VERIFY_EDITORS ?? 'cursor,vscode,zed,terminal,ghostty',
     // SKILLER_T3 (tour drives): T3 Code is the stand-in at this path when a journey puts one there, else not on the
     // Mac, so a real T3 Code never decides what the tour shows.
     ...(process.env.VERIFY_TOUR === '1' ? { SKILLER_T3: path.join(run.dir, 't3-stand-in/t3') } : {}),
     ...(GIVEN_HOME ? { HOME: REAL_HOME } : {}),
+    // VERIFY_UPDATES_FEED: a releases list on 127.0.0.1 (journeys/updates.mjs), so the updater finds a newer release.
+    ...(process.env.VERIFY_UPDATES_FEED ? { SKILLER_UPDATES_FEED: process.env.VERIFY_UPDATES_FEED } : {}),
   }),
 
   scratch: ['user-data', 'home'],

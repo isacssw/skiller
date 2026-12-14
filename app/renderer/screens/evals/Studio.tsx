@@ -3,12 +3,12 @@ import type { EvalSuite, EvalTask, RubricCriterion, SuiteContent } from '../../.
 import type { ApprovalSummary, StudioView, TestPlanView, TestView } from '../../../../src/engine/types.ts';
 import type { WaitingQuestion } from '../../../../src/engine/agent/backend.ts';
 import { bridge } from '../../bridge.ts';
-import { Badge, Button, Dialog, Eyebrow, InfoTip, Input, Markdown, PageHeader, Segmented, SkillsTouch, StateMark, TextArea, Tile, cx, latestStep } from '../../ui/index.ts';
+import { Badge, Button, Dialog, Eyebrow, InfoTip, Input, Markdown, PageHeader, Segmented, SkillsTouch, StateMark, TextArea, Tile, Working, cx, latestStep } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import {
   CHECK_LABEL, TEST_DRAFT_HELP, agentName, approvalCheckLines, qaProofLine, applyEdit, clock, contentOf, conversationText, draftMilestones, duration, fixtureLine, limitsLine, money, passPolicyLine, rubricCount, testRepoLines,
   noticeLabel, toolsWords, withoutRepeats, runCounts, runRowStatus, runStatusWord, studioBusy, studioLine, summaryState, taskMeta, trialsTotal, turnStartedAt, versionDiff, type SuiteEdit,
-  namesLine, noReferenceLine, refGroups, foldToolRuns,
+  namesLine, noReferenceLine, refGroups, foldToolRuns, deepCheckPurpose, runCostLine,
 } from './evals.logic.ts';
 import { usePoll } from './usePoll.ts';
 
@@ -27,17 +27,18 @@ function useNow(ticking: boolean): number {
 }
 
 /** How long the agent's current turn has run, and what it is doing now: "3:05 · Read SKILL.md". `clockOnly`: just the time. */
-function Working({ agent, clockOnly }: { agent: StudioView['agent']; clockOnly?: boolean }) {
+function AgentWorking({ agent, clockOnly }: { agent: StudioView['agent']; clockOnly?: boolean }) {
   const working = agent.status === 'running';
   const now = useNow(working);
   const started = turnStartedAt(agent);
   const step = clockOnly ? null : latestStep(agent);
-  return (
+  const line = (
     <span data-testid="agent-working">
       {started !== null ? <span className="tabular-nums">{clock(now - started)}</span> : 'Starting…'}
       {started !== null && !clockOnly ? <> · {step ?? 'working'}</> : null}
     </span>
   );
+  return working ? <Working className="inline-flex">{line}</Working> : line;
 }
 
 /**
@@ -65,6 +66,11 @@ export function Studio({ open, onBack, onRun, onViewing }: {
   const agentOpen = agentPref ?? (view ? view.agent.status !== 'ended' : true);
   const [error, setError] = useState<string>();
   const [dialog, setDialog] = useState<'test' | 'approve' | 'discard'>();
+  // Opened by an Approve… (the Inbox, the list): its summary opens once the draft is read.
+  const approveOnOpen = useRef(open.kind === 'suite' && open.approve === true);
+  useEffect(() => {
+    if (approveOnOpen.current && view?.suite) { approveOnOpen.current = false; if (view.suite.status === 'draft') setDialog('approve'); }
+  }, [view?.suite]);
   const act = (p: Promise<StudioView | null>, after?: (v: StudioView | null) => void) => {
     setError(undefined);
     p.then((v) => { if (v) set(v); after?.(v); }, (e: unknown) => setError(errorText(e)));
@@ -73,8 +79,7 @@ export function Studio({ open, onBack, onRun, onViewing }: {
   if (!view) {
     return (
       <div className="h-full p-10">
-        <Button tone="ghost" size="sm" onClick={onBack}>← All deep checks</Button>
-        <p className="mt-6 font-semibold text-fog" role={loadError ? 'alert' : undefined}>{loadError ?? 'Opening the deep check…'}</p>
+        <p className="font-semibold text-fog" role={loadError ? 'alert' : undefined}>{loadError ?? 'Opening the deep check…'}</p>
       </div>
     );
   }
@@ -103,15 +108,16 @@ export function Studio({ open, onBack, onRun, onViewing }: {
         <div className="sticky top-0 z-10 border-b border-line bg-void" data-testid="studio-header">
         <PageHeader
           title={`Deep check · ${view.target.title}`}
-          back={{ label: 'All deep checks', onClick: onBack }}
           wrap
           summary={
             <>
+              <p className="mt-1 max-w-xl text-[13px] text-fog" data-testid="studio-purpose">{deepCheckPurpose(view.target.title)}</p>
               <p className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-grave" data-testid="studio-summary" data-digest={suite?.digest.slice(0, 12)} title={suite ? `${suite.status === 'approved' ? `Approved by ${suite.approval?.by ?? 'you'}. ` : ''}Editing an approved version makes a new draft.` : undefined}>
                 {suite ? <StateMark state={suite.status === 'approved' ? 'approved' : 'draft'} /> : view.agent.status === 'running' || view.agent.status === 'waiting' ? <StateMark state="running">Drafting</StateMark> : null}
                 <span>{studioLine(view)}</span>
                 {suite ? <SkillsTouch writes={false} className="ml-1" /> : null}
               </p>
+              {suite ? <p className="mt-0.5 text-[13px] text-grave" data-testid="trials-estimate">{runCostLine(suite.tasks.length, suite.trialsPerTask, view.perTrial)}</p> : null}
             </>
           }
         >
@@ -121,12 +127,13 @@ export function Studio({ open, onBack, onRun, onViewing }: {
             {suite?.status === 'draft' ? (
               <span className="inline-flex items-center gap-1.5">
                 <InfoTip label="What Test draft does"><span data-testid="test-draft-help">{TEST_DRAFT_HELP}</span></InfoTip>
-                <Button tone="handle" title={TEST_DRAFT_HELP} onClick={() => setDialog('test')} disabled={view.test?.status === 'running'}>Test draft</Button>
+                <Button tone="ghost" title={TEST_DRAFT_HELP} onClick={() => setDialog('test')} disabled={view.test?.status === 'running'}>Test draft</Button>
               </span>
             ) : null}
+            {/* One primary for the state: Approve while a draft, Run all once approved. */}
             {suite?.status === 'draft' ? <Button tone="primary" onClick={() => setDialog('approve')}>Approve v{suite.version}…</Button> : null}
-            {suite?.status === 'approved' ? <Button tone="handle" onClick={() => startRun('all')}>Run all {trials} trials</Button> : null}
-            {suite?.status === 'approved' ? <Button tone="primary" onClick={() => startRun('one')}>Run one trial</Button> : null}
+            {suite?.status === 'approved' ? <Button tone="handle" onClick={() => startRun('one')}>Run one trial</Button> : null}
+            {suite?.status === 'approved' ? <Button tone="primary" onClick={() => startRun('all')}>Run all {trials} trials</Button> : null}
           </div>
         </PageHeader>
         </div>
@@ -139,28 +146,24 @@ export function Studio({ open, onBack, onRun, onViewing }: {
               <p className="text-fog">Ask it to fix that, on the left{view.agent.link ? <>, or read its answer in <ThreadLink href={view.agent.link} /></> : null}.</p>
             </Tile>
           ) : null}
-          {suite ? (
-            <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
-              <TrialsBar key={`k-${suite.digest}`} suite={suite} perTrial={view.perTrial} onEdit={(k) => edit({ ...contentOf(suite), trialsPerTask: k })} />
-              <Glance />
-            </div>
-          ) : null}
           {!suite && !view.draftError ? <DraftProgress view={view} /> : null}
           {view.previous && suite ? <VersionDiff view={view} /> : null}
           {view.test ? <TestResult test={view.test} /> : null}
-          {suite ? <SuiteBody suite={suite} refs={view.refs} onEdit={edit} /> : null}
+          {suite ? <SuiteBody suite={suite} refs={view.refs} perTrial={view.perTrial} onEdit={edit} /> : null}
           {view.runs.length ? (
-            <Tile className="px-5 py-4" role="region" aria-label="Runs of this suite">
-              <Eyebrow>Runs</Eyebrow>
-              <ul className="space-y-1 text-sm">
+            <details className="group/runs" role="region" aria-label="Past runs">
+              <summary className="no-drag flex min-h-8 w-fit cursor-pointer list-none items-center text-sm text-fog hover:text-bone [&::-webkit-details-marker]:hidden">
+                <span aria-hidden className="inline-block w-3 group-open/runs:rotate-90">▸</span>Past runs · {view.runs.length}
+              </summary>
+              <ul className="mt-1 space-y-0.5 text-sm">
                 {view.runs.map((r) => (
                   <li key={r.id}>
-                    <button type="button" className="font-medium text-bone hover:underline" onClick={() => onRun(r.id)}>Run #{r.number}</button>
+                    <button type="button" className="no-drag -ml-1.5 min-h-7 rounded-md px-1.5 font-medium text-bone hover:underline" onClick={() => onRun(r.id)}>Run #{r.number}</button>
                     <span className="text-fog" title={`${runStatusWord(r.status, r.partial)} · ${runCounts(r.counts)}`}> · v{r.version} · <span aria-hidden className={MARK_TONE[runRowStatus(r).tone]}>{runRowStatus(r).glyph}</span> {runRowStatus(r).text} · {money(r.spendUsd)}</span>
                   </li>
                 ))}
               </ul>
-            </Tile>
+            </details>
           ) : null}
         </div>
       </section>
@@ -203,7 +206,7 @@ function DraftProgress({ view }: { view: StudioView }) {
               <li key={m.label} data-state={m.state} className={cx(m.state === 'done' ? 'text-fog' : m.state === 'now' ? 'font-medium text-bone' : 'text-grave')}>
                 <span aria-hidden className="inline-block w-5">{m.state === 'done' ? '✓' : m.state === 'now' ? '▸' : '○'}</span>{m.label}
                 {m.log && a.link ? <span className="font-normal text-fog"> · <a href={a.link} target="_blank" rel="noreferrer" className="text-bone underline underline-offset-2" data-testid="live-log">live log ↗</a></span> : null}
-                {m.state === 'now' ? <span className="font-normal text-fog"> · <Working agent={a} clockOnly={m.label.startsWith('Writing')} /></span> : null}
+                {m.state === 'now' ? <span className="font-normal text-fog"> · <AgentWorking agent={a} clockOnly={m.label.startsWith('Writing')} /></span> : null}
               </li>
             ))}
           </ol>
@@ -247,10 +250,10 @@ function AgentPane({ view, onHide, onAnswer, onAsk, onEnd }: {
         {a.live ? (
           <li className="rounded-xl border border-line px-3 py-2 text-sm text-fog">
             {a.live.reply ? <Markdown text={conversationText({ role: 'assistant', text: a.live.reply }).text} /> : null}
-            {a.status === 'waiting' ? null : <p className="text-xs text-grave"><Working agent={a} /></p>}
+            {a.status === 'waiting' ? null : <p className="text-xs text-grave"><AgentWorking agent={a} /></p>}
           </li>
         ) : null}
- {!a.live && a.status === 'running' ? <li className="rounded-xl border border-line px-3 py-2 text-xs text-grave"><Working agent={a} /></li> : null}
+ {!a.live && a.status === 'running' ? <li className="rounded-xl border border-line px-3 py-2 text-xs text-grave"><AgentWorking agent={a} /></li> : null}
         {a.error ? <li role="alert" className="text-sm font-medium text-blood-hot">{a.error}</li> : null}
       </ol>
       {a.waiting.map((w) => <QuestionCard key={w.requestId} waiting={w} onAnswer={onAnswer} />)}
@@ -322,7 +325,7 @@ function QuestionCard({ waiting, onAnswer }: { waiting: WaitingQuestion; onAnswe
 
 // --- The suite
 
-function SuiteBody({ suite, refs, onEdit }: { suite: EvalSuite; refs: StudioView['refs']; onEdit: (content: SuiteContent) => void }) {
+function SuiteBody({ suite, refs, perTrial, onEdit }: { suite: EvalSuite; refs: StudioView['refs']; perTrial: StudioView['perTrial']; onEdit: (content: SuiteContent) => void }) {
   const content = contentOf(suite);
   const apply = (edits: SuiteEdit[]) => { if (edits.length) onEdit(edits.reduce(applyEdit, content)); };
   return (
@@ -342,11 +345,12 @@ function SuiteBody({ suite, refs, onEdit }: { suite: EvalSuite; refs: StudioView
         </div>
         {suite.tasks.map((t) => <TaskCard key={t.id} task={t} ref_={refs[t.id] ?? 'untested'} onEdit={apply} onlyOne={suite.tasks.length === 1} />)}
       </div>
-      <details id={RUBRIC_AND_LIMITS} className="group/rl" role="region" aria-label="Rubric and limits">
-        <summary className="no-drag w-fit cursor-pointer list-none text-sm text-fog hover:text-bone [&::-webkit-details-marker]:hidden">
-          <span aria-hidden className="inline-block w-3 transition-transform group-open/rl:rotate-90">▸</span>Rubric and limits <span className="text-grave">· passes at {Math.round(suite.passPolicy.completionAtLeast * 100)}% · {limitsLine({ ...suite.limits, tools: [] })}</span>
+      <details className="group/rl" role="region" aria-label="Trials, rubric and limits">
+        <summary className="no-drag flex min-h-8 w-fit cursor-pointer list-none items-center text-sm text-fog hover:text-bone [&::-webkit-details-marker]:hidden">
+          <span aria-hidden className="inline-block w-3 transition-transform group-open/rl:rotate-90">▸</span>Trials, rubric and limits <span className="ml-1 text-grave">· {suite.trialsPerTask} trial{suite.trialsPerTask === 1 ? '' : 's'} a task · passes at {Math.round(suite.passPolicy.completionAtLeast * 100)}% · {limitsLine({ ...suite.limits, tools: [] })}</span>
         </summary>
         <div className="mt-3 space-y-5">
+          <TrialsBar key={`k-${suite.digest}`} suite={suite} perTrial={perTrial} onEdit={(k) => onEdit({ ...content, trialsPerTask: k })} />
           <Rubric key={`r-${suite.digest}`} rubric={suite.rubric} onWeight={(id, value) => apply([{ kind: 'weight', id, value }])} />
           <RunSettings key={`s-${suite.digest}`} suite={suite} onEdit={apply} />
         </div>
@@ -354,8 +358,6 @@ function SuiteBody({ suite, refs, onEdit }: { suite: EvalSuite; refs: StudioView
     </>
   );
 }
-
-const RUBRIC_AND_LIMITS = 'rubric-and-limits';
 
 /** The test repository trials run on, named in a few words; what it is and why trials run there, not on your code, one ⓘ away. */
 function TestRepo({ tasks }: { tasks: EvalTask[] }) {
@@ -506,29 +508,12 @@ function TrialsBar({ suite, perTrial, onEdit }: { suite: EvalSuite; perTrial: St
       </label>
       {valid && n !== suite.trialsPerTask ? <Button type="submit" size="sm">Save</Button> : null}
       <span className="inline-flex items-center gap-1.5 text-fog">
-        <span data-testid="trials-estimate">{trialsTotal(suite.tasks.length, valid ? n : suite.trialsPerTask, perTrial)}</span>
+        <span data-testid="trials-total">{trialsTotal(suite.tasks.length, valid ? n : suite.trialsPerTask, perTrial)}</span>
         <InfoTip label="What a run takes">
           <span className="block" data-testid="trials-help">1 per task for a quick baseline; 3 to measure flakiness.</span>
         </InfoTip>
       </span>
     </form>
-  );
-}
-
-/** A link down to the rubric and limits, where they're edited. */
-function Glance() {
-  return (
-    <p className="flex flex-wrap items-baseline gap-x-3 text-sm text-fog" role="region" aria-label="At a glance" data-testid="studio-glance">
-      <button type="button" className="no-drag text-xs font-medium text-bone underline underline-offset-2 hover:text-fog"
-        onClick={() => {
-          // Lands just under the header, which stays at the top while the suite scrolls.
-          const to = document.getElementById(RUBRIC_AND_LIMITS);
-          if (!to) return;
-          if (to instanceof HTMLDetailsElement) to.open = true;
-          to.style.scrollMarginTop = `${(document.querySelector('[data-testid="studio-header"]')?.getBoundingClientRect().height ?? 0) + 16}px`;
-          to.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }}>Rubric and limits ↓</button>
-    </p>
   );
 }
 
@@ -566,15 +551,20 @@ function VersionDiff({ view }: { view: StudioView }) {
 
 function TestResult({ test }: { test: TestView }) {
   return (
-    <Tile className="space-y-2 px-5 py-4" role="region" aria-label="Test draft">
-      <Eyebrow>Test draft of v{test.version} · not scored{test.current ? '' : ' · of an earlier draft: run it again'}</Eyebrow>
-      {/* Done needs no line of its own: the results below say it. */}
-      <p className={cx('text-sm font-medium text-bone', test.status === 'done' && 'sr-only')} data-testid="test-status">{test.status === 'running' ? 'Testing…' : test.status === 'errored' ? `Errored: ${test.error ?? 'unknown'}` : 'Done.'}</p>
-      <TestRefs refs={test.refs} />
-      {test.trial ? (
-        <p className="text-sm text-fog" data-testid="test-trial">One trial of {test.trial.task}: <span className="font-medium text-bone">{test.trial.outcome}</span> in {duration(test.trial.seconds)}, cost {money(test.trial.costUsd)}{test.trial.reason ? ` · ${test.trial.reason}` : ''}</p>
-      ) : null}
-    </Tile>
+    // Folded once done: the cost it measured is in the header; what it found is one click away.
+    <details className="group/test rounded-xl border border-line bg-panel px-5 py-2" role="region" aria-label="Test draft" open={test.status !== 'done' || !test.current}>
+      <summary className="no-drag flex min-h-8 cursor-pointer list-none flex-wrap items-center gap-x-2 text-sm [&::-webkit-details-marker]:hidden">
+        <span aria-hidden className="inline-block w-3 text-grave group-open/test:rotate-90">▸</span>
+        <span className="text-fog">Test draft of v{test.version} · not scored{test.current ? '' : ' · of an earlier draft: run it again'} ·</span>
+        <span className={cx('font-medium', test.status === 'errored' ? 'text-blood-hot' : 'text-bone')} data-testid="test-status">{test.status === 'running' ? 'Testing…' : test.status === 'errored' ? `Errored: ${test.error ?? 'unknown'}` : 'Done.'}</span>
+      </summary>
+      <div className="space-y-2 pt-1 pb-2">
+        <TestRefs refs={test.refs} />
+        {test.trial ? (
+          <p className="text-sm text-fog" data-testid="test-trial">One trial of {test.trial.task}: <span className="font-medium text-bone">{test.trial.outcome}</span> in {duration(test.trial.seconds)}, cost {money(test.trial.costUsd)}{test.trial.reason ? ` · ${test.trial.reason}` : ''}</p>
+        ) : null}
+      </div>
+    </details>
   );
 }
 

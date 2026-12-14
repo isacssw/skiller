@@ -4,7 +4,7 @@ import type { Agent, ScanResult } from '../../../../src/core/types.ts';
 import type { AgentCoverage, AgentSettingsView, OnboardingStep, UsageView } from '../../../../src/engine/types.ts';
 import { MAC, type PlatformWords } from '../../ui/platform.logic.ts';
 
-export const STEP_LABEL: Record<OnboardingStep, string> = { welcome: 'Welcome', skills: 'Your skills', agents: 'Your agent', check: 'Does it fire?' };
+export const STEP_LABEL: Record<OnboardingStep, string> = { welcome: 'Welcome', skills: 'Your skills', agents: 'Your agent', check: 'Test a skill' };
 
 /** The steps in order: the engine's ONBOARDING_STEPS (the renderer imports only types from src; a test keeps them equal). */
 export const STEPS: readonly OnboardingStep[] = ['welcome', 'skills', 'agents', 'check'];
