@@ -87,14 +87,14 @@ export default async ({ page, assert, shot, run, log }) => {
 
   // With my other skills: a switch, off by default; on, the next run installs your others beside it.
   const more = check.getByRole('group', { name: 'Prompt options' });
-  await check.locator('summary').filter({ hasText: 'Prompt options' }).click();
+  await check.locator('summary').filter({ hasText: 'Prompts' }).click();
   const others = more.getByTestId('check-others').getByRole('switch', { name: 'With my other skills', exact: true });
-  await assert.visible(others, 'beside Re-check, one ⋯ offers: With my other skills');
+  await assert.visible(others, 'beside Re-check, one Prompts menu offers: With my other skills');
   assert.equal(await others.isChecked(), false, 'off by default');
   await others.check();
   await shot('check-others');
   await page.keyboard.press('Escape');
-  await assert.visible(check.getByTestId('check-others-on'), 'closed, the ⋯ leaves a quiet word that your others are on');
+  await assert.visible(check.getByTestId('check-others-on'), 'closed, the menu leaves a quiet word that your others are on');
   await check.getByTestId('check-rerun').click();
   await page.waitForFunction(() => /with your \d+ skills/.test(document.querySelector('[data-testid="check-result"]')?.getAttribute('title') ?? ''), null, { timeout: 60000 });
   const meta = await runMeta();
@@ -124,8 +124,8 @@ export default async ({ page, assert, shot, run, log }) => {
   await shot('check-compare');
 
   // More prompts: six new ones the edit never saw, beside the old six; Re-check runs all twelve.
-  await check.locator('summary').filter({ hasText: 'Prompt options' }).click();
-  assert.equal(await check.getByTestId('check-fresh').innerText(), 'More prompts', 'one name: More prompts, in the ⋯');
+  await check.locator('summary').filter({ hasText: 'Prompts' }).click();
+  assert.equal(await check.getByTestId('check-fresh').innerText(), 'More prompts', 'one name: More prompts, in the Prompts menu');
   await check.getByTestId('check-fresh').click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="check"] li[data-prompt]').length === 12, null, { timeout: 60000 });
   await assert.visible(check.getByTestId('check-prompts-changed'), 'the score is on the old six: it says so');

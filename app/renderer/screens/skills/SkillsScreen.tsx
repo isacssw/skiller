@@ -191,7 +191,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
 
   return (
     <div className="relative flex h-full">
-      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', LIST_WIDTH, open && (drawerName ? drawerLayout(layout).list : behindDrawer))} aria-label="Skills">
+      <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', LIST_WIDTH, open ? (drawerName ? drawerLayout(layout).list : behindDrawer) : 'mx-auto')} aria-label="Skills">
         <PageHeader
           title="Skills"
           summary={
@@ -357,8 +357,11 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
 
 const NO_SOURCE = 'They work; with no source, they can\'t update.';
 
-/** The list keeps to a readable width, so a name sits near its numbers; the drawer takes the rest. */
-const LIST_WIDTH = 'max-w-[60rem]';
+/**
+ * The list fills the page up to a readable width, so a name stays near its numbers on a wide screen, where it is
+ * centred while no drawer is open; with one open, the drawer takes the rest.
+ */
+const LIST_WIDTH = 'max-w-[80rem]';
 
 /** Skills while the first scan runs: the header, the strip and a few rows in skeleton, the size of what replaces them. */
 export function SkillsLoading() {

@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* A short window (the app goes down to 600 px high): parts that can wait fold, so the one in use gets the height. */
+@custom-variant short (@media (max-height: 760px));
+
 /*
  * Colours. See docs/design/style.md. Calm and neutral: a near-black canvas, hairline borders as alpha on white so they
  * sit right on any surface, quiet grey text in three steps, and blood (from the knife in the icon) as the one accent.

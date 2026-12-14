@@ -29,18 +29,6 @@ function Rows({ children, label }: { children: ReactNode; label?: string }) {
   return <div className="@container rounded-xl border border-line bg-panel" aria-label={label}>{children}</div>;
 }
 
-/** A path in quiet mono, whole: it wraps at any character rather than being cut, whole in its title too, with Copy beside it. */
-function PathLine({ path, shown = path, testid }: { path: string; shown?: string; testid?: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () => { void navigator.clipboard.writeText(path).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); }, () => {}); };
-  return (
-    <div className="flex min-w-0 items-start gap-2">
-      <p className="selectable min-w-0 flex-1 py-1.5 font-mono text-xs leading-5 [overflow-wrap:anywhere] text-fog" data-testid={testid} title={path}>{shown}</p>
-      <Button size="sm" tone="ghost" className="shrink-0" onClick={copy} aria-label={`Copy ${path}`}>{copied ? 'Copied' : 'Copy'}</Button>
-    </div>
-  );
-}
-
 /** Takes the tour again from Skills; a state that can't be saved is said, not swallowed. */
 function TourRow() {
   const [error, setError] = useState<string>();
@@ -57,7 +45,7 @@ function TourRow() {
   );
 }
 
-/** Settings, one topic at a time: General (home, new skills, updates), the built-in agent, the agent folders, the team. */
+/** Settings, one topic at a time: General (new skills, the tour, updates), the built-in agent, the agent folders, the team. */
 export function SettingsScreen({ scan, team, onTeam, onConnect, initialTab = 'general' }: { scan: ScanResult; team: TeamView | undefined; onTeam: () => void; onConnect: () => void; initialTab?: SettingsTab }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const home = (path: string) => (path.startsWith(scan.home) ? `~${path.slice(scan.home.length)}` : path);
@@ -71,7 +59,6 @@ export function SettingsScreen({ scan, team, onTeam, onConnect, initialTab = 'ge
             <Rows>
               <NewSkillFolder />
               <TourRow />
-              <Row label="Home"><PathLine path={scan.home} testid="settings-summary" /></Row>
               <Row label="About"><UpdateRow /></Row>
             </Rows>
           ) : null}

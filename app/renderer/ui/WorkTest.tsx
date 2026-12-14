@@ -55,6 +55,8 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocu
   // The tasks read as text; Edit turns them into fields until Save or Cancel.
   const [editing, setEditing] = useState(false);
   const [chat, setChat] = useState(false);
+  // In a short window the tasks fold while you chat, so the chat gets the height; this opens them again.
+  const [peek, setPeek] = useState(false);
   const top = useRef<HTMLElement>(null);
   const target = suiteId ? { skill: name, suiteId } : { skill: name };
 
@@ -176,8 +178,18 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocu
         </div>
       ) : null}
 
+      {tasks.length > 0 && shown && compact ? (
+        // Short window, chatting: the tasks as one row; a ring on it when the agent changes one.
+        <button type="button" className="no-drag relative hidden min-h-9 w-full items-center gap-2 rounded-xl border border-line px-3 text-left text-[13px] text-fog hover:border-line-strong hover:text-bone short:flex"
+          aria-expanded={peek} onClick={() => setPeek(!peek)} data-testid="work-tasks-fold">
+          <Flash on={flash.size > 0} />
+          <ChatIcon name="chevron" size={12} className={cx('shrink-0 text-grave transition-transform duration-150', peek && 'rotate-90')} />
+          {tasks.length} tasks
+        </button>
+      ) : null}
+
       {tasks.length > 0 && shown ? (
-        <ol className={compact ? 'divide-y divide-line rounded-xl border border-line' : 'space-y-3'} aria-label="Tasks">
+        <ol className={compact ? cx('divide-y divide-line rounded-xl border border-line', !peek && 'short:hidden') : 'space-y-3'} aria-label="Tasks">
           {tasks.map((t, i) => compact ? (
             // While chatting: each request whole, its "done when" on hover, so the chat has room under them.
             <li key={t.id} className="relative flex items-start gap-2.5 px-3 py-2 text-[13px] leading-5" data-task={t.id} title={`→ ${t.doneWhen}`}>
@@ -378,9 +390,9 @@ function Chat({ suiteId, link, busy, messages, onAsked, onClose }: { suiteId: st
           <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg>
         </button>
       </div>
-      {/* The log keeps one height (not the kit's flex: 1, which would let it grow): it scrolls inside, so the tasks
-          above, the composer and Run stay on screen down to 600 px high. */}
-      <ChatLog label="Chat with the agent" className="px-3 [&_.chat-scroll]:h-[clamp(5rem,100vh-33rem,14rem)] [&_.chat-scroll]:flex-none"
+      {/* The log keeps one height (not the kit's flex: 1, which would let it grow): it scrolls inside, so the composer
+          and Run stay on screen down to 600 px high, where the tasks above fold to one row to give it room. */}
+      <ChatLog label="Chat with the agent" className="px-3 [&_.chat-scroll]:h-[clamp(5rem,100vh-24rem,14rem)] [&_.chat-scroll]:flex-none"
         composer={(
           <div className="-mx-3 rounded-b-xl bg-panel px-3 pb-2">
             <Composer label="Ask the agent to change the tasks" sendLabel="Ask" placeholder="Make the last task about…" value={message} onChange={setMessage} onSend={ask}

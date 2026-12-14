@@ -104,15 +104,15 @@ test('the spend-limit note only on a run the cap cut short', () => {
   assert.equal(spendStop({ spendUsd: 1, limitUsd: 3, doneWhen: true, left: 2 }).stop, false);
 });
 
-test('a work test\'s grade reads "Done when", never its id', () => {
-  assert.equal(gradeLabel('done-when', {}), 'Done when');
+test('a work test\'s grade reads "Judge", never its id', () => {
+  assert.equal(gradeLabel('done-when', {}), 'Judge');
   assert.equal(gradeLabel('clarity', { clarity: 'The fix is clear' }), 'The fix is clear');
   assert.equal(gradeLabel('other', {}), 'other');
 });
 
 test('the transcript card says Done once, a try only when there were several, and setup in plain words', () => {
-  assert.deepEqual(gradeLine({ criterion: 'done-when', score: 4, why: 'Done: each day gets one goal.' }, {}), { head: 'Done when 4/4', why: 'Each day gets one goal.' });
-  assert.deepEqual(gradeLine({ criterion: 'done-when', score: 'unknown', why: '' }, {}), { head: 'Done when: can\'t tell', why: '' });
+  assert.deepEqual(gradeLine({ criterion: 'done-when', score: 4, why: 'Done: each day gets one goal.' }, {}), { head: 'Judge 4/4', why: 'Each day gets one goal.' });
+  assert.deepEqual(gradeLine({ criterion: 'done-when', score: 'unknown', why: '' }, {}), { head: 'Judge: can\'t tell', why: '' });
   assert.deepEqual(gradeLine({ criterion: 'root', score: 1, why: 'Hides the symptom.' }, { root: 'Root cause' }), { head: 'Root cause 1/4', why: 'Hides the symptom.' });
   assert.equal(tryTitle('Plan the launch week', 1, 1), 'Plan the launch week');
   assert.equal(tryTitle('Plan the launch week', 2, 3), 'Plan the launch week · Try 2');

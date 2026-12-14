@@ -319,8 +319,9 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
             ) : (
               <Button tone={(view.edited || view.promptsChanged) && !canFix ? runTone : 'handle'} disabled={busy || view.blocked !== null} onClick={test} title={capLine(view.limits)} data-testid="check-rerun">Re-check</Button>
             )}
-            {/* The rarer moves sit behind one ⋯: edit the prompts, six more, and your other skills beside it. */}
-            <Popover label="Prompt options" summary={<><span aria-hidden>⋯</span><span className="sr-only">Prompt options</span></>} summaryClassName="h-8 w-9 justify-center rounded-lg border border-line text-fog hover:border-line-strong hover:text-bone" panelClassName="left-0 right-auto! w-60 space-y-1">
+            {/* The rarer moves sit behind one named menu (the drawer's ⋯ is the skill's): edit the prompts, six more, and
+                your other skills beside it. */}
+            <Popover label="Prompt options" summary={<>Prompts<ChevronMark /></>} summaryClassName="h-8 gap-1.5 rounded-lg px-2.5 text-[13px] text-fog hover:bg-ink hover:text-bone" panelClassName="left-0 right-auto! w-60 space-y-1">
               <MenuButton disabled={busy} onClick={() => setEditing(view.prompts)}>Edit prompts</MenuButton>
               {/* After a score, six new prompts beside these: a re-check then tests more than the examples an edit came from. */}
               {view.last && view.prompts.length <= 6 ? <MenuButton disabled={busy || view.draftBlocked !== null} onClick={() => act(api.draftCheck(name, { fresh: true }))} title="Six new prompts beside these." testid="check-fresh">More prompts</MenuButton> : null}

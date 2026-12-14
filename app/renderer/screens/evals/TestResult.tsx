@@ -149,7 +149,7 @@ function Verdict({ run, going }: { run: RunView; going: boolean }) {
 }
 
 /**
- * Each task, not done first: one mark, its title, one quiet meta line (time · cost · Done when 3/4, or why it failed),
+ * Each task, not done first: one mark, its title, one quiet meta line (time · cost · Judge 3/4, or why it failed),
  * and a › to its transcript. A running task says Working and its clock; several tries show as chips that open each one.
  */
 function Tasks({ run, picked, onPick }: { run: RunView; picked: { task: string; attempt: number } | undefined; onPick: (p: { task: string; attempt: number }) => void }) {

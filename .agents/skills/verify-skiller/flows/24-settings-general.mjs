@@ -3,19 +3,18 @@ import { flow } from './lib.mjs';
 
 export const useCase = {
   id: '24',
-  title: 'Check the home folder, new-skill folder, version and team settings',
+  title: 'Check the new-skill folder, version and team settings',
   who: 'A developer checking how Skiller is set up on their Mac.',
-  goal: 'See which home folder Skiller reads, set where new skills go, see the app version and update state, and the team settings before connecting.',
+  goal: 'Set where new skills go, see the app version and update state, and the team settings before connecting.',
   preconditions: 'The sample home; no team connected; no network.',
   steps: [
     'Open Settings: the General tab.',
-    'Read Home: the folder Skiller reads skills under.',
     'Set the folder for new skills to ~/skills and save it.',
     'Read About: the version and the update state.',
     'Open the Team tab before connecting.',
   ],
   expected: [
-    'Home shows the folder being scanned.',
+    'General holds no path you have no reason to read.',
     'The new-skill folder is saved and used by + Add skill › New skill.',
     'About names the version and how this copy updates (run from source: pull the repository; the installed app checks GitHub).',
     'Team says it is not connected and how to connect; connecting shares nothing; a link opens the server set-up page on GitHub.',
@@ -33,8 +32,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'General' }).click();
 
-  await step();
-  await assert.visible(page.getByRole('region', { name: 'Home' }).getByTestId('settings-summary'), 'Home shows the folder it reads', 20000);
+  await assert.visible(page.getByRole('region', { name: 'New skills' }), 'General opens on New skills', 20000);
+  await assert.hidden(page.getByRole('region', { name: 'Home' }), 'and no Home row with your home folder in it');
   await shot('general');
 
   await step();

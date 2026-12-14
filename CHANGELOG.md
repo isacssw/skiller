@@ -11,6 +11,7 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 - **One Fix it for both.** Fix it previews the agent's edit; Apply re-tests the quick check at once, while the task test says "Edited since. Run again" and waits for you, because it costs more.
 - **Results say what changed.** A result reads "2/3 done · vs last run ▲ +1", or "tasks changed: new baseline". It opens full width with each task's tries, a read-only transcript, Cancel, the score over time and Fix it. Tests lists drafts waiting, every result by skill and date, and what you spent.
 - **The tour is skills, agent, test.**
+- **Room to chat, plain grades.** In a short window the task chat folds the tasks to one row, so its messages get the height. A task's grade reads "Judge 4/4". The quick test's rarer moves sit under a named Prompts menu. Settings › General drops the Home path, and Skills fills a 1440 px window.
 
 - **Delete any skill, in one step.** Delete… works on every skill of yours, not only ones Skiller made: one confirm lists each path, says when the folder is in a git repo (and whether it has uncommitted changes) and how many skills call it, then closes into a toast with Undo. Remove from agents keeps the files.
 - **Remove per agent.** A skill's Installs tab has Remove (or Install) on each agent's row, with Undo; an agent that loads it through another folder says so ("It reads ~/.agents/skills. Remove it there to stop it here"), and an agent that loads it through a link you remove goes with it, never left with a broken link.

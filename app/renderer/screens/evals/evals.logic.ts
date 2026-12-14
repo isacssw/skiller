@@ -95,8 +95,11 @@ export function fixOff(d: Pick<SkillDetail, 'builtIn' | 'readOnly' | 'imported'>
   return null;
 }
 
-/** A grade's name in the transcript: the rubric's criterion, or "Done when" for a work test's judge. */
-export const gradeLabel = (criterion: string, criteria: Record<string, string>): string => criteria[criterion] ?? (criterion === 'done-when' ? 'Done when' : criterion);
+/** A work test's judge scores each task against its "done when", out of 4: "Judge 4/4". */
+const JUDGE = 'Judge';
+
+/** A grade's name in the transcript: the rubric's criterion, or "Judge" for a work test's judge. */
+export const gradeLabel = (criterion: string, criteria: Record<string, string>): string => criteria[criterion] ?? (criterion === 'done-when' ? JUDGE : criterion);
 
 /** Tasks done of the tasks in the run: the result's one number, "2/3 done". */
 export function tasksDone(grid: RunView['grid']): { done: number; of: number; text: string } {
@@ -288,7 +291,7 @@ export function liveSteps(events: TrialEvent[], startedAt: string | null, shown 
 type MetaCell = { outcome: TrialOutcome | 'not-run'; seconds?: number | null | undefined; costUsd?: number | null | undefined; doneWhen?: number | 'unknown' | null | undefined };
 
 /**
- * A finished task's one quiet line: time · cost · Done when 3/4 for one try, "2/3 tries passed · 2 min · $0.12" for
+ * A finished task's one quiet line: time · cost · Judge 3/4 for one try, "2/3 tries passed · 2 min · $0.12" for
  * several. Unknown cost is left out, never shown as $0. Null while it waits or runs: the row says that itself.
  */
 export function taskMeta(cells: MetaCell[]): string | null {
@@ -298,7 +301,7 @@ export function taskMeta(cells: MetaCell[]): string | null {
   const costs = ran.map((c) => c.costUsd);
   const cost = costs.every((c) => typeof c === 'number') ? costs.reduce<number>((n, c) => n + (c ?? 0), 0) : null;
   const only = cells.length === 1 ? cells[0] : undefined;
-  const judge = only && typeof only.doneWhen === 'number' ? `Done when ${only.doneWhen}/4` : only?.doneWhen === 'unknown' ? 'Done when: can\'t tell' : null;
+  const judge = only && typeof only.doneWhen === 'number' ? `${JUDGE} ${only.doneWhen}/4` : only?.doneWhen === 'unknown' ? `${JUDGE}: can't tell` : null;
   return [only ? null : taskLine(cells), seconds === null ? null : duration(seconds), cost === null ? null : money(cost), judge].filter(Boolean).join(' · ') || null;
 }
 
@@ -309,8 +312,8 @@ export const tryTitle = (title: string, attempt: number, tries: number): string 
 export const setupWords = (line: string): string => line.replace(/^Sandbox ready\b/, 'Set up');
 
 /**
- * A grade on the transcript card, said once: "Done when 4/4" and the judge's why without its own "Done:" in front
- * ("Done when 4/4 · Each day gets one goal"); a rubric grade "Root cause 1/4". Unknown: "Done when: can't tell".
+ * A grade on the transcript card, said once: "Judge 4/4" and the judge's why without its own "Done:" in front
+ * ("Judge 4/4 · Each day gets one goal"); a rubric grade "Root cause 1/4". Unknown: "Judge: can't tell".
  */
 export function gradeLine(g: { criterion: string; score: number | 'unknown'; why: string }, criteria: Record<string, string>): { head: string; why: string } {
   const label = gradeLabel(g.criterion, criteria);

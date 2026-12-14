@@ -148,9 +148,9 @@ test('the run page\'s Edit offers every skill of the workflow, the entry first, 
 });
 
 
-test('a finished task says time · cost · Done when in one line; an unknown cost is left out, never $0', () => {
-  assert.equal(taskMeta([{ outcome: 'pass', seconds: 1, costUsd: 0.04, doneWhen: 4 }]), '1s · $0.04 · Done when 4/4');
-  assert.equal(taskMeta([{ outcome: 'fail', seconds: 75, costUsd: null, doneWhen: 'unknown' }]), '1m 15s · Done when: can\'t tell');
+test('a finished task says time · cost · the judge\'s grade in one line; an unknown cost is left out, never $0', () => {
+  assert.equal(taskMeta([{ outcome: 'pass', seconds: 1, costUsd: 0.04, doneWhen: 4 }]), '1s · $0.04 · Judge 4/4');
+  assert.equal(taskMeta([{ outcome: 'fail', seconds: 75, costUsd: null, doneWhen: 'unknown' }]), '1m 15s · Judge: can\'t tell');
   assert.equal(taskMeta([{ outcome: 'pass', seconds: 40, costUsd: 0.05 }, { outcome: 'fail', seconds: 40, costUsd: 0.05 }, { outcome: 'pass', seconds: 40, costUsd: 0.05 }]), '2/3 tries passed · 2m 00s · $0.15');
   assert.equal(taskMeta([{ outcome: 'running' }]), null, 'a running task says what it does now itself');
   assert.equal(taskMeta([{ outcome: 'queued' }]), null);
