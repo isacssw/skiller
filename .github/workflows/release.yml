@@ -134,25 +134,26 @@ jobs:
         with:
           pattern: release-assets-*
           merge-multiple: true
-          path: assets
+          # Not assets/: that is the repository's own folder (brand, readme), checked out above.
+          path: release-assets
       - name: Assemble the release folder and notes
         run: |
           set -euo pipefail
           # Exactly one .dmg and an AppImage per Linux architecture, named after this version.
           for name in "Skiller-$VERSION-arm64.dmg" "Skiller-$VERSION-x86_64.AppImage" "Skiller-$VERSION-arm64.AppImage"; do
-            if [ ! -f "assets/$name" ]; then echo "::error::$name is missing."; ls -l assets; exit 1; fi
+            if [ ! -f "release-assets/$name" ]; then echo "::error::$name is missing."; ls -l release-assets; exit 1; fi
           done
-          if [ "$(ls assets | wc -l)" -ne 3 ]; then echo "::error::Unexpected files in the release folder."; ls -l assets; exit 1; fi
-          node scripts/release.ts sums assets
-          (cd assets && sha256sum -c SHA256SUMS)
-          if [ "$DRY_RUN" = true ]; then echo "(dry run: no changelog section is required)" > notes.md; else node scripts/release.ts notes "$VERSION" > notes.md; fi
+          if [ "$(ls release-assets | wc -l)" -ne 3 ]; then echo "::error::Unexpected files in the release folder."; ls -l release-assets; exit 1; fi
+          node scripts/release.ts sums release-assets
+          (cd release-assets && sha256sum -c SHA256SUMS)
+          if [ "$DRY_RUN" = true ]; then node scripts/release.ts notes "$VERSION" > notes.md 2>/dev/null || echo "(dry run: no changelog section for $VERSION)" > notes.md; else node scripts/release.ts notes "$VERSION" > notes.md; fi
       - name: Keep the would-be release (dry run)
         if: env.DRY_RUN == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: release-dry-run
           path: |
-            assets/
+            release-assets/
             notes.md
           if-no-files-found: error
           compression-level: 0
@@ -163,4 +164,4 @@ jobs:
           flags=()
           if [ "$PRERELEASE" = true ]; then flags+=(--prerelease --latest=false); fi
           # Creates the tag on exactly the commit that was built and tested.
-          gh release create "v$VERSION" assets/* --target "$GITHUB_SHA" --title "Skiller $VERSION" --notes-file notes.md "${flags[@]}"
+          gh release create "v$VERSION" release-assets/* --target "$GITHUB_SHA" --title "Skiller $VERSION" --notes-file notes.md "${flags[@]}"
