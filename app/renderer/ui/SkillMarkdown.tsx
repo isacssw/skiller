@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { cx } from './cx.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { Blocks } from './Markdown.tsx';
@@ -57,7 +57,7 @@ function FrontmatterCard({ fields: all, skip = [] }: { fields: Frontmatter; skip
 
 /** A SKILL.md rendered: the frontmatter card, then the Markdown body. Text only: no HTML from the file is rendered. */
 export function MarkdownDocument({ text, label, className, skip }: { text: string; label?: string; className?: string; skip?: readonly string[] }) {
-  const doc = skillDocument(text);
+  const doc = useMemo(() => skillDocument(text), [text]);
   return (
     <div aria-label={label} data-view="rendered" className={cx('selectable space-y-3 overflow-auto rounded-xl border border-line p-3 text-[13px] leading-6 text-fog', className)}>
       {doc.frontmatter ? <FrontmatterCard fields={doc.frontmatter} skip={skip} /> : null}
