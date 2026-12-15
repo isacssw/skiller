@@ -1,21 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScanResult } from '../../src/core/types.ts';
 import type { ActionView, OnboardingView, Overview, TeamView, ToolSkillKind } from '../../src/engine/types.ts';
 import { bridge } from './bridge.ts';
-import { EvalsScreen } from './screens/evals/EvalsScreen.tsx';
-import { InboxScreen } from './screens/inbox/InboxScreen.tsx';
-import { Onboarding, type TourExit } from './screens/onboarding/Onboarding.tsx';
-import { SettingsScreen, type SettingsTab } from './screens/settings/SettingsScreen.tsx';
+import type { TourExit } from './screens/onboarding/Onboarding.tsx';
+import type { SettingsTab } from './screens/settings/SettingsScreen.tsx';
 import { SkillsLoading, SkillsScreen } from './screens/skills/SkillsScreen.tsx';
 import { missingLinks } from './screens/skills/skills.logic.ts';
-import { AddSheet } from './shell/AddSheet.tsx';
-import { ConnectDialog } from './shell/ConnectDialog.tsx';
 import { VIEW_LABEL, placeForKey, type EvalOpen, type Screen, type SkillSelect, type SkillsFocus, type Target } from './shell/nav.logic.ts';
 import { QuickJump } from './shell/QuickJump.tsx';
 import { inboxBadge } from './shell/inbox.logic.ts';
 import { jumpItems } from './shell/quickjump.logic.ts';
 import { Sidebar } from './shell/Sidebar.tsx';
 import { Icon, PlanDialog, Toast, actionLine, type PlanRequest, WORDS } from './ui/index.ts';
+
+const EvalsScreen = lazy(() => import('./screens/evals/EvalsScreen.tsx').then((m) => ({ default: m.EvalsScreen })));
+const InboxScreen = lazy(() => import('./screens/inbox/InboxScreen.tsx').then((m) => ({ default: m.InboxScreen })));
+const Onboarding = lazy(() => import('./screens/onboarding/Onboarding.tsx').then((m) => ({ default: m.Onboarding })));
+const SettingsScreen = lazy(() => import('./screens/settings/SettingsScreen.tsx').then((m) => ({ default: m.SettingsScreen })));
+const AddSheet = lazy(() => import('./shell/AddSheet.tsx').then((m) => ({ default: m.AddSheet })));
+const ConnectDialog = lazy(() => import('./shell/ConnectDialog.tsx').then((m) => ({ default: m.ConnectDialog })));
 
 const EMPTY_INBOX = { count: 0, words: '' };
 
@@ -191,12 +194,14 @@ export function App() {
             onTeam={refreshTeam}
           />
         </div>
-        {screen === 'evals' ? (
-          <EvalsScreen key={evalsVisit} {...(evalOpen ? { open: evalOpen } : {})} team={team} onTeam={refreshTeam}
-            onSkill={(name: string, options?: Pick<SkillSelect, 'suiteId' | 'fixRun'>) => go({ screen: 'skills', select: { name, tab: 'check', ...options } })} onPlace={setEvalsPlace} />
-        ) : null}
-        {screen === 'inbox' ? <InboxScreen team={team} onTeam={refreshTeam} onPlan={setRequest} onGo={go} /> : null}
-        {screen === 'settings' ? <SettingsScreen key={settingsTab} scan={scan} team={team} onTeam={refreshTeam} onConnect={() => setConnecting(true)} initialTab={settingsTab} /> : null}
+        <Suspense fallback={null}>
+          {screen === 'evals' ? (
+            <EvalsScreen key={evalsVisit} {...(evalOpen ? { open: evalOpen } : {})} team={team} onTeam={refreshTeam}
+              onSkill={(name: string, options?: Pick<SkillSelect, 'suiteId' | 'fixRun'>) => go({ screen: 'skills', select: { name, tab: 'check', ...options } })} onPlace={setEvalsPlace} />
+          ) : null}
+          {screen === 'inbox' ? <InboxScreen team={team} onTeam={refreshTeam} onPlan={setRequest} onGo={go} /> : null}
+          {screen === 'settings' ? <SettingsScreen key={settingsTab} scan={scan} team={team} onTeam={refreshTeam} onConnect={() => setConnecting(true)} initialTab={settingsTab} /> : null}
+        </Suspense>
       </>
     );
   };
@@ -215,16 +220,18 @@ export function App() {
   if (!tour) return <div className="h-full bg-void" />;
   if (tour.show) {
     return (
-      <Onboarding
-        start={tour.step}
-        scan={scan}
-        overview={overview}
-        error={error}
-        loading={loading}
-        onRescan={() => rescan(true)}
-        onSkip={() => endTour('skipped')}
-        onDone={(exit) => endTour('done', exit)}
-      />
+      <Suspense fallback={<div className="h-full bg-void" />}>
+        <Onboarding
+          start={tour.step}
+          scan={scan}
+          overview={overview}
+          error={error}
+          loading={loading}
+          onRescan={() => rescan(true)}
+          onSkip={() => endTour('skipped')}
+          onDone={(exit) => endTour('done', exit)}
+        />
+      </Suspense>
     );
   }
 
@@ -264,9 +271,11 @@ export function App() {
         ) : null}
         <div className="min-h-0 flex-1">{body()}</div>
       </main>
-      {connecting ? <ConnectDialog onClose={() => setConnecting(false)} onPaired={() => { refreshTeam(); setToast({ text: `Connected. Nothing on ${WORDS.here} was shared.` }); }} /> : null}
+      <Suspense fallback={null}>
+        {connecting ? <ConnectDialog onClose={() => setConnecting(false)} onPaired={() => { refreshTeam(); setToast({ text: `Connected. Nothing on ${WORDS.here} was shared.` }); }} /> : null}
+        {adding && scan ? <AddSheet home={scan.home} onApplied={applied} onClose={() => setAdding(false)} onDone={(s) => go({ screen: 'skills', select: s })} /> : null}
+      </Suspense>
       {jumping ? <QuickJump items={items} onGo={go} onClose={() => setJumping(false)} /> : null}
-      {adding && scan ? <AddSheet home={scan.home} onApplied={applied} onClose={() => setAdding(false)} onDone={(s) => go({ screen: 'skills', select: s })} /> : null}
       {request && scan ? (
         <PlanDialog
           load={request.load}
