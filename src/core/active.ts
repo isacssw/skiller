@@ -72,6 +72,13 @@ export function createActiveCheck(home: string): (loc: Location, dir: string) =>
   const claudePlugins = readClaudePlugins(home).map((p) => p.installPath);
   const hasClaudePluginList = claudePlugins.length > 0 || readJson(join(home, '.claude/plugins/installed_plugins.json')) !== undefined;
   const codex = codexPlugins(home);
+  const newestCache = new Map<string, string | undefined>();
+  const newestIn = (pluginDir: string): string | undefined => {
+    if (newestCache.has(pluginDir)) return newestCache.get(pluginDir);
+    const result = newest(pluginDir);
+    newestCache.set(pluginDir, result);
+    return result;
+  };
   return (loc, dir) => {
     if (loc.kind === 'catalog') return 'catalog';
     const parts = relative(join(home, loc.path), dir).split(sep);
@@ -80,7 +87,7 @@ export function createActiveCheck(home: string): (loc: Location, dir: string) =>
     if (loc.path === '.codex/plugins/cache' && parts.length >= 4) {
       const [marketplace, plugin, version] = parts;
       if (codex && marketplace && plugin && codex.get(`${plugin}@${marketplace}`) !== true) return 'plugin not enabled';
-      if (marketplace && plugin && version !== newest(join(home, loc.path, marketplace, plugin))) return 'older plugin version';
+      if (marketplace && plugin && version !== newestIn(join(home, loc.path, marketplace, plugin))) return 'older plugin version';
     }
     return null;
   };

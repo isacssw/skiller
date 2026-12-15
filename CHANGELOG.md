@@ -4,7 +4,10 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 
 ## Unreleased
 
-- Faster Skills list, drawer opening, search, and screen switching with large skill libraries.
+- Skiller opens in under a second with hundreds of skills, even when they live in a git repository (it was about 7 seconds with 600), and remembers which session logs it already read.
+- Smoother with large libraries: the Skills list, opening a skill, search and switching screens do far less work.
+- Adding from GitHub refuses a folder outside the repository and leaves nothing behind when a fetch fails.
+- Team: "team tests" replaces "deep checks", and the offline note is shorter.
 
 ## 0.1.0-alpha.1 (2026-12-14)
 

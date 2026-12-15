@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { detectApps } from '../src/engine/editors.logic.ts';
 import { createEngine } from '../src/engine/index.ts';
+import { createLifecycle } from '../src/engine/lifecycle.ts';
+import { scan as scanHome } from '../src/core/scan.ts';
 import { cloneProblem, parseRepoAddress } from '../src/engine/fetch.ts';
 import type { Plan, SkillerApi } from '../src/engine/types.ts';
 import { makeFixtureHome, makeSkillRepo, mirrorRepo } from './fixture-home.ts';
@@ -313,6 +315,45 @@ describe('create, edit, draft and the external editor', () => {
     writeFileSync(join(dir, 'references/prd.md'), prd);
     assert.deepEqual((await api.editorChanges('write-a-prd')).files, []);
   });
+
+  test('editorChanges invalidates scan only when the revision moves and evicts snapshots after five minutes', async () => {
+    let clock = 1_000_000;
+    let changedCalls = 0;
+    let cachedScan = scanHome(home);
+    const life = createLifecycle({
+      home,
+      host: { trash: async () => {}, apps: async () => [{ id: 'zed', name: 'Zed', kind: 'editor', path: null, icon: null }], open: async () => {} },
+      scan: () => cachedScan,
+      changed: () => { changedCalls++; cachedScan = scanHome(home); },
+      workflowsUsing: () => [],
+      now: () => clock,
+    });
+    const { opened: dir } = await life.openInEditor('write-a-prd', 'zed');
+    const orig = readFileSync(join(dir, 'references/prd.md'), 'utf8');
+
+    // No edit yet: polling does not invalidate scan.
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 0);
+
+    // First edit: invalidates once; repeated polls with no further edit do not invalidate again.
+    writeFileSync(join(dir, 'references/prd.md'), '# Edited\n');
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 1);
+    await life.editorChanges('write-a-prd');
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 1);
+
+    // Reverting moves the revision back and invalidates once.
+    writeFileSync(join(dir, 'references/prd.md'), orig);
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 2);
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 2);
+
+    // After the 5-minute window, the snapshot is evicted.
+    clock += 5 * 60_000;
+    await assert.rejects(life.editorChanges('write-a-prd'), /Open write-a-prd in your editor first/);
+  });
 });
 
 describe('sync missing, drift and clash on the fixture', () => {
@@ -545,5 +586,32 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     const plan = await api.planDelete({ name: 'architect', installs: true, source: false, dests: ['claude-code'] });
     assert.ok(plan.ops.some((o) => o.kind === 'unlink'), 'Claude Code\'s link goes');
     assert.ok(plan.workflows.includes('bald-mode'), 'bald-mode calls architect, and Claude Code loses it');
+  });
+
+  test('history keeps lockBefore and settingsBefore only on the newest undoable record while preserving undo', async () => {
+    const h = newHome();
+    makeFixtureHome(h);
+    const eng = createEngine({ home: h });
+    await eng.updateSettings({ newSkillFolder: '~/.skiller/sources' });
+    const p1 = await eng.planCreate({ name: 'hist-one', description: 'First skill.', dests: ['claude-code'] });
+    await eng.applyPlan(p1.id);
+    const p2 = await eng.planCreate({ name: 'hist-two', description: 'Second skill.', dests: ['claude-code'] });
+    const a2 = await eng.applyPlan(p2.id);
+
+    const historyFile = join(h, '.skiller/history.json');
+    const saved = JSON.parse(readFileSync(historyFile, 'utf8')) as { actions: Record<string, unknown>[] };
+    assert.equal(saved.actions.length, 2);
+    assert.ok(saved.actions[0]?.lockBefore && saved.actions[0]?.settingsBefore, 'newest record keeps undo snapshot');
+    assert.equal(saved.actions[1]?.lockBefore, undefined, 'older record strips lockBefore');
+    assert.equal(saved.actions[1]?.settingsBefore, undefined, 'older record strips settingsBefore');
+
+    // Undo still restores lock and removes the created skill, then strips snapshots from history.
+    await eng.undo(a2.id);
+    assert.equal(existsSync(join(h, '.skiller/sources/hist-two')), false);
+    const lockAfter = JSON.parse(readFileSync(join(h, '.skiller/lock.json'), 'utf8')) as { skills: Record<string, unknown> };
+    assert.equal(lockAfter.skills['hist-two'], undefined, 'lock entry restored by undo');
+    assert.ok(lockAfter.skills['hist-one'], 'earlier skill remains in lock');
+    const afterUndo = JSON.parse(readFileSync(historyFile, 'utf8')) as { actions: Record<string, unknown>[] };
+    assert.ok(afterUndo.actions.every((a) => a.lockBefore === undefined && a.settingsBefore === undefined), 'no record retains snapshot after completed undo');
   });
 });

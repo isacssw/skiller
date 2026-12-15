@@ -1,10 +1,16 @@
-import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { createHash, type Hash } from 'node:crypto';
+import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { SKIP_DIRS } from './locations.ts';
 
 const IGNORED_FILES = new Set(['.DS_Store']);
 const MAX_FILES = 5000;
+const READ_CHUNK = Buffer.allocUnsafe(64 * 1024);
+const HASH_CACHE_MAX = 4000;
+const RACY_WINDOW_MS = 100;
+
+type CachedFolderHash = { fingerprint: string; hash: string; modifiedAt: string };
+const folderHashCache = new Map<string, CachedFolderHash>();
 
 /**
  * sha256 over files as (relative path, bytes) pairs, sorted by path: a skill folder's revision. The team server
@@ -34,14 +40,53 @@ export function folderFiles(dir: string): string[] {
   return files.sort();
 }
 
+function streamFileIntoHash(hash: Hash, full: string): void {
+  const fd = openSync(full, 'r');
+  try {
+    let bytesRead: number;
+    while ((bytesRead = readSync(fd, READ_CHUNK, 0, READ_CHUNK.length, null)) > 0) {
+      hash.update(bytesRead === READ_CHUNK.length ? READ_CHUNK : READ_CHUNK.subarray(0, bytesRead));
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** sha256 over every file in a skill folder (relative path and bytes), sorted by path. Also returns the newest mtime. */
 export function hashFolder(dir: string): { hash: string; modifiedAt: string } {
   const files = folderFiles(dir);
   let newest = 0;
-  const entries = files.map((rel) => {
-    const full = join(dir, rel);
-    newest = Math.max(newest, statSync(full).mtimeMs);
-    return { path: rel, data: readFileSync(full) };
-  });
-  return { hash: hashEntries(entries), modifiedAt: new Date(newest).toISOString() };
+  const parts: string[] = new Array(files.length);
+  for (let i = 0; i < files.length; i++) {
+    const rel = files[i]!;
+    const st = statSync(join(dir, rel));
+    if (st.mtimeMs > newest) newest = st.mtimeMs;
+    parts[i] = `${rel}\0${st.size}\0${st.mtimeMs}\0${st.ctimeMs}\0${st.ino}`;
+  }
+  const fingerprint = parts.join('\n');
+  const cached = folderHashCache.get(dir);
+  if (cached && cached.fingerprint === fingerprint) {
+    return { hash: cached.hash, modifiedAt: cached.modifiedAt };
+  }
+
+  const hashStart = Date.now();
+  const hasher = createHash('sha256');
+  for (const rel of files) {
+    hasher.update(rel).update('\0');
+    streamFileIntoHash(hasher, join(dir, rel));
+    hasher.update('\0');
+  }
+  const result = { hash: hasher.digest('hex'), modifiedAt: new Date(newest).toISOString() };
+
+  // Only cache folders whose newest file settled outside the racy-mtime window so a same-tick edit can never collide.
+  if (files.length === 0 || hashStart - newest >= RACY_WINDOW_MS) {
+    if (folderHashCache.size >= HASH_CACHE_MAX) {
+      const oldest = folderHashCache.keys().next().value;
+      if (oldest !== undefined) folderHashCache.delete(oldest);
+    }
+    folderHashCache.set(dir, { fingerprint, ...result });
+  } else if (cached) {
+    folderHashCache.delete(dir);
+  }
+  return result;
 }

@@ -4,6 +4,7 @@
 // in `src/app-updates.ts`.
 import { execFile, spawn } from 'node:child_process';
 import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
@@ -369,15 +370,34 @@ export const createAppUpdater = (deps: AppUpdaterDeps) => {
   }
   if (marker.state !== 'absent' && !pendingSwap) rmSync(pendingPath, { force: true });
   // Nothing is downloaded or staged at launch: earlier downloads and staged apps are left over, so they go.
-  // A cleanup that fails (a file in use) never stops the app from starting.
+  // Rename them aside in O(1) so startup doesn't block on synchronous recursive deletion, then remove asynchronously.
+  const staleDirs: string[] = [];
   try {
     if (existsSync(deps.dir)) {
+      const stamp = `${process.pid}-${Date.now()}`;
+      let seq = 0;
       for (const entry of readdirSync(deps.dir, { withFileTypes: true })) {
         if (!entry.isDirectory() || entry.name === keep) continue;
-        try { rmSync(join(deps.dir, entry.name), { recursive: true, force: true }); } catch (error) { log(`couldn't remove ${entry.name}: ${message(error)}`); }
+        const full = join(deps.dir, entry.name);
+        if (entry.name.startsWith('.removing-')) {
+          staleDirs.push(full);
+          continue;
+        }
+        const trash = join(deps.dir, `.removing-${stamp}-${seq++}`);
+        try {
+          renameSync(full, trash);
+          staleDirs.push(trash);
+        } catch {
+          staleDirs.push(full);
+        }
       }
     }
   } catch (error) { log(`couldn't clear old downloads: ${message(error)}`); }
+  if (staleDirs.length > 0) {
+    setTimeout(() => {
+      void Promise.all(staleDirs.map((p) => rm(p, { recursive: true, force: true }).catch((error: unknown) => log(`couldn't remove ${p}: ${message(error)}`))));
+    }, 0).unref();
+  }
 
   const view = (): AppUpdateView => {
     return { ...phase, current: deps.current, updatedFrom };

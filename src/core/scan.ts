@@ -124,10 +124,11 @@ function group(copies: Copy[], home: string): Skill[] {
     byName.set(id, [...(byName.get(id) ?? []), copy]);
   }
   const lock = readSkillLock(home);
-  const plugins = readClaudePlugins(home);
+  const plugins = readClaudePlugins(home).map((p) => ({ ...p, realInstallPrefix: realOrSelf(p.installPath) + '/' }));
+  const lookupPluginName = createPluginNameLookup();
   const skills: Skill[] = [];
   for (const [id, list] of byName) {
-    assignLineages(list, home);
+    assignLineages(list, home, lookupPluginName);
     list.sort((a, b) => rank(a) - rank(b) || a.realPath.localeCompare(b.realPath));
     const hashesByLineage = new Map<string, Set<string>>();
     for (const c of list) hashesByLineage.set(c.lineage, (hashesByLineage.get(c.lineage) ?? new Set<string>()).add(c.hash));
@@ -165,21 +166,35 @@ function group(copies: Copy[], home: string): Skill[] {
 
 const MANIFESTS = ['.claude-plugin/plugin.json', '.cursor-plugin/plugin.json', '.codex-plugin/plugin.json'];
 
-/** The `name` in the nearest plugin manifest above a skill folder, if the skill ships in a plugin. */
-function pluginName(realPath: string): string | undefined {
-  let dir = dirname(realPath);
-  for (let i = 0; i < 4; i++) {
+/** The `name` in the nearest plugin manifest above a skill folder, if the skill ships in a plugin. Memoised per directory for one scan. */
+function createPluginNameLookup(): (realPath: string) => string | undefined {
+  const dirManifest = new Map<string, string | null>();
+  const readDirManifest = (dir: string): string | null => {
+    const cached = dirManifest.get(dir);
+    if (cached !== undefined) return cached;
     for (const manifest of MANIFESTS) {
       try {
         const json: unknown = JSON.parse(readFileSync(join(dir, manifest), 'utf8'));
-        if (typeof json === 'object' && json !== null && 'name' in json && typeof json.name === 'string') return json.name;
+        if (typeof json === 'object' && json !== null && 'name' in json && typeof json.name === 'string') {
+          dirManifest.set(dir, json.name);
+          return json.name;
+        }
       } catch {
         // No manifest here; keep looking.
       }
     }
-    dir = dirname(dir);
-  }
-  return undefined;
+    dirManifest.set(dir, null);
+    return null;
+  };
+  return (realPath) => {
+    let dir = dirname(realPath);
+    for (let i = 0; i < 4; i++) {
+      const name = readDirManifest(dir);
+      if (name !== null) return name;
+      dir = dirname(dir);
+    }
+    return undefined;
+  };
 }
 
 /** Words of three or more letters, for comparing descriptions. */
@@ -202,8 +217,8 @@ function similar(a: string, b: string): boolean {
  * are similar. Two plugins with different names always ship different skills (`access` in discord and telegram).
  * A lineage is named after its plugin, or else claude.ai (synced), the agent (system or catalog), or user.
  */
-function assignLineages(copies: Copy[], home: string): void {
-  const plugins = copies.map((c) => pluginName(c.realPath));
+function assignLineages(copies: Copy[], home: string, lookupPluginName: (realPath: string) => string | undefined): void {
+  const plugins = copies.map((c) => lookupPluginName(c.realPath));
   const parent = copies.map((_, i) => i);
   const find = (i: number): number => {
     while (parent[i] !== i) i = parent[i] ?? i;
@@ -263,8 +278,8 @@ function realOrSelf(path: string): string {
   }
 }
 
-function pluginSource(copy: Copy, plugins: ReturnType<typeof readClaudePlugins>): Source | undefined {
-  const plugin = plugins.find((p) => copy.realPath.startsWith(realOrSelf(p.installPath) + '/'));
+function pluginSource(copy: Copy, plugins: (ReturnType<typeof readClaudePlugins>[number] & { realInstallPrefix: string })[]): Source | undefined {
+  const plugin = plugins.find((p) => copy.realPath.startsWith(p.realInstallPrefix));
   if (!plugin) return undefined;
   return { kind: 'plugin', url: plugin.plugin, commit: plugin.commit, recordedBy: 'plugin-manifest' };
 }
