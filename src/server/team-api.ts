@@ -453,7 +453,7 @@ export function createTeamApi(o: TeamApiOptions) {
         t2.settings.evalRunners = allowed ? [...others, id] : others;
         return { ...t2.settings, name: target.name };
       });
-      record(m, `${allowed ? 'allowed' : 'stopped allowing'} ${settings.name} to run team deep checks`, `member:${id}`);
+      record(m, `${allowed ? 'allowed' : 'stopped allowing'} ${settings.name} to run team tests`, `member:${id}`);
       events.publish('settings', id);
       return { agentKind: settings.agentKind, agentLabel: settings.agentLabel, evalRunners: settings.evalRunners };
     },
