@@ -7,7 +7,9 @@ const IGNORED_FILES = new Set(['.DS_Store']);
 const MAX_FILES = 5000;
 const READ_CHUNK = Buffer.allocUnsafe(64 * 1024);
 const HASH_CACHE_MAX = 4000;
-const RACY_WINDOW_MS = 100;
+// Some volumes (FAT, SMB, older HFS+ copies) keep file times to the second: a write in the same second as the hash
+// must not look unchanged.
+const RACY_WINDOW_MS = 2000;
 
 type CachedFolderHash = { fingerprint: string; hash: string; modifiedAt: string };
 const folderHashCache = new Map<string, CachedFolderHash>();

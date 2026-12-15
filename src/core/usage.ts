@@ -175,11 +175,16 @@ export async function readUsage(home: string, { days = 30, now = new Date(), cac
       else toRead.push(f);
     }
     const read = await mapConcurrent(toRead, READ_CONCURRENCY, async (f) => {
-      const uses = await readLog(f.path, source, since).catch((): LogUses => ({ skills: [], first: null, last: null }));
-      return { f, uses };
+      try {
+        return { f, uses: await readLog(f.path, source, since), failed: false };
+      } catch {
+        return { f, uses: { skills: [], first: null, last: null } satisfies LogUses, failed: true };
+      }
     });
-    for (const { f, uses } of read) {
-      cache?.set(f.path, { mtimeMs: f.mtimeMs, size: f.size, uses });
+    for (const { f, uses, failed } of read) {
+      // A log that could not be read (too many open files, say) is read again next time, not remembered as empty.
+      if (failed) cache?.delete(f.path);
+      else cache?.set(f.path, { mtimeMs: f.mtimeMs, size: f.size, uses });
       results.set(f.path, uses);
     }
     for (const f of files) {

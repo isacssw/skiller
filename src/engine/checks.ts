@@ -604,11 +604,14 @@ export function createChecks(ctx: ChecksContext) {
     const hashByName = new Map<string, string>();
     const names: string[] = [];
     const seen = new Set<string>();
+    const yoursSeen = new Set<string>();
     for (const s of skills) {
       if (!seen.has(s.name)) { seen.add(s.name); names.push(s.name); }
       const copy = s.copies.find(isYourCopy) ?? s.copies[0];
       if (!copy) continue;
-      if (!s.builtIn || !hashByName.has(s.name)) hashByName.set(s.name, copy.hash);
+      // The skill a run uses (skillOf): the first that isn't built in, else the first.
+      if (!hashByName.has(s.name) || (!s.builtIn && !yoursSeen.has(s.name))) hashByName.set(s.name, copy.hash);
+      if (!s.builtIn) yoursSeen.add(s.name);
     }
     const out: CheckSummary[] = [];
     for (const name of names) {

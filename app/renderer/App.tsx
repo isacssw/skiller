@@ -69,10 +69,13 @@ export function App() {
   }, []);
 
   /** The team as this Mac sees it (cached when offline), and the counts (Skills' strip, the Inbox) that depend on it. */
-  const loadTeam = useCallback((sync = false, withOverview = true) => {
+  // withOverview 'paired': the counts are read again only when there is a team to count (a rescan reads them itself).
+  const loadTeam = useCallback((sync = false, withOverview: boolean | 'paired' = true) => {
     const api = bridge().api;
-    const p = (sync ? api.teamSync() : api.teamView()).then(setTeam, () => {});
-    if (withOverview) void p.finally(() => { void api.overview().then(setOverview, () => {}); });
+    void (sync ? api.teamSync() : api.teamView()).then(
+      (view) => { setTeam(view); return withOverview === true || (withOverview === 'paired' && view.me !== null); },
+      () => withOverview === true,
+    ).then((again) => { if (again) void api.overview().then(setOverview, () => {}); });
   }, []);
   const refreshTeam = useCallback(() => loadTeam(false, true), [loadTeam]);
   const inbox = useMemo(() => inboxBadge(team), [team]);
@@ -85,14 +88,14 @@ export function App() {
   /** Scans again; the team rows read your copies too, so they are read again with it (local edits, Suggest change). */
   const rescan = useCallback((withTeam = false) => {
     setLoading(true);
-    if (withTeam) loadTeam(false, false);
+    if (withTeam) loadTeam(false, 'paired');
     const api = bridge().api;
     api.scan()
       .then(async (result) => { const next = await api.overview(); setScan(result); setOverview(next); setError(undefined); })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false));
   }, [loadTeam]);
-  // Startup: teamView in parallel with scan, then overview once.
+  // Startup: teamView in parallel with scan; the overview again once a paired team has loaded, so its counts are current.
   useEffect(() => rescan(true), [rescan]);
   // Warm secondary navigation screens after startup settles so switching never hits a Suspense delay.
   const warmed = useRef(false);

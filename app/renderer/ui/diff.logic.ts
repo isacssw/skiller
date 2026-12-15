@@ -54,6 +54,7 @@ export function diffLines(a: string, b: string): DiffLine[] {
     const suffixStart = out.length;
     for (let k = n - suffix; k < n; k++) out.push({ kind: 'same', text: x[k] ?? '' });
     // Match forward-greedy LCS: if the suffix stole lines from a trailing pure add/del run, shift them back before it.
+    // Around a repeated line the pairing can still differ from the full table ("a b b" to "b"); the diff stays minimal.
     let runStart = suffixStart;
     const tailKind = suffixStart > 0 ? out[suffixStart - 1]?.kind : undefined;
     if (tailKind === 'add' || tailKind === 'del') {

@@ -21,6 +21,7 @@ import { inboxCounts, inboxEmpty, inboxSummary, inFilter, itemActions, itemMeta,
 import { shareOff, teamActions, teamBadge, teamRowsFor } from '../app/renderer/screens/skills/team.logic.ts';
 import { memberControls, SERVER_DOCS_URL, stoppable, teamStatusLine } from '../app/renderer/screens/settings/team-settings.logic.ts';
 import { opensInBrowser } from '../src/links.ts';
+import { day, when } from '../app/renderer/ui/when.ts';
 import { agentLine, proposable, teamRunOff } from '../app/renderer/screens/evals/team-evals.logic.ts';
 import type { Proposal, TeamSkill, TrialEvent } from '../src/engine/model.ts';
 import type { EvalsView, InboxItem, TeamSkillRow, TeamView } from '../src/engine/types.ts';
@@ -558,4 +559,10 @@ test('Settings › Agent: a missing agent says nothing beside its badge; a missi
   assert.equal(missingWords('Skiller can\'t find `gemini`. Install it, or pick another agent.'), null);
   assert.equal(missingWords('Skiller can\'t find `codex-acp`, Codex\'s ACP adapter. Install it, or pick another agent.'), 'Needs `codex-acp`.');
   assert.equal(missingWords(null), null);
+});
+
+test('a date that is not one shows as a dash, never an error in the render', () => {
+  assert.equal(day(''), '—');
+  assert.equal(when('not a date'), '—');
+  assert.match(day('2026-12-03T23:05:00Z'), /2026/);
 });

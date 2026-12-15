@@ -159,16 +159,19 @@ export function createLifecycle(ctx: LifecycleContext) {
     historyCache = { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, actions };
     return actions;
   };
-  /** Only the one record that can still be undone (or retried to finish an undo) keeps full lockBefore/settingsBefore. */
+  /**
+   * Only records that can still be undone, or whose undo failed in part and can be retried, keep full
+   * lockBefore/settingsBefore: a retried undo restores them once it finishes.
+   */
   const stripOldSnapshots = (actions: ActionRecord[]): ActionRecord[] => {
     const newest = actions[0];
-    const keepId = newest
-      ? newest.kind === 'undo'
-        ? (newest.results.some((r) => !r.ok) ? newest.undoOf : null)
-        : (!newest.undoneBy ? newest.id : null)
-      : null;
+    const keep = new Set<string>();
+    if (newest && newest.kind !== 'undo' && !newest.undoneBy) keep.add(newest.id);
+    for (const rec of actions) {
+      if (rec.kind === 'undo' && rec.undoOf && rec.results.some((r) => !r.ok)) keep.add(rec.undoOf);
+    }
     return actions.map((rec) => {
-      if (rec.id === keepId) return rec;
+      if (keep.has(rec.id)) return rec;
       if (rec.lockBefore === undefined && rec.settingsBefore === undefined) return rec;
       const { lockBefore: _l, settingsBefore: _s, ...slim } = rec;
       return slim;
@@ -839,7 +842,8 @@ export function createLifecycle(ctx: LifecycleContext) {
       undoOf: rec.id, undoneBy: null, select: rec.kind === 'delete' ? rec.skills[0] ?? null : null,
     };
     await execute(u, ops.map((_, i) => i));
-    const next = [u, ...all.map((r) => (r.id === rec.id ? { ...r, undoneBy: u.id } : r))];
+    // Read again: another action may have been saved while this undo ran.
+    const next = [u, ...readHistory().map((r) => (r.id === rec.id ? { ...r, undoneBy: u.id } : r))];
     writeHistory(next);
     finishUndo(u, rec);
     return view(u, next[0]);

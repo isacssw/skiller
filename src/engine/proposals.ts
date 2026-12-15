@@ -299,7 +299,11 @@ export function createProposals(ctx: ProposalsContext) {
     }
     const task = (async (): Promise<void> => {
       let state: SessionState;
-      try { state = await l.backend.read(l.sessionId); } catch { return; }
+      try { state = await l.backend.read(l.sessionId); } catch {
+        // A failed read (a busy CLI, say) is tried again while a turn is under way or a reply is due.
+        if (l.sawTurn || Date.now() < l.expectUntil) scheduleWatch(l);
+        return;
+      }
       l.state = state;
       if (state.link) l.link = state.link;
       const signature = `${state.status}:${state.entries.map((e) => e.text.length).join(',')}`;

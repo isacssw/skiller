@@ -67,7 +67,7 @@ function git(root: string, args: string[]): string | undefined {
 }
 
 type RepoDirty = { prefixes: Set<string>; subtrees: Set<string> };
-type RepoInfo = { remote?: string; commit?: string; dirty: RepoDirty };
+type RepoInfo = { remote?: string; commit?: string; dirty: Map<string, RepoDirty> };
 
 function parsePorcelainZ(raw: string | undefined): RepoDirty {
   const prefixes = new Set<string>();
@@ -159,11 +159,19 @@ export function createGitLookup(): (dir: string) => GitInfo | undefined {
     if (info === undefined) {
       const remote = git(root, ['remote', 'get-url', 'origin']);
       const commit = git(root, ['rev-parse', 'HEAD']);
-      info = commit ? { remote, commit, dirty: parsePorcelainZ(gitRaw(root, ['status', '--porcelain', '-z'])) } : null;
+      info = commit ? { remote, commit, dirty: new Map() } : null;
       roots.set(root, info);
     }
     if (!info) return undefined;
     const rel = relative(root, dir).split(sep).join('/') || '.';
-    return { root, remote: info.remote, commit: info.commit, dirty: isDirty(info.dirty, rel) };
+    // One status per folder of skills, limited to that folder: a repository at the home folder must not walk all of home.
+    const slash = rel.lastIndexOf('/');
+    const scope = slash === -1 ? '.' : rel.slice(0, slash);
+    let dirty = info.dirty.get(scope);
+    if (dirty === undefined) {
+      dirty = parsePorcelainZ(gitRaw(root, ['status', '--porcelain', '-z', '--', scope]));
+      info.dirty.set(scope, dirty);
+    }
+    return { root, remote: info.remote, commit: info.commit, dirty: isDirty(dirty, rel) };
   };
 }

@@ -160,6 +160,8 @@ export function findCommand(command: string, path: string): string | null {
   if (hit && now < hit.expiresAt) return hit.value;
   let value: string | null = null;
   for (const dir of path.split(delimiter)) if (dir && executable(join(dir, command))) { value = join(dir, command); break; }
+  // Only a found command is remembered: one installed a moment ago shows up on the next look.
+  if (value === null) return null;
   if (commandCache.size >= COMMAND_CACHE_MAX) commandCache.clear();
   commandCache.set(key, { value, expiresAt: now + AGENT_PROBE_TTL_MS });
   return value;

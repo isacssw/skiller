@@ -10,6 +10,7 @@ import { after, before, describe, test } from 'node:test';
 import { detectApps } from '../src/engine/editors.logic.ts';
 import { createEngine } from '../src/engine/index.ts';
 import { createLifecycle } from '../src/engine/lifecycle.ts';
+import { homeTrashHost } from '../src/engine/ops.ts';
 import { scan as scanHome } from '../src/core/scan.ts';
 import { cloneProblem, parseRepoAddress } from '../src/engine/fetch.ts';
 import type { Plan, SkillerApi } from '../src/engine/types.ts';
@@ -414,6 +415,29 @@ describe('sync missing, drift and clash on the fixture', () => {
     const scan = await api.scan();
     assert.equal(scan.skills.find((s) => s.name === 'day-note')?.clash, false);
     assert.equal(scan.skills.find((s) => s.name === 'handoff')?.clash, false);
+  });
+});
+
+describe('an action saved while an undo runs', () => {
+  test('stays in the history', async () => {
+    const home = newHome();
+    makeFixtureHome(home);
+    const real = homeTrashHost(home);
+    let release = (): void => {};
+    let gate: Promise<void> | null = null;
+    const api = createEngine({ home, host: { ...real, trash: async (p) => { if (gate) await gate; await real.trash(p); } } });
+    await api.updateSettings({ newSkillFolder: '~/.skiller/sources' });
+    const created = await api.applyPlan((await api.planCreate({ name: 'qa', description: 'Prove it works.', dests: ['shared'] })).id);
+    gate = new Promise((r) => { release = r; });
+    // Undoing a create trashes the new skill: the undo waits there while a save goes through.
+    const undoing = api.undo(created.id);
+    const before = (await api.skillDetail('deslop')).content;
+    const saved = await api.applyPlan((await api.planSave({ name: 'deslop', content: `${before}\nAlso remove dead code.\n` })).id);
+    release();
+    await undoing;
+    const all = await api.history();
+    assert.ok(all.some((h) => h.id === saved.id), 'the save is still in the history');
+    assert.ok(all.some((h) => h.undoOf === created.id), 'and so is the undo');
   });
 });
 

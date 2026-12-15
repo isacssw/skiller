@@ -348,7 +348,11 @@ export function createEvals(ctx: EvalsContext) {
     }
     const task = (async (): Promise<void> => {
       let state;
-      try { state = await studio.backend.read(studio.sessionId); } catch { return; }
+      try { state = await studio.backend.read(studio.sessionId); } catch {
+        // A failed read (a busy CLI, say) is tried again while a turn is under way or a reply is due.
+        if (studio.sawTurn || Date.now() < studio.expectUntil) scheduleWatch(studio);
+        return;
+      }
       agentStates.set(studio.suiteId, state);
       if (state.link) studio.link = state.link;
       const signature = `${state.status}:${state.entries.map((e) => e.text.length).join(',')}`;
