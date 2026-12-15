@@ -2,6 +2,7 @@
 // (in-app, draft, external editor), sync missing, resolve drift and clash, delete (installs versus source), undo,
 // partial failure with Retry failed, and files the plans don't name left exactly as they were.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, symlinkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -111,6 +112,23 @@ describe('add from a repository', () => {
   test('fetching a repository that isn\'t there, or a branch it doesn\'t have, says so plainly', async () => {
     await assert.rejects(api.fetchRepo(`file://${home}/remote/missing`), (e: Error) => /remote\/missing isn't a git repository\.$/.test(e.message) && !e.message.includes('exited'));
     await assert.rejects(api.fetchRepo('github.com/example/skills/tree/no-such-branch'), { message: 'example/skills has no branch, tag or commit no-such-branch.' });
+  });
+
+  test('a subpath never leads out of the repository, and a failed fetch leaves nothing in the cache', async () => {
+    assert.throws(() => parseRepoAddress('github.com/example/skills/tree/main/../../etc'), /Not a folder in the repository/);
+    const escape = join(home, 'remote/escape');
+    mkdirSync(join(escape, 'docs'), { recursive: true });
+    writeFileSync(join(escape, 'docs/README.md'), 'docs\n');
+    symlinkSync(join(home, '.agents/skills'), join(escape, 'outside'));
+    const g = (...a: string[]) => execFileSync('git', ['-C', escape, ...a], { env: { ...process.env, GIT_AUTHOR_NAME: 'fixture', GIT_AUTHOR_EMAIL: 'fixture@example.com', GIT_COMMITTER_NAME: 'fixture', GIT_COMMITTER_EMAIL: 'fixture@example.com' } });
+    g('init', '-q', '-b', 'main'); g('add', '-A'); g('commit', '-q', '-m', 'x');
+    mirrorRepo(home, 'https://github.com/example/escape', escape);
+    const cache = join(home, '.skiller/cache');
+    const had = new Set(existsSync(cache) ? readdirSync(cache) : []);
+    await assert.rejects(api.fetchRepo('github.com/example/escape/tree/main/outside'), { message: 'outside is not a folder in the repository.' });
+    await assert.rejects(api.fetchRepo('github.com/example/escape/tree/main/missing'), /missing is not in example\/escape/);
+    assert.deepEqual(readdirSync(cache).filter((d) => !had.has(d)), [], 'no clone is left behind');
+    mirrorRepo(home, 'https://github.com/example/skills', repo);
   });
 
   test('nothing in the repository runs: no hooks from a git template, no scripts', async () => {
