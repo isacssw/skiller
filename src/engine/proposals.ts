@@ -71,7 +71,9 @@ type Live = {
   saved: string;
   link: string | null;
   state: SessionState | null;
-  timer: ReturnType<typeof setInterval>;
+  timer: ReturnType<typeof setTimeout> | null;
+  watching: Promise<void> | null;
+  closed: boolean;
 };
 
 const isProposalId = (v: unknown): v is string => isString(v) && /^edit-\d+-[a-f0-9]{4}$/.test(v);
@@ -242,10 +244,19 @@ export function createProposals(ctx: ProposalsContext) {
     attach(r.id, choice, backend, sessionId, workdir, proxy.close, savedConversation(r.id).entries);
   };
 
-  const attach = (id: string, choice: AgentChoice, backend: AgentBackend, sessionId: string, workdir: string, closeProxy: () => Promise<void>, prior: TranscriptEntry[]): Live => {
-    const l: Live = { id, choice, backend, sessionId, workdir, closeProxy, consumed: 0, prior, saved: '', link: null, state: null, timer: setInterval(() => { void watch(l); }, 300) };
+  const scheduleWatch = (l: Live): void => {
+    if (l.closed || l.timer) return;
+    l.timer = setTimeout(() => {
+      l.timer = null;
+      void watch(l);
+    }, 300);
     l.timer.unref();
+  };
+
+  const attach = (id: string, choice: AgentChoice, backend: AgentBackend, sessionId: string, workdir: string, closeProxy: () => Promise<void>, prior: TranscriptEntry[]): Live => {
+    const l: Live = { id, choice, backend, sessionId, workdir, closeProxy, consumed: 0, prior, saved: '', link: null, state: null, timer: null, watching: null, closed: false };
     live.set(id, l);
+    scheduleWatch(l);
     return l;
   };
 
@@ -268,40 +279,53 @@ export function createProposals(ctx: ProposalsContext) {
   const labelOf = (l: Live): string => (l.state?.agent ? `${l.state.agent} via ${l.choice.label}` : l.choice.label);
   const modelOf = (l: Live): string | null => l.choice.model ?? l.state?.model ?? null;
 
-  /** Keeps the conversation on disk and reads the reply once the agent's turn has ended. */
-  const watch = async (l: Live): Promise<void> => {
-    let state: SessionState;
-    try { state = await l.backend.read(l.sessionId); } catch { return; }
-    l.state = state;
-    if (state.link) l.link = state.link;
-    const signature = `${state.status}:${state.entries.map((e) => e.text.length).join(',')}`;
-    if (signature !== l.saved) {
-      l.saved = signature;
-      const session: SavedSession = { backend: l.backend.id, id: l.sessionId, link: l.link };
-      writeJsonAtomic(conversationPath(l.id), { label: labelOf(l), model: modelOf(l), session, entries: [...l.prior, ...state.entries] });
+  /** Keeps the conversation on disk and reads the reply once the agent's turn has ended. Serialized; stops once idle/failed. */
+  const watch = async (l: Live, force = false): Promise<void> => {
+    if (l.watching) {
+      if (!force) return;
+      await l.watching;
     }
-    if (state.status === 'running' || state.status === 'waiting') return;
-    const r = read(l.id);
-    if (!r || r.status !== 'drafting') return;
-    const replies = state.entries.filter((e) => e.role === 'assistant');
-    if (replies.length <= l.consumed) {
-      if (state.status === 'failed') write({ ...r, status: 'failed', error: `The agent stopped: ${state.error ?? 'no reason given'}. Ask again.` });
-      return;
-    }
-    l.consumed = replies.length;
-    try {
-      const { why, files } = parseProposal(replies.at(-1)?.text ?? '', r.skill);
-      write({ ...r, status: 'ready', why, files, error: null });
-    } catch (error) {
-      write({ ...r, status: 'failed', error: error instanceof Error ? error.message : String(error) });
-    }
+    const task = (async (): Promise<void> => {
+      let state: SessionState;
+      try { state = await l.backend.read(l.sessionId); } catch { return; }
+      l.state = state;
+      if (state.link) l.link = state.link;
+      const signature = `${state.status}:${state.entries.map((e) => e.text.length).join(',')}`;
+      if (signature !== l.saved) {
+        l.saved = signature;
+        const session: SavedSession = { backend: l.backend.id, id: l.sessionId, link: l.link };
+        writeJsonAtomic(conversationPath(l.id), { label: labelOf(l), model: modelOf(l), session, entries: [...l.prior, ...state.entries] });
+      }
+      if (state.status === 'running' || state.status === 'waiting') {
+        scheduleWatch(l);
+        return;
+      }
+      if (l.timer) { clearTimeout(l.timer); l.timer = null; }
+      const r = read(l.id);
+      if (!r || r.status !== 'drafting') return;
+      const replies = state.entries.filter((e) => e.role === 'assistant');
+      if (replies.length <= l.consumed) {
+        if (state.status === 'failed') write({ ...r, status: 'failed', error: `The agent stopped: ${state.error ?? 'no reason given'}. Ask again.` });
+        return;
+      }
+      l.consumed = replies.length;
+      try {
+        const { why, files } = parseProposal(replies.at(-1)?.text ?? '', r.skill);
+        write({ ...r, status: 'ready', why, files, error: null });
+      } catch (error) {
+        write({ ...r, status: 'failed', error: error instanceof Error ? error.message : String(error) });
+      }
+    })();
+    l.watching = task;
+    try { await task; } finally { l.watching = null; }
   };
 
   const close = async (id: string): Promise<void> => {
     const l = live.get(id);
     if (!l) return;
-    clearInterval(l.timer);
-    await watch(l);
+    l.closed = true;
+    if (l.timer) { clearTimeout(l.timer); l.timer = null; }
+    await watch(l, true);
     live.delete(id);
     await l.backend.close();
     await l.closeProxy();
@@ -315,7 +339,7 @@ export function createProposals(ctx: ProposalsContext) {
       l = reattach(r) ?? undefined;
       if (!l) { write({ ...r, status: 'failed', error: 'Skiller stopped before the agent answered. Ask again.' }); return; }
     }
-    if (l) await watch(l);
+    if (l) await watch(l, true);
   };
 
   // --- The view
@@ -409,6 +433,7 @@ export function createProposals(ctx: ProposalsContext) {
       // The skill changed since the agent read it: a new session on the files as they are now.
       if (l && base === r.base) {
         await l.backend.send(l.sessionId, brief(next, listFiles(source), next.files ? next : null));
+        scheduleWatch(l);
       } else {
         await close(id);
         await open(next, source);

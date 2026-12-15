@@ -83,7 +83,9 @@ type Studio = {
   closeProxy: () => Promise<void>;
   /** Assistant replies already turned into drafts. */
   consumed: number;
-  timer: ReturnType<typeof setInterval>;
+  timer: ReturnType<typeof setTimeout> | null;
+  watching: Promise<void> | null;
+  closed: boolean;
   /** Entries written before this session (an earlier session's conversation): kept ahead of this one's. */
   prior: TranscriptEntry[];
   /** What was last written to conversation.json: each entry's length and the status, so a reply still streaming is saved again. */
@@ -284,10 +286,19 @@ export function createEvals(ctx: EvalsContext) {
     return attach(suiteId, r, choice, backend, sessionId, workdir, proxy.close, savedConversation(suiteId).entries, work);
   };
 
-  const attach = (suiteId: string, r: Resolved, choice: AgentChoice, backend: AgentBackend, sessionId: string, workdir: string, closeProxy: () => Promise<void>, prior: TranscriptEntry[], work: boolean): Studio => {
-    const studio: Studio = { suiteId, target: r, choice, backend, sessionId, workdir, closeProxy, consumed: 0, saved: '', prior, link: null, work, timer: setInterval(() => { void watch(studio); }, 300) };
+  const scheduleWatch = (studio: Studio): void => {
+    if (studio.closed || studio.timer) return;
+    studio.timer = setTimeout(() => {
+      studio.timer = null;
+      void watch(studio);
+    }, 300);
     studio.timer.unref();
+  };
+
+  const attach = (suiteId: string, r: Resolved, choice: AgentChoice, backend: AgentBackend, sessionId: string, workdir: string, closeProxy: () => Promise<void>, prior: TranscriptEntry[], work: boolean): Studio => {
+    const studio: Studio = { suiteId, target: r, choice, backend, sessionId, workdir, closeProxy, consumed: 0, saved: '', prior, link: null, work, timer: null, watching: null, closed: false };
     studios.set(suiteId, studio);
+    scheduleWatch(studio);
     return studio;
   };
 
@@ -313,39 +324,51 @@ export function createEvals(ctx: EvalsContext) {
     return studio;
   };
 
-  /** Keeps the conversation on disk and turns each new reply into a draft. */
-  const watch = async (studio: Studio): Promise<void> => {
-    let state;
-    try { state = await studio.backend.read(studio.sessionId); } catch { return; }
-    agentStates.set(studio.suiteId, state);
-    if (state.link) studio.link = state.link;
-    const signature = `${state.status}:${state.entries.map((e) => e.text.length).join(',')}`;
-    if (signature !== studio.saved) {
-      studio.saved = signature;
-      const session: SavedSession = { backend: studio.backend.id, id: studio.sessionId, link: studio.link, target: { kind: studio.target.kind, id: studio.target.id }, ...(studio.work ? { work: true as const } : {}) };
-      writeJsonAtomic(conversationPath(studio.suiteId), { label: state.agent ? `${state.agent} via ${studio.choice.label}` : studio.choice.label, model: studio.choice.model ?? state.model ?? null, session, entries: [...studio.prior, ...state.entries] });
+  /** Keeps the conversation on disk and turns each new reply into a draft. Serialized; stops once idle/failed. */
+  const watch = async (studio: Studio, force = false): Promise<void> => {
+    if (studio.watching) {
+      if (!force) return;
+      await studio.watching;
     }
-    // A reply is read once its turn has ended: T3 shows a reply while it is still being written, and the suite comes last.
-    if (state.status === 'running' || state.status === 'waiting') return;
-    const replies = state.entries.filter((e) => e.role === 'assistant');
-    if (replies.length <= studio.consumed) return;
-    studio.consumed = replies.length;
-    const reply = replies.at(-1)?.text ?? '';
-    const latest = latestSuite(home, studio.suiteId);
-    try {
-      const work = studio.work || latest?.judge === 'done-when';
-      const ctxNow = latest ? contextFor(latest) : draftContext(studio.target);
-      const { content, summary } = work ? parseWorkDraft(reply, ctxNow, latest) : parseDraft(reply, ctxNow);
-      draftErrors.delete(studio.suiteId);
-      const draftedBy = { backend: studio.choice.label, model: studio.choice.model };
-      if (!latest) {
-        writeSuite(home, { ...content, id: studio.suiteId, version: 1, parent: null, status: 'draft', approval: null, createdAt: now().toISOString(), draftedBy, summary, summaryTasks: content.tasks.map((t) => t.id) });
-      } else if (latest.status === 'draft' || latest.digest !== suiteDigest(content)) {
-        saveContent(home, latest, content, { summary, draftedBy, now: now().toISOString() });
+    const task = (async (): Promise<void> => {
+      let state;
+      try { state = await studio.backend.read(studio.sessionId); } catch { return; }
+      agentStates.set(studio.suiteId, state);
+      if (state.link) studio.link = state.link;
+      const signature = `${state.status}:${state.entries.map((e) => e.text.length).join(',')}`;
+      if (signature !== studio.saved) {
+        studio.saved = signature;
+        const session: SavedSession = { backend: studio.backend.id, id: studio.sessionId, link: studio.link, target: { kind: studio.target.kind, id: studio.target.id }, ...(studio.work ? { work: true as const } : {}) };
+        writeJsonAtomic(conversationPath(studio.suiteId), { label: state.agent ? `${state.agent} via ${studio.choice.label}` : studio.choice.label, model: studio.choice.model ?? state.model ?? null, session, entries: [...studio.prior, ...state.entries] });
       }
-    } catch (error) {
-      draftErrors.set(studio.suiteId, error instanceof DraftError ? `Draft rejected: ${error.message}` : String(error));
-    }
+      // A reply is read once its turn has ended: T3 shows a reply while it is still being written, and the suite comes last.
+      if (state.status === 'running' || state.status === 'waiting') {
+        scheduleWatch(studio);
+        return;
+      }
+      if (studio.timer) { clearTimeout(studio.timer); studio.timer = null; }
+      const replies = state.entries.filter((e) => e.role === 'assistant');
+      if (replies.length <= studio.consumed) return;
+      studio.consumed = replies.length;
+      const reply = replies.at(-1)?.text ?? '';
+      const latest = latestSuite(home, studio.suiteId);
+      try {
+        const work = studio.work || latest?.judge === 'done-when';
+        const ctxNow = latest ? contextFor(latest) : draftContext(studio.target);
+        const { content, summary } = work ? parseWorkDraft(reply, ctxNow, latest) : parseDraft(reply, ctxNow);
+        draftErrors.delete(studio.suiteId);
+        const draftedBy = { backend: studio.choice.label, model: studio.choice.model };
+        if (!latest) {
+          writeSuite(home, { ...content, id: studio.suiteId, version: 1, parent: null, status: 'draft', approval: null, createdAt: now().toISOString(), draftedBy, summary, summaryTasks: content.tasks.map((t) => t.id) });
+        } else if (latest.status === 'draft' || latest.digest !== suiteDigest(content)) {
+          saveContent(home, latest, content, { summary, draftedBy, now: now().toISOString() });
+        }
+      } catch (error) {
+        draftErrors.set(studio.suiteId, error instanceof DraftError ? `Draft rejected: ${error.message}` : String(error));
+      }
+    })();
+    studio.watching = task;
+    try { await task; } finally { studio.watching = null; }
   };
 
   // --- Views
@@ -424,8 +447,7 @@ export function createEvals(ctx: EvalsContext) {
   const refresh = async (suiteId: string): Promise<void> => {
     const live = studios.get(suiteId);
     if (!live) return;
-    try { agentStates.set(suiteId, await live.backend.read(live.sessionId)); } catch { /* the agent went away */ }
-    await watch(live);
+    await watch(live, true);
   };
 
   // --- Runs
@@ -1148,6 +1170,7 @@ export function createEvals(ctx: EvalsContext) {
       const live = studios.get(suiteId);
       if (!live) throw new Error('The agent\'s session ended. Ask again.');
       await live.backend.answer(live.sessionId, requestId, answers);
+      scheduleWatch(live);
       await refresh(suiteId);
       return studioView(suiteId);
     },
@@ -1162,6 +1185,7 @@ export function createEvals(ctx: EvalsContext) {
         const state = await live.backend.read(live.sessionId).catch(() => null);
         if (state?.status === 'running' || state?.status === 'waiting') throw new Error('The agent is still working. Wait for its answer first.');
         await live.backend.send(live.sessionId, retryBrief(failed, message.trim()));
+        scheduleWatch(live);
         await refresh(suiteId);
         return studioView(suiteId);
       }
@@ -1170,6 +1194,7 @@ export function createEvals(ctx: EvalsContext) {
         const state = await live.backend.read(live.sessionId).catch(() => null);
         if (state && (state.status === 'idle' || state.status === 'failed')) {
           await live.backend.send(live.sessionId, briefToRevise(latest, message.trim()));
+          scheduleWatch(live);
           await refresh(suiteId);
           return studioView(suiteId);
         }
@@ -1496,8 +1521,9 @@ export function createEvals(ctx: EvalsContext) {
   async function closeStudio(suiteId: string): Promise<void> {
     const live = studios.get(suiteId);
     if (!live) return;
-    clearInterval(live.timer);
-    await watch(live);
+    live.closed = true;
+    if (live.timer) { clearTimeout(live.timer); live.timer = null; }
+    await watch(live, true);
     studios.delete(suiteId);
     agentStates.delete(suiteId);
     await live.backend.close();
