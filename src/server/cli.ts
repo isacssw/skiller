@@ -104,7 +104,7 @@ export async function serverCommand(argv: string[], defaultHome: string): Promis
     const words = serverWords(home, team.team, code);
     const where = running ? running.addresses.map((x) => (x.includes(':') ? `[${x}]:${running.port}` : `${x}:${running.port}`)) : [];
     say(json, { member: member.id, code: formatCode(code), words, addresses: where, minutes: PAIRING_MINUTES }, () => {
-      console.log(`Pairing a Mac for ${member.name} (${member.role}). On that Mac: Team › Connect, then type`);
+      console.log(`Pairing a Mac for ${member.name} (${member.role}). On that Mac: Settings › Team › Connect to a team…, then type`);
       console.log(`  address  ${where.join('  or  ') || '(skiller server run isn\'t running: start it first)'}`);
       console.log(`  code     ${formatCode(code)}`);
       console.log(`The Mac shows three words. They must be: ${words.join(' · ')}`);
