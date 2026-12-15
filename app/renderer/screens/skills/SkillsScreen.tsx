@@ -54,7 +54,7 @@ let cachedAux: ScanAuxData | undefined;
  * Home: your skills ranked by how often your agents loaded them, with a strip (Used · Quiet · Checked) that filters,
  * and each skill's check score. `focus` narrows the list to a few names (from ⌘K) until cleared; `select` opens one.
  */
-export function SkillsScreen({ active = true, scan, toolKinds, focus, select, onClearFocus, onAdd, onPlan, onApplied, onUndo, onChanged, onEvals, onAgentSettings, inbox, onInbox, missing, team, onTeam }: {
+export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, toolKinds, focus, select, onClearFocus, onAdd, onPlan, onApplied, onUndo, onChanged, onEvals, onAgentSettings, inbox, onInbox, missing, team, onTeam }: {
   active?: boolean;
   scan: ScanResult; toolKinds: readonly ToolSkillKind[]; focus?: SkillsFocus; select?: SkillSelect & { n: number }; onClearFocus: () => void;
   onAdd: () => void; onPlan: (request: PlanRequest) => void; onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void;
@@ -571,7 +571,7 @@ export function SkillsScreen({ active = true, scan, toolKinds, focus, select, on
       ) : null}
     </div>
   );
-}
+});
 
 const NO_SOURCE = 'They work; with no source, they can\'t update.';
 const NOT_INSTALLED_DESC = 'Its source is kept, but no agent loads it.';

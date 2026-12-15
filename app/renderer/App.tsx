@@ -17,6 +17,8 @@ import { jumpItems } from './shell/quickjump.logic.ts';
 import { Sidebar } from './shell/Sidebar.tsx';
 import { Icon, PlanDialog, Toast, actionLine, type PlanRequest, WORDS } from './ui/index.ts';
 
+const EMPTY_INBOX = { count: 0, words: '' };
+
 export function App() {
   const [destination, setDestination] = useState<Screen>('skills');
   const [back, setBack] = useState<string>();
@@ -52,31 +54,31 @@ export function App() {
   }, []);
 
   /** The team as this Mac sees it (cached when offline), and the counts (Skills' strip, the Inbox) that depend on it. */
-  const loadTeam = useCallback((sync = false) => {
+  const loadTeam = useCallback((sync = false, withOverview = true) => {
     const api = bridge().api;
-    (sync ? api.teamSync() : api.teamView()).then(setTeam, () => {}).finally(() => { void api.overview().then(setOverview, () => {}); });
+    const p = (sync ? api.teamSync() : api.teamView()).then(setTeam, () => {});
+    if (withOverview) void p.finally(() => { void api.overview().then(setOverview, () => {}); });
   }, []);
-  const refreshTeam = useCallback(() => loadTeam(false), [loadTeam]);
-  const inbox = inboxBadge(team);
+  const refreshTeam = useCallback(() => loadTeam(false, true), [loadTeam]);
+  const inbox = useMemo(() => inboxBadge(team), [team]);
+  const inboxProp = inbox ?? EMPTY_INBOX;
   const paired = inbox !== undefined;
   const screen = destination === 'inbox' && !paired ? 'skills' : destination;
   // The main process follows the team server's events and says when anything changed.
-  useEffect(() => {
-    loadTeam(false);
-    return bridge().team.subscribe(() => loadTeam(false));
-  }, [loadTeam]);
+  useEffect(() => bridge().team.subscribe(() => loadTeam(false, true)), [loadTeam]);
 
   /** Scans again; the team rows read your copies too, so they are read again with it (local edits, Suggest change). */
   const rescan = useCallback((withTeam = false) => {
     setLoading(true);
-    if (withTeam) refreshTeam();
+    if (withTeam) loadTeam(false, false);
     const api = bridge().api;
     api.scan()
       .then(async (result) => { const next = await api.overview(); setScan(result); setOverview(next); setError(undefined); })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false));
-  }, [refreshTeam]);
-  useEffect(() => rescan(), [rescan]);
+  }, [loadTeam]);
+  // Startup: teamView in parallel with scan, then overview once.
+  useEffect(() => rescan(true), [rescan]);
   // A toast stays 12 seconds, long enough to Undo.
   useEffect(() => {
     if (!toast) return;
@@ -84,22 +86,34 @@ export function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const go = useCallback((target: Target, fromSkill?: string) => {
+    setBack(fromSkill);
+    setFocus(target.screen === 'skills' && target.focus ? { ...target.focus } : undefined);
+    const pick = target.screen === 'skills' ? target.select : undefined;
+    // A new target drops the last pick: a jump's focus must not reopen the skill you came back to.
+    setSelect((s) => (pick ? { ...pick, n: (s?.n ?? 0) + 1 } : undefined));
+    const opening = target.screen === 'evals' ? target.open : undefined;
+    setEvalOpen(opening);
+    if (target.screen === 'evals') { setEvalsPlace(opening ? 'one' : 'list'); setEvalsVisit((n) => n + 1); }
+    setDestination(target.screen);
+  }, []);
+
   /** After any write: scan again, and say what happened, with Undo when it can be undone. */
   const [afterSelect, setAfterSelect] = useState<string>();
   // `undoHere`: the screen says what changed in place, with its own Undo, so no toast repeats it.
-  const announce = (a: ActionView, undoHere = false) => {
+  const announce = useCallback((a: ActionView, undoHere = false) => {
     rescan(true);
     if (undoHere) return;
     setToast({ text: actionLine(a), ...(a.canUndo ? { undo: a.id } : {}) });
-  };
+  }, [rescan]);
   // From a dialog: once it closes, Skills selects what it changed.
-  const applied = (a: ActionView) => { announce(a); setAfterSelect(a.select ?? undefined); };
-  const undo = (id: string) => {
+  const applied = useCallback((a: ActionView) => { announce(a); setAfterSelect(a.select ?? undefined); }, [announce]);
+  const undo = useCallback((id: string) => {
     setToast({ text: 'Undoing…' });
     bridge().api.undo(id)
       .then((a) => { rescan(true); setToast({ text: actionLine(a) }); if (a.select) go({ screen: 'skills', select: { name: a.select } }); })
       .catch((e: unknown) => setToast({ text: e instanceof Error ? e.message : String(e) }));
-  };
+  }, [rescan, go]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -124,19 +138,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [paired]);
 
-  const go = (target: Target, fromSkill?: string) => {
-    setBack(fromSkill);
-    setFocus(target.screen === 'skills' && target.focus ? { ...target.focus } : undefined);
-    const pick = target.screen === 'skills' ? target.select : undefined;
-    // A new target drops the last pick: a jump's focus must not reopen the skill you came back to.
-    setSelect((s) => (pick ? { ...pick, n: (s?.n ?? 0) + 1 } : undefined));
-    const opening = target.screen === 'evals' ? target.open : undefined;
-    setEvalOpen(opening);
-    if (target.screen === 'evals') { setEvalsPlace(opening ? 'one' : 'list'); setEvalsVisit((n) => n + 1); }
-    setDestination(target.screen);
-  };
   // A click on an update notification opens Settings › General, where About shows the update. `go` only sets state.
-  useEffect(() => bridge().appUpdate.onOpen(() => { setSettingsTab('general'); go({ screen: 'settings' }); }), []);
+  useEffect(() => bridge().appUpdate.onOpen(() => { setSettingsTab('general'); go({ screen: 'settings' }); }), [go]);
   // ⌘K lists your skills, and a tool's only when Settings › Folders shows its kind.
   const [toolKinds, setToolKinds] = useState<ToolSkillKind[]>([]);
   useEffect(() => {
@@ -146,6 +149,20 @@ export function App() {
     return () => window.removeEventListener('skiller-settings', load);
   }, []);
   const items = useMemo(() => jumpItems(scan, toolKinds, paired), [scan, toolKinds, paired]);
+
+  // Stable callbacks for memoized SkillsScreen so App-level overlays (toast, ⌘K, dialogs) don't re-render the list.
+  const selectRef = useRef(select);
+  selectRef.current = select;
+  const clearFocus = useCallback(() => setFocus(undefined), []);
+  const openAdd = useCallback(() => setAdding(true), []);
+  const onSkillsChanged = useCallback(() => rescan(true), [rescan]);
+  const openEvals = useCallback(
+    (open: EvalOpen, skill?: string) => go({ screen: 'evals', open }, skill ?? (open.kind === 'draft' && open.target.kind === 'skill' ? open.target.id : selectRef.current?.name)),
+    [go],
+  );
+  const openAgentSettings = useCallback(() => { setSettingsTab('agent'); go({ screen: 'settings' }); }, [go]);
+  const openInbox = useCallback(() => go({ screen: 'inbox' }), [go]);
+  const missing = useMemo(() => (overview ? missingLinks(overview.reach.agents) : 0), [overview]);
 
   const body = () => {
     if (error) return <div role="alert" className="p-10 text-sm text-blood-hot">Something went wrong: {error}</div>;
@@ -159,17 +176,17 @@ export function App() {
             toolKinds={toolKinds}
             focus={focus}
             select={select}
-            onClearFocus={() => setFocus(undefined)}
-            onAdd={() => setAdding(true)}
+            onClearFocus={clearFocus}
+            onAdd={openAdd}
             onPlan={setRequest}
             onApplied={announce}
             onUndo={undo}
-            onChanged={() => rescan(true)}
-            onEvals={(open, skill) => go({ screen: 'evals', open }, skill ?? (open.kind === 'draft' && open.target.kind === 'skill' ? open.target.id : select?.name))}
-            onAgentSettings={() => { setSettingsTab('agent'); go({ screen: 'settings' }); }}
-            inbox={inbox ?? { count: 0, words: '' }}
-            onInbox={() => go({ screen: 'inbox' })}
-            missing={missingLinks(overview.reach.agents)}
+            onChanged={onSkillsChanged}
+            onEvals={openEvals}
+            onAgentSettings={openAgentSettings}
+            inbox={inboxProp}
+            onInbox={openInbox}
+            missing={missing}
             team={team}
             onTeam={refreshTeam}
           />
