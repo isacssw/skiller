@@ -164,8 +164,9 @@ export function createGitLookup(): (dir: string) => GitInfo | undefined {
     }
     if (!info) return undefined;
     const rel = relative(root, dir).split(sep).join('/') || '.';
-    // One status per folder of skills, limited to that folder: a repository at the home folder must not walk all of home.
-    const slash = rel.lastIndexOf('/');
+    // One status per top-level folder of the repository that holds skills: a repository at the home folder walks
+    // ~/.claude, not all of home, and a catalog of plugins/<p>/skills/<s> still runs one status.
+    const slash = rel.indexOf('/');
     const scope = slash === -1 ? '.' : rel.slice(0, slash);
     let dirty = info.dirty.get(scope);
     if (dirty === undefined) {

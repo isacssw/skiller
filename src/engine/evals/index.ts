@@ -20,6 +20,7 @@ import { isNumber, isRecord, isString, readJsonOrNull } from '../../lib/guards.t
 import { writeAgentSettings } from '../agent/agents.ts';
 import type { AgentBackend, Answers, TranscriptEntry } from '../agent/backend.ts';
 import { agentSettingsView, backendFor, chooseAgent, chooseTrialAgent, NO_TRIAL_AGENT, type AgentChoice } from '../agent/select.ts';
+import { endTurn, expectTurn, newTurnWatch, noteState, replyDue, retryRead, stateSignature, type TurnWatch } from '../agent/turn.ts';
 import type { CodeCheck, EvalSuite, EvalTask, GradeReview, Run, RunManifest, ScorePoint, SuiteContent, Trial } from '../model.ts';
 import { isYourCopy, isYours } from '../records.ts';
 import { skillerDir, writeJsonAtomic } from '../store.ts';
@@ -86,13 +87,8 @@ type Studio = {
   timer: ReturnType<typeof setTimeout> | null;
   watching: Promise<void> | null;
   closed: boolean;
-  /**
-   * Until when (ms) a reply is expected after a send: the agent can still read idle from its last turn before the new
-   * one starts, so polling goes on until a new reply arrives or this passes.
-   */
-  expectUntil: number;
-  /** Whether the turn sent last was seen running: once it was, idle or failed is its real end. */
-  sawTurn: boolean;
+  /** Whether the turn sent last has shown yet, so a stale idle from the last one doesn't end the watch. */
+  turn: TurnWatch;
   /** Entries written before this session (an earlier session's conversation): kept ahead of this one's. */
   prior: TranscriptEntry[];
   /** What was last written to conversation.json: each entry's length and the status, so a reply still streaming is saved again. */
@@ -302,15 +298,13 @@ export function createEvals(ctx: EvalsContext) {
     studio.timer.unref();
   };
   /** After a message or an answer is sent: a reply is due, so the watch keeps going through a stale idle. */
-  const REPLY_WAIT_MS = 120_000;
   const expectReply = (studio: Studio): void => {
-    studio.expectUntil = Date.now() + REPLY_WAIT_MS;
-    studio.sawTurn = false;
+    expectTurn(studio.turn, studio.saved);
     scheduleWatch(studio);
   };
 
   const attach = (suiteId: string, r: Resolved, choice: AgentChoice, backend: AgentBackend, sessionId: string, workdir: string, closeProxy: () => Promise<void>, prior: TranscriptEntry[], work: boolean): Studio => {
-    const studio: Studio = { suiteId, target: r, choice, backend, sessionId, workdir, closeProxy, consumed: 0, saved: '', prior, link: null, work, timer: null, watching: null, closed: false, expectUntil: 0, sawTurn: false };
+    const studio: Studio = { suiteId, target: r, choice, backend, sessionId, workdir, closeProxy, consumed: 0, saved: '', prior, link: null, work, timer: null, watching: null, closed: false, turn: newTurnWatch() };
     studios.set(suiteId, studio);
     expectReply(studio);
     return studio;
@@ -336,7 +330,7 @@ export function createEvals(ctx: EvalsContext) {
     const studio = attach(suiteId, target, { backend: 't3', model: saved.model, key: 't3', label: 'T3 Code' }, backend, s.id, workdir, async () => {}, prior, s.work === true);
     studio.link = s.link;
     // Found again, not just sent to: one look says whether it is still working.
-    studio.expectUntil = 0;
+    endTurn(studio.turn);
     return studio;
   };
 
@@ -350,12 +344,13 @@ export function createEvals(ctx: EvalsContext) {
       let state;
       try { state = await studio.backend.read(studio.sessionId); } catch {
         // A failed read (a busy CLI, say) is tried again while a turn is under way or a reply is due.
-        if (studio.sawTurn || Date.now() < studio.expectUntil) scheduleWatch(studio);
+        if (retryRead(studio.turn)) scheduleWatch(studio);
         return;
       }
       agentStates.set(studio.suiteId, state);
       if (state.link) studio.link = state.link;
-      const signature = `${state.status}:${state.entries.map((e) => e.text.length).join(',')}`;
+      noteState(studio.turn, state);
+      const signature = stateSignature(state);
       if (signature !== studio.saved) {
         studio.saved = signature;
         const session: SavedSession = { backend: studio.backend.id, id: studio.sessionId, link: studio.link, target: { kind: studio.target.kind, id: studio.target.id }, ...(studio.work ? { work: true as const } : {}) };
@@ -363,18 +358,18 @@ export function createEvals(ctx: EvalsContext) {
       }
       // A reply is read once its turn has ended: T3 shows a reply while it is still being written, and the suite comes last.
       if (state.status === 'running' || state.status === 'waiting') {
-        studio.sawTurn = true;
         scheduleWatch(studio);
         return;
       }
       const replies = state.entries.filter((e) => e.role === 'assistant');
       if (replies.length <= studio.consumed) {
         // Idle with nothing new: the turn just sent may not have started yet. Look again until its reply is due.
-        if (!studio.sawTurn && Date.now() < studio.expectUntil) scheduleWatch(studio);
+        if (replyDue(studio.turn)) scheduleWatch(studio);
+        else endTurn(studio.turn);
         return;
       }
       if (studio.timer) { clearTimeout(studio.timer); studio.timer = null; }
-      studio.expectUntil = 0;
+      endTurn(studio.turn);
       studio.consumed = replies.length;
       const reply = replies.at(-1)?.text ?? '';
       const latest = latestSuite(home, studio.suiteId);

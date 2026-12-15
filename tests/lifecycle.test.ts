@@ -419,7 +419,7 @@ describe('sync missing, drift and clash on the fixture', () => {
 });
 
 describe('an action saved while an undo runs', () => {
-  test('stays in the history', async () => {
+  test('stays in the history, the newest, and can still be undone', async () => {
     const home = newHome();
     makeFixtureHome(home);
     const real = homeTrashHost(home);
@@ -432,12 +432,12 @@ describe('an action saved while an undo runs', () => {
     // Undoing a create trashes the new skill: the undo waits there while a save goes through.
     const undoing = api.undo(created.id);
     const before = (await api.skillDetail('deslop')).content;
-    const saved = await api.applyPlan((await api.planSave({ name: 'deslop', content: `${before}\nAlso remove dead code.\n` })).id);
+    await api.applyPlan((await api.planSave({ name: 'deslop', content: `${before}\nAlso remove dead code.\n` })).id);
     release();
     await undoing;
     const all = await api.history();
-    assert.ok(all.some((h) => h.id === saved.id), 'the save is still in the history');
-    assert.ok(all.some((h) => h.undoOf === created.id), 'and so is the undo');
+    assert.deepEqual(all.map((h) => h.kind), ['save', 'undo', 'create'], 'the save stays the newest, above the undo');
+    assert.equal(all[0]?.canUndo, true, 'and can still be undone');
   });
 });
 

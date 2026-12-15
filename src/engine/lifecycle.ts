@@ -160,16 +160,14 @@ export function createLifecycle(ctx: LifecycleContext) {
     return actions;
   };
   /**
-   * Only records that can still be undone, or whose undo failed in part and can be retried, keep full
-   * lockBefore/settingsBefore: a retried undo restores them once it finishes.
+   * Only the record that can still be undone, or the one whose undo is newest and failed in part (Retry failed finishes
+   * it), keeps full lockBefore/settingsBefore. An older one would write back the whole lock over the actions since.
    */
   const stripOldSnapshots = (actions: ActionRecord[]): ActionRecord[] => {
     const newest = actions[0];
     const keep = new Set<string>();
     if (newest && newest.kind !== 'undo' && !newest.undoneBy) keep.add(newest.id);
-    for (const rec of actions) {
-      if (rec.kind === 'undo' && rec.undoOf && rec.results.some((r) => !r.ok)) keep.add(rec.undoOf);
-    }
+    if (newest?.kind === 'undo' && newest.undoOf && newest.results.some((r) => !r.ok)) keep.add(newest.undoOf);
     return actions.map((rec) => {
       if (keep.has(rec.id)) return rec;
       if (rec.lockBefore === undefined && rec.settingsBefore === undefined) return rec;
@@ -842,8 +840,11 @@ export function createLifecycle(ctx: LifecycleContext) {
       undoOf: rec.id, undoneBy: null, select: rec.kind === 'delete' ? rec.skills[0] ?? null : null,
     };
     await execute(u, ops.map((_, i) => i));
-    // Read again: another action may have been saved while this undo ran.
-    const next = [u, ...readHistory().map((r) => (r.id === rec.id ? { ...r, undoneBy: u.id } : r))];
+    // Read again: another action may have been saved while this undo ran. The undo goes just above the action it
+    // undid, so one saved meanwhile stays the newest (and can still be undone).
+    const latest = readHistory().map((r) => (r.id === rec.id ? { ...r, undoneBy: u.id } : r));
+    const at = latest.findIndex((r) => r.id === rec.id);
+    const next = at < 0 ? [u, ...latest] : [...latest.slice(0, at), u, ...latest.slice(at)];
     writeHistory(next);
     finishUndo(u, rec);
     return view(u, next[0]);

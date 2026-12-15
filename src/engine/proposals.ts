@@ -13,6 +13,7 @@ import { folderFiles, hashFolder } from '../core/hash.ts';
 import { isRecord, isString, readJsonOrNull } from '../lib/guards.ts';
 import type { AgentBackend, SessionState, TranscriptEntry } from './agent/backend.ts';
 import { backendFor, chooseAgent, type AgentChoice } from './agent/select.ts';
+import { endTurn, expectTurn, newTurnWatch, noteState, replyDue, retryRead, stateSignature, type TurnWatch } from './agent/turn.ts';
 import type { RunFailures } from './evals/index.ts';
 import { egressProxy, NO_SANDBOX, programDirs, sandboxAvailable, sandboxEnv, spawnSandboxed } from './evals/sandbox.ts';
 import { trialFolder } from './evals/trial.ts';
@@ -74,10 +75,8 @@ type Live = {
   timer: ReturnType<typeof setTimeout> | null;
   watching: Promise<void> | null;
   closed: boolean;
-  /** Until when (ms) a reply is due after a send: a stale idle or failed from the last turn doesn't end the watch. */
-  expectUntil: number;
-  /** Whether the turn sent last was seen running: once it was, idle or failed is its real end. */
-  sawTurn: boolean;
+  /** Whether the turn sent last has shown yet, so a stale idle or failed doesn't end the watch. */
+  turn: TurnWatch;
 };
 
 const isProposalId = (v: unknown): v is string => isString(v) && /^edit-\d+-[a-f0-9]{4}$/.test(v);
@@ -256,15 +255,13 @@ export function createProposals(ctx: ProposalsContext) {
     }, 300);
     l.timer.unref();
   };
-  const REPLY_WAIT_MS = 120_000;
   const expectReply = (l: Live): void => {
-    l.expectUntil = Date.now() + REPLY_WAIT_MS;
-    l.sawTurn = false;
+    expectTurn(l.turn, l.saved);
     scheduleWatch(l);
   };
 
   const attach = (id: string, choice: AgentChoice, backend: AgentBackend, sessionId: string, workdir: string, closeProxy: () => Promise<void>, prior: TranscriptEntry[]): Live => {
-    const l: Live = { id, choice, backend, sessionId, workdir, closeProxy, consumed: 0, prior, saved: '', link: null, state: null, timer: null, watching: null, closed: false, expectUntil: 0, sawTurn: false };
+    const l: Live = { id, choice, backend, sessionId, workdir, closeProxy, consumed: 0, prior, saved: '', link: null, state: null, timer: null, watching: null, closed: false, turn: newTurnWatch() };
     live.set(id, l);
     expectReply(l);
     return l;
@@ -283,7 +280,7 @@ export function createProposals(ctx: ProposalsContext) {
     const l = attach(r.id, choice, backend, s.id, trialFolder(`edit-${r.id}`), async () => {}, prior);
     l.link = s.link;
     // Found again, not just sent to: one look says whether it is still working.
-    l.expectUntil = 0;
+    endTurn(l.turn);
     return l;
   };
 
@@ -301,34 +298,35 @@ export function createProposals(ctx: ProposalsContext) {
       let state: SessionState;
       try { state = await l.backend.read(l.sessionId); } catch {
         // A failed read (a busy CLI, say) is tried again while a turn is under way or a reply is due.
-        if (l.sawTurn || Date.now() < l.expectUntil) scheduleWatch(l);
+        if (retryRead(l.turn)) scheduleWatch(l);
         return;
       }
       l.state = state;
       if (state.link) l.link = state.link;
-      const signature = `${state.status}:${state.entries.map((e) => e.text.length).join(',')}`;
+      noteState(l.turn, state);
+      const signature = stateSignature(state);
       if (signature !== l.saved) {
         l.saved = signature;
         const session: SavedSession = { backend: l.backend.id, id: l.sessionId, link: l.link };
         writeJsonAtomic(conversationPath(l.id), { label: labelOf(l), model: modelOf(l), session, entries: [...l.prior, ...state.entries] });
       }
       if (state.status === 'running' || state.status === 'waiting') {
-        l.sawTurn = true;
         scheduleWatch(l);
         return;
       }
       const r = read(l.id);
-      if (!r || r.status !== 'drafting') { if (l.timer) { clearTimeout(l.timer); l.timer = null; } return; }
+      if (!r || r.status !== 'drafting') { if (l.timer) { clearTimeout(l.timer); l.timer = null; } endTurn(l.turn); return; }
       const replies = state.entries.filter((e) => e.role === 'assistant');
       if (replies.length <= l.consumed) {
         // The turn just sent may not have started: idle or failed is from the last one until its reply is due.
-        if (!l.sawTurn && Date.now() < l.expectUntil) { scheduleWatch(l); return; }
+        if (replyDue(l.turn)) { scheduleWatch(l); return; }
         if (l.timer) { clearTimeout(l.timer); l.timer = null; }
+        endTurn(l.turn);
         if (state.status === 'failed') write({ ...r, status: 'failed', error: `The agent stopped: ${state.error ?? 'no reason given'}. Ask again.` });
         return;
       }
       if (l.timer) { clearTimeout(l.timer); l.timer = null; }
-      l.expectUntil = 0;
+      endTurn(l.turn);
       l.consumed = replies.length;
       try {
         const { why, files } = parseProposal(replies.at(-1)?.text ?? '', r.skill);
