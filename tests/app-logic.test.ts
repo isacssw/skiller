@@ -55,6 +55,45 @@ test('the drift diff keeps shared lines and marks what each copy adds or drops',
   ]);
 });
 
+test('diffLines prefix/suffix trimming matches full LCS across edge cases', () => {
+  const refLcsLen = (a: string[], b: string[]) => {
+    const dp = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+    for (let i = a.length - 1; i >= 0; i--) {
+      for (let j = b.length - 1; j >= 0; j--) {
+        dp[i]![j] = a[i] === b[j] ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
+      }
+    }
+    return dp[0]![0]!;
+  };
+  const cases: [string, string][] = [
+    ['', ''],
+    ['', 'a\nb'],
+    ['a\nb', ''],
+    ['a\nb\nc', 'a\nb\nc'],
+    ['a\nb\nc', 'a\nB\nc'],
+    ['a\nb\nc\nd', 'a\nb\nx\ny\nc\nd'],
+    ['a\nb\nc\nd', 'a\nd'],
+    ['a\na', 'a\nb\na'],
+    ['a\nb\na', 'a\na'],
+    ['a\nb\nb', 'a\nb'],
+    ['b\na\nb', 'a\nb\nb'],
+    ['p1\np2\nx\ny\ns1\ns2', 'p1\np2\ny\nz\ns1\ns2'],
+  ];
+  for (const [before, after] of cases) {
+    const out = diffLines(before, after);
+    const x = before === '' ? [] : before.split('\n');
+    const y = after === '' ? [] : after.split('\n');
+    assert.deepEqual(out.filter((l) => l.kind !== 'add').map((l) => l.text), x, `reconstructs before for ${JSON.stringify([before, after])}`);
+    assert.deepEqual(out.filter((l) => l.kind !== 'del').map((l) => l.text), y, `reconstructs after for ${JSON.stringify([before, after])}`);
+    assert.equal(out.filter((l) => l.kind === 'same').length, refLcsLen(x, y), `exact LCS length for ${JSON.stringify([before, after])}`);
+  }
+  // Trailing newline shared by before and an appended section: matches earlier blank line so unchanged lines still fold.
+  const beforeDoc = '---\nname: architect\ndescription: "old"\n---\n\n# architect\n\nBody.\n\n**Why:** note.\n';
+  const afterDoc = '---\nname: architect\ndescription: "new"\n---\n\n# architect\n\nBody.\n\n**Why:** note.\n\n## Checks\n\n- Check.\n';
+  const docParts = diffParts(diffLines(beforeDoc, afterDoc), 3);
+  assert.equal(docParts.some((p) => p.kind === 'folded'), true, 'unchanged middle lines stay folded when appending with trailing newline');
+});
+
 test('⌘K: the letters you typed are marked where the ranking found them, and results group places before skills', () => {
   assert.deepEqual(jumpMatch('tdd-helper', 'tdd'), [0, 3]);
   assert.deepEqual(jumpMatch('make-tdd', 'tdd'), [5, 8]);

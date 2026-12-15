@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ActionView, CheckCompareView, CheckPick, CheckPrompt, CheckResultView, CheckView, EditProposalView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import { Button, cx, errorText, Input, LiveDot, Popover, ProposalPanel, ProposeDialog, Skeleton, Toggle, ToolRow, Working, timeline } from '../../ui/index.ts';
@@ -56,8 +56,20 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   const read = useCallback(() => { api.check(name).then((v) => { setView(v); setError(undefined); }, (e: unknown) => setError(errorText(e))); }, [api, name, setView]);
   useEffect(read, [read, revision]);
   // A new score, or a run starting: tell the Skills list, so its row matches this tab at once.
-  const scoreKey = `${view?.last?.id ?? ''}|${view?.latest?.status ?? ''}`;
-  useEffect(() => { window.dispatchEvent(new Event('skiller-check')); }, [scoreKey]);
+  const scoreKey = view ? `${view.last?.id ?? ''}|${view.latest?.status ?? ''}` : undefined;
+  const runningNow = view?.latest?.status === 'running';
+  const prevScoreKey = useRef(scoreKey);
+  useEffect(() => {
+    if (scoreKey === undefined) return;
+    if (prevScoreKey.current === undefined) {
+      prevScoreKey.current = scoreKey;
+      if (!runningNow) return;
+    } else if (prevScoreKey.current === scoreKey) {
+      return;
+    }
+    prevScoreKey.current = scoreKey;
+    window.dispatchEvent(new Event('skiller-check'));
+  }, [scoreKey, runningNow]);
   useEffect(() => {
     if (!live) return;
     const t = setInterval(read, 700);

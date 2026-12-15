@@ -1,11 +1,12 @@
-import icon from '../../../assets/brand/icon.png';
+import icon from '../../../assets/brand/icons/128x128.png';
 
-/** The tile's place in the 1024 px icon (assets/brand/logo-chosen): x and y 100 to 924. */
+/** The tile's place in the icon (assets/brand/logo-chosen): x and y 100 to 924 of 1024. */
 const TILE = 824 / 1024;
 const INSET = 100 / 824;
 
 /**
- * The app icon (assets/brand/icon.png, from `pnpm brand:icons`), cropped to its black tile and given a hairline * outline, since a black tile on the black sidebar would otherwise vanish and leave a small floating knife.
+ * The 128 px app icon (assets/brand/icons/128x128.png, from `pnpm brand:icons`), cropped to its black tile and given a
+ * hairline outline, since a black tile on the black sidebar would otherwise vanish and leave a small floating knife.
  */
 export function BrandMark({ size = 40 }: { size?: number }) {
   return (

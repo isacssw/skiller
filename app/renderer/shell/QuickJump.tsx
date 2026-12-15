@@ -61,7 +61,7 @@ export function QuickJump({ items, onGo, onClose }: { items: JumpItem[]; onGo: (
                       role="option"
                       aria-selected={on}
                       data-index={index}
-                      onMouseMove={() => setActive(index)}
+                      onMouseEnter={() => setActive(index)}
                       onClick={() => go(item)}
                       className={cx('relative flex h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13px]', on ? 'bg-ink-hot text-bone' : 'text-fog')}
                     >

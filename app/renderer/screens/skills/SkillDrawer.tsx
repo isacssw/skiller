@@ -147,14 +147,14 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
         <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
           {tab === 'content' && !detail && !error ? <div role="status" aria-label="Reading SKILL.md" data-testid="content-loading" className="space-y-4"><Skeleton className="w-28" /><Skeleton lines={6} /></div> : null}
           {tab === 'content' && unreadable ? <p className="text-xs text-fog" data-testid="content-unreadable">{unreadable}</p> : null}
-          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} initialEdit={initialEdit ?? false} evidence={evidence} onOpenSkill={onOpenSkill} onTest={() => chooseTab('check')} onPlan={onPlan} onChanged={() => { reload(); onChanged(); }} /> : null}
+          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} initialEdit={initialEdit ?? false} evidence={evidence} onOpenSkill={onOpenSkill} onTest={() => chooseTab('check')} onPlan={onPlan} onChanged={onChanged} /> : null}
           {testOpened && !builtIn ? (
             <div className="space-y-6" hidden={tab !== 'check'}>
               <CheckTab name={name} editable={editable} quiet={workFocus} fixRun={fixAsk} onLive={setCheckLive} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
               <WorkTest name={name} onLive={setWorkLive} onFocus={setWorkFocus} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} onFix={editable && !proposalOpen ? (runId) => setFixAsk({ runId }) : undefined} calm={proposalOpen} revision={skill?.copies[0]?.hash ?? ''} />
             </div>
           ) : null}
-          {tab === 'installs' ? <InstallsTab detail={detail} skill={skill} home={home} onPlan={onPlan} onApplied={(a) => onApplied(a)} onResolve={setDialog} onChanged={() => { reload(); onChanged(); }} /> : null}
+          {tab === 'installs' ? <InstallsTab detail={detail} skill={skill} home={home} onPlan={onPlan} onApplied={(a) => onApplied(a)} onResolve={setDialog} onChanged={onChanged} /> : null}
         </div>
       </div>
       </div>
@@ -515,10 +515,10 @@ function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged, 
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState<string>();
   const api = bridge().api;
-  const checks = skillChecks(text, detail.name);
-  const calls = skillCalls(detail.calls, detail.missingCalls);
+  const checks = useMemo(() => (editing ? skillChecks(text, detail.name) : []), [editing, text, detail.name]);
+  const calls = useMemo(() => skillCalls(detail.calls, detail.missingCalls), [detail.calls, detail.missingCalls]);
   const stale = evidence?.suites.filter((s) => s.state === 'stale') ?? [];
-  const valid = checks.every((c) => c.ok);
+  const valid = editing && checks.every((c) => c.ok);
   const dirty = text !== (detail.draft ?? detail.content);
 
   // After Open in: Skiller looks for changed files when the window gets focus again, and every few seconds while it

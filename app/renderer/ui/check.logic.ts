@@ -117,7 +117,7 @@ export const usesText = (n: number | undefined): string => (n ? `${n}×` : '');
 /** A check that counts as Checked: a finished run with at least one prompt answered. One where every prompt errored proves nothing. */
 export const hasScore = (c: CheckSummary | undefined): boolean => !!c?.last && c.last.errors < c.last.total;
 
-export function stripCounts(names: string[], usage: UsageView | undefined, checks: CheckSummary[], deep: readonly string[] = []): { used: number | null; quiet: number | null; checked: number } {
+export function stripCounts(names: string[], usage: UsageView | undefined, checks: CheckSummary[], deep: Iterable<string> = []): { used: number | null; quiet: number | null; checked: number } {
   const unique = [...new Set(names)];
   // Checked: a "Does it fire?" score, or a deep check with a verdict. Either is proof the row can show.
   const checked = new Set([...checks.filter(hasScore).map((c) => c.skill), ...deep]);
