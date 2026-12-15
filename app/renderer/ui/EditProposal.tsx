@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ActionView, EditProposalView, Plan } from '../../../src/engine/types.ts';
 import { bridge } from '../bridge.ts';
 import { Button } from './Button.tsx';
@@ -183,6 +183,10 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
 
   const working = proposalBusy(view);
   const work = working ? undefined : lastWork(view.agent);
+  const fileCounts = useMemo(
+    () => view.files.map((f) => ({ file: f, count: f.binary ? null : diffCount(diffLines(f.before ?? '', f.after ?? '')) })),
+    [view.files],
+  );
 
   const act = (p: Promise<EditProposalView>, after?: (v: EditProposalView) => void) => {
     setError(undefined);
@@ -237,12 +241,11 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
         </div>
       ) : null}
       {view.status === 'applied' && changed && kept.length > 0 ? <FileDiffs diffs={kept} label="What the agent changed" fold /> : null}
-      {view.files.length > 0 && view.status !== 'failed' && view.status !== 'applied' ? (
+      {fileCounts.length > 0 && view.status !== 'failed' && view.status !== 'applied' ? (
         <ul className="space-y-0.5 text-fog" aria-label="Files it changes">
-          {view.files.map((f) => {
-            const n = f.binary ? null : diffCount(diffLines(f.before ?? '', f.after ?? ''));
-            return <li key={f.path} title={f.change}><span className="text-bone">{f.path}</span>{n ? <span className="tabular-nums"> <span className="text-up">+{n.added}</span> <span className="text-blood-hot">−{n.removed}</span></span> : ` · ${f.change}`}</li>;
-          })}
+          {fileCounts.map(({ file: f, count: n }) => (
+            <li key={f.path} title={f.change}><span className="text-bone">{f.path}</span>{n ? <span className="tabular-nums"> <span className="text-up">+{n.added}</span> <span className="text-blood-hot">−{n.removed}</span></span> : ` · ${f.change}`}</li>
+          ))}
         </ul>
       ) : null}
       {/* The mark above says it is in your skills; this row says what's next, with Undo beside it. */}
@@ -312,6 +315,10 @@ function ProposalReview({ view, retest, onClose, onReject, onApplied }: {
   const api = bridge().api;
   useEffect(() => { api.planProposal(view.id).then(setPlan, (e: unknown) => setError(errorText(e))); }, [api, view.id]);
   const block = approveBlock({ plan, error, busy });
+  const fileCounts = useMemo(
+    () => (view.files.length > 1 ? view.files.map((f) => ({ file: f, count: f.binary ? null : diffCount(diffLines(f.before ?? '', f.after ?? '')) })) : []),
+    [view.files],
+  );
   const apply = () => {
     if (!plan) return;
     setBusy(true);
@@ -327,11 +334,10 @@ function ProposalReview({ view, retest, onClose, onReject, onApplied }: {
             <h2 className="text-[15px] leading-[22px] font-semibold">The agent's edit to {view.skill}</h2>
             <p className="selectable mt-1 max-w-[90ch] text-xs text-grave" data-testid="review-goal">“{view.goal}”</p>
             {/* Several files: each with its count, before the first diff. One file says it on its own diff. */}
-            {view.files.length > 1 ? <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[12px] text-fog tabular-nums">
-              {view.files.map((f) => {
-                const n = f.binary ? null : diffCount(diffLines(f.before ?? '', f.after ?? ''));
-                return <span key={f.path}>{f.path}{n ? <> <span className="text-up">+{n.added}</span> <span className="text-blood-hot">−{n.removed}</span></> : null}</span>;
-              })}
+            {fileCounts.length > 1 ? <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[12px] text-fog tabular-nums">
+              {fileCounts.map(({ file: f, count: n }) => (
+                <span key={f.path}>{f.path}{n ? <> <span className="text-up">+{n.added}</span> <span className="text-blood-hot">−{n.removed}</span></> : null}</span>
+              ))}
             </p> : null}
           </div>
           <Button size="sm" tone="ghost" onClick={onClose}>Close</Button>
