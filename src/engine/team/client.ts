@@ -3,7 +3,7 @@
 // name or address reaches it, so a machine in the middle gets no request at all. Each request says the protocol this
 // app speaks; a server that can't serve it answers with which side to update. The device token goes in a header only,
 // never a URL, and never into an error or a log.
-import { request as httpsRequest } from 'node:https';
+import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
 import { connect, type PeerCertificate } from 'node:tls';
 import { isNumber, isRecord, isString } from '../../lib/guards.ts';
 import { certFingerprint, pemFromDer } from '../../server/cert.ts';
@@ -77,26 +77,26 @@ const probeCertificate = (endpoint: Endpoint, timeoutMs = 8000): Promise<Pin> =>
   socket.once('error', (error) => { fail(reachError(endpoint, error)); });
 });
 
-const pinnedOptions = (endpoint: Endpoint, pin: Pin) => ({
+const pinnedOptions = (endpoint: Endpoint, pin: Pin, agent: HttpsAgent | false = false) => ({
   host: endpoint.host,
   port: endpoint.port,
   ca: [pin.cert],
   checkServerIdentity: (_host: string, cert: PeerCertificate): Error | undefined =>
     certFingerprint(cert.raw) === pin.fingerprint ? undefined : Object.assign(new Error('pin'), { code: 'PIN' }),
-  agent: false as const,
+  agent,
 });
 
 type Reply = { status: number; body: unknown };
 
 /** One JSON request to a pinned server, saying the protocol this app speaks. */
-const pinnedRequest = (endpoint: Endpoint, pin: Pin, { method = 'GET', path, body, token, timeoutMs = 30_000, protocol = TEAM_PROTOCOL }: {
-  method?: string; path: string; body?: unknown; token?: string; timeoutMs?: number; protocol?: number;
+const pinnedRequest = (endpoint: Endpoint, pin: Pin, { method = 'GET', path, body, token, timeoutMs = 30_000, protocol = TEAM_PROTOCOL, agent = false }: {
+  method?: string; path: string; body?: unknown; token?: string; timeoutMs?: number; protocol?: number; agent?: HttpsAgent | false;
 }): Promise<Reply> => new Promise((done, fail) => {
   const text = body === undefined ? undefined : JSON.stringify(body);
   const headers: Record<string, string> = { accept: 'application/json', [PROTOCOL_HEADER]: String(protocol) };
   if (text !== undefined) { headers['content-type'] = 'application/json'; headers['content-length'] = String(Buffer.byteLength(text)); }
   if (token) headers.authorization = `Bearer ${token}`;
-  const request = httpsRequest({ ...pinnedOptions(endpoint, pin), method, path, headers, timeout: timeoutMs }, (response) => {
+  const request = httpsRequest({ ...pinnedOptions(endpoint, pin, agent), method, path, headers, timeout: timeoutMs }, (response) => {
     const chunks: Buffer[] = [];
     response.on('data', (chunk: Buffer) => chunks.push(chunk));
     response.on('end', () => {
@@ -160,12 +160,23 @@ export type TeamClient = {
     state?(state: StreamState, error?: string): void;
     notPaired?(): void;
   }, options?: { retryMs?: number; maxRetryMs?: number; after?: number }): () => void;
+  /** Destroys any idle keep-alive sockets held for this pinned endpoint. */
+  close(): void;
 };
 
 export function teamClient({ endpoint, pin, token, team, protocol = TEAM_PROTOCOL }: { endpoint: Endpoint; pin: Pin; token: string; team: string; protocol?: number }): TeamClient {
+  const rpcAgent = new HttpsAgent({
+    keepAlive: true,
+    keepAliveMsecs: 15_000,
+    maxSockets: 6,
+    maxFreeSockets: 2,
+    ca: [pin.cert],
+    checkServerIdentity: (_host: string, cert: PeerCertificate): Error | undefined =>
+      certFingerprint(cert.raw) === pin.fingerprint ? undefined : Object.assign(new Error('pin'), { code: 'PIN' }),
+  });
   return {
     async call(method, args = {}, timeoutMs) {
-      const reply = await pinnedRequest(endpoint, pin, { method: 'POST', path: '/rpc', body: { method, args }, token, protocol, ...(timeoutMs ? { timeoutMs } : {}) });
+      const reply = await pinnedRequest(endpoint, pin, { method: 'POST', path: '/rpc', body: { method, args }, token, protocol, agent: rpcAgent, ...(timeoutMs ? { timeoutMs } : {}) });
       const body = isRecord(reply.body) ? reply.body : {};
       const error = isString(body.error) ? body.error : null;
       if (reply.status === 401) throw new NotPaired(`${Here} isn't paired with ${team} any more: its device was revoked or you left the team. Pair again.`);
@@ -260,6 +271,9 @@ export function teamClient({ endpoint, pin, token, team, protocol = TEAM_PROTOCO
         if (timer) clearTimeout(timer);
         current?.destroy();
       };
+    },
+    close() {
+      rpcAgent.destroy();
     },
   };
 }
