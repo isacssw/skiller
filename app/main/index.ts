@@ -171,6 +171,11 @@ function createWindow(): BrowserWindow {
     if (opensInBrowser(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
+  // The window never leaves Skiller's own page: a dropped file or a plain link goes nowhere, or to the browser.
+  win.webContents.on('will-navigate', (event, url) => {
+    event.preventDefault();
+    if (opensInBrowser(url)) void shell.openExternal(url);
+  });
   void win.loadFile(join(outDir, 'renderer/index.html'));
   return win;
 }
