@@ -295,6 +295,31 @@ describe('does it fire?', () => {
     assert.ok(cancelled.latest?.results.some((r) => r.state === 'cancelled'));
     assert.equal(cancelled.last, null, 'a cancelled run is no score');
   });
+
+  test('checks() summary list matches check() detail and updates when the check file or skill changes', NEEDS_SANDBOX, async () => {
+    const { engine, skillMd } = newHome();
+    assert.deepEqual(await engine.checks(), []);
+    await engine.saveCheckPrompts({ skill: 'architect', prompts: [{ id: 's1', text: 'Design a clean module.', should: true }, { id: 'n1', text: 'What is 2+2?', should: false }] });
+    await engine.runCheck('architect');
+    await until(() => engine.check('architect'), (v) => v.latest?.status === 'done', 'first run');
+
+    const detail = await engine.check('architect');
+    const [summary] = await engine.checks();
+    assert.ok(summary && detail.last);
+    assert.deepEqual(summary, {
+      skill: 'architect',
+      last: { right: detail.last.right, total: detail.last.total, errors: detail.last.errors, at: detail.last.endedAt ?? detail.last.startedAt, costUsd: detail.last.costUsd },
+      before: null,
+      running: false,
+      edited: false,
+    });
+
+    // Editing the skill marks the summary edited after a rescan.
+    writeFileSync(skillMd, `${readFileSync(skillMd, 'utf8')}\nExtra guidance.\n`);
+    await engine.scan();
+    const [afterEdit] = await engine.checks();
+    assert.equal(afterEdit?.edited, true);
+  });
 });
 
 describe('parsing', () => {
