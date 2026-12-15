@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { detectApps } from '../src/engine/editors.logic.ts';
 import { createEngine } from '../src/engine/index.ts';
+import { createLifecycle } from '../src/engine/lifecycle.ts';
+import { scan as scanHome } from '../src/core/scan.ts';
 import { cloneProblem, parseRepoAddress } from '../src/engine/fetch.ts';
 import type { Plan, SkillerApi } from '../src/engine/types.ts';
 import { makeFixtureHome, makeSkillRepo, mirrorRepo } from './fixture-home.ts';
@@ -294,6 +296,45 @@ describe('create, edit, draft and the external editor', () => {
     rmSync(join(dir, 'references/checklist.md'));
     writeFileSync(join(dir, 'references/prd.md'), prd);
     assert.deepEqual((await api.editorChanges('write-a-prd')).files, []);
+  });
+
+  test('editorChanges invalidates scan only when the revision moves and evicts snapshots after five minutes', async () => {
+    let clock = 1_000_000;
+    let changedCalls = 0;
+    let cachedScan = scanHome(home);
+    const life = createLifecycle({
+      home,
+      host: { trash: async () => {}, apps: async () => [{ id: 'zed', name: 'Zed', kind: 'editor', path: null, icon: null }], open: async () => {} },
+      scan: () => cachedScan,
+      changed: () => { changedCalls++; cachedScan = scanHome(home); },
+      workflowsUsing: () => [],
+      now: () => clock,
+    });
+    const { opened: dir } = await life.openInEditor('write-a-prd', 'zed');
+    const orig = readFileSync(join(dir, 'references/prd.md'), 'utf8');
+
+    // No edit yet: polling does not invalidate scan.
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 0);
+
+    // First edit: invalidates once; repeated polls with no further edit do not invalidate again.
+    writeFileSync(join(dir, 'references/prd.md'), '# Edited\n');
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 1);
+    await life.editorChanges('write-a-prd');
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 1);
+
+    // Reverting moves the revision back and invalidates once.
+    writeFileSync(join(dir, 'references/prd.md'), orig);
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 2);
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 2);
+
+    // After the 5-minute window, the snapshot is evicted.
+    clock += 5 * 60_000;
+    await assert.rejects(life.editorChanges('write-a-prd'), /Open write-a-prd in your editor first/);
   });
 });
 

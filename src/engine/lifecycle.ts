@@ -32,6 +32,8 @@ export type LifecycleContext = {
   changed: () => void;
   /** The entry skills of workflows that call `name`. */
   workflowsUsing: (name: string) => string[];
+  /** Clock override for tests. */
+  now?: () => number;
 };
 
 /** An action as kept in `~/.skiller/history.json`: the view, plus what Undo needs. */
@@ -87,13 +89,23 @@ function listFiles(dir: string, limit = 500): string[] {
   return out.sort();
 }
 
-/** Each file's hash, for telling what an editor changed. */
+const EDITOR_SNAPSHOT_TTL_MS = 5 * 60_000;
+
+/** Each file's sha256 digest, for telling what an editor changed. */
 function fileHashes(dir: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const f of listFiles(dir, 5000)) {
-    try { out.set(f, readFileSync(join(dir, f)).toString('base64')); } catch { /* a file that vanished mid-read */ }
+    try {
+      out.set(f, createHash('sha256').update(readFileSync(join(dir, f))).digest('hex'));
+    } catch { /* a file that vanished mid-read */ }
   }
   return out;
+}
+
+function filesRevision(files: Map<string, string>): string {
+  const hash = createHash('sha256');
+  for (const [f, digest] of [...files].sort(([a], [b]) => a.localeCompare(b))) hash.update(`${f}\0${digest}\0`);
+  return hash.digest('hex').slice(0, 16);
 }
 
 function compareFiles(before: Map<string, string>, after: Map<string, string>): FileChange[] {
@@ -122,9 +134,15 @@ function builtInReason(copy: Copy): string {
 
 export function createLifecycle(ctx: LifecycleContext) {
   const { home, host } = ctx;
+  const now = ctx.now ?? Date.now;
   const plans = new Map<string, Plan>();
   const fetches = new Map<string, Fetched>();
-  const editorSnapshots = new Map<string, Map<string, string>>();
+  const editorSnapshots = new Map<string, { files: Map<string, string>; lastRevision: string; openedAt: number }>();
+  const evictExpiredSnapshots = (at: number): void => {
+    for (const [k, snap] of editorSnapshots) {
+      if (at - snap.openedAt >= EDITOR_SNAPSHOT_TTL_MS) editorSnapshots.delete(k);
+    }
+  };
   const historyPath = join(skillerDir(home), 'history.json');
   const draftPath = (name: string): string => join(skillerDir(home), 'drafts', name, 'SKILL.md');
   const realHome = realOrNull(home) ?? home;
@@ -910,23 +928,29 @@ export function createLifecycle(ctx: LifecycleContext) {
       const apps = await host.apps();
       const app = appId === undefined ? chooseApp(apps, readLastEditor(home)) : apps.find((a) => a.id === appId);
       if (!app) throw new Error(`${String(appId)} isn't installed here.`);
-      editorSnapshots.set(name, fileHashes(source));
+      const openedAt = now();
+      evictExpiredSnapshots(openedAt);
+      const files = fileHashes(source);
+      editorSnapshots.set(name, { files, lastRevision: filesRevision(files), openedAt });
       await host.open(app, source);
       writeJsonAtomic(editorFile(home), { version: 1, app: app.id });
       return { opened: source, app };
     },
     editorChanges: async (name: string): Promise<{ files: FileChange[]; workflows: string[]; revision: string }> => {
-      const before = editorSnapshots.get(name);
-      if (!before) throw new Error(`Open ${name} in your editor first.`);
+      evictExpiredSnapshots(now());
+      const snap = editorSnapshots.get(name);
+      if (!snap) throw new Error(`Open ${name} in your editor first.`);
       const { skill, entry } = yours(name);
       const source = canonical(skill, entry);
-      const now = source ? fileHashes(source) : new Map<string, string>();
-      const files = source ? compareFiles(before, now) : [];
+      const current = source ? fileHashes(source) : new Map<string, string>();
+      const files = source ? compareFiles(snap.files, current) : [];
       // Changes on every save, so a second edit to the same file still refreshes the panel.
-      const hash = createHash('sha256');
-      for (const [f, body] of [...now].sort(([a], [b]) => a.localeCompare(b))) hash.update(`${f}\0${body}\0`);
-      if (files.length > 0) ctx.changed();
-      return { files, workflows: files.length > 0 ? ctx.workflowsUsing(name) : [], revision: hash.digest('hex').slice(0, 16) };
+      const revision = filesRevision(current);
+      if (revision !== snap.lastRevision) {
+        snap.lastRevision = revision;
+        ctx.changed();
+      }
+      return { files, workflows: files.length > 0 ? ctx.workflowsUsing(name) : [], revision };
     },
 
     applyPlan, retryFailed, undo,
