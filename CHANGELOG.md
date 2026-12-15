@@ -4,6 +4,8 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 
 ## Unreleased
 
+- Skiller opens and rescans much faster when your skills live in a git repository, and reuses cached session-log usage across launches.
+
 ## 0.1.0-alpha.1 (2026-12-14)
 
 Skiller's first alpha. Skiller shows which of your agent skills your agents actually use, checks that each one loads when it should, and helps you improve it with a before → after. It reads the skills of Claude Code, Codex, Cursor and `~/.agents`, and runs tests in a sandbox on your Mac with the agent you already use.
