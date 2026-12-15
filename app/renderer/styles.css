@@ -177,7 +177,7 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 .fold[data-open] { grid-template-rows: 1fr; }
 .fold > * { min-height: 0; overflow: hidden; }
 /* A button gives under the finger. */
-@layer base { button:not(:disabled):active { transform: scale(.98); transition-duration: 60ms; } button { transition-property: color, background-color, border-color, box-shadow, transform, opacity; transition-duration: 120ms; transition-timing-function: var(--ease-out); } }
+@layer base { button:not(:disabled):active { transform: scale(.98); transition-duration: 60ms; } button { transition-property: color, background-color, border-color, transform, opacity; transition-duration: 120ms; transition-timing-function: var(--ease-out); } }
 @layer components {
 /* A machined edge on a raised control: one light line along its top (ui/Button.tsx). The bone primary gets a brighter
    one and a faint shade along its foot, so it reads as a pressed blade, not a flat sticker. */

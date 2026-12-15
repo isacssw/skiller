@@ -70,7 +70,8 @@ export function useExitGhost(ref: { current: HTMLElement | null }, selector: str
       const tops = scrollers.map((el) => el.scrollTop);
       // After the commit, still before paint: a panel that took its place (a switch) means no exit, and no copy made.
       queueMicrotask(() => {
-        if (!parent.isConnected || parent.querySelector(selector)) return;
+        // A panel that left because its whole screen was hidden (kept mounted, inert) has no exit to show.
+        if (!parent.isConnected || parent.closest('[inert]') || parent.querySelector(selector)) return;
         const ghost = node.cloneNode(true);
         if (!(ghost instanceof HTMLElement)) return;
         ghost.inert = true;

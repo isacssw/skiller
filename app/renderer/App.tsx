@@ -156,6 +156,8 @@ export function App() {
   const toPlace = useRef<(s: Screen) => void>(undefined);
   // A screen reached by its key shows at once; from the sidebar it rises in (styles.css, .screen-in).
   const byKey = useRef(false);
+  // Read once per visit, so a later click on the same screen doesn't play its rise again.
+  const visit = useRef<{ screen?: Screen; instant: boolean }>({ instant: false });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.defaultPrevented) return;
@@ -195,6 +197,7 @@ export function App() {
   const openInbox = useCallback(() => go({ screen: 'inbox' }), [go]);
   const missing = useMemo(() => (overview ? missingLinks(overview.reach.agents) : 0), [overview]);
 
+  if (visit.current.screen !== screen) visit.current = { screen, instant: byKey.current };
   const body = () => {
     if (error) return <div role="alert" className="p-10 text-sm text-blood-hot">Something went wrong: {error}</div>;
     if (!scan || !overview) return screen === 'skills' ? <SkillsLoading /> : <div className="p-10 text-sm text-grave">Reading your skills…</div>;
@@ -202,7 +205,7 @@ export function App() {
       <>
         <div
           className={screen === 'skills' ? 'screen-in h-full' : 'pointer-events-none invisible fixed inset-0 -z-10 overflow-hidden [content-visibility:hidden]'}
-          data-instant={(screen === 'skills' && byKey.current) || undefined}
+          data-instant={(screen === 'skills' && visit.current.instant) || undefined}
           aria-hidden={screen !== 'skills' || undefined}
           inert={screen !== 'skills' || undefined}
         >
@@ -228,7 +231,7 @@ export function App() {
           />
         </div>
         {screen === 'skills' ? null : (
-        <div key={screen} className="screen-in h-full" data-instant={byKey.current || undefined}>
+        <div key={screen} className="screen-in h-full" data-instant={visit.current.instant || undefined}>
         <Suspense fallback={null}>
           {screen === 'evals' ? (
             <EvalsScreen key={evalsVisit} {...(evalOpen ? { open: evalOpen } : {})} team={team} onTeam={refreshTeam}
