@@ -35,12 +35,14 @@ export type LifecycleContext = {
 };
 
 /**
- * An action as kept in `~/.skiller/history.json`: the view, plus what Undo needs. `lockAdded` marks the current form:
- * `lockBefore` and `settingsBefore` then hold only the entries the action changed, so an undo puts back those and
- * leaves what other actions did since. Without it (an earlier version's record) they are whole files.
+ * An action as kept in `~/.skiller/history.json`: the view, plus what Undo needs: `lockChanged`, `lockAdded` and
+ * `settingsChanged` hold only the entries the action changed, so an undo puts back those and leaves what other actions
+ * did since. `lockBefore` and `settingsBefore` are an earlier version's whole files: still undone that way, and never
+ * written now, so that version, reading these records, restores nothing rather than a partial lock as the whole.
  */
 type ActionRecord = Omit<ActionView, 'failed' | 'canUndo'> & {
-  traces: (Trace | null)[]; lockBefore?: Lock; lockAdded?: string[]; settingsBefore?: Partial<Settings>;
+  traces: (Trace | null)[]; lockChanged?: Lock; lockAdded?: string[]; settingsChanged?: Partial<Settings>;
+  lockBefore?: Lock; settingsBefore?: Settings;
 };
 
 const HISTORY_MAX = 200;
@@ -61,6 +63,8 @@ const isActionRecord = (v: unknown): v is ActionRecord =>
   isRecord(v) && isString(v.id) && isString(v.at) && isString(v.kind) && isString(v.title) && Array.isArray(v.skills)
   && Array.isArray(v.ops) && Array.isArray(v.results) && Array.isArray(v.traces)
   && (v.lockBefore === undefined || isRecord(v.lockBefore))
+  && (v.lockChanged === undefined || isRecord(v.lockChanged))
+  && (v.settingsChanged === undefined || isRecord(v.settingsChanged))
   && (v.lockAdded === undefined || (Array.isArray(v.lockAdded) && v.lockAdded.every(isString)))
   && (v.settingsBefore === undefined || isRecord(v.settingsBefore));
 
@@ -172,8 +176,8 @@ export function createLifecycle(ctx: LifecycleContext) {
     return actions;
   };
   /**
-   * Only the record that can still be undone, or the one whose undo is newest and failed in part (Retry failed finishes
-   * it), keeps full lockBefore/settingsBefore. An older one would write back the whole lock over the actions since.
+   * An earlier version's whole-file snapshots (lockBefore/settingsBefore) stay only on the record that can still be
+   * undone, or on the one whose newest undo failed in part: an older one would write the whole lock back.
    */
   const stripOldSnapshots = (actions: ActionRecord[]): ActionRecord[] => {
     const newest = actions[0];
@@ -181,7 +185,7 @@ export function createLifecycle(ctx: LifecycleContext) {
     if (newest && newest.kind !== 'undo' && !newest.undoneBy) keep.add(newest.id);
     if (newest?.kind === 'undo' && newest.undoOf && newest.results.some((r) => !r.ok)) keep.add(newest.undoOf);
     return actions.map((rec) => {
-      if (keep.has(rec.id) || rec.lockAdded !== undefined) return rec;
+      if (keep.has(rec.id)) return rec;
       if (rec.lockBefore === undefined && rec.settingsBefore === undefined) return rec;
       const { lockBefore: _l, settingsBefore: _s, ...slim } = rec;
       return slim;
@@ -199,7 +203,7 @@ export function createLifecycle(ctx: LifecycleContext) {
   };
 
   const view = (rec: ActionRecord, newest: ActionRecord | undefined): ActionView => {
-    const { traces: _t, lockBefore: _l, lockAdded: _a, settingsBefore: _s, ...rest } = rec;
+    const { traces: _t, lockBefore: _l, settingsBefore: _s, lockChanged: _c, lockAdded: _a, settingsChanged: _sc, ...rest } = rec;
     return {
       ...rest,
       failed: rec.results.filter((r) => !r.ok && !r.skipped).length,
@@ -813,7 +817,7 @@ export function createLifecycle(ctx: LifecycleContext) {
     const rec: ActionRecord = {
       id: randomUUID(), at: new Date().toISOString(), kind: p.kind, title: p.title, skills: p.skills, ops: p.ops,
       results: p.ops.map((): OpResult => ({ ok: false, skipped: false, error: 'Not run.' })), traces: p.ops.map(() => null),
-      undoOf: null, undoneBy: null, select: p.select, lockBefore: {}, lockAdded: [], settingsBefore: {},
+      undoOf: null, undoneBy: null, select: p.select, lockChanged: {}, lockAdded: [], settingsChanged: {},
     };
     await execute(rec, p.ops.map((_, i) => i));
     return save(rec);
@@ -822,18 +826,18 @@ export function createLifecycle(ctx: LifecycleContext) {
   /** Adds what Skiller's records looked like before, for each entry this run of `rec` changed and none before it did. */
   const noteChanges = (rec: ActionRecord, lockAt: Lock, lockNow: Lock, settingsAt: Settings, settingsNow: Settings): void => {
     if (rec.lockAdded === undefined) return;
-    const lockBefore = rec.lockBefore ?? {};
+    const lockBefore = rec.lockChanged ?? {};
     for (const name of new Set([...Object.keys(lockAt), ...Object.keys(lockNow)])) {
       if (!differs(lockAt[name], lockNow[name]) || name in lockBefore || rec.lockAdded.includes(name)) continue;
       const was = lockAt[name];
       if (was) lockBefore[name] = was; else rec.lockAdded.push(name);
     }
-    rec.lockBefore = lockBefore;
-    const settingsBefore: Partial<Settings> = rec.settingsBefore ?? {};
+    rec.lockChanged = lockBefore;
+    const settingsBefore: Partial<Settings> = rec.settingsChanged ?? {};
     for (const key of Object.keys(SETTINGS_KEYS).filter(isSettingsKey)) {
       if (differs(settingsAt[key], settingsNow[key]) && !(key in settingsBefore)) Object.assign(settingsBefore, { [key]: settingsAt[key] });
     }
-    rec.settingsBefore = settingsBefore;
+    rec.settingsChanged = settingsBefore;
   };
 
   /** After an undo has fully run, Skiller's records go back to what they were before the undone action. */
@@ -843,15 +847,15 @@ export function createLifecycle(ctx: LifecycleContext) {
     if (!orig) return;
     if (orig.lockAdded === undefined) {
       if (orig.lockBefore) writeLock(home, orig.lockBefore);
-      if (orig.settingsBefore) writeSettings(home, { ...readSettings(home), ...orig.settingsBefore });
+      if (orig.settingsBefore) writeSettings(home, orig.settingsBefore);
       return;
     }
     // Only the entries the action changed go back: what other actions did since stays.
     const lock = readLock(home);
     for (const name of orig.lockAdded) delete lock[name];
-    Object.assign(lock, orig.lockBefore ?? {});
+    Object.assign(lock, orig.lockChanged ?? {});
     writeLock(home, lock);
-    if (orig.settingsBefore && Object.keys(orig.settingsBefore).length > 0) writeSettings(home, { ...readSettings(home), ...orig.settingsBefore });
+    if (orig.settingsChanged && Object.keys(orig.settingsChanged).length > 0) writeSettings(home, { ...readSettings(home), ...orig.settingsChanged });
   };
 
   const retryFailed = async (actionId: string): Promise<ActionView> => {
