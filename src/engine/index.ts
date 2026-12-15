@@ -16,7 +16,7 @@ import { createProposals } from './proposals.ts';
 import { homeTrashHost, type Host } from './ops.ts';
 import { buildOverview } from './overview.ts';
 import { allRecords, isYours } from './records.ts';
-import { readLock, readSettings } from './store.ts';
+import { readLock, readSettings, readUsageCache, writeUsageCache } from './store.ts';
 import { createTeam } from './team/index.ts';
 import type { SkillerApi } from './types.ts';
 import { builtId, createWorkflows, mapBuilt, readBuiltWorkflow } from './workflows.ts';
@@ -104,7 +104,7 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
   const evals = createEvals({ home, fixturesDir: fixturesDir ?? CHECKOUT_FIXTURES, scan: current, ...(runsOn ? { runsOn } : {}), ...(log ? { log } : {}), ...(t3Bin ? { t3Bin } : {}) });
   const checks = createChecks({ home, scan: current, ...(log ? { log } : {}), ...(t3Bin ? { t3Bin } : {}) });
   const proposals = createProposals({ home, skillDetail: life.skillDetail, planEdit: life.planEdit, failures: evals.failures, checkMisses: checks.misses, ...(log ? { log } : {}), ...(t3Bin ? { t3Bin } : {}) });
-  const usageCache: UsageCache = new Map();
+  let usageCache: UsageCache | undefined;
   const team = createTeam({ home, scan: current, plans: life, run: evals.run, evals: evals.evals, ...(teamProtocol ? { protocol: teamProtocol } : {}) });
 
   return {
@@ -180,7 +180,16 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     saveWorkTasks: evals.saveWorkTasks,
     runWorkTest: evals.runWorkTest,
     usage: async () => {
+      usageCache ??= readUsageCache(home);
+      const before = new Map(usageCache);
       const u = await readUsage(home, { cache: usageCache });
+      let cacheChanged = before.size !== usageCache.size;
+      if (!cacheChanged) {
+        for (const [k, v] of usageCache) {
+          if (before.get(k) !== v) { cacheChanged = true; break; }
+        }
+      }
+      if (cacheChanged) writeUsageCache(home, usageCache);
       // Only names that are skills here: a typed `/compact` is a command, not a skill.
       const names = new Set(current().skills.map((s) => s.name));
       return { days: u.days, sources: u.sources.map((s) => ({ ...s, label: s.source === 'claude-code' ? 'Claude Code' : 'Codex' })), skills: Object.fromEntries(Object.entries(u.skills).filter(([n]) => names.has(n))) };

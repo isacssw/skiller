@@ -3,7 +3,7 @@
 // raises it, and the next run shows before → after. Nothing is written to the skill until you approve the edit.
 // Also: the session-log reader that ranks skills by use.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -326,5 +326,55 @@ describe('usage from session logs', () => {
   test('line readers ignore instructions that list skills', () => {
     assert.deepEqual(codexLineSkills(JSON.stringify({ type: 'session_meta', payload: { text: 'see skills/x/SKILL.md (a function_call)' } })), []);
     assert.deepEqual(claudeLineSkills(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'skills/x/SKILL.md "tool_use"' }] } })), []);
+    assert.deepEqual(claudeLineSkills(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'ls' } }] } })), []);
+    assert.deepEqual(claudeLineSkills(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Skill', input: { skill: 'plugin:architect' } }] } })), ['architect']);
+    assert.deepEqual(claudeLineSkills(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: '/h/.agents/skills/tdd/SKILL.md' } }] } })), ['tdd']);
+    assert.deepEqual(claudeLineSkills(JSON.stringify({ type: 'user', message: { content: '<command-name>/bald-mode</command-name>' } })), ['bald-mode']);
+  });
+  test('persisted usage cache survives a relaunch, ignores malformed cache files, and re-reads modified logs', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'skiller-usage-cache-')));
+    homes.push(home);
+    makeFixtureHome(home);
+    withSessionLogs(home);
+    const cacheFile = join(home, '.skiller', 'usage-cache.json');
+
+    const first = await createEngine({ home }).usage();
+    assert.equal(existsSync(cacheFile), true, 'cache file written under ~/.skiller');
+    assert.equal(first.skills.architect?.uses, SESSION_USES.architect);
+
+    // A fresh engine reads identical usage from the persisted cache.
+    const second = await createEngine({ home }).usage();
+    assert.deepEqual(second, first);
+
+    // Malformed cache file is ignored without failing and rebuilt cleanly.
+    writeFileSync(cacheFile, '{not valid json');
+    const recovered = await createEngine({ home }).usage();
+    assert.deepEqual(recovered, first);
+
+    // Wrong version / malformed entries are ignored cleanly.
+    writeFileSync(cacheFile, JSON.stringify({ version: 1, files: { '/bad': { mtimeMs: 'nope' } } }));
+    const cleaned = await createEngine({ home }).usage();
+    assert.deepEqual(cleaned, first);
+
+    // Adding a new log file is picked up on the next relaunch.
+    const extra = join(home, '.claude/projects/-Users-you-src-lib/extra.jsonl');
+    writeFileSync(extra, `${JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'Skill', input: { skill: 'architect' } }] } })}\n`);
+    const updated = await createEngine({ home }).usage();
+    assert.equal(updated.skills.architect?.uses, SESSION_USES.architect + 1);
+  });
+  test('Codex YYYY/MM/DD folders older than the window are pruned', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'skiller-codex-prune-')));
+    homes.push(home);
+    const oldDir = join(home, '.codex/sessions/2020/01/02');
+    mkdirSync(oldDir, { recursive: true });
+    const oldFile = join(oldDir, 'old.jsonl');
+    const now = new Date('2026-12-15T12:00:00Z');
+    writeFileSync(oldFile, `${JSON.stringify({ timestamp: now.toISOString(), type: 'response_item', payload: { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd: 'cat skills/deslop/SKILL.md' }) } })}\n`);
+    const ancient = new Date('2020-01-02T12:00:00Z');
+    for (const p of [oldFile, oldDir, join(home, '.codex/sessions/2020/01'), join(home, '.codex/sessions/2020')]) utimesSync(p, ancient, ancient);
+
+    const u = await readUsage(home, { now, days: 30 });
+    assert.deepEqual(u.skills, {});
+    assert.deepEqual(u.sources, []);
   });
 });
