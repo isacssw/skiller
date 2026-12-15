@@ -569,4 +569,31 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     assert.ok(plan.ops.some((o) => o.kind === 'unlink'), 'Claude Code\'s link goes');
     assert.ok(plan.workflows.includes('bald-mode'), 'bald-mode calls architect, and Claude Code loses it');
   });
+
+  test('history keeps lockBefore and settingsBefore only on the newest undoable record while preserving undo', async () => {
+    const h = newHome();
+    makeFixtureHome(h);
+    const eng = createEngine({ home: h });
+    await eng.updateSettings({ newSkillFolder: '~/.skiller/sources' });
+    const p1 = await eng.planCreate({ name: 'hist-one', description: 'First skill.', dests: ['claude-code'] });
+    await eng.applyPlan(p1.id);
+    const p2 = await eng.planCreate({ name: 'hist-two', description: 'Second skill.', dests: ['claude-code'] });
+    const a2 = await eng.applyPlan(p2.id);
+
+    const historyFile = join(h, '.skiller/history.json');
+    const saved = JSON.parse(readFileSync(historyFile, 'utf8')) as { actions: Record<string, unknown>[] };
+    assert.equal(saved.actions.length, 2);
+    assert.ok(saved.actions[0]?.lockBefore && saved.actions[0]?.settingsBefore, 'newest record keeps undo snapshot');
+    assert.equal(saved.actions[1]?.lockBefore, undefined, 'older record strips lockBefore');
+    assert.equal(saved.actions[1]?.settingsBefore, undefined, 'older record strips settingsBefore');
+
+    // Undo still restores lock and removes the created skill, then strips snapshots from history.
+    await eng.undo(a2.id);
+    assert.equal(existsSync(join(h, '.skiller/sources/hist-two')), false);
+    const lockAfter = JSON.parse(readFileSync(join(h, '.skiller/lock.json'), 'utf8')) as { skills: Record<string, unknown> };
+    assert.equal(lockAfter.skills['hist-two'], undefined, 'lock entry restored by undo');
+    assert.ok(lockAfter.skills['hist-one'], 'earlier skill remains in lock');
+    const afterUndo = JSON.parse(readFileSync(historyFile, 'utf8')) as { actions: Record<string, unknown>[] };
+    assert.ok(afterUndo.actions.every((a) => a.lockBefore === undefined && a.settingsBefore === undefined), 'no record retains snapshot after completed undo');
+  });
 });
