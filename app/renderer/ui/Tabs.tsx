@@ -31,7 +31,7 @@ export function Tabs<T extends string>({ label, value, tabs, onChange, className
           {t.live ? <><span aria-hidden className="pointer-events-none absolute top-[7px] -right-2 size-1.5 rounded-full bg-spirit shadow-[0_0_6px_var(--color-spirit)]" data-testid="tab-live" /><span className="sr-only">, working</span></> : null}
         </button>
       ))}
-      {at ? <span aria-hidden data-still={at.still || undefined} className="slider bottom-[-1px] left-0 h-0.5 rounded-full bg-bone" style={{ width: at.w, transform: `translateX(${at.x}px)` }} /> : null}
+      {at ? <span aria-hidden data-still={at.still || undefined} className="slider bottom-[-1px] left-0 h-0.5 w-full rounded-full bg-bone" style={{ transform: `translateX(${at.x}px) scaleX(${at.w / at.rowW})` }} /> : null}
     </div>
   );
 }

@@ -46,7 +46,7 @@ function Dests({ dests, onChange }: { dests: Destination[]; onChange: (d: Destin
 }
 
 /** Shows a live preview of `load` (re-run when `deps` change), then runs it and shows the result per target. */
-function useLivePlan(load: (() => Promise<Plan>) | null) {
+function useLivePlan(load: (() => Promise<Plan>) | null, debounceMs = 0) {
   const [plan, setPlan] = useState<Plan>();
   const [error, setError] = useState<string>();
   useEffect(() => {
@@ -54,9 +54,16 @@ function useLivePlan(load: (() => Promise<Plan>) | null) {
     setError(undefined);
     if (!load) return;
     let live = true;
-    load().then((p) => { if (live) setPlan(p); }, (e: unknown) => { if (live) setError(errorText(e)); });
-    return () => { live = false; };
-  }, [load]);
+    const run = () => {
+      load().then((p) => { if (live) setPlan(p); }, (e: unknown) => { if (live) setError(errorText(e)); });
+    };
+    if (debounceMs <= 0) {
+      run();
+      return () => { live = false; };
+    }
+    const timer = setTimeout(run, debounceMs);
+    return () => { live = false; clearTimeout(timer); };
+  }, [load, debounceMs]);
   return { plan, error };
 }
 
@@ -205,7 +212,7 @@ function NewSkill({ home, onApplied, onClose, onDone }: { home: string; onApplie
     () => (ready ? () => bridge().api.planCreate({ name: name.trim(), description: line.trim(), folder: chosenFolder, dests }) : null),
     [ready, name, line, chosenFolder, dests],
   );
-  const { plan, error } = useLivePlan(action ? null : load);
+  const { plan, error } = useLivePlan(action ? null : load, 250);
 
   // A clean run (the first try or a retry) closes into the editor and the app's toast; a failure stays, with Retry failed.
   const run = (go: () => Promise<ActionView>) => {
