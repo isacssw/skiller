@@ -87,6 +87,11 @@ test('diffLines prefix/suffix trimming matches full LCS across edge cases', () =
     assert.deepEqual(out.filter((l) => l.kind !== 'del').map((l) => l.text), y, `reconstructs after for ${JSON.stringify([before, after])}`);
     assert.equal(out.filter((l) => l.kind === 'same').length, refLcsLen(x, y), `exact LCS length for ${JSON.stringify([before, after])}`);
   }
+  // Trailing newline shared by before and an appended section: matches earlier blank line so unchanged lines still fold.
+  const beforeDoc = '---\nname: architect\ndescription: "old"\n---\n\n# architect\n\nBody.\n\n**Why:** note.\n';
+  const afterDoc = '---\nname: architect\ndescription: "new"\n---\n\n# architect\n\nBody.\n\n**Why:** note.\n\n## Checks\n\n- Check.\n';
+  const docParts = diffParts(diffLines(beforeDoc, afterDoc), 3);
+  assert.equal(docParts.some((p) => p.kind === 'folded'), true, 'unchanged middle lines stay folded when appending with trailing newline');
 });
 
 test('⌘K: the letters you typed are marked where the ranking found them, and results group places before skills', () => {

@@ -50,7 +50,24 @@ export function diffLines(a: string, b: string): DiffLine[] {
     while (j < midM) out.push({ kind: 'add', text: y[prefix + j++] ?? '' });
   }
 
-  for (let k = n - suffix; k < n; k++) out.push({ kind: 'same', text: x[k] ?? '' });
+  if (suffix > 0) {
+    const suffixStart = out.length;
+    for (let k = n - suffix; k < n; k++) out.push({ kind: 'same', text: x[k] ?? '' });
+    // Match forward-greedy LCS: if the suffix stole lines from a trailing pure add/del run, shift them back before it.
+    let runStart = suffixStart;
+    const tailKind = suffixStart > 0 ? out[suffixStart - 1]?.kind : undefined;
+    if (tailKind === 'add' || tailKind === 'del') {
+      while (runStart > 0 && out[runStart - 1]?.kind === tailKind) runStart--;
+      let s = suffixStart;
+      while (s < out.length && out[runStart]?.text === out[s]?.text) {
+        const text = out[s]?.text ?? '';
+        out[runStart] = { kind: 'same', text };
+        out[s] = { kind: tailKind, text };
+        runStart++;
+        s++;
+      }
+    }
+  }
   return out;
 }
 
