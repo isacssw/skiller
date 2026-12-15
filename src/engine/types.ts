@@ -247,7 +247,6 @@ export type SkillerApi = {
   /** Runs a team suite on the team server, with its agent. Refused with the reason per decision 2. */
   runTeamEval(input: { suiteId: string; scope: 'one' | 'all' }): Promise<RunView>;
   teamRun(runId: string): Promise<RunView>;
-  teamTrial(input: { runId: string; task: string; attempt: number }): Promise<TrialView>;
   teamScores(target: EvalTarget): Promise<ScoreView>;
   /** The team's workflows, as the server's engine reads them from its shared skills. Every member reads them. */
   teamWorkflows(): Promise<WorkflowEntry[]>;
@@ -272,7 +271,7 @@ const METHODS: Record<ApiMethod, true> = {
   teamView: true, teamSync: true, teamProbe: true, teamPair: true, teamCancelProbe: true, teamDisconnect: true, sharePreview: true, share: true,
   suggestPreview: true, suggest: true, teamProposal: true, reviewProposal: true, resubmitProposal: true, proposeUndo: true, planGetCopy: true,
   updatePreview: true, planTeamUpdate: true, stopSharing: true, setMemberRole: true, setEvalAccess: true, teamDevices: true, revokeDevice: true,
-  teamAudit: true, proposeTeamSuite: true, runTeamEval: true, teamRun: true, teamTrial: true, teamScores: true,
+  teamAudit: true, proposeTeamSuite: true, runTeamEval: true, teamRun: true, teamScores: true,
   teamWorkflows: true, teamWorkflow: true,
 };
 

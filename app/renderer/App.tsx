@@ -49,10 +49,11 @@ export function App() {
   const [adding, setAdding] = useState(false);
   const [request, setRequest] = useState<PlanRequest>();
   const [toast, setToast] = useState<{ text: string; undo?: string }>();
-  // A note with nothing to act on fades after a few seconds, so it never sits over a control; one with Undo stays.
+  // A note with nothing to act on fades after 5 seconds, so it never sits over a control; one with Undo stays 12,
+  // long enough to Undo.
   useEffect(() => {
-    if (!toast || toast.undo) return;
-    const timer = setTimeout(() => setToast(undefined), 5000);
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(undefined), toast.undo ? 12_000 : 5_000);
     return () => clearTimeout(timer);
   }, [toast]);
   const [select, setSelect] = useState<SkillSelect & { n: number }>();
@@ -101,12 +102,6 @@ export function App() {
     const t = setTimeout(() => { evalsLazy.preload(); settingsLazy.preload(); inboxLazy.preload(); }, 800);
     return () => clearTimeout(t);
   }, [scan]);
-  // A toast stays 12 seconds, long enough to Undo.
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(undefined), 12_000);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   const go = useCallback((target: Target, fromSkill?: string) => {
     setBack(fromSkill);

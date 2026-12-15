@@ -3,6 +3,9 @@
 import type { Agent, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, AgentCoverage, InstallRow, Plan } from '../../../../src/engine/types.ts';
 
+/** Each agent's name as the Skills list and drawer show it. */
+export const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
+
 export type Scope = 'all' | 'private' | 'team';
 
 const LOADERS = [

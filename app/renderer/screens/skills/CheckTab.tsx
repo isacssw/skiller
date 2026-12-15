@@ -224,7 +224,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
       ) : null}
 
       {fix && editable ? (
-        <ProposeDialog skills={[name]} fix runId={fix.runId}
+        <ProposeDialog skill={name} fix runId={fix.runId}
           onClose={() => setFix(null)} onStarted={(p) => { setCheckedAfter(null); setProposal(p); }} />
       ) : null}
       {proposal ? (

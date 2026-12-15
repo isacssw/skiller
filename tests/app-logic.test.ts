@@ -5,7 +5,7 @@ import test from 'node:test';
 import type { AppRelease, AppUpdatePhase, AppUpdateView } from '../src/app-updates.ts';
 import type { ActionView, PlannedOp } from '../src/engine/types.ts';
 import { diffCount, diffLines, diffParts } from '../app/renderer/ui/diff.logic.ts';
-import { approveBlock, canApprove, latestStep, proposalBusy, proposalLine, skillRoles, workingSince, skillPickerRows, BACK_TO_RESULT } from '../app/renderer/ui/edit-proposal.logic.ts';
+import { approveBlock, canApprove, latestStep, proposalBusy, proposalLine, workingSince, BACK_TO_RESULT } from '../app/renderer/ui/edit-proposal.logic.ts';
 import { inboxBadge, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
@@ -532,29 +532,7 @@ test('a list item\'s code fence and a blank line between items stay in the list'
   ]);
 });
 
-test('the Ask dialog names each skill\'s role in the workflow you built, so the one to fix is picked by what failed', () => {
-  const built = { entry: 'diagnosing-bugs', steps: [
-    { skill: 'tdd', when: 'once the bug reproduces', how: 'write the failing regression test first' },
-    { skill: 'show-me-your-work', when: 'before opening the PR.', how: 'attach the test output' },
-  ] };
-  assert.deepEqual(skillRoles(['diagnosing-bugs', 'tdd', 'show-me-your-work', 'other'], built), [
-    { skill: 'diagnosing-bugs', role: 'Starts the workflow' },
-    { skill: 'tdd', role: 'Once the bug reproduces: write the failing regression test first' },
-    { skill: 'show-me-your-work', role: 'Before opening the PR: attach the test output' },
-    { skill: 'other', role: '' },
-  ]);
-  assert.deepEqual(skillRoles(['tdd'], undefined), [], 'no workflow you built: no hint');
-  assert.deepEqual(skillRoles(['tdd'], { entry: 'x', steps: [{ skill: 'tdd', when: '', how: 'write the test' }] }), [{ skill: 'tdd', role: 'write the test' }]);
-});
-
-test('the Ask dialog picks the skill from one list of rows, each with its role, the chosen one marked; a proposal from a run links back to it', () => {
-  const rows = skillPickerRows(['bald-mode', 'tdd', 'grill-me'], [{ skill: 'bald-mode', role: 'Starts the workflow' }, { skill: 'tdd', role: 'Called in bug-fix: write the test' }], 'tdd');
-  assert.deepEqual(rows, [
-    { skill: 'bald-mode', role: 'Starts the workflow', chosen: false },
-    { skill: 'tdd', role: 'Called in bug-fix: write the test', chosen: true },
-    { skill: 'grill-me', role: '', chosen: false },
-  ]);
-  assert.equal(rows.filter((r) => r.chosen).length, 1, 'one chosen');
+test('a proposal from a run links back to it', () => {
   assert.equal(BACK_TO_RESULT, '← Back to the result', 'no run number as a name');
 });
 

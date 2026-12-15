@@ -22,7 +22,7 @@ import { isYourCopy } from '../records.ts';
 import { readLock, skillerDir, writeJsonAtomic, writeLock } from '../store.ts';
 import type {
   AuditEvent, EvalsView, EvalTarget, InboxItem, NeedRow, Plan, ProposalView, RunView, ScoreView, SharePreview, SuggestPreview, TeamDevice, TeamPairOutcome,
-  TeamProbe, TeamSkillRow, TeamStatus, TeamView, TrialView, UpdatePreview,
+  TeamProbe, TeamSkillRow, TeamStatus, TeamView, UpdatePreview,
 } from '../types.ts';
 import {
   NotPaired, parseAddress, probeServer, Refused, sendCode, StaleBase, teamClient, Unreachable, VersionMismatch, type Pin, type Probe, type TeamClient,
@@ -667,8 +667,6 @@ export function createTeam(ctx: TeamContext) {
     runTeamEval: async ({ suiteId, scope }: { suiteId: string; scope: 'one' | 'all' }): Promise<RunView> => { online(); const r = (await call('runEval', { suite: suiteId, scope })) as RunView; await afterWrite(); return r; },
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as above
     teamRun: async (runId: string): Promise<RunView> => (await call('run', { run: runId })) as RunView,
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as above
-    teamTrial: async ({ runId, task, attempt }: { runId: string; task: string; attempt: number }): Promise<TrialView> => (await call('trial', { run: runId, task, attempt })) as TrialView,
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as above
     teamScores: async (target: EvalTarget): Promise<ScoreView> => (await call('scores', { target })) as ScoreView,
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as above: the server's engine answers with the same types

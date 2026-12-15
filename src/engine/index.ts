@@ -60,6 +60,8 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     usedBy = undefined;
     calls = undefined;
     missingCalls = undefined;
+    // Only what this scan found: a skill deleted since is no longer a file Skiller reads.
+    readable.clear();
     for (const s of last.skills) for (const c of s.copies) readable.add(join(c.realPath, 'SKILL.md'));
     return last;
   };
@@ -252,7 +254,6 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     proposeTeamSuite: team.proposeTeamSuite,
     runTeamEval: team.runTeamEval,
     teamRun: team.teamRun,
-    teamTrial: team.teamTrial,
     teamScores: team.teamScores,
     teamWorkflows: team.teamWorkflows,
     teamWorkflow: team.teamWorkflow,

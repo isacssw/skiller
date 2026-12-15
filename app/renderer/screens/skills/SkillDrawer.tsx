@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Agent, Copy, ScanResult, Skill } from '../../../../src/core/types.ts';
+import type { Copy, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, EditorApp, EditProposalView, FileChange, InstallRow, Plan, SkillDetail, SkillEvidence, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import { Button, Dialog, DrawerClose, MarkdownDocument, PlanOps, PlanWarnings, Popover, Segmented, Skeleton, SkillMarkdown, SkillsTouch, StateMark, useDrawerFocus, Eyebrow, Input, Select, Tabs, Tile, cx, diffLines, errorText, runNow, tilde, day, when, type DiffLine, type PlanRequest } from '../../ui/index.ts';
@@ -8,10 +8,9 @@ import { CheckTab } from './CheckTab.tsx';
 import { WorkTest } from '../../ui/WorkTest.tsx';
 import { changesMoved, LOOK_EVERY_MS, OpenInMenu, stillLooking } from '../../ui/index.ts';
 import { ShareDialog } from './ShareDialog.tsx';
-import { failedTargets, drawerLayout, type DrawerLayout, installAction, installHint, removeAsks, skillCalls, skillChecks, stateMeaning, stateWord } from './skills.logic.ts';
+import { AGENT_LABEL, failedTargets, drawerLayout, type DrawerLayout, installAction, installHint, removeAsks, skillCalls, skillChecks, stateMeaning, stateWord } from './skills.logic.ts';
 import { shareOff } from './team.logic.ts';
 
-const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
 type Tab = 'content' | 'check' | 'installs';
 /** The drawer's header shows these: the rendered SKILL.md doesn't say them again (Raw keeps the file whole). */
 const DRAWER_SHOWS = ['name', 'description'] as const;

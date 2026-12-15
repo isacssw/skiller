@@ -9,11 +9,10 @@ import { SkillDrawer } from './SkillDrawer.tsx';
 import { syncButton } from './sync.logic.ts';
 import { SyncDialog } from './SyncDialog.tsx';
 import { checkCell, evidenceTasks, hasScore, stripCounts, usageSources, usesText } from '../../ui/index.ts';
-import { ALL_AGENTS, blurb, agentsCell, DRAWER_LAYOUT, drawerLayout, isDrawerLayout, quietColumns, type DrawerLayout, type Scope } from './skills.logic.ts';
+import { AGENT_LABEL, ALL_AGENTS, blurb, agentsCell, DRAWER_LAYOUT, drawerLayout, isDrawerLayout, quietColumns, type DrawerLayout, type Scope } from './skills.logic.ts';
 import { teamBadge, teamRowsFor } from './team.logic.ts';
 import { TeamDrawer } from './TeamDrawer.tsx';
 
-const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
 const AGENTS: Agent[] = ['shared', 'claude-code', 'codex', 'cursor', 'antigravity'];
 const isAgent = (value: string): value is Agent => (AGENTS as string[]).includes(value);
 

@@ -1,21 +1,19 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
+import { isRecord } from '../lib/guards.ts';
 import type { GitInfo } from './types.ts';
 
 export type LockEntry = { name: string; source: string; sourceUrl?: string; skillPath?: string };
 export type PluginEntry = { plugin: string; installPath: string; version?: string; commit?: string };
 
-function readJson(path: string): unknown {
+/** A JSON file's value, or undefined when it is missing or not JSON. */
+export function readJson(path: string): unknown {
   try {
     return JSON.parse(readFileSync(path, 'utf8'));
   } catch {
     return undefined;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function str(value: unknown): string | undefined {

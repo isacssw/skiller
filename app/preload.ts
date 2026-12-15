@@ -117,7 +117,6 @@ const bridge: SkillerBridge = {
     proposeTeamSuite: (input) => call('proposeTeamSuite', input),
     runTeamEval: (input) => call('runTeamEval', input),
     teamRun: (input) => call('teamRun', input),
-    teamTrial: (input) => call('teamTrial', input),
     teamScores: (input) => call('teamScores', input),
     teamWorkflows: () => call('teamWorkflows'),
     teamWorkflow: (input) => call('teamWorkflow', input),

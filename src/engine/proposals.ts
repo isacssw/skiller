@@ -325,11 +325,15 @@ export function createProposals(ctx: ProposalsContext) {
     if (!l) return;
     l.closed = true;
     if (l.timer) { clearTimeout(l.timer); l.timer = null; }
-    await watch(l, true);
-    live.delete(id);
-    await l.backend.close();
-    await l.closeProxy();
-    rmSync(l.workdir, { recursive: true, force: true });
+    // Each step runs even when one before it fails: the proxy and the work folder never outlive the session.
+    try {
+      await watch(l, true).catch(() => {});
+      live.delete(id);
+      await l.backend.close().catch(() => {});
+    } finally {
+      await l.closeProxy().catch(() => {});
+      rmSync(l.workdir, { recursive: true, force: true });
+    }
   };
 
   /** Reads the live session (or finds a T3 one again) before a view is built. */
@@ -462,7 +466,7 @@ export function createProposals(ctx: ProposalsContext) {
     },
 
     close: async (): Promise<void> => {
-      for (const id of [...live.keys()]) await close(id);
+      await Promise.allSettled([...live.keys()].map((id) => close(id)));
     },
   };
 }

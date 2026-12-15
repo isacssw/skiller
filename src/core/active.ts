@@ -4,15 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { Location } from './locations.ts';
-import { readClaudePlugins } from './provenance.ts';
-
-function readJson(path: string): unknown {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8'));
-  } catch {
-    return undefined;
-  }
-}
+import { readClaudePlugins, readJson } from './provenance.ts';
 
 /** `<organizationUuid>_<accountUuid>` of the claude.ai account Claude Code is signed in to: the synced folder it loads. */
 function claudeAccountFolder(home: string): string | undefined {

@@ -1,13 +1,11 @@
 // The Tests place's pure half: a result read as tasks done and "vs last run", a new baseline when the tasks or agent
 // changed, the history across skills (does-the-job runs and picks-it checks), drafts waiting, spend, and the score
-// over time; plus the draft sizes and a workflow's skills with their roles, which a skill's Test tab offers.
+// over time; plus the draft sizes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Workflow } from '../src/core/types.ts';
 import type { ScorePoint } from '../src/engine/model.ts';
 import type { CheckSummary, EvalsView, RunRow, RunView } from '../src/engine/types.ts';
 import { failuresFirst, fixWanted, historyRows, scoreChips, tasksDone, testSkill, taskMeta, testsSummary, vsLastRun, waitingDrafts } from '../app/renderer/screens/evals/evals.logic.ts';
-import { runSkills } from '../app/renderer/ui/skill-roles.logic.ts';
 
 type Outcome = RunView['grid'][number]['cells'][number]['outcome'];
 const row = (task: string, outcomes: Outcome[]): RunView['grid'][number] => ({ task, title: task, cells: outcomes.map((outcome, i) => ({ attempt: i + 1, outcome })), why: null, more: [] });
@@ -117,36 +115,6 @@ test('the score over time marks the result on screen, a run that stopped early, 
     ['7/9', '✓', '12-03', true, false, true],
   ]);
 });
-
-test('the run page\'s Edit offers every skill of the workflow, the entry first, each with its role', () => {
-  const revisions = { 'bald-mode': 'a', tdd: 'b', architect: 'c', gone: 'd' };
-  const call = (context: string) => ({ via: 'path' as const, section: 'Bug fix', context, file: 'bug-fix.md', line: 1 });
-  const playbook: Pick<Workflow, 'kind' | 'title' | 'nodes' | 'edges' | 'built'> = {
-    kind: 'playbook', title: 'bug-fix',
-    nodes: [
-      { id: 'doc:bug-fix', kind: 'doc', label: 'bug-fix', path: '', group: '', depth: 0, missing: false },
-      { id: 'skill:tdd', kind: 'skill', label: 'tdd', path: '', group: '', depth: 1, missing: false },
-      { id: 'skill:architect', kind: 'skill', label: 'architect', path: '', group: '', depth: 1, missing: false },
-    ],
-    edges: [
-      { from: 'doc:bug-fix', to: 'skill:tdd', calls: [call('Write the failing test first: see the tdd skill (../../tdd/SKILL.md).')] },
-      { from: 'doc:bug-fix', to: 'skill:architect', calls: [call(`Plan the fix. If it crosses a function boundary, architect (../../architect/SKILL.md) shapes it first, ${'and then some more words '.repeat(4)}`)] },
-    ],
-  };
-  const roles = runSkills(revisions, { kind: 'workflow' }, playbook);
-  assert.deepEqual(roles.map((r) => r.skill), ['bald-mode', 'tdd', 'architect', 'gone'], 'every pinned skill, the entry first');
-  assert.equal(roles[0]?.role, 'Starts the workflow: it holds the bug-fix playbook');
-  assert.equal(roles[1]?.role, 'Called in bug-fix: Write the failing test first: see the tdd skill', 'the playbook line that calls it, without its path');
-  assert.match(roles[2]?.role ?? '', /^Called in bug-fix: Plan the fix\. If it crosses a function boundary, architect shapes it first, .*…$/);
-  assert.ok((roles[2]?.role.length ?? 0) < 110, 'cut to a short phrase');
-  assert.equal(roles[3]?.role, 'In the workflow');
-
-  const built = { ...playbook, kind: 'built' as const, built: { id: 'ship', title: 'Ship', description: '', entry: 'bald-mode', steps: [{ skill: 'tdd', when: 'after shaping', how: 'with the criteria' }], createdAt: '', updatedAt: '' } };
-  assert.deepEqual(runSkills({ 'bald-mode': 'a', tdd: 'b' }, { kind: 'workflow' }, built).map((r) => r.role), ['Starts the workflow', 'After shaping: with the criteria']);
-  assert.deepEqual(runSkills({ tdd: 'b' }, { kind: 'skill' }, null), [{ skill: 'tdd', role: 'The skill this suite tests' }]);
-  assert.deepEqual(runSkills({ a: '1', b: '2' }, { kind: 'workflow' }, null).map((r) => r.role), ['Starts the workflow', 'In the workflow'], 'before the workflow is read, or once it is gone');
-});
-
 
 test('a finished task says time · cost · the judge\'s grade in one line; an unknown cost is left out, never $0', () => {
   assert.equal(taskMeta([{ outcome: 'pass', seconds: 1, costUsd: 0.04, doneWhen: 4 }]), '1s · $0.04 · Judge 4/4');

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ActionView, EditProposalView, Plan } from '../../../src/engine/types.ts';
 import { bridge } from '../bridge.ts';
 import { Button } from './Button.tsx';
@@ -7,7 +7,7 @@ import { errorText } from './error.ts';
 import { FileDiffs } from './FileDiffs.tsx';
 import { diffCount, diffLines } from './diff.logic.ts';
 import { Eyebrow, Tile } from './Tile.tsx';
-import { approveBlock, canApprove, latestStep, proposalBusy, proposalLine, skillPickerRows, workingSince, BACK_TO_RESULT } from './edit-proposal.logic.ts';
+import { approveBlock, canApprove, latestStep, proposalBusy, proposalLine, workingSince, BACK_TO_RESULT } from './edit-proposal.logic.ts';
 import { ChatLog, ChatRows } from './chat/ChatLog.tsx';
 import { Composer } from './chat/Composer.tsx';
 import { ChatIcon } from './chat/ChatIcon.tsx';
@@ -16,44 +16,18 @@ import { chatRows, withoutFences, workedLine, type ChatRow } from './chat/chat.l
 import { cx } from './cx.ts';
 import { SkillsTouch, StateMark } from './StateMark.tsx';
 import { IMPROVE_GOAL } from './check.logic.ts';
-import { runSkills } from './skill-roles.logic.ts';
 
 /**
- * Ask the agent to improve a skill: say the goal (and pick the skill, from a run). The agent starts read-only on a
- * copy; `onStarted` gets the proposal while it works.
+ * Ask the agent to improve a skill: say the goal. The agent starts read-only on a copy; `onStarted` gets the proposal
+ * while it works.
  */
-export function ProposeDialog({ skills, runId, goal: initialGoal, fix, roles: given, onClose, onStarted }: {
-  skills: string[]; runId?: string | undefined; goal?: string; fix?: boolean; onClose: () => void; onStarted: (p: EditProposalView) => void;
-  /** Each skill's role in the workflow, when the caller has read it; else it is read for a workflow you built. */
-  roles?: { skill: string; role: string }[] | undefined;
+export function ProposeDialog({ skill, runId, goal: initialGoal, fix, onClose, onStarted }: {
+  skill: string; runId?: string | undefined; goal?: string; fix?: boolean; onClose: () => void; onStarted: (p: EditProposalView) => void;
 }) {
-  const [skill, setSkill] = useState(skills[0] ?? '');
-  const picked = useRef(false);
   const [goal, setGoal] = useState(initialGoal ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [read, setRoles] = useState<{ skill: string; role: string }[]>([]);
-  const roles = given ?? read;
-  // From a run of a workflow: each skill's role in it, so the one to fix is picked by what failed. For a workflow you
-  // built, its entry is chosen until you pick.
-  // Read once per run and list: callers pass a fresh array on every render.
-  const list = skills.join('\n');
   const api = bridge().api;
-  useEffect(() => {
-    const names = list.split('\n');
-    if (given || !runId || names.length < 2) return;
-    let stopped = false;
-    api.run(runId)
-      .then(async (r) => ({ r, w: r.target?.kind === 'workflow' ? await api.workflow(r.target.id).catch(() => null) : null }))
-      .then(({ r, w }) => {
-        if (stopped) return;
-        const all = runSkills(r.manifest.revisions, r.target, w);
-        setRoles(names.map((skill) => all.find((x) => x.skill === skill) ?? { skill, role: '' }));
-        const entry = w?.built?.entry;
-        if (entry && names.includes(entry) && !picked.current) setSkill(entry);
-      }, () => {});
-    return () => { stopped = true; };
-  }, [api, runId, list, given]);
   const start = () => {
     setBusy(true);
     setError(undefined);
@@ -64,9 +38,8 @@ export function ProposeDialog({ skills, runId, goal: initialGoal, fix, roles: gi
   };
   return (
     <Dialog label={fix ? 'Fix it' : 'Ask the agent'} onClose={onClose}>
-      <h2 className="text-lg font-semibold">{fix ? `Fix ${skill}` : skills.length === 1 ? `Ask the agent to improve ${skill}` : 'Ask the agent to propose a fix'}</h2>
+      <h2 className="text-lg font-semibold">{fix ? `Fix ${skill}` : `Ask the agent to improve ${skill}`}</h2>
       <p className="mt-1 text-sm text-fog">It reads a copy of the skill{runId ? ' and the run\'s failed tries' : ''} and proposes a new version. You see the diff first.</p>
-      {skills.length > 1 ? <SkillPicker rows={skillPickerRows(skills, roles, skill)} onPick={(s) => { picked.current = true; setSkill(s); }} /> : null}
       <div className="mt-4 text-xs text-fog">
         <p>What should it do better?{fix ? ' (optional)' : null}</p>
         {/* The chat's composer, without its arrow: the dialog's own button sends. Enter sends too. */}
@@ -83,48 +56,16 @@ export function ProposeDialog({ skills, runId, goal: initialGoal, fix, roles: gi
 }
 
 /**
- * The skill to fix, as one list of rows: each skill with its role in the workflow, the chosen one raised with a bone
- * edge. Radio buttons underneath, so the arrow keys move the choice.
- */
-function SkillPicker({ rows, onPick }: { rows: { skill: string; role: string; chosen: boolean }[]; onPick: (skill: string) => void }) {
-  return (
-    <div className="mt-4 text-xs text-fog">
-      <p id="ask-skill-label">Skill</p>
-      <div role="radiogroup" aria-labelledby="ask-skill-label" className="mt-1 max-h-64 space-y-1 overflow-y-auto" data-testid="skill-picker">
-        {rows.map((r) => (
-          <label key={r.skill} data-skill={r.skill} data-chosen={r.chosen || undefined}
-            className={cx('no-drag flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-bone',
-              r.chosen ? 'border-bone bg-ink text-bone' : 'border-line hover:bg-ink')}>
-            <input type="radio" name="ask-skill" value={r.skill} checked={r.chosen} onChange={() => onPick(r.skill)} className="sr-only" aria-label={r.skill} aria-describedby={r.role ? `ask-role-${r.skill}` : undefined} />
-            <span aria-hidden className={cx('mt-0.5 grid size-3.5 shrink-0 place-items-center rounded-full border', r.chosen ? 'border-bone' : 'border-grave')}>
-              {r.chosen ? <span className="size-1.5 rounded-full bg-bone" /> : null}
-            </span>
-            <span className="min-w-0">
-              <span className={cx('block font-medium', r.chosen ? 'text-bone' : 'text-fog')}>{r.skill}</span>
-              {r.role ? <span id={`ask-role-${r.skill}`} className="line-clamp-2 text-grave" title={r.role}>{r.role}</span> : null}
-            </span>
-          </label>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/**
  * The agent's proposal in the skill's drawer: its progress (a clock and its latest step), why, the files it changes,
  * and Review, which opens the diff in a wide view with Approve and apply. Once applied, Undo sits right here.
  */
-export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, onRun, rerun = [], rerunLabel, revision, retest }: {
+export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, onRun, revision, retest }: {
   /** `onApplied` gets the action once it is applied; Undo for it sits in this panel, so no toast repeats it. */
   initial: EditProposalView; onApplied: (a: ActionView) => void; onUndo: (actionId: string) => void; onGone: () => void;
   /** Where the proposal is, each time that changes: the drawer widens while one is open. */
   onStatus?: (status: EditProposalView['status']) => void;
   /** Opens the run the proposal was asked from: "← Back to the result" shows when it is given and the run is there. */
   onRun?: ((runId: string) => void) | undefined;
-  /** Once applied, the evals that test the skill, each a button that runs it again: the step that answers "did it help?". */
-  rerun?: { title: string; start: () => void }[];
-  /** The one re-run button's label ("Re-check"); else "Test again". */
-  rerunLabel?: string;
   /** Changes when the skill changes (after Apply or Undo): the panel reads the proposal again. */
   revision?: string;
   retest?: 'ready' | 'busy' | undefined;
@@ -251,8 +192,7 @@ export function ProposalPanel({ initial, onApplied, onUndo, onGone, onStatus, on
       {/* The mark above says it is in your skills; this row says what's next, with Undo beside it. */}
       {view.status === 'applied' ? (
         <div className={cx('flex items-center gap-2', retest && 'justify-end')} data-testid="proposal-applied">
-          {retest ? null : rerun.length ? <span className="text-fog" data-testid="proposal-next">See if it helped:</span> : <span className="mr-auto text-fog" data-testid="proposal-next">Next: Re-check.</span>}
-          {rerun.map((r, i) => <Button key={r.title} size="sm" tone="primary" className={i === rerun.length - 1 ? 'mr-auto' : undefined} onClick={r.start} data-testid="proposal-rerun">{rerun.length > 1 ? `Run ${r.title} again` : rerunLabel ?? 'Test again'}</Button>)}
+          {retest ? null : <span className="mr-auto text-fog" data-testid="proposal-next">Next: Re-check.</span>}
           {undoId ? <Button size="sm" onClick={() => { setApplied(undefined); onUndo(undoId); }}>Undo</Button> : null}
         </div>
       ) : null}

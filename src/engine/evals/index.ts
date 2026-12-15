@@ -1512,7 +1512,7 @@ export function createEvals(ctx: EvalsContext) {
 
     /** Stops every agent session and run this engine started (app quit, tests). */
     close: async (): Promise<void> => {
-      for (const id of [...studios.keys()]) await closeStudio(id);
+      await Promise.allSettled([...studios.keys()].map((id) => closeStudio(id)));
       for (const a of active.values()) a.controller.abort('quit');
       await Promise.all([...active.values()].map((a) => a.done));
     },
@@ -1523,11 +1523,15 @@ export function createEvals(ctx: EvalsContext) {
     if (!live) return;
     live.closed = true;
     if (live.timer) { clearTimeout(live.timer); live.timer = null; }
-    await watch(live, true);
-    studios.delete(suiteId);
-    agentStates.delete(suiteId);
-    await live.backend.close();
-    await live.closeProxy();
-    rmSync(live.workdir, { recursive: true, force: true });
+    // Each step runs even when one before it fails: the proxy and the work folder never outlive the session.
+    try {
+      await watch(live, true).catch(() => {});
+      studios.delete(suiteId);
+      agentStates.delete(suiteId);
+      await live.backend.close().catch(() => {});
+    } finally {
+      await live.closeProxy().catch(() => {});
+      rmSync(live.workdir, { recursive: true, force: true });
+    }
   }
 }
