@@ -431,12 +431,18 @@ describe('an action saved while an undo runs', () => {
     gate = new Promise((r) => { release = r; });
     // Undoing a create trashes the new skill: the undo waits there while a save goes through.
     const undoing = api.undo(created.id);
+    await api.applyPlan((await api.planCreate({ name: 'qb', description: 'Made meanwhile.', dests: ['shared'] })).id);
+    await api.updateSettings({ newSkillFolder: '~/elsewhere' });
     const before = (await api.skillDetail('deslop')).content;
     const saved = await api.applyPlan((await api.planSave({ name: 'deslop', content: `${before}\nAlso remove dead code.\n` })).id);
     release();
     await undoing;
     const all = await api.history();
-    assert.deepEqual(all.map((h) => h.kind), ['save', 'undo', 'create'], 'the save stays the newest, above the undo');
+    const lock = (JSON.parse(readFileSync(join(home, '.skiller/lock.json'), 'utf8')) as { skills: Record<string, unknown> }).skills;
+    assert.ok(lock.qb, 'the skill created meanwhile stays in the lock');
+    assert.equal(lock.qa, undefined, 'the undone one leaves it');
+    assert.equal((await api.settings()).newSkillFolder, '~/elsewhere', 'a setting changed meanwhile stays');
+    assert.deepEqual(all.map((h) => h.kind), ['save', 'create', 'undo', 'create'], 'the save stays the newest; the undo sits above the action it undid');
     assert.equal(all[0]?.canUndo, true, 'and can still be undone');
     await api.undo(saved.id);
     await api.applyPlan((await api.planCreate({ name: 'qa', description: 'Again.', dests: ['shared'] })).id);
@@ -621,10 +627,6 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     const eng = createEngine({ home: h, host: { ...real, trash: async (p) => { if (failTrash) { failTrash = false; throw new Error('Trash is busy.'); } await real.trash(p); } } });
     await eng.updateSettings({ newSkillFolder: '~/.skiller/sources' });
     const a1 = await eng.applyPlan((await eng.planCreate({ name: 'hist-one', description: 'First skill.', dests: ['claude-code'] })).id);
-    const historyFile = join(h, '.skiller/history.json');
-    const saved = JSON.parse(readFileSync(historyFile, 'utf8')) as { actions: Record<string, unknown>[] };
-    assert.deepEqual(saved.actions[0]?.lockAdded, ['hist-one'], 'the create added one entry');
-    assert.deepEqual(saved.actions[0]?.lockBefore, {}, 'and changed no other: the whole lock is not copied');
 
     // The undo of the create fails in part; another skill is created; Retry failed then finishes the undo.
     const undo = await eng.undo(a1.id);

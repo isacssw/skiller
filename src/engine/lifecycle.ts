@@ -48,6 +48,7 @@ const HISTORY_MAX = 200;
 /** Every settings field, so a new one can't be left out of what an undo puts back. */
 const SETTINGS_KEYS = { newSkillFolder: true, keptClashes: true, toolSkills: true } satisfies Record<keyof Settings, true>;
 const isSettingsKey = (k: string): k is keyof Settings => k in SETTINGS_KEYS;
+const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
 
 /** The app Open in used last: `<home>/.skiller/editor.json`, apart from settings.json so an Undo never changes it. */
 const editorFile = (home: string): string => join(skillerDir(home), 'editor.json');
@@ -764,10 +765,13 @@ export function createLifecycle(ctx: LifecycleContext) {
     }
   };
 
-  /** Runs the operations at `indices` of `rec`, in order, recording each result and lock effect. */
+  /**
+   * Runs the operations at `indices` of `rec`, in order, recording each result. Their effects on the lock and settings
+   * are applied at the end, in one synchronous step on the files as they are then: another action that finished while
+   * this one awaited keeps its changes, and only this one's changes are noted for its undo.
+   */
   const execute = async (rec: ActionRecord, indices: number[]): Promise<void> => {
-    const lock = readLock(home);
-    const settings = readSettings(home);
+    const done: PlannedOp[] = [];
     const blocked = new Set<string>();
     for (const i of indices) {
       const op = rec.ops[i];
@@ -777,14 +781,20 @@ export function createLifecycle(ctx: LifecycleContext) {
       try {
         rec.traces[i] = await runOp(op, { home, host, backup: join(skillerDir(home), 'undo', rec.id, String(i)) });
         rec.results[i] = { ok: true, skipped: false, error: null };
-        applyEffect(op, lock, settings);
+        done.push(op);
       } catch (e) {
         rec.results[i] = { ok: false, skipped: false, error: message(e) };
         if (op.blocking) blocked.add(op.skill);
       }
     }
-    writeLock(home, lock);
-    writeSettings(home, settings);
+    const lockAt = readLock(home);
+    const settingsAt = readSettings(home);
+    const lock = structuredClone(lockAt);
+    const settings = structuredClone(settingsAt);
+    for (const op of done) applyEffect(op, lock, settings);
+    if (differs(lock, lockAt)) writeLock(home, lock);
+    if (differs(settings, settingsAt)) writeSettings(home, settings);
+    if (rec.kind !== 'undo') noteChanges(rec, lockAt, lock, settingsAt, settings);
     ctx.changed();
   };
 
@@ -805,18 +815,13 @@ export function createLifecycle(ctx: LifecycleContext) {
       results: p.ops.map((): OpResult => ({ ok: false, skipped: false, error: 'Not run.' })), traces: p.ops.map(() => null),
       undoOf: null, undoneBy: null, select: p.select, lockBefore: {}, lockAdded: [], settingsBefore: {},
     };
-    const lockAt = readLock(home);
-    const settingsAt = readSettings(home);
     await execute(rec, p.ops.map((_, i) => i));
-    noteChanges(rec, lockAt, settingsAt);
     return save(rec);
   };
 
   /** Adds what Skiller's records looked like before, for each entry this run of `rec` changed and none before it did. */
-  const noteChanges = (rec: ActionRecord, lockAt: Lock, settingsAt: Settings): void => {
+  const noteChanges = (rec: ActionRecord, lockAt: Lock, lockNow: Lock, settingsAt: Settings, settingsNow: Settings): void => {
     if (rec.lockAdded === undefined) return;
-    const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
-    const lockNow = readLock(home);
     const lockBefore = rec.lockBefore ?? {};
     for (const name of new Set([...Object.keys(lockAt), ...Object.keys(lockNow)])) {
       if (!differs(lockAt[name], lockNow[name]) || name in lockBefore || rec.lockAdded.includes(name)) continue;
@@ -824,7 +829,6 @@ export function createLifecycle(ctx: LifecycleContext) {
       if (was) lockBefore[name] = was; else rec.lockAdded.push(name);
     }
     rec.lockBefore = lockBefore;
-    const settingsNow = readSettings(home);
     const settingsBefore: Partial<Settings> = rec.settingsBefore ?? {};
     for (const key of Object.keys(SETTINGS_KEYS).filter(isSettingsKey)) {
       if (differs(settingsAt[key], settingsNow[key]) && !(key in settingsBefore)) Object.assign(settingsBefore, { [key]: settingsAt[key] });
@@ -856,12 +860,14 @@ export function createLifecycle(ctx: LifecycleContext) {
     if (!found) throw new Error('No such action.');
     const rec = structuredClone(found);
     const original = rec.kind === 'undo' ? all.find((r) => r.id === rec.undoOf) : undefined;
+    if (rec.kind === 'undo') {
+      // An undo put back what was there before its action: after a later action on the same skill, that is out of date.
+      const later = all.slice(0, all.indexOf(found)).find((r) => r.skills.some((name) => rec.skills.includes(name)));
+      if (later) throw new Error(`${later.title} changed ${rec.skills.find((name) => later.skills.includes(name)) ?? 'this skill'} since. This undo can't be finished.`);
+    }
     const failed = rec.results.flatMap((r, i) => (!r.ok && !r.skipped ? [i] : []));
     if (failed.length === 0) throw new Error('Nothing failed.');
-    const lockAt = readLock(home);
-    const settingsAt = readSettings(home);
     await execute(rec, failed);
-    if (rec.kind !== 'undo') noteChanges(rec, lockAt, settingsAt);
     const v = save(rec);
     finishUndo(rec, original);
     return v;
