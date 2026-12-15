@@ -429,106 +429,23 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
           {noSourceOnly ? <p className="w-full text-xs text-grave" data-testid="no-source-note">{NO_SOURCE}</p> : null}
         </div>}
         <div className="@container min-h-0 flex-1 overflow-auto">
-          <table className={cx('w-full table-fixed text-sm', visible.length + extra.length + teamList.length === 0 && 'hidden')} aria-label="Skills">
-            <colgroup><col />{columns.used ? <col className={cx('w-24', NARROW)} /> : null}{columns.check ? <col className={cx('w-32', NARROW)} /> : null}{columns.agents ? <col className={cx('w-44', MID)} /> : null}{columns.source ? <col className={cx('w-44', WIDE)} /> : null}</colgroup>
-            <thead className="sticky top-0 z-10 border-b border-line bg-void text-left text-xs font-medium text-grave">
-              <tr>
-                <th className="py-2.5 pr-4 pl-8">Skill</th>
-                {columns.used ? <th className={cx('px-4 py-2.5', NARROW)}>Used</th> : null}
-                {columns.check ? <th className={cx('py-2.5 pl-4', columns.agents || columns.source ? 'pr-4' : 'pr-8', NARROW)}>Check</th> : null}
-                {columns.agents ? <th className={cx('px-4 py-2.5', MID)}>Loaded by</th> : null}
-                {columns.source ? <th className={cx('py-2.5 pr-8 pl-4', WIDE)}>Source</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((s, i) => {
-                const l = isYours(s) ? lib.get(s.name) : undefined;
-                const heading = s.builtIn && s.builtIn !== visible[i - 1]?.builtIn ? s.builtIn : undefined;
-                const meta = skillMeta.get(s.id);
-                const ev = s.builtIn ? undefined : evidenceOf.get(s.name);
-                const tasks = s.builtIn ? null : evidenceTasks(ev);
-                return (
-                  <Fragment key={s.id}>
-                  {heading ? (
-                    // One cell per column, each hidden as its column is: a cell spanning a hidden column would halve the
-                    // name column in a narrow list, and a click on the right of a row would land on no row.
-                    <tr className="border-b border-line bg-void" data-testid="harness-heading">
-                      <td className="px-8 pt-5 pb-2 text-[11px] font-semibold tracking-wide text-grave uppercase">
-                        Came with {AGENT_LABEL[heading]} · {harnessCounts.get(heading) ?? 0}
-                      </td>
-                      {columns.used ? <td className={NARROW} /> : null}
-                      {columns.check ? <td className={NARROW} /> : null}
-                      {columns.agents ? <td className={MID} /> : null}
-                      {columns.source ? <td className={WIDE} /> : null}
-                    </tr>
-                  ) : null}
-                  <Row
-                    id={s.id}
-                    selectKey={s.id}
-                    name={s.name}
-                    description={s.description}
-                    blurbText={meta?.blurbText ?? ''}
-                    selected={s.id === selected}
-                    onSelect={selectSkill}
-                    builtIn={s.builtIn}
-                    drift={s.drift}
-                    clash={s.clash ? (l?.keptClash ? 'kept' : 'dup') : undefined}
-                    staleLock={Boolean(s.staleLock)}
-                    agents={meta?.agents ?? ALL_AGENTS}
-                    source={sourceById.get(s.id) ?? null}
-                    uses={s.builtIn ? undefined : (usage?.skills[s.name]?.uses ?? 0)}
-                    check={s.builtIn ? undefined : checkOf.get(s.name)}
-                    deep={ev?.state}
-                    tasksDone={tasks?.done}
-                    tasksOf={tasks?.of}
-                    showUsed={columns.used}
-                    showCheck={columns.check}
-                    showAgents={columns.agents}
-                    showSource={columns.source}
-                  />
-                  </Fragment>
-                );
-              })}
-              {extra.map((l) => (
-                <Row
-                  key={`lock:${l.name}`}
-                  selectKey={l.name}
-                  name={l.name}
-                  description={NOT_INSTALLED_DESC}
-                  blurbText={NOT_INSTALLED_DESC}
-                  selected={l.name === selected}
-                  onSelect={selectSkill}
-                  notInstalled
-                  agents="none"
-                  source={l.sourceLabel}
-                  showUsed={columns.used}
-                  showCheck={columns.check}
-                  showAgents={columns.agents}
-                  showSource={columns.source}
-                />
-              ))}
-              {teamMeta.map(({ row: r, badge: b, source, blurbText }) => (
-                <Row
-                  key={`team:${r.name}`}
-                  selectKey={r.name}
-                  name={r.name}
-                  description={r.description}
-                  blurbText={blurbText}
-                  selected={r.name === teamSelected}
-                  onSelect={selectTeam}
-                  teamBadgeText={b.badge}
-                  teamBadgeTone={b.tone}
-                  agents={b.here}
-                  source={source}
-                  testid="team-row"
-                  showUsed={columns.used}
-                  showCheck={columns.check}
-                  showAgents={columns.agents}
-                  showSource={columns.source}
-                />
-              ))}
-            </tbody>
-          </table>
+          <SkillsTable
+            visible={visible}
+            extra={extra}
+            teamMeta={teamMeta}
+            columns={columns}
+            selected={selected}
+            teamSelected={teamSelected}
+            lib={lib}
+            skillMeta={skillMeta}
+            sourceById={sourceById}
+            usage={usage}
+            checkOf={checkOf}
+            evidenceOf={evidenceOf}
+            harnessCounts={harnessCounts}
+            onSelectSkill={selectSkill}
+            onSelectTeam={selectTeam}
+          />
           {bare ? (
             <div className="rise-in flex flex-wrap items-center gap-x-4 gap-y-3 px-8 pt-2 pb-10" data-testid="skills-empty">
               <p className="text-[13px] text-fog">No skills yet.</p>
@@ -639,6 +556,127 @@ function StripTile({ label, value, on, onClick, tip }: { label: string; value: n
 
 /** An empty cell: a quiet dash, so the row reads as "nothing here" rather than as missing. */
 const Empty = () => <span className="text-grave" aria-hidden>—</span>;
+
+type TeamRowMeta = {
+  row: ReturnType<typeof teamRowsFor>[number];
+  badge: ReturnType<typeof teamBadge>;
+  source: string;
+  blurbText: string;
+};
+
+const SkillsTable = memo(function SkillsTable({
+  visible, extra, teamMeta, columns, selected, teamSelected, lib, skillMeta, sourceById, usage, checkOf, evidenceOf, harnessCounts, onSelectSkill, onSelectTeam,
+}: {
+  visible: Skill[]; extra: LibrarySkill[]; teamMeta: TeamRowMeta[];
+  columns: { agents: boolean; source: boolean; used: boolean; check: boolean };
+  selected: string | undefined; teamSelected: string | undefined;
+  lib: Map<string, LibrarySkill>; skillMeta: Map<string, SkillRowMeta>; sourceById: Map<string, string | null>;
+  usage: UsageView | undefined; checkOf: Map<string, CheckSummary>; evidenceOf: Map<string, SkillEvidence>;
+  harnessCounts: Map<Agent, number>; onSelectSkill: (id: string) => void; onSelectTeam: (name: string) => void;
+}) {
+  return (
+    <table className={cx('w-full table-fixed text-sm', visible.length + extra.length + teamMeta.length === 0 && 'hidden')} aria-label="Skills">
+      <colgroup><col />{columns.used ? <col className={cx('w-24', NARROW)} /> : null}{columns.check ? <col className={cx('w-32', NARROW)} /> : null}{columns.agents ? <col className={cx('w-44', MID)} /> : null}{columns.source ? <col className={cx('w-44', WIDE)} /> : null}</colgroup>
+      <thead className="sticky top-0 z-10 border-b border-line bg-void text-left text-xs font-medium text-grave">
+        <tr>
+          <th className="py-2.5 pr-4 pl-8">Skill</th>
+          {columns.used ? <th className={cx('px-4 py-2.5', NARROW)}>Used</th> : null}
+          {columns.check ? <th className={cx('py-2.5 pl-4', columns.agents || columns.source ? 'pr-4' : 'pr-8', NARROW)}>Check</th> : null}
+          {columns.agents ? <th className={cx('px-4 py-2.5', MID)}>Loaded by</th> : null}
+          {columns.source ? <th className={cx('py-2.5 pr-8 pl-4', WIDE)}>Source</th> : null}
+        </tr>
+      </thead>
+      <tbody>
+        {visible.map((s, i) => {
+          const l = isYours(s) ? lib.get(s.name) : undefined;
+          const heading = s.builtIn && s.builtIn !== visible[i - 1]?.builtIn ? s.builtIn : undefined;
+          const meta = skillMeta.get(s.id);
+          const ev = s.builtIn ? undefined : evidenceOf.get(s.name);
+          const tasks = s.builtIn ? null : evidenceTasks(ev);
+          return (
+            <Fragment key={s.id}>
+              {heading ? (
+                // One cell per column, each hidden as its column is: a cell spanning a hidden column would halve the
+                // name column in a narrow list, and a click on the right of a row would land on no row.
+                <tr className="border-b border-line bg-void" data-testid="harness-heading">
+                  <td className="px-8 pt-5 pb-2 text-[11px] font-semibold tracking-wide text-grave uppercase">
+                    Came with {AGENT_LABEL[heading]} · {harnessCounts.get(heading) ?? 0}
+                  </td>
+                  {columns.used ? <td className={NARROW} /> : null}
+                  {columns.check ? <td className={NARROW} /> : null}
+                  {columns.agents ? <td className={MID} /> : null}
+                  {columns.source ? <td className={WIDE} /> : null}
+                </tr>
+              ) : null}
+              <Row
+                id={s.id}
+                selectKey={s.id}
+                name={s.name}
+                description={s.description}
+                blurbText={meta?.blurbText ?? ''}
+                selected={s.id === selected}
+                onSelect={onSelectSkill}
+                builtIn={s.builtIn}
+                drift={s.drift}
+                clash={s.clash ? (l?.keptClash ? 'kept' : 'dup') : undefined}
+                staleLock={Boolean(s.staleLock)}
+                agents={meta?.agents ?? ALL_AGENTS}
+                source={sourceById.get(s.id) ?? null}
+                uses={s.builtIn ? undefined : (usage?.skills[s.name]?.uses ?? 0)}
+                check={s.builtIn ? undefined : checkOf.get(s.name)}
+                deep={ev?.state}
+                tasksDone={tasks?.done}
+                tasksOf={tasks?.of}
+                showUsed={columns.used}
+                showCheck={columns.check}
+                showAgents={columns.agents}
+                showSource={columns.source}
+              />
+            </Fragment>
+          );
+        })}
+        {extra.map((l) => (
+          <Row
+            key={`lock:${l.name}`}
+            selectKey={l.name}
+            name={l.name}
+            description={NOT_INSTALLED_DESC}
+            blurbText={NOT_INSTALLED_DESC}
+            selected={l.name === selected}
+            onSelect={onSelectSkill}
+            notInstalled
+            agents="none"
+            source={l.sourceLabel}
+            showUsed={columns.used}
+            showCheck={columns.check}
+            showAgents={columns.agents}
+            showSource={columns.source}
+          />
+        ))}
+        {teamMeta.map(({ row: r, badge: b, source, blurbText }) => (
+          <Row
+            key={`team:${r.name}`}
+            selectKey={r.name}
+            name={r.name}
+            description={r.description}
+            blurbText={blurbText}
+            selected={r.name === teamSelected}
+            onSelect={onSelectTeam}
+            teamBadgeText={b.badge}
+            teamBadgeTone={b.tone}
+            agents={b.here}
+            source={source}
+            testid="team-row"
+            showUsed={columns.used}
+            showCheck={columns.check}
+            showAgents={columns.agents}
+            showSource={columns.source}
+          />
+        ))}
+      </tbody>
+    </table>
+  );
+});
 
 const Row = memo(function Row({
   id, selectKey, name, description, blurbText, selected, onSelect,

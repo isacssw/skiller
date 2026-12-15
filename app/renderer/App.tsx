@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, createElement, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { ScanResult } from '../../src/core/types.ts';
 import type { ActionView, OnboardingView, Overview, TeamView, ToolSkillKind } from '../../src/engine/types.ts';
 import { bridge } from './bridge.ts';
@@ -13,10 +13,21 @@ import { jumpItems } from './shell/quickjump.logic.ts';
 import { Sidebar } from './shell/Sidebar.tsx';
 import { Icon, PlanDialog, Toast, actionLine, type PlanRequest, WORDS } from './ui/index.ts';
 
-const EvalsScreen = lazy(() => import('./screens/evals/EvalsScreen.tsx').then((m) => ({ default: m.EvalsScreen })));
-const InboxScreen = lazy(() => import('./screens/inbox/InboxScreen.tsx').then((m) => ({ default: m.InboxScreen })));
+/** Code-splits a screen via React.lazy, and renders it synchronously once preloaded so switching never hits Suspense throttle. */
+function lazyScreen<P extends object>(load: () => Promise<(props: P) => ReactElement>) {
+  let resolved: ((props: P) => ReactElement) | undefined;
+  const Lazy = lazy(() => load().then((Comp) => { resolved = Comp; return { default: Comp }; }));
+  const Screen = (props: P): ReactNode => (resolved ? createElement(resolved, props) : createElement(Lazy, props));
+  return { Screen, preload: () => { void load().then((Comp) => { resolved = Comp; }); } };
+}
+
+const evalsLazy = lazyScreen(async () => (await import('./screens/evals/EvalsScreen.tsx')).EvalsScreen);
+const inboxLazy = lazyScreen(async () => (await import('./screens/inbox/InboxScreen.tsx')).InboxScreen);
+const settingsLazy = lazyScreen(async () => (await import('./screens/settings/SettingsScreen.tsx')).SettingsScreen);
+const EvalsScreen = evalsLazy.Screen;
+const InboxScreen = inboxLazy.Screen;
+const SettingsScreen = settingsLazy.Screen;
 const Onboarding = lazy(() => import('./screens/onboarding/Onboarding.tsx').then((m) => ({ default: m.Onboarding })));
-const SettingsScreen = lazy(() => import('./screens/settings/SettingsScreen.tsx').then((m) => ({ default: m.SettingsScreen })));
 const AddSheet = lazy(() => import('./shell/AddSheet.tsx').then((m) => ({ default: m.AddSheet })));
 const ConnectDialog = lazy(() => import('./shell/ConnectDialog.tsx').then((m) => ({ default: m.ConnectDialog })));
 
@@ -82,6 +93,14 @@ export function App() {
   }, [loadTeam]);
   // Startup: teamView in parallel with scan, then overview once.
   useEffect(() => rescan(true), [rescan]);
+  // Warm secondary navigation screens after startup settles so switching never hits a Suspense delay.
+  const warmed = useRef(false);
+  useEffect(() => {
+    if (!scan || warmed.current) return;
+    warmed.current = true;
+    const t = setTimeout(() => { evalsLazy.preload(); settingsLazy.preload(); inboxLazy.preload(); }, 800);
+    return () => clearTimeout(t);
+  }, [scan]);
   // A toast stays 12 seconds, long enough to Undo.
   useEffect(() => {
     if (!toast) return;
@@ -172,7 +191,11 @@ export function App() {
     if (!scan || !overview) return screen === 'skills' ? <SkillsLoading /> : <div className="p-10 text-sm text-grave">Reading your skills…</div>;
     return (
       <>
-        <div className={screen === 'skills' ? 'h-full' : 'hidden'}>
+        <div
+          className={screen === 'skills' ? 'h-full' : 'pointer-events-none invisible fixed inset-0 -z-10 overflow-hidden [content-visibility:hidden]'}
+          aria-hidden={screen !== 'skills' || undefined}
+          inert={screen !== 'skills' || undefined}
+        >
           <SkillsScreen
             active={screen === 'skills'}
             scan={scan}
