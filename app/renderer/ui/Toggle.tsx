@@ -7,7 +7,9 @@ export function Toggle({ on, onChange, disabled, title, children, testid }: { on
     <button type="button" role="switch" aria-checked={on} disabled={disabled} title={title} onClick={() => onChange(!on)} data-testid={testid}
       className="no-drag group flex min-h-8 items-center gap-2.5 rounded-lg text-left text-sm disabled:cursor-default disabled:opacity-40">
       <span aria-hidden className={cx('relative h-[18px] w-8 shrink-0 rounded-full border transition-colors duration-150', on ? 'border-bone bg-bone' : 'border-line-strong bg-void group-hover:border-fog')}>
-        <span className={cx('absolute top-[2px] size-3 rounded-full transition-[left,background-color] duration-150 ease-(--ease-out)', on ? 'left-[16px] bg-void' : 'left-[2px] bg-grave')} />
+        {/* The knob moves on a spring (Tailwind 4's translate and scale are their own properties, not transform), and
+            stretches toward where it will go under the finger. */}
+        <span className={cx('absolute top-[2px] left-[2px] size-3 rounded-full transition-[translate,scale,background-color] duration-(--spring-snap-ms) ease-(--spring-snap) group-active:scale-x-125', on ? 'origin-right translate-x-[14px] bg-void' : 'origin-left translate-x-0 bg-grave')} />
       </span>
       <span className="min-w-0">{children}</span>
     </button>

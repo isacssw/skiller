@@ -49,8 +49,13 @@ export default async ({ page, assert, shot, run }) => {
   const installRow = (dest) => detail.locator(`[data-testid="install-row"][data-dest="${dest}"]`);
   const tab = (name) => detail.getByRole('tab', { name });
   const rescan = async () => { await page.getByRole('button', { name: 'Rescan' }).click(); await page.getByRole('button', { name: 'Rescan' }).waitFor(); };
-  /** The toast sits over the bottom of the list: dismiss it before clicking a row. */
-  const dismiss = async () => { if (await toast.isVisible()) await toast.getByRole('button', { name: 'Dismiss' }).click(); };
+  /** The toast sits over the bottom of the list: dismiss it before clicking a row, and be sure it is gone. One whose
+      life ran out as we reached for it slides away on its own (a short exit), so the click may find it already leaving. */
+  const dismiss = async () => {
+    if (!(await toast.isVisible())) return;
+    await toast.getByRole('button', { name: 'Dismiss' }).click({ timeout: 2000 }).catch(() => {});
+    await toast.waitFor({ state: 'hidden', timeout: 2000 });
+  };
   const openSkill = async (name) => { await dismiss(); await nav('Skills').click(); await row(name).first().click(); await detail.getByRole('heading', { name }).waitFor(); };
 
   // A repository standing in for github.com/example/skills, reached through a mirror in the scratch home.

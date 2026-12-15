@@ -3,6 +3,7 @@ import type { InstallKind, ScanResult } from '../../../../src/core/types.ts';
 import { bridge } from '../../bridge.ts';
 import type { AgentSettingsView, TeamView, ToolSkillKind } from '../../../../src/engine/types.ts';
 import { TeamSettings } from './TeamSettings.tsx';
+import { ThemePicker } from './ThemePicker.tsx';
 import { SERVER_DOCS_URL } from './team-settings.logic.ts';
 import { missingWords } from './settings.logic.ts';
 import { UpdateRow } from '../../shell/UpdateRow.tsx';
@@ -57,6 +58,7 @@ export function SettingsScreen({ scan, team, onTeam, onConnect, initialTab = 'ge
         <div key={tab} role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label} className="rise-in max-w-3xl space-y-6">
           {tab === 'general' ? (
             <Rows>
+              <Row label="Theme" plain><ThemePicker /></Row>
               <NewSkillFolder />
               <TourRow />
               <Row label="About"><UpdateRow /></Row>

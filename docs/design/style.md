@@ -33,7 +33,7 @@ Status is a glyph or a colour dot plus a word or two, never a sentence. A defini
 
 ## Colours
 
-Defined once in `app/renderer/styles.css` (`@theme`). `pnpm lint:repo` fails a `.tsx` file that uses a hex colour outside the palette constants of the map and the score plots (SVG attributes can't read Tailwind classes).
+Slasher's values below; every theme fills the same tokens (Themes). `pnpm lint:repo` fails a `.tsx` file that uses a hex colour outside the palette constants of the map and the score plots (SVG attributes can't read Tailwind classes).
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -42,11 +42,11 @@ Defined once in `app/renderer/styles.css` (`@theme`). `pnpm lint:repo` fails a `
 | `ink` / `ink-hot` | `#17171b` / `#202026` | hovered and selected rows, the selected tab |
 | `line` / `line-strong` | `#ffffff14` / `#ffffff24` | hairlines / control edges |
 | `handle` | `#1c1c21` | secondary button fill |
-| `grave` | `#8e8e98` | quiet text: labels, metadata (4.5:1 on every surface, `tests/contrast.test.ts`) |
-| `fog` | `#a1a1aa` | secondary text |
+| `grave` | `#92929c` | quiet text: labels, metadata (4.5:1 on every surface, `tests/contrast.test.ts`) |
+| `fog` | `#aeaeb6` | secondary text |
 | `bone` | `#ececef` | main text, the primary button |
 | `up` | `#3ecf8e` | a healthy team connection, added diff lines (tint) |
-| `blood` / `blood-hot` | `#e01e37` / `#f2596c` | the accent / red text on dark (4.5:1 on every surface) |
+| `blood` / `blood-hot` | `#e01e37` / `#f5626a` | the accent / red text on dark (4.5:1 on every surface) |
 | `blood-soft` | `#e01e3726` | a blood badge's tint |
 | `spirit` / `spirit-soft` | `#a58bff` / 16% of it | an agent at work: the orb, the glint, a running mark (one token: `styles.css`) |
 
@@ -65,9 +65,31 @@ Shared parts live in `app/renderer/ui/` (`Button`, `Badge`, `Input`, `Select`, `
 
 ## Motion
 
-Fast and calm: 120–200 ms on one ease-out curve (`--ease-out`, `cubic-bezier(.2,.7,.2,1)` in `styles.css`). Hover changes colour only (120 ms); a button gives under the finger (scale .98) and loses its edge while pressed. A tab's underline and a segmented pill slide to the choice (160 ms, `.slider`). A drawer slides in from the right (180 ms, `.slide-in`, in `drawerClass`). A dialog pops on the optical centre (140 ms) over a scrim that dims and softly blurs the app; ⌘K pops the same way. A toast, a popover and something new in a list rise 4 px and fade in (160 ms, `.rise-in`). A fold opens to its content's height (160 ms, `.fold`). Loading is a skeleton the size of what comes (`Skeleton`, a slow 1.6 s sheen), never "Loading…" text.
+Fast, calm and physical, with one signature moment. What moves is `transform` and `opacity` (the compositor's work, so a list of hundreds keeps 120 fps), with named exceptions: the segmented control's slider also clips (`clip-path`), a count paints a registered integer, a fold opens its grid row, the tour's step dot widens, and the working glints sweep their background. No motion library. The numbers live in `ui/motion.logic.ts` (tested): three springs sampled into CSS `linear()` and set on `:root` by `ui/motion.ts` before the first paint, `--spring-snap` (a control under the finger, ~350 ms, no overshoot), `--spring-glide` (a drawer or panel, ~450 ms) and `--spring-pop` (a mark landing, a 3% overshoot); and `--ease-out` (colour, small fades), `--ease-out-expo` (arrivals) and `--ease-blade` (the cut). Exits are quicker than entrances. Entrances fill `backwards`, so a finished one leaves no transform to trap a fixed dialog.
 
-The first-launch tour (`screens/onboarding/`) is the one slower thing: each step rises in (320 ms) with its rows one after another, the skills count up. An agent at work breathes: the spirit orb drifts and its halo pulses (2.4 s), and a glint passes along its words. `prefers-reduced-motion` turns all of it off.
+- **The cut** (`.cut` in `styles.css`): when a test you watched run lands its score (`useLanded`), a blade of light swipes across the result, the score follows it in and counts up, a pass rings once in bone, and a miss takes a thin blood nick under its number. Never for an old result reopened. In the quick test, a work test's verdict and the tour's first score.
+- **Counts** (`Count`): a number counts to its value in CSS (a registered `--count` integer); its own text is always the true number, so a screen reader or a drive never reads a half-counted one. The strip counts up once per launch.
+- **Arrivals**: the first rows of Skills one after another once per launch (22 ms apart, the first 12); a screen from the sidebar rises in (200 ms), from ⌘1/⌘2 it is there at once; the skill drawer glides in on a spring and slips out in 140 ms, and another skill picked while it is open only crossfades its content; a dialog pops on a spring; ⌘K from the keyboard opens at once, from the sidebar it pops; a menu opens from its corner.
+- **Controls**: the sidebar's bone mark, a tab's underline and a segmented pill slide to the choice on `--spring-snap` (by transform, or a clip for the pill); a switch's knob slides and gives under the finger; a button gives (scale .98).
+- **Toast**: lands on a spring, sinks away when it goes; with Undo a hairline drains along its foot over the time left.
+- **Loading** is a skeleton the size of what comes, crossed by a slow band of the theme's light (by transform), never "Loading…".
+- **An agent at work** breathes: the spirit orb drifts and its halo pulses (2.4 s), and a glint passes along its words.
+- **A theme change** crossfades the whole window (View Transitions).
+
+`prefers-reduced-motion` turns all of it off: counts show their number, the cut never draws.
+
+## Themes
+
+Four dark themes fill the same tokens (`ui/theme.logic.ts`); Settings › General › Theme picks one, applied at once and kept on this Mac. `styles.css` `@theme` holds Slasher, the default, for the first paint (`pnpm lint:repo` keeps them equal). `tests/contrast.test.ts` checks every theme: each text colour 4.5:1 on every surface, a blood badge 4.5:1, bone 12:1 on the canvas, blood red (OKLCH hue 15–30°), spirit over 60° from blood and apart from `up`.
+
+| Theme | Look | Spirit |
+| --- | --- | --- |
+| Slasher (default) | steel on near-black, a crimson blade | violet |
+| Final Girl | warm oxblood dark, ivory type | candle amber |
+| Creature | specimen-jar green-black | toxic acid green |
+| Midnight | 3 a.m. blue-black, moonlit type | icy cyan |
+
+The meanings never change with the theme: blood is what needs you, spirit an agent at work, bone the primary. `mood` is a theme's one atmospheric touch, a faint light at the top of the window, behind the sidebar and headers; at most 8% opaque, so text over it still meets AA (tests/contrast.test.ts).
 
 ## Keys
 

@@ -4,7 +4,7 @@ import { useSlider } from './slider.ts';
 
 /**
  * A row of choices, one selected (a raised fill). `label` names the group for screen readers. One Tab stop; the arrow
- * keys (and Home, End) move the choice, as an ARIA radio group does. The raised pill slides to the choice (160 ms).
+ * keys (and Home, End) move the choice, as an ARIA radio group does. The raised pill slides to the choice on a spring.
  */
 export function Segmented<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void;
@@ -24,7 +24,8 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
   };
   return (
     <div ref={row} role="radiogroup" aria-label={label} onKeyDown={onKey} className="no-drag relative inline-flex h-8 items-center rounded-lg border border-line bg-void p-0.5">
-      {at ? <span aria-hidden data-still={at.still || undefined} className="slider edge-raised top-0.5 bottom-0.5 left-0 w-full rounded-md bg-ink-hot" style={{ transform: `translateX(${at.x}px) scaleX(${at.w / at.rowW})` }} /> : null}
+      {/* The pill spans the row and is clipped to the choice, so it moves without a layout and keeps its round corners. */}
+      {at ? <span aria-hidden data-still={at.still || undefined} className="slider edge-raised inset-y-0.5 left-0 w-full bg-ink-hot" style={{ clipPath: `inset(0 ${at.rowW - at.x - at.w}px 0 ${at.x}px round 6px)` }} /> : null}
       {options.map((o) => (
         <button
           key={o.value}

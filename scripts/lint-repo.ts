@@ -55,6 +55,16 @@ const checks: [string, () => void][] = [
       assert.deepEqual(lines, [], `${file} uses a hex colour outside its palette constant`);
     }
   }],
+  ['style: the @theme colours in styles.css are Slasher\'s in ui/theme.logic.ts (the first paint matches the default look)', () => {
+    const css = read('app/renderer/styles.css');
+    const logic = read('app/renderer/ui/theme.logic.ts');
+    const slasher = logic.slice(logic.indexOf('const SLASHER'), logic.indexOf('export const THEMES'));
+    const tokens = [...slasher.matchAll(/'?([a-z-]+)'?: '(#[0-9a-f]{6,8})'/g)].map((m) => [m[1], m[2]]);
+    const named = [...(logic.match(/export const TOKENS = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([a-z-]+)'/g)].map((m) => m[1]);
+    assert.ok(named.length > 0, 'theme.logic.ts lists its TOKENS');
+    assert.deepEqual(tokens.map(([name]) => name).toSorted((a, b) => String(a).localeCompare(String(b))), named.toSorted((a, b) => String(a).localeCompare(String(b))), 'Slasher names every token, and only those');
+    for (const [name, hex] of tokens) assert.match(css, new RegExp(`--color-${name}: ${hex};`), `styles.css --color-${name} is ${hex}, as in Slasher`);
+  }],
   ['words: one name per concept in what the app shows (docs/design/style.md, Words)', () => {
     // Retired names, each with the one name that replaced it. Comments may still use plain English.
     const retired: [RegExp, string][] = [

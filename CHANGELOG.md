@@ -9,6 +9,8 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 - Adding from GitHub refuses a folder outside the repository and leaves nothing behind when a fetch fails.
 - Team: "team tests" replaces "deep checks", and the offline note is shorter.
 - Settings and the live views recover from a failed read instead of staying blank, and a link inside the app opens in your browser instead of replacing the window.
+- Skiller moves like it means it: a blade-swipe reveal when a test you watched lands its score, numbers that count up, a drawer that glides in on a spring, and a list that arrives row by row. Four themes in Settings › General (Slasher, Final Girl, Creature, Midnight), each WCAG AA. Reduce motion turns the motion off.
+- Line numbers in a diff and the key hint on the tour's button are easier to read: they were faded below WCAG AA.
 
 ## 0.1.0-alpha.1 (2026-12-14)
 

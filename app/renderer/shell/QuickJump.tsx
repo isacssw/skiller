@@ -13,7 +13,7 @@ function Label({ text, query }: { text: string; query: string }) {
 const ICON = (item: JumpItem): IconName => (item.kind === 'skill' ? 'skills' : item.target.screen === 'settings' ? 'settings' : item.target.screen === 'evals' ? 'evals' : item.target.screen === 'inbox' ? 'inbox' : 'skills');
 
 /** ⌘K: a command palette. Type, arrow to a result, Enter to go, Escape to close. Places first, then skills. */
-export function QuickJump({ items, onGo, onClose }: { items: JumpItem[]; onGo: (target: Target) => void; onClose: () => void }) {
+export function QuickJump({ items, onGo, onClose, instant = false }: { items: JumpItem[]; onGo: (target: Target) => void; onClose: () => void; /** Opened by ⌘K: no pop, it is just there. */ instant?: boolean }) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const results = useMemo(() => rankJump(items, query), [items, query]);
@@ -24,7 +24,7 @@ export function QuickJump({ items, onGo, onClose }: { items: JumpItem[]; onGo: (
   // The lit row stays in view as the arrows move it.
   useEffect(() => { list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' }); }, [active]);
   return (
-    <div className="scrim fixed inset-0 z-50 flex h-dvh items-start justify-center px-6 pt-[18vh]" data-scrim onMouseDown={onClose}>
+    <div className="scrim fixed inset-0 z-50 flex h-dvh items-start justify-center px-6 pt-[18vh]" data-scrim data-instant={instant || undefined} onMouseDown={onClose}>
       <div role="dialog" aria-label="Quick jump" aria-modal="true" className="no-drag w-[560px] max-w-full overflow-hidden rounded-2xl border border-line-strong bg-panel shadow-2xl shadow-black" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex h-12 items-center gap-2.5 border-b border-line px-4">
           <Icon name="search" className="shrink-0 text-grave" />

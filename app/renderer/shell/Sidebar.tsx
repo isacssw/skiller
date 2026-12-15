@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { TeamStatus } from '../../../src/engine/types.ts';
 import { BrandMark, cx, Icon, type IconName, when, WORDS } from '../ui/index.ts';
+import { useSlider } from '../ui/slider.ts';
 import { checkedAgo, PLACE_KEY, rescanTip, SCREENS, type Screen } from './nav.logic.ts';
 import { teamTile } from './team.logic.ts';
 import { settingsUpdateDot } from './update.logic.ts';
@@ -26,14 +27,17 @@ export function Sidebar({ screen, onScreen, onTeamSettings, team, scannedAt, hom
   const [update, setUpdate] = useAppUpdate();
   const dot = settingsUpdateDot(update);
   // The current place: a raised fill with a thin bone edge at its left (selection is neutral, docs/design/style.md).
-  const item = (on: boolean) => cx(
+  // In Places one bone mark glides between them (the rail); Settings, alone in the footer, draws its own.
+  const item = (on: boolean, own = true) => cx(
     'no-drag relative flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-medium transition-colors',
-    'before:absolute before:top-2 before:bottom-2 before:left-0 before:w-0.5 before:rounded-full before:bg-bone before:transition-opacity',
-    on ? 'edge-raised bg-ink-hot text-bone before:opacity-100' : 'text-fog before:opacity-0 hover:bg-ink hover:text-bone',
+    own && 'before:absolute before:top-2 before:bottom-2 before:left-0 before:w-0.5 before:rounded-full before:bg-bone before:transition-opacity',
+    on ? cx('edge-raised bg-ink-hot text-bone', own && 'before:opacity-100') : cx('text-fog hover:bg-ink hover:text-bone', own && 'before:opacity-0'),
   );
+  const nav = useRef<HTMLElement>(null);
+  const rail = useSlider(nav, `[data-place="${screen}"]`);
   const keyTip = (label: string, s: Screen) => `${label} (${WORDS.mod}${PLACE_KEY[s]})`;
   return (
-    <aside className="flex w-56 shrink-0 flex-col border-r border-line bg-void" aria-label="Sidebar">
+    <aside className="flex w-56 shrink-0 flex-col border-r border-line" aria-label="Sidebar">
       {/* Room for the macOS traffic lights; Linux has the desktop's own title bar above the window. */}
       <div className={cx('drag', WORDS.mac ? 'h-11' : 'h-4')} />
       <div className="drag flex items-center gap-2.5 px-4 pb-6">
@@ -45,11 +49,12 @@ export function Sidebar({ screen, onScreen, onTeamSettings, team, scannedAt, hom
         <span>Jump to…</span>
         <kbd className="keycap ml-auto rounded border border-line px-1 text-grave transition-colors group-hover:border-line-strong">{WORDS.mod}K</kbd>
       </button>
-      <nav className="flex flex-col gap-0.5 px-3" aria-label="Places">
+      <nav ref={nav} className="relative mx-3 flex flex-col gap-0.5" aria-label="Places">
+        {rail ? <span aria-hidden data-still={rail.still || undefined} className="slider top-0 left-0 z-10 h-4 w-0.5 rounded-full bg-bone" style={{ transform: `translateY(${rail.y + rail.h / 2 - 8}px)` }} /> : null}
         {(team && team.state !== 'unpaired' ? TEAM_PLACES : PLACES).map((p) => {
           const on = screen === p.id;
           return (
-            <button key={p.id} type="button" onClick={() => onScreen(p.id)} aria-current={on ? 'page' : undefined} title={keyTip(p.label, p.id)} className={item(on)}>
+            <button key={p.id} type="button" data-place={p.id} onClick={() => onScreen(p.id)} aria-current={on ? 'page' : undefined} title={keyTip(p.label, p.id)} className={item(on, false)}>
               <Icon name={p.id as IconName} className={on ? 'text-bone' : 'text-grave'} />
               {p.label}
             </button>
