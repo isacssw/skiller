@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { EvalsView, RunView, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import { Badge, Button, Eyebrow, Tile, cx, errorText, sentText, when } from '../../ui/index.ts';
@@ -75,11 +75,14 @@ export function TeamEvals({ team, local, onTeam }: { team: TeamView; local: Eval
 
 /** One team run, read from the server: its status and the task × trial grid. */
 function TeamRun({ runId, team, onDone }: { runId: string; team: string; onDone: () => void }) {
-  const { value: r, error } = usePoll<RunView>(() => bridge().api.teamRun(runId), (v) => {
-    const going = runGoing(v.status);
-    if (!going) onDone();
-    return going;
-  }, 1000);
+  const { value: r, error } = usePoll<RunView>(() => bridge().api.teamRun(runId), (v) => runGoing(v.status), 1000);
+  // The team is read again once, when a run seen going here ends; opening a finished run reads nothing more.
+  const wasGoing = useRef(false);
+  useEffect(() => {
+    if (!r) return;
+    if (runGoing(r.status)) wasGoing.current = true;
+    else if (wasGoing.current) { wasGoing.current = false; onDone(); }
+  }, [r, onDone]);
   if (error) return <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p>;
   if (!r) return <p className="text-sm text-fog">Reading the run…</p>;
   return (
