@@ -5,8 +5,8 @@ import type { SessionState } from './backend.ts';
 
 /** How long a reply is waited for when the new turn never shows. */
 const REPLY_WAIT_MS = 120_000;
-/** Failed reads in a row before the watch gives up until the next view or send. */
-const MAX_FAILED_READS = 20;
+/** Failed reads in a row (about 30 s at one look per 300 ms) before the watch gives up until the next view or send. */
+const MAX_FAILED_READS = 100;
 
 export type TurnWatch = {
   /** Until when (ms) a reply is due: before it, a stale idle or failed doesn't end the watch. */

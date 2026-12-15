@@ -33,7 +33,8 @@ export function createT3Backend({ bin, model = null, cli }: { bin: string; model
       ? [{ role: m.role, runId: isString(m.runId) ? m.runId : '', text: m.text, at: isString(m.createdAt) ? m.createdAt : i === 0 ? startedAt : '' }] : []);
     const active = isString(thread.activeRunId);
     const pending = typeof thread.pendingRequestCount === 'number' ? thread.pendingRequestCount : 0;
-    const error = isString(thread.error) ? thread.error : null;
+    // T3's CLI puts a failed turn's reason beside the thread (`{ thread, messages, error }`), not in it.
+    const error = isString(detail.error) ? detail.error : isString(thread.error) ? thread.error : null;
     return {
       status: active ? (pending ? 'waiting' : 'running') : error ? 'failed' : 'idle',
       error: active ? null : error,

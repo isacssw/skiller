@@ -45,7 +45,7 @@ test('a failed read is retried a limited number of times, and not at all once th
   expectTurn(t, '');
   let tries = 0;
   while (retryRead(t)) tries++;
-  assert.equal(tries, 20);
+  assert.equal(tries, 100);
   endTurn(t);
   const after = newTurnWatch();
   noteState(after, state('running', []));

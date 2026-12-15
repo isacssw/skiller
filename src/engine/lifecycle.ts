@@ -34,10 +34,20 @@ export type LifecycleContext = {
   workflowsUsing: (name: string) => string[];
 };
 
-/** An action as kept in `~/.skiller/history.json`: the view, plus what Undo needs (only kept on the undoable record). */
-type ActionRecord = Omit<ActionView, 'failed' | 'canUndo'> & { traces: (Trace | null)[]; lockBefore?: Lock; settingsBefore?: Settings };
+/**
+ * An action as kept in `~/.skiller/history.json`: the view, plus what Undo needs. `lockAdded` marks the current form:
+ * `lockBefore` and `settingsBefore` then hold only the entries the action changed, so an undo puts back those and
+ * leaves what other actions did since. Without it (an earlier version's record) they are whole files.
+ */
+type ActionRecord = Omit<ActionView, 'failed' | 'canUndo'> & {
+  traces: (Trace | null)[]; lockBefore?: Lock; lockAdded?: string[]; settingsBefore?: Partial<Settings>;
+};
 
 const HISTORY_MAX = 200;
+
+/** Every settings field, so a new one can't be left out of what an undo puts back. */
+const SETTINGS_KEYS = { newSkillFolder: true, keptClashes: true, toolSkills: true } satisfies Record<keyof Settings, true>;
+const isSettingsKey = (k: string): k is keyof Settings => k in SETTINGS_KEYS;
 
 /** The app Open in used last: `<home>/.skiller/editor.json`, apart from settings.json so an Undo never changes it. */
 const editorFile = (home: string): string => join(skillerDir(home), 'editor.json');
@@ -50,6 +60,7 @@ const isActionRecord = (v: unknown): v is ActionRecord =>
   isRecord(v) && isString(v.id) && isString(v.at) && isString(v.kind) && isString(v.title) && Array.isArray(v.skills)
   && Array.isArray(v.ops) && Array.isArray(v.results) && Array.isArray(v.traces)
   && (v.lockBefore === undefined || isRecord(v.lockBefore))
+  && (v.lockAdded === undefined || (Array.isArray(v.lockAdded) && v.lockAdded.every(isString)))
   && (v.settingsBefore === undefined || isRecord(v.settingsBefore));
 
 const isHistoryFile = (v: unknown): v is { version: 1; actions: unknown[] } => isRecord(v) && v.version === 1 && Array.isArray(v.actions);
@@ -169,7 +180,7 @@ export function createLifecycle(ctx: LifecycleContext) {
     if (newest && newest.kind !== 'undo' && !newest.undoneBy) keep.add(newest.id);
     if (newest?.kind === 'undo' && newest.undoOf && newest.results.some((r) => !r.ok)) keep.add(newest.undoOf);
     return actions.map((rec) => {
-      if (keep.has(rec.id)) return rec;
+      if (keep.has(rec.id) || rec.lockAdded !== undefined) return rec;
       if (rec.lockBefore === undefined && rec.settingsBefore === undefined) return rec;
       const { lockBefore: _l, settingsBefore: _s, ...slim } = rec;
       return slim;
@@ -187,7 +198,7 @@ export function createLifecycle(ctx: LifecycleContext) {
   };
 
   const view = (rec: ActionRecord, newest: ActionRecord | undefined): ActionView => {
-    const { traces: _t, lockBefore: _l, settingsBefore: _s, ...rest } = rec;
+    const { traces: _t, lockBefore: _l, lockAdded: _a, settingsBefore: _s, ...rest } = rec;
     return {
       ...rest,
       failed: rec.results.filter((r) => !r.ok && !r.skipped).length,
@@ -792,10 +803,33 @@ export function createLifecycle(ctx: LifecycleContext) {
     const rec: ActionRecord = {
       id: randomUUID(), at: new Date().toISOString(), kind: p.kind, title: p.title, skills: p.skills, ops: p.ops,
       results: p.ops.map((): OpResult => ({ ok: false, skipped: false, error: 'Not run.' })), traces: p.ops.map(() => null),
-      undoOf: null, undoneBy: null, select: p.select, lockBefore: readLock(home), settingsBefore: readSettings(home),
+      undoOf: null, undoneBy: null, select: p.select, lockBefore: {}, lockAdded: [], settingsBefore: {},
     };
+    const lockAt = readLock(home);
+    const settingsAt = readSettings(home);
     await execute(rec, p.ops.map((_, i) => i));
+    noteChanges(rec, lockAt, settingsAt);
     return save(rec);
+  };
+
+  /** Adds what Skiller's records looked like before, for each entry this run of `rec` changed and none before it did. */
+  const noteChanges = (rec: ActionRecord, lockAt: Lock, settingsAt: Settings): void => {
+    if (rec.lockAdded === undefined) return;
+    const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
+    const lockNow = readLock(home);
+    const lockBefore = rec.lockBefore ?? {};
+    for (const name of new Set([...Object.keys(lockAt), ...Object.keys(lockNow)])) {
+      if (!differs(lockAt[name], lockNow[name]) || name in lockBefore || rec.lockAdded.includes(name)) continue;
+      const was = lockAt[name];
+      if (was) lockBefore[name] = was; else rec.lockAdded.push(name);
+    }
+    rec.lockBefore = lockBefore;
+    const settingsNow = readSettings(home);
+    const settingsBefore: Partial<Settings> = rec.settingsBefore ?? {};
+    for (const key of Object.keys(SETTINGS_KEYS).filter(isSettingsKey)) {
+      if (differs(settingsAt[key], settingsNow[key]) && !(key in settingsBefore)) Object.assign(settingsBefore, { [key]: settingsAt[key] });
+    }
+    rec.settingsBefore = settingsBefore;
   };
 
   /** After an undo has fully run, Skiller's records go back to what they were before the undone action. */
@@ -803,8 +837,17 @@ export function createLifecycle(ctx: LifecycleContext) {
     if (rec.kind !== 'undo' || rec.results.some((r) => !r.ok)) return;
     const orig = original ?? readHistory().find((r) => r.id === rec.undoOf);
     if (!orig) return;
-    if (orig.lockBefore) writeLock(home, orig.lockBefore);
-    if (orig.settingsBefore) writeSettings(home, orig.settingsBefore);
+    if (orig.lockAdded === undefined) {
+      if (orig.lockBefore) writeLock(home, orig.lockBefore);
+      if (orig.settingsBefore) writeSettings(home, { ...readSettings(home), ...orig.settingsBefore });
+      return;
+    }
+    // Only the entries the action changed go back: what other actions did since stays.
+    const lock = readLock(home);
+    for (const name of orig.lockAdded) delete lock[name];
+    Object.assign(lock, orig.lockBefore ?? {});
+    writeLock(home, lock);
+    if (orig.settingsBefore && Object.keys(orig.settingsBefore).length > 0) writeSettings(home, { ...readSettings(home), ...orig.settingsBefore });
   };
 
   const retryFailed = async (actionId: string): Promise<ActionView> => {
@@ -815,7 +858,10 @@ export function createLifecycle(ctx: LifecycleContext) {
     const original = rec.kind === 'undo' ? all.find((r) => r.id === rec.undoOf) : undefined;
     const failed = rec.results.flatMap((r, i) => (!r.ok && !r.skipped ? [i] : []));
     if (failed.length === 0) throw new Error('Nothing failed.');
+    const lockAt = readLock(home);
+    const settingsAt = readSettings(home);
     await execute(rec, failed);
+    if (rec.kind !== 'undo') noteChanges(rec, lockAt, settingsAt);
     const v = save(rec);
     finishUndo(rec, original);
     return v;

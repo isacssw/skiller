@@ -432,12 +432,14 @@ describe('an action saved while an undo runs', () => {
     // Undoing a create trashes the new skill: the undo waits there while a save goes through.
     const undoing = api.undo(created.id);
     const before = (await api.skillDetail('deslop')).content;
-    await api.applyPlan((await api.planSave({ name: 'deslop', content: `${before}\nAlso remove dead code.\n` })).id);
+    const saved = await api.applyPlan((await api.planSave({ name: 'deslop', content: `${before}\nAlso remove dead code.\n` })).id);
     release();
     await undoing;
     const all = await api.history();
     assert.deepEqual(all.map((h) => h.kind), ['save', 'undo', 'create'], 'the save stays the newest, above the undo');
     assert.equal(all[0]?.canUndo, true, 'and can still be undone');
+    await api.undo(saved.id);
+    await api.applyPlan((await api.planCreate({ name: 'qa', description: 'Again.', dests: ['shared'] })).id);
   });
 });
 
@@ -611,30 +613,28 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     assert.ok(plan.workflows.includes('bald-mode'), 'bald-mode calls architect, and Claude Code loses it');
   });
 
-  test('history keeps lockBefore and settingsBefore only on the newest undoable record while preserving undo', async () => {
+  test('each action keeps only the lock entries it changed, and an undo puts back only those', async () => {
     const h = newHome();
     makeFixtureHome(h);
-    const eng = createEngine({ home: h });
+    let failTrash = true;
+    const real = homeTrashHost(h);
+    const eng = createEngine({ home: h, host: { ...real, trash: async (p) => { if (failTrash) { failTrash = false; throw new Error('Trash is busy.'); } await real.trash(p); } } });
     await eng.updateSettings({ newSkillFolder: '~/.skiller/sources' });
-    const p1 = await eng.planCreate({ name: 'hist-one', description: 'First skill.', dests: ['claude-code'] });
-    await eng.applyPlan(p1.id);
-    const p2 = await eng.planCreate({ name: 'hist-two', description: 'Second skill.', dests: ['claude-code'] });
-    const a2 = await eng.applyPlan(p2.id);
-
+    const a1 = await eng.applyPlan((await eng.planCreate({ name: 'hist-one', description: 'First skill.', dests: ['claude-code'] })).id);
     const historyFile = join(h, '.skiller/history.json');
     const saved = JSON.parse(readFileSync(historyFile, 'utf8')) as { actions: Record<string, unknown>[] };
-    assert.equal(saved.actions.length, 2);
-    assert.ok(saved.actions[0]?.lockBefore && saved.actions[0]?.settingsBefore, 'newest record keeps undo snapshot');
-    assert.equal(saved.actions[1]?.lockBefore, undefined, 'older record strips lockBefore');
-    assert.equal(saved.actions[1]?.settingsBefore, undefined, 'older record strips settingsBefore');
+    assert.deepEqual(saved.actions[0]?.lockAdded, ['hist-one'], 'the create added one entry');
+    assert.deepEqual(saved.actions[0]?.lockBefore, {}, 'and changed no other: the whole lock is not copied');
 
-    // Undo still restores lock and removes the created skill, then strips snapshots from history.
-    await eng.undo(a2.id);
-    assert.equal(existsSync(join(h, '.skiller/sources/hist-two')), false);
-    const lockAfter = JSON.parse(readFileSync(join(h, '.skiller/lock.json'), 'utf8')) as { skills: Record<string, unknown> };
-    assert.equal(lockAfter.skills['hist-two'], undefined, 'lock entry restored by undo');
-    assert.ok(lockAfter.skills['hist-one'], 'earlier skill remains in lock');
-    const afterUndo = JSON.parse(readFileSync(historyFile, 'utf8')) as { actions: Record<string, unknown>[] };
-    assert.ok(afterUndo.actions.every((a) => a.lockBefore === undefined && a.settingsBefore === undefined), 'no record retains snapshot after completed undo');
+    // The undo of the create fails in part; another skill is created; Retry failed then finishes the undo.
+    const undo = await eng.undo(a1.id);
+    assert.ok(undo.failed > 0, 'the trash refused once');
+    await eng.applyPlan((await eng.planCreate({ name: 'hist-two', description: 'Second skill.', dests: ['claude-code'] })).id);
+    const retried = await eng.retryFailed(undo.id);
+    assert.equal(retried.failed, 0);
+    const lock = (JSON.parse(readFileSync(join(h, '.skiller/lock.json'), 'utf8')) as { skills: Record<string, unknown> }).skills;
+    assert.equal(lock['hist-one'], undefined, 'the undone skill leaves the lock');
+    assert.ok(lock['hist-two'], 'the skill created since stays');
+    await eng.applyPlan((await eng.planCreate({ name: 'hist-one', description: 'Again.', dests: ['claude-code'] })).id);
   });
 });
