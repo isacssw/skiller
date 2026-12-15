@@ -86,6 +86,13 @@ type Studio = {
   timer: ReturnType<typeof setTimeout> | null;
   watching: Promise<void> | null;
   closed: boolean;
+  /**
+   * Until when (ms) a reply is expected after a send: the agent can still read idle from its last turn before the new
+   * one starts, so polling goes on until a new reply arrives or this passes.
+   */
+  expectUntil: number;
+  /** Whether the turn sent last was seen running: once it was, idle or failed is its real end. */
+  sawTurn: boolean;
   /** Entries written before this session (an earlier session's conversation): kept ahead of this one's. */
   prior: TranscriptEntry[];
   /** What was last written to conversation.json: each entry's length and the status, so a reply still streaming is saved again. */
@@ -294,11 +301,18 @@ export function createEvals(ctx: EvalsContext) {
     }, 300);
     studio.timer.unref();
   };
+  /** After a message or an answer is sent: a reply is due, so the watch keeps going through a stale idle. */
+  const REPLY_WAIT_MS = 120_000;
+  const expectReply = (studio: Studio): void => {
+    studio.expectUntil = Date.now() + REPLY_WAIT_MS;
+    studio.sawTurn = false;
+    scheduleWatch(studio);
+  };
 
   const attach = (suiteId: string, r: Resolved, choice: AgentChoice, backend: AgentBackend, sessionId: string, workdir: string, closeProxy: () => Promise<void>, prior: TranscriptEntry[], work: boolean): Studio => {
-    const studio: Studio = { suiteId, target: r, choice, backend, sessionId, workdir, closeProxy, consumed: 0, saved: '', prior, link: null, work, timer: null, watching: null, closed: false };
+    const studio: Studio = { suiteId, target: r, choice, backend, sessionId, workdir, closeProxy, consumed: 0, saved: '', prior, link: null, work, timer: null, watching: null, closed: false, expectUntil: 0, sawTurn: false };
     studios.set(suiteId, studio);
-    scheduleWatch(studio);
+    expectReply(studio);
     return studio;
   };
 
@@ -321,6 +335,8 @@ export function createEvals(ctx: EvalsContext) {
     const prior = saved.entries.filter((e) => !e.runId.includes(mine) && !e.runId.includes(s.id));
     const studio = attach(suiteId, target, { backend: 't3', model: saved.model, key: 't3', label: 'T3 Code' }, backend, s.id, workdir, async () => {}, prior, s.work === true);
     studio.link = s.link;
+    // Found again, not just sent to: one look says whether it is still working.
+    studio.expectUntil = 0;
     return studio;
   };
 
@@ -343,12 +359,18 @@ export function createEvals(ctx: EvalsContext) {
       }
       // A reply is read once its turn has ended: T3 shows a reply while it is still being written, and the suite comes last.
       if (state.status === 'running' || state.status === 'waiting') {
+        studio.sawTurn = true;
         scheduleWatch(studio);
         return;
       }
-      if (studio.timer) { clearTimeout(studio.timer); studio.timer = null; }
       const replies = state.entries.filter((e) => e.role === 'assistant');
-      if (replies.length <= studio.consumed) return;
+      if (replies.length <= studio.consumed) {
+        // Idle with nothing new: the turn just sent may not have started yet. Look again until its reply is due.
+        if (!studio.sawTurn && Date.now() < studio.expectUntil) scheduleWatch(studio);
+        return;
+      }
+      if (studio.timer) { clearTimeout(studio.timer); studio.timer = null; }
+      studio.expectUntil = 0;
       studio.consumed = replies.length;
       const reply = replies.at(-1)?.text ?? '';
       const latest = latestSuite(home, studio.suiteId);
@@ -1170,7 +1192,7 @@ export function createEvals(ctx: EvalsContext) {
       const live = studios.get(suiteId);
       if (!live) throw new Error('The agent\'s session ended. Ask again.');
       await live.backend.answer(live.sessionId, requestId, answers);
-      scheduleWatch(live);
+      expectReply(live);
       await refresh(suiteId);
       return studioView(suiteId);
     },
@@ -1185,7 +1207,7 @@ export function createEvals(ctx: EvalsContext) {
         const state = await live.backend.read(live.sessionId).catch(() => null);
         if (state?.status === 'running' || state?.status === 'waiting') throw new Error('The agent is still working. Wait for its answer first.');
         await live.backend.send(live.sessionId, retryBrief(failed, message.trim()));
-        scheduleWatch(live);
+        expectReply(live);
         await refresh(suiteId);
         return studioView(suiteId);
       }
@@ -1194,7 +1216,7 @@ export function createEvals(ctx: EvalsContext) {
         const state = await live.backend.read(live.sessionId).catch(() => null);
         if (state && (state.status === 'idle' || state.status === 'failed')) {
           await live.backend.send(live.sessionId, briefToRevise(latest, message.trim()));
-          scheduleWatch(live);
+          expectReply(live);
           await refresh(suiteId);
           return studioView(suiteId);
         }

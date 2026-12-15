@@ -32,8 +32,6 @@ export type LifecycleContext = {
   changed: () => void;
   /** The entry skills of workflows that call `name`. */
   workflowsUsing: (name: string) => string[];
-  /** Clock override for tests. */
-  now?: () => number;
 };
 
 /** An action as kept in `~/.skiller/history.json`: the view, plus what Undo needs (only kept on the undoable record). */
@@ -91,8 +89,6 @@ function listFiles(dir: string, limit = 500): string[] {
   return out.sort();
 }
 
-const EDITOR_SNAPSHOT_TTL_MS = 5 * 60_000;
-
 /** Each file's sha256 digest, for telling what an editor changed. */
 function fileHashes(dir: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -136,15 +132,10 @@ function builtInReason(copy: Copy): string {
 
 export function createLifecycle(ctx: LifecycleContext) {
   const { home, host } = ctx;
-  const now = ctx.now ?? Date.now;
   const plans = new Map<string, Plan>();
   const fetches = new Map<string, Fetched>();
-  const editorSnapshots = new Map<string, { files: Map<string, string>; lastRevision: string; openedAt: number }>();
-  const evictExpiredSnapshots = (at: number): void => {
-    for (const [k, snap] of editorSnapshots) {
-      if (at - snap.openedAt >= EDITOR_SNAPSHOT_TTL_MS) editorSnapshots.delete(k);
-    }
-  };
+  // One snapshot per skill (digests only), replaced on each Open in: an editor session can last as long as it likes.
+  const editorSnapshots = new Map<string, { files: Map<string, string>; lastRevision: string }>();
   const historyPath = join(skillerDir(home), 'history.json');
   const draftPath = (name: string): string => join(skillerDir(home), 'drafts', name, 'SKILL.md');
   const realHome = realOrNull(home) ?? home;
@@ -966,16 +957,13 @@ export function createLifecycle(ctx: LifecycleContext) {
       const apps = await host.apps();
       const app = appId === undefined ? chooseApp(apps, readLastEditor(home)) : apps.find((a) => a.id === appId);
       if (!app) throw new Error(`${String(appId)} isn't installed here.`);
-      const openedAt = now();
-      evictExpiredSnapshots(openedAt);
       const files = fileHashes(source);
-      editorSnapshots.set(name, { files, lastRevision: filesRevision(files), openedAt });
+      editorSnapshots.set(name, { files, lastRevision: filesRevision(files) });
       await host.open(app, source);
       writeJsonAtomic(editorFile(home), { version: 1, app: app.id });
       return { opened: source, app };
     },
     editorChanges: async (name: string): Promise<{ files: FileChange[]; workflows: string[]; revision: string }> => {
-      evictExpiredSnapshots(now());
       const snap = editorSnapshots.get(name);
       if (!snap) throw new Error(`Open ${name} in your editor first.`);
       const { skill, entry } = yours(name);

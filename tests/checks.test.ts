@@ -377,7 +377,7 @@ describe('usage from session logs', () => {
     assert.deepEqual(recovered, first);
 
     // Wrong version / malformed entries are ignored cleanly.
-    writeFileSync(cacheFile, JSON.stringify({ version: 1, files: { '/bad': { mtimeMs: 'nope' } } }));
+    writeFileSync(cacheFile, JSON.stringify({ version: 2, files: { '/bad': { mtimeMs: 'nope' } } }));
     const cleaned = await createEngine({ home }).usage();
     assert.deepEqual(cleaned, first);
 
@@ -387,19 +387,33 @@ describe('usage from session logs', () => {
     const updated = await createEngine({ home }).usage();
     assert.equal(updated.skills.architect?.uses, SESSION_USES.architect + 1);
   });
-  test('Codex YYYY/MM/DD folders older than the window are pruned', async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), 'skiller-codex-prune-')));
+  test('a resumed Codex session in an old date folder still counts: the session file, not its folder, has the time', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'skiller-codex-resume-')));
     homes.push(home);
     const oldDir = join(home, '.codex/sessions/2020/01/02');
     mkdirSync(oldDir, { recursive: true });
-    const oldFile = join(oldDir, 'old.jsonl');
+    const file = join(oldDir, 'resumed.jsonl');
     const now = new Date('2026-12-15T12:00:00Z');
-    writeFileSync(oldFile, `${JSON.stringify({ timestamp: now.toISOString(), type: 'response_item', payload: { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd: 'cat skills/deslop/SKILL.md' }) } })}\n`);
+    writeFileSync(file, `${JSON.stringify({ timestamp: now.toISOString(), type: 'response_item', payload: { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd: 'cat skills/deslop/SKILL.md' }) } })}\n`);
     const ancient = new Date('2020-01-02T12:00:00Z');
-    for (const p of [oldFile, oldDir, join(home, '.codex/sessions/2020/01'), join(home, '.codex/sessions/2020')]) utimesSync(p, ancient, ancient);
-
+    for (const p of [oldDir, join(home, '.codex/sessions/2020/01'), join(home, '.codex/sessions/2020')]) utimesSync(p, ancient, ancient);
+    utimesSync(file, now, now);
     const u = await readUsage(home, { now, days: 30 });
-    assert.deepEqual(u.skills, {});
-    assert.deepEqual(u.sources, []);
+    assert.equal(u.skills.deslop?.uses, 1);
+  });
+  test('a cached log never counts a use that has since left the window', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'skiller-usage-window-')));
+    homes.push(home);
+    const file = join(home, '.claude/projects/-Users-you-src-app/s.jsonl');
+    mkdirSync(join(file, '..'), { recursive: true });
+    const use = (skill: string, at: string) => JSON.stringify({ type: 'assistant', timestamp: at, message: { role: 'assistant', content: [{ type: 'tool_use', id: skill, name: 'Skill', input: { skill } }] } });
+    writeFileSync(file, `${use('old-one', '2026-11-01T12:00:00Z')}\n${use('recent', '2026-11-20T12:00:00Z')}\n`);
+    const written = new Date('2026-11-20T12:00:00Z');
+    utimesSync(file, written, written);
+    const cache = new Map();
+    const early = await readUsage(home, { now: new Date('2026-11-25T12:00:00Z'), cache });
+    assert.deepEqual(Object.keys(early.skills).sort(), ['old-one', 'recent']);
+    const later = await readUsage(home, { now: new Date('2026-12-15T12:00:00Z'), cache });
+    assert.deepEqual(Object.keys(later.skills), ['recent'], 'the 1 Nov use is out of the window, cache or not');
   });
 });

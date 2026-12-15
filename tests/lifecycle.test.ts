@@ -316,8 +316,7 @@ describe('create, edit, draft and the external editor', () => {
     assert.deepEqual((await api.editorChanges('write-a-prd')).files, []);
   });
 
-  test('editorChanges invalidates scan only when the revision moves and evicts snapshots after five minutes', async () => {
-    let clock = 1_000_000;
+  test('editorChanges invalidates scan only when the revision moves, and still answers after a long edit', async () => {
     let changedCalls = 0;
     let cachedScan = scanHome(home);
     const life = createLifecycle({
@@ -326,7 +325,6 @@ describe('create, edit, draft and the external editor', () => {
       scan: () => cachedScan,
       changed: () => { changedCalls++; cachedScan = scanHome(home); },
       workflowsUsing: () => [],
-      now: () => clock,
     });
     const { opened: dir } = await life.openInEditor('write-a-prd', 'zed');
     const orig = readFileSync(join(dir, 'references/prd.md'), 'utf8');
@@ -350,9 +348,10 @@ describe('create, edit, draft and the external editor', () => {
     await life.editorChanges('write-a-prd');
     assert.equal(changedCalls, 2);
 
-    // After the 5-minute window, the snapshot is evicted.
-    clock += 5 * 60_000;
-    await assert.rejects(life.editorChanges('write-a-prd'), /Open write-a-prd in your editor first/);
+    // Polling stops after a while in the app, yet a later look still answers: the snapshot has no time limit.
+    writeFileSync(join(dir, 'references/prd.md'), '# Edited later\n');
+    assert.deepEqual((await life.editorChanges('write-a-prd')).files.map((f) => f.path), ['references/prd.md']);
+    writeFileSync(join(dir, 'references/prd.md'), orig);
   });
 });
 

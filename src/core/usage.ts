@@ -12,8 +12,8 @@ import { join } from 'node:path';
 
 type UsageSource = 'claude-code' | 'codex';
 
-/** One log file's uses: the skills it loaded and when the session last did. */
-type LogUses = { skills: string[]; last: string | null };
+/** One log file's uses: the skills it loaded, when the session first and last did (null: no timestamp seen). */
+type LogUses = { skills: string[]; first: string | null; last: string | null };
 
 /** What `readUsage` found: uses per skill (sessions), the last time each was loaded, and which logs it read. */
 export type Usage = {
@@ -72,6 +72,7 @@ const timestampOf = (line: string): string | null => /"timestamp":"([^"]+)"/.exe
 /** One log's uses since `since` (ISO): each skill once, and the last time any loaded. */
 async function readLog(path: string, source: UsageSource, since: string): Promise<LogUses> {
   const skills = new Set<string>();
+  let first: string | null = null;
   let last: string | null = null;
   const parse = source === 'claude-code' ? claudeLineSkills : codexLineSkills;
   const handleLine = (line: string): void => {
@@ -82,6 +83,7 @@ async function readLog(path: string, source: UsageSource, since: string): Promis
     if (at && at < since) return;
     for (const s of found) skills.add(s);
     if (at && (!last || at > last)) last = at;
+    if (at && (!first || at < first)) first = at;
   };
   let carry = '';
   for await (const chunk of createReadStream(path, { encoding: 'utf8', highWaterMark: STREAM_CHUNK_BYTES })) {
@@ -97,22 +99,7 @@ async function readLog(path: string, source: UsageSource, since: string): Promis
     carry = text.slice(start);
   }
   if (carry) handleLine(carry.endsWith('\r') ? carry.slice(0, -1) : carry);
-  return { skills: [...skills], last };
-}
-
-/** Conservative upper bound (UTC ms, +1 day timezone cushion) for a Codex `YYYY[/MM[/DD]]` folder, or null if not a date folder. */
-function codexFolderEndMs(parts: readonly string[]): number | null {
-  const y = parts[0];
-  if (!y || !/^\d{4}$/.test(y)) return null;
-  const year = Number(y);
-  if (parts.length === 1) return Date.UTC(year + 1, 0, 2);
-  const m = parts[1];
-  if (!m || !/^(0[1-9]|1[0-2])$/.test(m)) return null;
-  const month = Number(m);
-  if (parts.length === 2) return Date.UTC(year, month, 2);
-  const d = parts[2];
-  if (!d || !/^(0[1-9]|[12]\d|3[01])$/.test(d)) return null;
-  return Date.UTC(year, month - 1, Number(d) + 2);
+  return { skills: [...skills], first, last };
 }
 
 type LogFile = { path: string; mtimeMs: number; size: number };
@@ -131,15 +118,15 @@ async function mapConcurrent<T, R>(items: readonly T[], limit: number, fn: (item
 }
 
 /** Every `.jsonl` under `dir` changed since `sinceMs`, with its size and time (the cache key). */
-async function logFiles(dir: string, sinceMs: number, source: UsageSource, depth = 4, dateParts: readonly string[] = []): Promise<LogFile[]> {
+async function logFiles(dir: string, sinceMs: number, depth = 4): Promise<LogFile[]> {
   let entries: Dirent[];
   try { entries = await readdir(dir, { withFileTypes: true }); } catch { return []; }
   const out: LogFile[] = [];
-  const subdirs: { path: string; parts: readonly string[] }[] = [];
+  const subdirs: string[] = [];
   const candidates: string[] = [];
   for (const e of entries) {
     const p = join(dir, e.name);
-    if (e.isDirectory() && depth > 0) subdirs.push({ path: p, parts: [...dateParts, e.name] });
+    if (e.isDirectory() && depth > 0) subdirs.push(p);
     else if (e.isFile() && e.name.endsWith('.jsonl')) candidates.push(p);
   }
   const stats = await mapConcurrent(candidates, READ_CONCURRENCY, async (p): Promise<LogFile | null> => {
@@ -152,20 +139,9 @@ async function logFiles(dir: string, sinceMs: number, source: UsageSource, depth
   });
   for (const s of stats) if (s) out.push(s);
 
-  const nested = await mapConcurrent(subdirs, READ_CONCURRENCY, async (sub): Promise<LogFile[]> => {
-    if (source === 'codex') {
-      const endMs = codexFolderEndMs(sub.parts);
-      if (endMs !== null && endMs < sinceMs) {
-        try {
-          const dirStat = await stat(sub.path);
-          if (dirStat.mtimeMs < sinceMs) return [];
-        } catch {
-          return [];
-        }
-      }
-    }
-    return logFiles(sub.path, sinceMs, source, depth - 1, sub.parts);
-  });
+  // Every folder is walked: a resumed Codex session appends to its first day's file, so a date folder's own time
+  // says nothing about the files in it.
+  const nested = await mapConcurrent(subdirs, READ_CONCURRENCY, (sub) => logFiles(sub, sinceMs, depth - 1));
   for (const list of nested) out.push(...list);
   return out;
 }
@@ -188,18 +164,18 @@ export async function readUsage(home: string, { days = 30, now = new Date(), cac
   const seen = new Set<string>();
 
   for (const { source, dir } of USAGE_DIRS) {
-    const files = await logFiles(dir(home), sinceMs, source);
+    const files = await logFiles(dir(home), sinceMs);
     const toRead: LogFile[] = [];
     const results = new Map<string, LogUses>();
     for (const f of files) {
       seen.add(f.path);
       const hit = cache?.get(f.path);
-      // An unchanged log is not read again (its window moves by hours at most).
-      if (hit && hit.mtimeMs === f.mtimeMs && hit.size === f.size) results.set(f.path, hit.uses);
+      // An unchanged log is not read again, unless a use it counted has since left the window.
+      if (hit && hit.mtimeMs === f.mtimeMs && hit.size === f.size && (hit.uses.first === null || hit.uses.first >= since)) results.set(f.path, hit.uses);
       else toRead.push(f);
     }
     const read = await mapConcurrent(toRead, READ_CONCURRENCY, async (f) => {
-      const uses = await readLog(f.path, source, since).catch((): LogUses => ({ skills: [], last: null }));
+      const uses = await readLog(f.path, source, since).catch((): LogUses => ({ skills: [], first: null, last: null }));
       return { f, uses };
     });
     for (const { f, uses } of read) {
