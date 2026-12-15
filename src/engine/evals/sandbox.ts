@@ -32,7 +32,15 @@ const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 /** Names the sandbox in a run's manifest. Bump it when the profile changes. */
 export const SANDBOX_VERSION = 'sandbox-exec/skiller-1';
 
-export const sandboxAvailable = (): boolean => process.platform === 'darwin' && existsSync(SANDBOX_EXEC);
+const SANDBOX_TTL_MS = 30_000;
+let sandboxCache: { available: boolean; expiresAt: number } | null = null;
+export const sandboxAvailable = (): boolean => {
+  const now = Date.now();
+  if (sandboxCache && now < sandboxCache.expiresAt) return sandboxCache.available;
+  const available = process.platform === 'darwin' && existsSync(SANDBOX_EXEC);
+  sandboxCache = { available, expiresAt: now + SANDBOX_TTL_MS };
+  return available;
+};
 
 /**
  * What Skiller says when `sandboxAvailable()` is false, for each thing it then refuses. A Mac without sandbox-exec is

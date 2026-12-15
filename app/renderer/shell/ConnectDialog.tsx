@@ -37,7 +37,7 @@ export function ConnectDialog({ onClose, onPaired }: { onClose: () => void; onPa
   return (
     <Dialog label="Connect to a team" onClose={close}>
       <h2 className="mb-1 text-lg font-semibold">Connect to a team</h2>
-      <p className="text-sm text-fog">On the server, run <code className="font-mono text-bone">skiller server pair --member &lt;you&gt;</code>. Connecting shares nothing from {WORDS.here}: a skill leaves it only when you share it.</p>
+      <p className="text-sm text-fog">On the server, run <code className="font-mono text-bone [font-variant-ligatures:none]">skiller server pair --member &lt;you&gt;</code>. Connecting shares nothing from {WORDS.here}: a skill leaves it only when you share it.</p>
       {error ? <p role="alert" className="mt-3 text-sm font-medium text-blood-hot">{error}</p> : null}
       {!probe ? (
         <div className="mt-4 space-y-3">

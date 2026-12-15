@@ -1,5 +1,4 @@
 // The words around an edit the agent proposes to a skill: where it is, whether to keep reading, what Approve does.
-import type { BuiltWorkflow } from '../../../src/core/types.ts';
 import type { EditProposalView, Plan } from '../../../src/engine/types.ts';
 import { runnable } from './plan.logic.ts';
 
@@ -48,28 +47,6 @@ export function approveBlock({ plan, error, busy }: { plan: Plan | undefined; er
   if (runnable(plan) === 0) return 'Nothing to write: the skill already has this edit.';
   return null;
 }
-
-/**
- * Each skill a run tested, with its role in the workflow you built: the entry starts it, a step says when it runs and
- * what it does. The hint under the Skill picker, so the skill to fix is chosen by what failed, not by habit. Skills
- * the workflow doesn't name keep an empty role; none at all without a built workflow.
- */
-export function skillRoles(skills: string[], built: Pick<BuiltWorkflow, 'entry' | 'steps'> | undefined): { skill: string; role: string }[] {
-  if (!built) return [];
-  const clean = (s: string) => s.trim().replace(/[.\s]+$/, '');
-  return skills.map((skill) => {
-    if (skill === built.entry) return { skill, role: 'Starts the workflow' };
-    const step = built.steps.find((s) => s.skill === skill);
-    if (!step) return { skill, role: '' };
-    const when = clean(step.when);
-    const how = clean(step.how);
-    return { skill, role: [when ? `${when[0]?.toUpperCase()}${when.slice(1)}` : '', how].filter(Boolean).join(': ') };
-  });
-}
-
-/** The Ask dialog's skill rows: each offered skill with its role (empty when unknown), the chosen one marked. */
-export const skillPickerRows = (skills: string[], roles: { skill: string; role: string }[], chosen: string): { skill: string; role: string; chosen: boolean }[] =>
-  skills.map((skill) => ({ skill, role: roles.find((r) => r.skill === skill)?.role ?? '', chosen: skill === chosen }));
 
 /** The link back to the result a proposal was asked from. */
 export const BACK_TO_RESULT = '← Back to the result';

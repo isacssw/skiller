@@ -5,7 +5,7 @@ import test from 'node:test';
 import type { AppRelease, AppUpdatePhase, AppUpdateView } from '../src/app-updates.ts';
 import type { ActionView, PlannedOp } from '../src/engine/types.ts';
 import { diffCount, diffLines, diffParts } from '../app/renderer/ui/diff.logic.ts';
-import { approveBlock, canApprove, latestStep, proposalBusy, proposalLine, skillRoles, workingSince, skillPickerRows, BACK_TO_RESULT } from '../app/renderer/ui/edit-proposal.logic.ts';
+import { approveBlock, canApprove, latestStep, proposalBusy, proposalLine, workingSince, BACK_TO_RESULT } from '../app/renderer/ui/edit-proposal.logic.ts';
 import { inboxBadge, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
@@ -21,6 +21,7 @@ import { inboxCounts, inboxEmpty, inboxSummary, inFilter, itemActions, itemMeta,
 import { shareOff, teamActions, teamBadge, teamRowsFor } from '../app/renderer/screens/skills/team.logic.ts';
 import { memberControls, SERVER_DOCS_URL, stoppable, teamStatusLine } from '../app/renderer/screens/settings/team-settings.logic.ts';
 import { opensInBrowser } from '../src/links.ts';
+import { day, when } from '../app/renderer/ui/when.ts';
 import { agentLine, proposable, teamRunOff } from '../app/renderer/screens/evals/team-evals.logic.ts';
 import type { Proposal, TeamSkill, TrialEvent } from '../src/engine/model.ts';
 import type { EvalsView, InboxItem, TeamSkillRow, TeamView } from '../src/engine/types.ts';
@@ -53,6 +54,45 @@ test('the drift diff keeps shared lines and marks what each copy adds or drops',
   assert.deepEqual(diffLines('a\nb\nc', 'a\nc\nd'), [
     { kind: 'same', text: 'a' }, { kind: 'del', text: 'b' }, { kind: 'same', text: 'c' }, { kind: 'add', text: 'd' },
   ]);
+});
+
+test('diffLines prefix/suffix trimming matches full LCS across edge cases', () => {
+  const refLcsLen = (a: string[], b: string[]) => {
+    const dp = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+    for (let i = a.length - 1; i >= 0; i--) {
+      for (let j = b.length - 1; j >= 0; j--) {
+        dp[i]![j] = a[i] === b[j] ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
+      }
+    }
+    return dp[0]![0]!;
+  };
+  const cases: [string, string][] = [
+    ['', ''],
+    ['', 'a\nb'],
+    ['a\nb', ''],
+    ['a\nb\nc', 'a\nb\nc'],
+    ['a\nb\nc', 'a\nB\nc'],
+    ['a\nb\nc\nd', 'a\nb\nx\ny\nc\nd'],
+    ['a\nb\nc\nd', 'a\nd'],
+    ['a\na', 'a\nb\na'],
+    ['a\nb\na', 'a\na'],
+    ['a\nb\nb', 'a\nb'],
+    ['b\na\nb', 'a\nb\nb'],
+    ['p1\np2\nx\ny\ns1\ns2', 'p1\np2\ny\nz\ns1\ns2'],
+  ];
+  for (const [before, after] of cases) {
+    const out = diffLines(before, after);
+    const x = before === '' ? [] : before.split('\n');
+    const y = after === '' ? [] : after.split('\n');
+    assert.deepEqual(out.filter((l) => l.kind !== 'add').map((l) => l.text), x, `reconstructs before for ${JSON.stringify([before, after])}`);
+    assert.deepEqual(out.filter((l) => l.kind !== 'del').map((l) => l.text), y, `reconstructs after for ${JSON.stringify([before, after])}`);
+    assert.equal(out.filter((l) => l.kind === 'same').length, refLcsLen(x, y), `exact LCS length for ${JSON.stringify([before, after])}`);
+  }
+  // Trailing newline shared by before and an appended section: matches earlier blank line so unchanged lines still fold.
+  const beforeDoc = '---\nname: architect\ndescription: "old"\n---\n\n# architect\n\nBody.\n\n**Why:** note.\n';
+  const afterDoc = '---\nname: architect\ndescription: "new"\n---\n\n# architect\n\nBody.\n\n**Why:** note.\n\n## Checks\n\n- Check.\n';
+  const docParts = diffParts(diffLines(beforeDoc, afterDoc), 3);
+  assert.equal(docParts.some((p) => p.kind === 'folded'), true, 'unchanged middle lines stay folded when appending with trailing newline');
 });
 
 test('⌘K: the letters you typed are marked where the ranking found them, and results group places before skills', () => {
@@ -288,7 +328,7 @@ test('the Inbox: filters, and counts that cover only what you can act on', () =>
   assert.deepEqual(items.filter((i) => inFilter(i, 'team')).map((i) => i.id), ['p1', 'p2']);
   assert.equal(itemSentence(items[0]!), 'Ben suggested a change to review-guide.');
   assert.equal(itemSentence(items[1]!), 'Your suggestion for review-guide waits for an owner or admin.');
-  assert.equal(itemSentence(items[2]!), 'Ben proposed a deep check for review-guide.');
+  assert.equal(itemSentence(items[2]!), 'Ben proposed a test for review-guide.');
   assert.equal(itemSentence(items[3]!), 'The team updated tdd to v3. You have v1, with your own edits.');
   assert.equal(itemSentence(items[4]!), 'Your agent wrote test tasks for bug-fix. Review them before you run the test.');
   assert.equal(itemSentence({ kind: 'proposal', id: 'p4', act: true, proposal: proposal({ kind: 'share', baseVersion: null, status: 'changes-requested', reviewerName: 'Ana' }), why: 'changes-requested' }),
@@ -332,15 +372,15 @@ test('Settings › Team: the status line, who may change roles and eval access, 
   assert.equal(teamStatusLine(v, () => '14m ago'), 'acme at 127.0.0.1:47830 · up · you are Ana, owner · synced 14m ago');
   assert.equal(memberControls(v.members[0]!, v).role, 'The owner stays the owner.');
   assert.equal(memberControls(v.members[1]!, v).role, null);
-  const sub = teamView({ ...v, can: { ...can, allowEvals: 'acme\'s agent runs on a subscription login: only the owner runs team deep checks.' } });
-  assert.match(memberControls(v.members[2]!, sub).evals ?? '', /only the owner runs team deep checks/);
+  const sub = teamView({ ...v, can: { ...can, allowEvals: 'acme\'s agent runs on a subscription login: only the owner runs team tests.' } });
+  assert.match(memberControls(v.members[2]!, sub).evals ?? '', /only the owner runs team tests/);
   assert.equal(memberControls(v.members[2]!, teamView({ ...v, settings: { agentKind: 'api-key', agentLabel: 'pi', evalRunners: ['cal'] } })).allowed, true);
   assert.deepEqual(stoppable(teamView({ me: { id: 'ben', name: 'Ben', role: 'admin' }, skills: [row({ state: 'available' }, { sharedByYou: true }), row({ state: 'available' }, { name: 'tdd' })] })), ['review-guide']);
 });
 
 test('team evals: why Run is off, the agent line, and which suites can be proposed', () => {
-  assert.equal(teamRunOff(teamView({ can: { ...can, runEvals: 'only the owner runs team deep checks' } })), 'only the owner runs team deep checks');
-  assert.match(agentLine(teamView()), /subscription login \(Claude\): only the owner runs team deep checks/);
+  assert.equal(teamRunOff(teamView({ can: { ...can, runEvals: 'only the owner runs team tests' } })), 'only the owner runs team tests');
+  assert.match(agentLine(teamView()), /subscription login \(Claude\): only the owner runs team tests/);
   assert.match(agentLine(teamView({ settings: { agentKind: 'api-key', agentLabel: 'pi', evalRunners: [] } })), /API key \(pi\): the owner and admins/);
   const suite = (id: string, skills: string[], status: 'approved' | 'draft' = 'approved') => ({ id, title: id, targetKind: 'skill' as const, version: 1, status, approved: null, tasks: 1, skills, where: 'This Mac', lastRun: null, updatedAt: null });
   const local: EvalsView = { suites: [suite('skill-review-guide', ['review-guide']), suite('skill-tdd', ['tdd']), suite('draft', ['review-guide'], 'draft')], runs: [], sandbox: true };
@@ -493,29 +533,7 @@ test('a list item\'s code fence and a blank line between items stay in the list'
   ]);
 });
 
-test('the Ask dialog names each skill\'s role in the workflow you built, so the one to fix is picked by what failed', () => {
-  const built = { entry: 'diagnosing-bugs', steps: [
-    { skill: 'tdd', when: 'once the bug reproduces', how: 'write the failing regression test first' },
-    { skill: 'show-me-your-work', when: 'before opening the PR.', how: 'attach the test output' },
-  ] };
-  assert.deepEqual(skillRoles(['diagnosing-bugs', 'tdd', 'show-me-your-work', 'other'], built), [
-    { skill: 'diagnosing-bugs', role: 'Starts the workflow' },
-    { skill: 'tdd', role: 'Once the bug reproduces: write the failing regression test first' },
-    { skill: 'show-me-your-work', role: 'Before opening the PR: attach the test output' },
-    { skill: 'other', role: '' },
-  ]);
-  assert.deepEqual(skillRoles(['tdd'], undefined), [], 'no workflow you built: no hint');
-  assert.deepEqual(skillRoles(['tdd'], { entry: 'x', steps: [{ skill: 'tdd', when: '', how: 'write the test' }] }), [{ skill: 'tdd', role: 'write the test' }]);
-});
-
-test('the Ask dialog picks the skill from one list of rows, each with its role, the chosen one marked; a proposal from a run links back to it', () => {
-  const rows = skillPickerRows(['bald-mode', 'tdd', 'grill-me'], [{ skill: 'bald-mode', role: 'Starts the workflow' }, { skill: 'tdd', role: 'Called in bug-fix: write the test' }], 'tdd');
-  assert.deepEqual(rows, [
-    { skill: 'bald-mode', role: 'Starts the workflow', chosen: false },
-    { skill: 'tdd', role: 'Called in bug-fix: write the test', chosen: true },
-    { skill: 'grill-me', role: '', chosen: false },
-  ]);
-  assert.equal(rows.filter((r) => r.chosen).length, 1, 'one chosen');
+test('a proposal from a run links back to it', () => {
   assert.equal(BACK_TO_RESULT, '← Back to the result', 'no run number as a name');
 });
 
@@ -541,4 +559,10 @@ test('Settings › Agent: a missing agent says nothing beside its badge; a missi
   assert.equal(missingWords('Skiller can\'t find `gemini`. Install it, or pick another agent.'), null);
   assert.equal(missingWords('Skiller can\'t find `codex-acp`, Codex\'s ACP adapter. Install it, or pick another agent.'), 'Needs `codex-acp`.');
   assert.equal(missingWords(null), null);
+});
+
+test('a date that is not one shows as a dash, never an error in the render', () => {
+  assert.equal(day(''), '—');
+  assert.equal(when('not a date'), '—');
+  assert.match(day('2026-12-03T23:05:00Z'), /2026/);
 });

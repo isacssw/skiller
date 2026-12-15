@@ -2,12 +2,16 @@
 // (in-app, draft, external editor), sync missing, resolve drift and clash, delete (installs versus source), undo,
 // partial failure with Retry failed, and files the plans don't name left exactly as they were.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, symlinkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { detectApps } from '../src/engine/editors.logic.ts';
 import { createEngine } from '../src/engine/index.ts';
+import { createLifecycle } from '../src/engine/lifecycle.ts';
+import { homeTrashHost } from '../src/engine/ops.ts';
+import { scan as scanHome } from '../src/core/scan.ts';
 import { cloneProblem, parseRepoAddress } from '../src/engine/fetch.ts';
 import type { Plan, SkillerApi } from '../src/engine/types.ts';
 import { makeFixtureHome, makeSkillRepo, mirrorRepo } from './fixture-home.ts';
@@ -111,6 +115,23 @@ describe('add from a repository', () => {
   test('fetching a repository that isn\'t there, or a branch it doesn\'t have, says so plainly', async () => {
     await assert.rejects(api.fetchRepo(`file://${home}/remote/missing`), (e: Error) => /remote\/missing isn't a git repository\.$/.test(e.message) && !e.message.includes('exited'));
     await assert.rejects(api.fetchRepo('github.com/example/skills/tree/no-such-branch'), { message: 'example/skills has no branch, tag or commit no-such-branch.' });
+  });
+
+  test('a subpath never leads out of the repository, and a failed fetch leaves nothing in the cache', async () => {
+    assert.throws(() => parseRepoAddress('github.com/example/skills/tree/main/../../etc'), /Not a folder in the repository/);
+    const escape = join(home, 'remote/escape');
+    mkdirSync(join(escape, 'docs'), { recursive: true });
+    writeFileSync(join(escape, 'docs/README.md'), 'docs\n');
+    symlinkSync(join(home, '.agents/skills'), join(escape, 'outside'));
+    const g = (...a: string[]) => execFileSync('git', ['-C', escape, ...a], { env: { ...process.env, GIT_AUTHOR_NAME: 'fixture', GIT_AUTHOR_EMAIL: 'fixture@example.com', GIT_COMMITTER_NAME: 'fixture', GIT_COMMITTER_EMAIL: 'fixture@example.com' } });
+    g('init', '-q', '-b', 'main'); g('add', '-A'); g('commit', '-q', '-m', 'x');
+    mirrorRepo(home, 'https://github.com/example/escape', escape);
+    const cache = join(home, '.skiller/cache');
+    const had = new Set(existsSync(cache) ? readdirSync(cache) : []);
+    await assert.rejects(api.fetchRepo('github.com/example/escape/tree/main/outside'), { message: 'outside is not a folder in the repository.' });
+    await assert.rejects(api.fetchRepo('github.com/example/escape/tree/main/missing'), /missing is not in example\/escape/);
+    assert.deepEqual(readdirSync(cache).filter((d) => !had.has(d)), [], 'no clone is left behind');
+    mirrorRepo(home, 'https://github.com/example/skills', repo);
   });
 
   test('nothing in the repository runs: no hooks from a git template, no scripts', async () => {
@@ -295,6 +316,44 @@ describe('create, edit, draft and the external editor', () => {
     writeFileSync(join(dir, 'references/prd.md'), prd);
     assert.deepEqual((await api.editorChanges('write-a-prd')).files, []);
   });
+
+  test('editorChanges invalidates scan only when the revision moves, and still answers after a long edit', async () => {
+    let changedCalls = 0;
+    let cachedScan = scanHome(home);
+    const life = createLifecycle({
+      home,
+      host: { trash: async () => {}, apps: async () => [{ id: 'zed', name: 'Zed', kind: 'editor', path: null, icon: null }], open: async () => {} },
+      scan: () => cachedScan,
+      changed: () => { changedCalls++; cachedScan = scanHome(home); },
+      workflowsUsing: () => [],
+    });
+    const { opened: dir } = await life.openInEditor('write-a-prd', 'zed');
+    const orig = readFileSync(join(dir, 'references/prd.md'), 'utf8');
+
+    // No edit yet: polling does not invalidate scan.
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 0);
+
+    // First edit: invalidates once; repeated polls with no further edit do not invalidate again.
+    writeFileSync(join(dir, 'references/prd.md'), '# Edited\n');
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 1);
+    await life.editorChanges('write-a-prd');
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 1);
+
+    // Reverting moves the revision back and invalidates once.
+    writeFileSync(join(dir, 'references/prd.md'), orig);
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 2);
+    await life.editorChanges('write-a-prd');
+    assert.equal(changedCalls, 2);
+
+    // Polling stops after a while in the app, yet a later look still answers: the snapshot has no time limit.
+    writeFileSync(join(dir, 'references/prd.md'), '# Edited later\n');
+    assert.deepEqual((await life.editorChanges('write-a-prd')).files.map((f) => f.path), ['references/prd.md']);
+    writeFileSync(join(dir, 'references/prd.md'), orig);
+  });
 });
 
 describe('sync missing, drift and clash on the fixture', () => {
@@ -356,6 +415,37 @@ describe('sync missing, drift and clash on the fixture', () => {
     const scan = await api.scan();
     assert.equal(scan.skills.find((s) => s.name === 'day-note')?.clash, false);
     assert.equal(scan.skills.find((s) => s.name === 'handoff')?.clash, false);
+  });
+});
+
+describe('an action saved while an undo runs', () => {
+  test('stays in the history, the newest, and can still be undone', async () => {
+    const home = newHome();
+    makeFixtureHome(home);
+    const real = homeTrashHost(home);
+    let release = (): void => {};
+    let gate: Promise<void> | null = null;
+    const api = createEngine({ home, host: { ...real, trash: async (p) => { if (gate) await gate; await real.trash(p); } } });
+    await api.updateSettings({ newSkillFolder: '~/.skiller/sources' });
+    const created = await api.applyPlan((await api.planCreate({ name: 'qa', description: 'Prove it works.', dests: ['shared'] })).id);
+    gate = new Promise((r) => { release = r; });
+    // Undoing a create trashes the new skill: the undo waits there while a save goes through.
+    const undoing = api.undo(created.id);
+    await api.applyPlan((await api.planCreate({ name: 'qb', description: 'Made meanwhile.', dests: ['shared'] })).id);
+    await api.updateSettings({ newSkillFolder: '~/elsewhere' });
+    const before = (await api.skillDetail('deslop')).content;
+    const saved = await api.applyPlan((await api.planSave({ name: 'deslop', content: `${before}\nAlso remove dead code.\n` })).id);
+    release();
+    await undoing;
+    const all = await api.history();
+    const lock = (JSON.parse(readFileSync(join(home, '.skiller/lock.json'), 'utf8')) as { skills: Record<string, unknown> }).skills;
+    assert.ok(lock.qb, 'the skill created meanwhile stays in the lock');
+    assert.equal(lock.qa, undefined, 'the undone one leaves it');
+    assert.equal((await api.settings()).newSkillFolder, '~/elsewhere', 'a setting changed meanwhile stays');
+    assert.deepEqual(all.map((h) => h.kind), ['save', 'create', 'undo', 'create'], 'the save stays the newest; the undo sits above the action it undid');
+    assert.equal(all[0]?.canUndo, true, 'and can still be undone');
+    await api.undo(saved.id);
+    await api.applyPlan((await api.planCreate({ name: 'qa', description: 'Again.', dests: ['shared'] })).id);
   });
 });
 
@@ -527,5 +617,26 @@ describe('delete: installs versus source, undo, and unrelated files', () => {
     const plan = await api.planDelete({ name: 'architect', installs: true, source: false, dests: ['claude-code'] });
     assert.ok(plan.ops.some((o) => o.kind === 'unlink'), 'Claude Code\'s link goes');
     assert.ok(plan.workflows.includes('bald-mode'), 'bald-mode calls architect, and Claude Code loses it');
+  });
+
+  test('each action keeps only the lock entries it changed, and an undo puts back only those', async () => {
+    const h = newHome();
+    makeFixtureHome(h);
+    let failTrash = true;
+    const real = homeTrashHost(h);
+    const eng = createEngine({ home: h, host: { ...real, trash: async (p) => { if (failTrash) { failTrash = false; throw new Error('Trash is busy.'); } await real.trash(p); } } });
+    await eng.updateSettings({ newSkillFolder: '~/.skiller/sources' });
+    const a1 = await eng.applyPlan((await eng.planCreate({ name: 'hist-one', description: 'First skill.', dests: ['claude-code'] })).id);
+
+    // The undo of the create fails in part; another skill is created; Retry failed then finishes the undo.
+    const undo = await eng.undo(a1.id);
+    assert.ok(undo.failed > 0, 'the trash refused once');
+    await eng.applyPlan((await eng.planCreate({ name: 'hist-two', description: 'Second skill.', dests: ['claude-code'] })).id);
+    const retried = await eng.retryFailed(undo.id);
+    assert.equal(retried.failed, 0);
+    const lock = (JSON.parse(readFileSync(join(h, '.skiller/lock.json'), 'utf8')) as { skills: Record<string, unknown> }).skills;
+    assert.equal(lock['hist-one'], undefined, 'the undone skill leaves the lock');
+    assert.ok(lock['hist-two'], 'the skill created since stays');
+    await eng.applyPlan((await eng.planCreate({ name: 'hist-one', description: 'Again.', dests: ['claude-code'] })).id);
   });
 });

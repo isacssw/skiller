@@ -23,7 +23,6 @@
   --color-up: #3ecf8e;          /* status: connected, passing */
   --color-blood: #e01e37;       /* the blood on the blade: the accent */
   --color-blood-hot: #f2596c;
-  --color-blood-deep: #3a0910;  /* blood tint on black (removed diff lines) */
   --color-blood-soft: #e01e3726; /* a blood badge's tint */
   /* The second accent, only for an agent at work (drafting, checking, running): a ghost-light glow. The pick is
      ecto (violet). Options, one line to swap: ecto #a58bff · wisp (cyan) #5fd8e8 · bile (acid) #c6f04a. */
@@ -77,7 +76,7 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 .fold[data-open] { grid-template-rows: 1fr; }
 .fold > * { min-height: 0; overflow: hidden; }
 /* A button gives under the finger. */
-@layer base { button:not(:disabled):active { transform: scale(.98); } button { transition-property: color, background-color, border-color, box-shadow, transform, opacity; transition-duration: 120ms; transition-timing-function: var(--ease-out); } }
+@layer base { button:not(:disabled):active { transform: scale(.98); } button { transition-property: color, background-color, border-color, transform, opacity; transition-duration: 120ms; transition-timing-function: var(--ease-out); } }
 @layer components {
 /* A machined edge on a raised control: one light line along its top (ui/Button.tsx). The bone primary gets a brighter
    one and a faint shade along its foot, so it reads as a pressed blade, not a flat sticker. */
@@ -88,10 +87,10 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 .keycap { font-family: var(--font-sans); font-size: 11px; line-height: 16px; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
 /* A tab's underline and a segmented pill move to the choice instead of jumping (ui/Tabs.tsx, ui/Segmented.tsx). The
    first placement doesn't animate (data-still). */
-.slider { position: absolute; pointer-events: none; transition: transform 160ms var(--ease-out), width 160ms var(--ease-out); }
+.slider { position: absolute; pointer-events: none; transform-origin: left; transition: transform 160ms var(--ease-out); }
 .slider[data-still] { transition: none; }
-/* A dialog's scrim: dims and softly blurs the app behind it. */
-.scrim { background: #000000b3; backdrop-filter: blur(2px); }
+/* A dialog's scrim: dims the app behind it without an expensive backdrop blur pass. */
+.scrim { background: #000000cc; }
 /* A command palette row's matched letters (shell/QuickJump.tsx). */
 .match { color: var(--color-bone); text-decoration: underline; text-decoration-color: var(--color-line-strong); text-underline-offset: 3px; }
 }

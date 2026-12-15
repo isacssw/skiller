@@ -40,8 +40,8 @@ Members are people; devices are their Macs. On the server:
 skiller server pair --member ben
 ```
 
-It prints the address, a one-time code and three words. On the Mac: the Team tile › Connect, type the address and the
-code, and check that the three words the Mac shows are the ones the server printed. Only then does the Mac send the
+It prints the address, a one-time code and three words. On the Mac: Settings › Team › Connect to a team…, type the address
+and the code, and check that the three words the Mac shows are the ones the server printed. Only then does the Mac send the
 code. The code works once, for 10 minutes, and five wrong tries end it. The Mac keeps the server's certificate pinned,
 and its device key in `~/.skiller/team/token` (mode 600).
 

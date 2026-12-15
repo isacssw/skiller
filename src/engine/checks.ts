@@ -8,7 +8,7 @@
 // comparisons.
 // Nothing is ever written to the skill's folder.
 import { createHash, randomBytes } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ScanResult, Skill } from '../core/types.ts';
 import { isRecord, isString, readJsonOrNull } from '../lib/guards.ts';
@@ -126,14 +126,30 @@ export function createChecks(ctx: ChecksContext) {
     return join(dir, `${skill}.json`);
   };
   const isPrompt = (p: unknown): p is CheckPrompt => isRecord(p) && isString(p.id) && isString(p.text) && typeof p.should === 'boolean';
-  const read = (skill: string): CheckFile => {
-    const raw = readJsonOrNull(fileOf(skill), isRecord);
+  const fileCache = new Map<string, { mtimeMs: number; size: number; ino: number; file: CheckFile }>();
+  const emptyFile = (skill: string): CheckFile => ({ version: 1, skill, prompts: [], draftedBy: null, runs: [], compares: [] });
+  const readCached = (skill: string): CheckFile => {
+    const path = fileOf(skill);
+    let st: ReturnType<typeof statSync>;
+    try { st = statSync(path); } catch { fileCache.delete(path); return emptyFile(skill); }
+    const hit = fileCache.get(path);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino) return hit.file;
+    const raw = readJsonOrNull(path, isRecord);
     const prompts = Array.isArray(raw?.prompts) ? raw.prompts.filter(isPrompt) : [];
     const runs = Array.isArray(raw?.runs) ? raw.runs.filter((r): r is RunRecord => isRecord(r) && isString(r.id) && Array.isArray(r.results)) : [];
     const compares = Array.isArray(raw?.compares) ? raw.compares.filter((c): c is CompareRecord => isRecord(c) && isString(c.prompt) && isRecord(c.with) && isRecord(c.without)) : [];
-    return { version: 1, skill, prompts, draftedBy: isString(raw?.draftedBy) ? raw.draftedBy : null, runs, compares };
+    const file: CheckFile = { version: 1, skill, prompts, draftedBy: isString(raw?.draftedBy) ? raw.draftedBy : null, runs, compares };
+    fileCache.set(path, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, file });
+    return file;
   };
-  const write = (f: CheckFile): void => { mkdirSync(dir, { recursive: true }); writeJsonAtomic(fileOf(f.skill), f); };
+  /** Returns a fresh clone for callers that mutate the record before writing. */
+  const read = (skill: string): CheckFile => structuredClone(readCached(skill));
+  const write = (f: CheckFile): void => {
+    const path = fileOf(f.skill);
+    mkdirSync(dir, { recursive: true });
+    writeJsonAtomic(path, f);
+    fileCache.delete(path);
+  };
 
   /** The skill a check runs on: yours first, else a tool's own. Its folder and the hash of its files. */
   const skillOf = (name: string): { skill: Skill; dir: string; hash: string } => {
@@ -159,21 +175,24 @@ export function createChecks(ctx: ChecksContext) {
   };
 
   // A run left "running" by a Skiller that quit is cut off: its unfinished prompts never count.
+  const needsSettle = (f: CheckFile): boolean =>
+    f.runs.some((r) => r.status === 'running' && !running.has(f.skill))
+    || f.compares.some((c) => !comparing.has(`${f.skill}\n${c.prompt}`) && (c.with.state === 'running' || c.without.state === 'running'));
   const settle = (f: CheckFile): CheckFile => {
-    let changed = false;
-    for (const r of f.runs) {
-      if (r.status !== 'running' || running.has(f.skill)) continue;
+    if (!needsSettle(f)) return f;
+    const copy = structuredClone(f);
+    for (const r of copy.runs) {
+      if (r.status !== 'running' || running.has(copy.skill)) continue;
       r.status = 'cancelled';
       r.endedAt ??= now().toISOString();
       for (const x of r.results) if (x.state === 'running' || x.state === 'queued') { x.state = 'cancelled'; x.reason = 'Skiller stopped before it finished.'; }
-      changed = true;
     }
-    for (const c of f.compares) {
-      if (comparing.has(`${f.skill}\n${c.prompt}`)) continue;
-      for (const a of [c.with, c.without]) if (a.state === 'running') { a.state = 'cancelled'; a.reason = 'Skiller stopped before it finished.'; changed = true; }
+    for (const c of copy.compares) {
+      if (comparing.has(`${copy.skill}\n${c.prompt}`)) continue;
+      for (const a of [c.with, c.without]) if (a.state === 'running') { a.state = 'cancelled'; a.reason = 'Skiller stopped before it finished.'; }
     }
-    if (changed) write(f);
-    return f;
+    write(copy);
+    return copy;
   };
 
   const runView = (r: RunRecord): CheckRunView => {
@@ -219,7 +238,7 @@ export function createChecks(ctx: ChecksContext) {
   };
 
   const view = (skill: string): CheckView => {
-    const f = settle(read(skill));
+    const f = settle(readCached(skill));
     let current: string | null = null;
     try { current = skillOf(skill).hash; } catch { /* gone */ }
     const runs = f.runs.map(runView);
@@ -571,15 +590,50 @@ export function createChecks(ctx: ChecksContext) {
     running.set(skill, { controller, done });
   };
 
-  /** One line per skill with a finished check, for the Skills list. */
+  /** One line per skill with a check file, for the Skills list. Light path: skips agent probing, othersOf, and compares. */
   const summaries = (): CheckSummary[] => {
-    let names: string[] = [];
-    try { names = ctx.scan().skills.map((s) => s.name); } catch { /* no scan */ }
-    return [...new Set(names)].flatMap((name): CheckSummary[] => {
-      if (!FILE_RE.test(name) || !existsSync(fileOf(name))) return [];
-      const v = view(name);
-      return [{ skill: name, last: v.last ? { right: v.last.right, total: v.last.total, errors: v.last.errors, at: v.last.endedAt ?? v.last.startedAt, costUsd: v.last.costUsd } : null, before: v.before ? { right: v.before.right, total: v.before.total } : null, running: v.latest?.status === 'running', edited: v.edited }];
-    });
+    let skills: Skill[] = [];
+    try { skills = ctx.scan().skills; } catch { /* no scan */ }
+    let existing: Set<string>;
+    try {
+      existing = new Set(readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)));
+    } catch {
+      return [];
+    }
+    if (existing.size === 0) return [];
+    const hashByName = new Map<string, string>();
+    const names: string[] = [];
+    const seen = new Set<string>();
+    const yoursSeen = new Set<string>();
+    for (const s of skills) {
+      if (!seen.has(s.name)) { seen.add(s.name); names.push(s.name); }
+      const copy = s.copies.find(isYourCopy) ?? s.copies[0];
+      if (!copy) continue;
+      // The skill a run uses (skillOf): the first that isn't built in, else the first.
+      if (!hashByName.has(s.name) || (!s.builtIn && !yoursSeen.has(s.name))) hashByName.set(s.name, copy.hash);
+      if (!s.builtIn) yoursSeen.add(s.name);
+    }
+    const out: CheckSummary[] = [];
+    for (const name of names) {
+      if (!FILE_RE.test(name) || !existing.has(name)) continue;
+      const f = settle(readCached(name));
+      const runs = f.runs.map(runView);
+      const latest = runs.at(-1) ?? null;
+      const finished = runs.filter((r) => r.status === 'done');
+      const last = finished.at(-1) ?? null;
+      const earlier = last ? finished.slice(0, -1).findLast((r) => r.promptsDigest === last.promptsDigest) ?? null : null;
+      const comparable = earlier !== null && last !== null && earlier.setup !== null && earlier.setup === last.setup && earlier.errors === 0 && last.errors === 0;
+      const before = comparable ? earlier : null;
+      const current = hashByName.get(name) ?? null;
+      out.push({
+        skill: name,
+        last: last ? { right: last.right, total: last.total, errors: last.errors, at: last.endedAt ?? last.startedAt, costUsd: last.costUsd } : null,
+        before: before ? { right: before.right, total: before.total } : null,
+        running: latest?.status === 'running',
+        edited: last !== null && current !== null && last.revision !== current,
+      });
+    }
+    return out;
   };
 
   /** The misses of the last finished run, for the agent asked to improve the skill. */

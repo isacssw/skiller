@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { cx } from './cx.ts';
 import { markdownBlocks, type Inline, type MdBlock } from './markdown.logic.ts';
 
@@ -78,5 +78,6 @@ function CodeBlock({ text, lang }: { text: string; lang?: string | undefined }) 
 
 /** An agent's reply as Markdown: paragraphs, headings, lists, code. Text only: no HTML from the reply is rendered. */
 export function Markdown({ text, className }: { text: string; className?: string }) {
-  return <div className={cx('space-y-2', className)}><Blocks blocks={markdownBlocks(text)} /></div>;
+  const blocks = useMemo(() => markdownBlocks(text), [text]);
+  return <div className={cx('space-y-2', className)}><Blocks blocks={blocks} /></div>;
 }

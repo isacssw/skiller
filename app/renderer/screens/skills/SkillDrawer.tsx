@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Agent, Copy, ScanResult, Skill } from '../../../../src/core/types.ts';
+import type { Copy, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, EditorApp, EditProposalView, FileChange, InstallRow, Plan, SkillDetail, SkillEvidence, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import { Button, Dialog, DrawerClose, MarkdownDocument, PlanOps, PlanWarnings, Popover, Segmented, Skeleton, SkillMarkdown, SkillsTouch, StateMark, useDrawerFocus, Eyebrow, Input, Select, Tabs, Tile, cx, diffLines, errorText, runNow, tilde, day, when, type DiffLine, type PlanRequest } from '../../ui/index.ts';
@@ -8,10 +8,9 @@ import { CheckTab } from './CheckTab.tsx';
 import { WorkTest } from '../../ui/WorkTest.tsx';
 import { changesMoved, LOOK_EVERY_MS, OpenInMenu, stillLooking } from '../../ui/index.ts';
 import { ShareDialog } from './ShareDialog.tsx';
-import { failedTargets, drawerLayout, type DrawerLayout, installAction, installHint, removeAsks, skillCalls, skillChecks, stateMeaning, stateWord } from './skills.logic.ts';
+import { AGENT_LABEL, failedTargets, drawerLayout, type DrawerLayout, installAction, installHint, removeAsks, skillCalls, skillChecks, stateMeaning, stateWord } from './skills.logic.ts';
 import { shareOff } from './team.logic.ts';
 
-const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
 type Tab = 'content' | 'check' | 'installs';
 /** The drawer's header shows these: the rendered SKILL.md doesn't say them again (Raw keeps the file whole). */
 const DRAWER_SHOWS = ['name', 'description'] as const;
@@ -147,14 +146,14 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
         <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
           {tab === 'content' && !detail && !error ? <div role="status" aria-label="Reading SKILL.md" data-testid="content-loading" className="space-y-4"><Skeleton className="w-28" /><Skeleton lines={6} /></div> : null}
           {tab === 'content' && unreadable ? <p className="text-xs text-fog" data-testid="content-unreadable">{unreadable}</p> : null}
-          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} initialEdit={initialEdit ?? false} evidence={evidence} onOpenSkill={onOpenSkill} onTest={() => chooseTab('check')} onPlan={onPlan} onChanged={() => { reload(); onChanged(); }} /> : null}
+          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} initialEdit={initialEdit ?? false} evidence={evidence} onOpenSkill={onOpenSkill} onTest={() => chooseTab('check')} onPlan={onPlan} onChanged={onChanged} /> : null}
           {testOpened && !builtIn ? (
             <div className="space-y-6" hidden={tab !== 'check'}>
               <CheckTab name={name} editable={editable} quiet={workFocus} fixRun={fixAsk} onLive={setCheckLive} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
               <WorkTest name={name} onLive={setWorkLive} onFocus={setWorkFocus} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} onFix={editable && !proposalOpen ? (runId) => setFixAsk({ runId }) : undefined} calm={proposalOpen} revision={skill?.copies[0]?.hash ?? ''} />
             </div>
           ) : null}
-          {tab === 'installs' ? <InstallsTab detail={detail} skill={skill} home={home} onPlan={onPlan} onApplied={(a) => onApplied(a)} onResolve={setDialog} onChanged={() => { reload(); onChanged(); }} /> : null}
+          {tab === 'installs' ? <InstallsTab detail={detail} skill={skill} home={home} onPlan={onPlan} onApplied={(a) => onApplied(a)} onResolve={setDialog} onChanged={onChanged} /> : null}
         </div>
       </div>
       </div>
@@ -515,10 +514,10 @@ function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged, 
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState<string>();
   const api = bridge().api;
-  const checks = skillChecks(text, detail.name);
-  const calls = skillCalls(detail.calls, detail.missingCalls);
+  const checks = useMemo(() => (editing ? skillChecks(text, detail.name) : []), [editing, text, detail.name]);
+  const calls = useMemo(() => skillCalls(detail.calls, detail.missingCalls), [detail.calls, detail.missingCalls]);
   const stale = evidence?.suites.filter((s) => s.state === 'stale') ?? [];
-  const valid = checks.every((c) => c.ok);
+  const valid = editing && checks.every((c) => c.ok);
   const dirty = text !== (detail.draft ?? detail.content);
 
   // After Open in: Skiller looks for changed files when the window gets focus again, and every few seconds while it

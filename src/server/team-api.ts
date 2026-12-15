@@ -154,8 +154,12 @@ export function createTeamApi(o: TeamApiOptions) {
   };
 
   /** Server paths in a workflow or run, as paths inside the workspace: the Mac has no use for this machine's folders. */
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a JSON round trip of the same value: only path text changes
-  const relative = <T>(value: T): T => JSON.parse(JSON.stringify(value).replaceAll(`${workspace}/`, '')) as T;
+  const relative = (value: unknown): unknown => {
+    if (typeof value === 'string') return value.replaceAll(`${workspace}/`, '');
+    if (Array.isArray(value)) return value.map(relative);
+    if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, relative(v)]));
+    return value;
+  };
 
   const watchRun = (runId: string): void => {
     const timer = setInterval(() => {
@@ -449,7 +453,7 @@ export function createTeamApi(o: TeamApiOptions) {
         t2.settings.evalRunners = allowed ? [...others, id] : others;
         return { ...t2.settings, name: target.name };
       });
-      record(m, `${allowed ? 'allowed' : 'stopped allowing'} ${settings.name} to run team deep checks`, `member:${id}`);
+      record(m, `${allowed ? 'allowed' : 'stopped allowing'} ${settings.name} to run team tests`, `member:${id}`);
       events.publish('settings', id);
       return { agentKind: settings.agentKind, agentLabel: settings.agentLabel, evalRunners: settings.evalRunners };
     },

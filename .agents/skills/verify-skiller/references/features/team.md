@@ -8,15 +8,15 @@
 - Skills, Team scope: team rows with `AVAILABLE` (Get a copy), `INSTALLED vN`, `UPDATE vN` (Diff & update), `SHARED BY YOU`, `PRIVATE FORK`. The team drawer: versions, Suggest change (your edited copy, optional eval evidence), Undo to v(N-1) (a reversal proposal), Stop sharing, each off with its reason.
 - Inbox: filters All · Team · Tests · Updates; counts cover only what you can act on. A proposal: its diff, eval evidence, the stale block (the team moved on: Approve is blocked, Refresh), Request changes / Reject / Approve, never your own; the author's Edit & resubmit. An update: the diff from your copy, local edits called out, Keep as a private fork or Apply. Open a test draft to resume it.
 - Settings › Team: the connection, members and roles (the owner sets admin or member), who runs team evals (API-key agent only), What's shared with Stop sharing, devices with Revoke, the audit log, Disconnect.
-- Tests › Team deep checks (only once paired): the team's suites with Run on acme (or why not: a subscription agent means only the owner runs them), Propose to acme for your suites on team skills (the owner's publishes directly), team runs by when and who ran them (no run numbers), and a run's grid (`Ran on acme`). Nothing new: team work is frozen at what it offered.
+- Tests › Team tests (only once paired): the team's suites with Run on acme (or why not: a subscription agent means only the owner runs them), Propose to acme for your suites on team skills (the owner's publishes directly), team runs by when and who ran them (no run numbers), and a run's grid (`Ran on acme`). Nothing new: team work is frozen at what it offered.
 
 ## How to get to it (user POV)
 
-Team is hidden until Settings › Team › Connect to a team…; once connected, the Team tile in the sidebar footer. The Inbox appears in the sidebar only once paired. Then Skills (Team scope), Settings › Team and Tests › Team deep checks.
+Team is hidden until Settings › Team › Connect to a team…; once connected, the Team tile in the sidebar footer. The Inbox appears in the sidebar only once paired. Then Skills (Team scope), Settings › Team and Tests › Team tests.
 
 ## Driving it with control-skiller
 
-`journeys/team-evals.mjs` drives team deep checks as the owner, an admin and a member in turn, and the version mismatch (see SKILL.md). `journeys/team.mjs` starts `node src/cli.ts server run` on 127.0.0.1 with its home at `<run>/team-server`, and a second Mac (`team/peer.mjs`, Ben, an admin) with its home at `<run>/team-ben`, each process with `HOME` set to its own home. The offline profile already allows loopback, and the TLS listener binds there. The server's log is `<run>/team-server.log`. The app is Ana, the owner.
+`journeys/team-evals.mjs` drives team tests as the owner, an admin and a member in turn, and the version mismatch (see SKILL.md). `journeys/team.mjs` starts `node src/cli.ts server run` on 127.0.0.1 with its home at `<run>/team-server`, and a second Mac (`team/peer.mjs`, Ben, an admin) with its home at `<run>/team-ben`, each process with `HOME` set to its own home. The offline profile already allows loopback, and the TLS listener binds there. The server's log is `<run>/team-server.log`. The app is Ana, the owner.
 
 ## Edge cases
 

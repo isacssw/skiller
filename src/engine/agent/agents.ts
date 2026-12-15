@@ -92,6 +92,16 @@ export function readAgentSettings(home: string): AgentSettings {
   return { backend, configured: file?.backend === 't3' || backend === 'acp', agent, models, custom };
 }
 
+const AGENT_PROBE_TTL_MS = 30_000;
+const COMMAND_CACHE_MAX = 500;
+let searchPathCache: { envPath: string; value: string; expiresAt: number } | null = null;
+const commandCache = new Map<string, { value: string | null; expiresAt: number }>();
+
+function clearCommandCache(): void {
+  searchPathCache = null;
+  commandCache.clear();
+}
+
 /** Saves the backend, agent and model, keeping the agents you added. */
 export function writeAgentSettings(home: string, choice: { backend: 't3' | 'acp'; agent?: string | null; model?: string | null }): AgentSettings {
   const current = readAgentSettings(home);
@@ -104,6 +114,7 @@ export function writeAgentSettings(home: string, choice: { backend: 't3' | 'acp'
   if (choice.model !== undefined) { if (model) models[key] = model; else delete models[key]; }
   const raw = readJsonOrNull(agentPath(home), isRecord) ?? {};
   writeJsonAtomic(agentPath(home), { ...raw, backend: choice.backend, agent: choice.backend === 'acp' ? choice.agent : current.agent, models });
+  clearCommandCache();
   return readAgentSettings(home);
 }
 
@@ -118,9 +129,14 @@ export function acpAgents(settings: AgentSettings): AcpAgent[] {
  * own home (an app opened from the Finder gets a short PATH). Looking is read-only.
  */
 export function searchPath(): string {
+  const envPath = process.env.PATH ?? '';
+  const now = Date.now();
+  if (searchPathCache && searchPathCache.envPath === envPath && now < searchPathCache.expiresAt) return searchPathCache.value;
   const real = userInfo().homedir || homedir();
   const extra = [...nvmBins(real), join(real, '.local/bin'), join(real, '.t3/bin'), '/opt/homebrew/bin', '/usr/local/bin', join(real, '.bun/bin'), join(real, '.npm-global/bin')];
-  return [...(process.env.PATH ?? '').split(delimiter), ...extra].filter(Boolean).join(delimiter);
+  const value = [...envPath.split(delimiter), ...extra].filter(Boolean).join(delimiter);
+  searchPathCache = { envPath, value, expiresAt: now + AGENT_PROBE_TTL_MS };
+  return value;
 }
 
 /** nvm's Node folders, newest version first: an app opened from the Finder never sees the shell's nvm. Read-only. */
@@ -138,8 +154,17 @@ export function findCommand(command: string, path: string): string | null {
   const executable = (file: string): boolean => { try { accessSync(file, constants.X_OK); return true; } catch { return false; } };
   if (isAbsolute(command)) return executable(command) ? command : null;
   if (command.includes('/')) return null;
-  for (const dir of path.split(delimiter)) if (dir && executable(join(dir, command))) return join(dir, command);
-  return null;
+  const key = `${command}\0${path}`;
+  const now = Date.now();
+  const hit = commandCache.get(key);
+  if (hit && now < hit.expiresAt) return hit.value;
+  let value: string | null = null;
+  for (const dir of path.split(delimiter)) if (dir && executable(join(dir, command))) { value = join(dir, command); break; }
+  // Only a found command is remembered: one installed a moment ago shows up on the next look.
+  if (value === null) return null;
+  if (commandCache.size >= COMMAND_CACHE_MAX) commandCache.clear();
+  commandCache.set(key, { value, expiresAt: now + AGENT_PROBE_TTL_MS });
+  return value;
 }
 
 /** How to start `agent` with the environment `env`, or a sentence saying what's missing. */

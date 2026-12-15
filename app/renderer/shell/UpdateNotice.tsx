@@ -15,6 +15,7 @@ export function UpdateNotice({ view, onView, onSettings }: { view: AppUpdateView
   if (!view || dismissed === undefined) return null;
   const notice = updateNotice(view, { dismissed, onSettings }, WORDS);
   if (!notice) return null;
+  const { action } = notice;
   const dismiss = () => {
     const key = noticeKey(view);
     if (!key) return;
@@ -33,9 +34,9 @@ export function UpdateNotice({ view, onView, onSettings }: { view: AppUpdateView
         ) : null}
       </div>
       {notice.line ? <div className="mt-1 pl-3.5 text-xs leading-snug text-fog">{notice.line}</div> : null}
-      {notice.action ? (
-        <Button size="sm" tone={notice.dismissible ? 'primary' : 'ghost'} className="ml-3.5 mt-2" onClick={() => { void bridge().appUpdate[notice.action!.kind]().then(onView); }}>
-          {notice.action.label}
+      {action ? (
+        <Button size="sm" tone={notice.dismissible ? 'primary' : 'ghost'} className="ml-3.5 mt-2" onClick={() => { void bridge().appUpdate[action.kind]().then(onView); }}>
+          {action.label}
         </Button>
       ) : null}
     </section>

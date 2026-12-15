@@ -22,7 +22,7 @@ import { isYourCopy } from '../records.ts';
 import { readLock, skillerDir, writeJsonAtomic, writeLock } from '../store.ts';
 import type {
   AuditEvent, EvalsView, EvalTarget, InboxItem, NeedRow, Plan, ProposalView, RunView, ScoreView, SharePreview, SuggestPreview, TeamDevice, TeamPairOutcome,
-  TeamProbe, TeamSkillRow, TeamStatus, TeamView, TrialView, UpdatePreview,
+  TeamProbe, TeamSkillRow, TeamStatus, TeamView, UpdatePreview,
 } from '../types.ts';
 import {
   NotPaired, parseAddress, probeServer, Refused, sendCode, StaleBase, teamClient, Unreachable, VersionMismatch, type Pin, type Probe, type TeamClient,
@@ -85,6 +85,8 @@ export function createTeam(ctx: TeamContext) {
   const cachePath = join(dir, 'cache.json');
   const revisionsDir = join(dir, 'revisions');
   const probes = new Map<string, { probe: Probe; code: string; until: number }>();
+  const verifiedRevisions = new Set<string>();
+  let cachedClient: { key: string; client: TeamClient } | null = null;
   let live: { state: 'up' | 'offline' | 'mismatch' | 'connecting' | 'not-paired'; error: string | null } = { state: 'connecting', error: null };
   let follower: { stop: () => void } | null = null;
   let onChange: (() => void) | null = null;
@@ -99,7 +101,12 @@ export function createTeam(ctx: TeamContext) {
   const clientFor = (p: Paired): TeamClient => {
     const t = token();
     if (!t) throw new NotPaired(`${Here} has no key for ${p.team}. Pair again.`);
-    return teamClient({ endpoint: { host: p.host, port: p.port }, pin: pin(p), token: t, team: p.team, protocol });
+    const key = `${p.host}:${p.port}:${p.fingerprint}:${t}:${protocol}`;
+    if (cachedClient && cachedClient.key === key) return cachedClient.client;
+    cachedClient?.client.close();
+    const client = teamClient({ endpoint: { host: p.host, port: p.port }, pin: pin(p), token: t, team: p.team, protocol });
+    cachedClient = { key, client };
+    return client;
   };
 
   const status = (): TeamStatus => {
@@ -150,7 +157,7 @@ export function createTeam(ctx: TeamContext) {
   };
 
   /** Reads the team again: the snapshot, and the current revision of every team skill (so diffs work offline). */
-  const sync = async (timeoutMs?: number): Promise<Cache> => {
+  const sync = async (timeoutMs?: number): Promise<{ cache: Cache; hashes: Map<string, string> }> => {
     const p = paired();
     if (!p) throw new Error('Not connected to a team.');
     const value = await call('snapshot', {}, timeoutMs);
@@ -159,9 +166,9 @@ export function createTeam(ctx: TeamContext) {
     const snapshot = { ...(value as Omit<TeamSnapshot, 'server' | 'protocol'>), server: { id: p.id, team: p.team }, protocol } as TeamSnapshot;
     const next: Cache = { syncedAt: now().toISOString(), snapshot };
     writeJsonAtomic(cachePath, next);
-    settle(snapshot);
+    const hashes = settle(snapshot);
     for (const s of snapshot.skills) await revisionDir(s.revision).catch(() => null);
-    return next;
+    return { cache: next, hashes };
   };
 
   /**
@@ -169,19 +176,22 @@ export function createTeam(ctx: TeamContext) {
    * (the owner's directly, an admin's when approved, a resubmission), is the current version here, not local edits;
    * a copy identical to a newer version (an Undo back to its files) needs no update. Copies with other edits stay put.
    */
-  const settle = (snap: TeamSnapshot): void => {
+  const settle = (snap: TeamSnapshot): Map<string, string> => {
     const lock = readLock(home);
+    const hashes = new Map<string, string>();
     let moved = false;
     for (const s of snap.skills) {
       const entry = lock[s.name];
       if (entry?.provenance.kind !== 'team' || entry.provenance.team !== snap.server.team || !existsSync(entry.source)) continue;
       const hash = hashFolder(entry.source).hash;
+      hashes.set(entry.source, hash);
       const version = Math.max(0, ...s.versions.filter((v) => v.revision === hash).map((v) => v.number));
       if (version === 0 || (version === entry.provenance.version && hash === entry.provenance.revision)) continue;
       lock[s.name] = { ...entry, provenance: { ...entry.provenance, version, revision: hash } };
       moved = true;
     }
     if (moved) writeLock(home, lock);
+    return hashes;
   };
 
   // --- Revisions, fetched and checked against their hash
@@ -190,7 +200,11 @@ export function createTeam(ctx: TeamContext) {
   const revisionDir = async (revision: string): Promise<string> => {
     if (!/^[0-9a-f]{64}$/.test(revision)) throw new Error('Not a revision.');
     const target = join(revisionsDir, revision);
-    if (existsSync(target) && hashFolder(target).hash === revision) return target;
+    if (verifiedRevisions.has(revision) && existsSync(target)) return target;
+    if (existsSync(target) && hashFolder(target).hash === revision) {
+      verifiedRevisions.add(revision);
+      return target;
+    }
     const value = await call('revisionFiles', { revision });
     const files = isRecord(value) && Array.isArray(value.files) ? value.files : [];
     if (!files.every(isWireFile)) throw new Error('The server sent files Skiller can\'t take.');
@@ -204,6 +218,7 @@ export function createTeam(ctx: TeamContext) {
     }
     rmSync(target, { recursive: true, force: true });
     renameSync(tmp, target);
+    verifiedRevisions.add(revision);
     return target;
   };
   const revisionFiles = async (revision: string | null): Promise<SkillFile[]> => (revision ? readSkillFiles(await revisionDir(revision)).files : []);
@@ -224,18 +239,40 @@ export function createTeam(ctx: TeamContext) {
     return c.snapshot;
   };
 
-  const rows = (snap: TeamSnapshot): TeamSkillRow[] => {
+  const rows = (snap: TeamSnapshot, knownHashes?: Map<string, string>): TeamSkillRow[] => {
     const lock = readLock(home);
+    let yourCopyByName: Map<string, { realPath: string; hash: string }> | undefined;
+    const scanCopies = (): Map<string, { realPath: string; hash: string }> => {
+      if (!yourCopyByName) {
+        yourCopyByName = new Map();
+        for (const skill of ctx.scan().skills) {
+          if (yourCopyByName.has(skill.name)) continue;
+          const copy = skill.copies.find(isYourCopy);
+          if (copy) yourCopyByName.set(skill.name, { realPath: copy.realPath, hash: copy.hash });
+        }
+      }
+      return yourCopyByName;
+    };
+    const hashOf = (dir: string): string => {
+      const known = knownHashes?.get(dir);
+      if (known !== undefined) return known;
+      return hashFolder(dir).hash;
+    };
     return snap.skills.map((s): TeamSkillRow => {
       const entry = lock[s.name];
       const sharedByYou = s.owner === snap.me.id;
       if (entry?.provenance.kind === 'team' && entry.provenance.team === snap.server.team) {
         const version = entry.provenance.version ?? 0;
-        const edits = existsSync(entry.source) ? hashFolder(entry.source).hash !== entry.provenance.revision : false;
+        const edits = existsSync(entry.source) ? hashOf(entry.source) !== entry.provenance.revision : false;
         return { ...s, sharedByYou, local: { state: s.version > version ? 'update' : 'installed', version, edits } };
       }
-      const here = localDir(s.name);
-      if (here) return { ...s, sharedByYou, local: { state: 'yours', same: hashFolder(here).hash === s.revision, forked: entry?.provenance.kind === 'local' && entry.provenance.forkOf === snap.server.team } };
+      const fromLock = entry && existsSync(entry.source) ? entry.source : null;
+      const copy = fromLock ? undefined : scanCopies().get(s.name);
+      const here = fromLock ?? copy?.realPath ?? null;
+      if (here) {
+        const same = copy ? copy.hash === s.revision : hashOf(here) === s.revision;
+        return { ...s, sharedByYou, local: { state: 'yours', same, forked: entry?.provenance.kind === 'local' && entry.provenance.forkOf === snap.server.team } };
+      }
       return { ...s, sharedByYou, local: { state: 'available' } };
     });
   };
@@ -245,7 +282,7 @@ export function createTeam(ctx: TeamContext) {
     return s?.status === 'draft' ? [{ kind: 'eval-draft', id: `draft:${id}`, act: true, suiteId: id, title: s.target.title, version: s.version, createdAt: s.createdAt }] : [];
   });
 
-  const inbox = (snap: TeamSnapshot | null): InboxItem[] => {
+  const inbox = (snap: TeamSnapshot | null, skillRows: readonly TeamSkillRow[]): InboxItem[] => {
     const items: InboxItem[] = [];
     if (snap) {
       for (const p of [...snap.proposals].reverse()) {
@@ -253,21 +290,22 @@ export function createTeam(ctx: TeamContext) {
         else if (p.author === snap.me.id && p.status === 'changes-requested') items.push({ kind: 'proposal', id: p.id, act: true, proposal: p, why: 'changes-requested' });
         else if (p.author === snap.me.id && p.status === 'open') items.push({ kind: 'proposal', id: p.id, act: false, proposal: p, why: 'waiting' });
       }
-      for (const r of rows(snap)) if (r.local.state === 'update') items.push({ kind: 'update', id: `update:${r.name}`, act: true, skill: r.name, from: r.local.version, to: r.version, edits: r.local.edits });
+      for (const r of skillRows) if (r.local.state === 'update') items.push({ kind: 'update', id: `update:${r.name}`, act: true, skill: r.name, from: r.local.version, to: r.version, edits: r.local.edits });
     }
     return [...items, ...localDrafts()];
   };
 
-  const view = (): TeamView => {
+  const view = (knownHashes?: Map<string, string>): TeamView => {
     const st = status();
     const snap = st.state === 'unpaired' ? null : cache()?.snapshot ?? null;
-    const items = inbox(snap);
+    const skillRows = snap ? rows(snap, knownHashes) : [];
+    const items = inbox(snap, skillRows);
     return {
       status: st,
       offline: st.state === 'unpaired' ? null : offlineReason(),
       me: snap?.me ?? null,
       members: snap?.members ?? [],
-      skills: snap ? rows(snap) : [],
+      skills: skillRows,
       inbox: items,
       count: items.filter((i) => i.act).length,
       can: snap?.can ?? null,
@@ -321,6 +359,9 @@ export function createTeam(ctx: TeamContext) {
   const unpairLocal = (): void => {
     follower?.stop();
     follower = null;
+    cachedClient?.client.close();
+    cachedClient = null;
+    verifiedRevisions.clear();
     rmSync(dir, { recursive: true, force: true });
     live = { state: 'connecting', error: null };
   };
@@ -348,15 +389,16 @@ export function createTeam(ctx: TeamContext) {
     },
 
     teamView: async (): Promise<TeamView> => {
-      if (paired() && live.state !== 'not-paired') await sync(5000).catch(() => null);
-      return view();
+      const synced = paired() && live.state !== 'not-paired' ? await sync(5000).catch(() => null) : null;
+      return view(synced?.hashes);
     },
 
     teamSync: async (): Promise<TeamView> => {
       if (!paired()) return view();
-      try { await sync(8000); } catch (error) { if (!(error instanceof NotPaired) && live.state !== 'offline' && live.state !== 'mismatch') setLive('offline', message(error)); }
+      let synced: { cache: Cache; hashes: Map<string, string> } | null = null;
+      try { synced = await sync(8000); } catch (error) { if (!(error instanceof NotPaired) && live.state !== 'offline' && live.state !== 'mismatch') setLive('offline', message(error)); }
       if (!follower && onChange) startFollow();
-      return view();
+      return view(synced?.hashes);
     },
 
     teamProbe: async ({ address, code }: { address: string; code: string }): Promise<TeamProbe> => {
@@ -626,15 +668,13 @@ export function createTeam(ctx: TeamContext) {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as above
     teamRun: async (runId: string): Promise<RunView> => (await call('run', { run: runId })) as RunView,
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as above
-    teamTrial: async ({ runId, task, attempt }: { runId: string; task: string; attempt: number }): Promise<TrialView> => (await call('trial', { run: runId, task, attempt })) as TrialView,
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as above
     teamScores: async (target: EvalTarget): Promise<ScoreView> => (await call('scores', { target })) as ScoreView,
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as above: the server's engine answers with the same types
     teamWorkflows: async (): Promise<WorkflowEntry[]> => (await call('workflows')) as WorkflowEntry[],
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as above
     teamWorkflow: async (entry: string): Promise<Workflow> => (await call('workflow', { entry })) as Workflow,
 
-    close: (): void => { follower?.stop(); follower = null; onChange = null; },
+    close: (): void => { follower?.stop(); follower = null; cachedClient?.client.close(); cachedClient = null; onChange = null; },
   };
 }
 

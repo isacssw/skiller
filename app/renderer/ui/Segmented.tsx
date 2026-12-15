@@ -24,7 +24,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
   };
   return (
     <div ref={row} role="radiogroup" aria-label={label} onKeyDown={onKey} className="no-drag relative inline-flex h-8 items-center rounded-lg border border-line bg-void p-0.5">
-      {at ? <span aria-hidden data-still={at.still || undefined} className="slider edge-raised top-0.5 bottom-0.5 left-0 rounded-md bg-ink-hot" style={{ width: at.w, transform: `translateX(${at.x}px)` }} /> : null}
+      {at ? <span aria-hidden data-still={at.still || undefined} className="slider edge-raised top-0.5 bottom-0.5 left-0 w-full rounded-md bg-ink-hot" style={{ transform: `translateX(${at.x}px) scaleX(${at.w / at.rowW})` }} /> : null}
       {options.map((o) => (
         <button
           key={o.value}

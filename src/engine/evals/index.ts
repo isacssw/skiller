@@ -10,7 +10,7 @@
 //   runs/<id>/trials/<task>--<n>.json  each trial: outcome, checks, grades, its timeline
 //   runs/<id>/reviews.json        Agree / Disagree notes on model grades, beside the trials (which never change)
 import { randomBytes } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { launchFor } from '../agent/agents.ts';
 import { userInfo } from 'node:os';
 import { join, relative, sep } from 'node:path';
@@ -20,6 +20,7 @@ import { isNumber, isRecord, isString, readJsonOrNull } from '../../lib/guards.t
 import { writeAgentSettings } from '../agent/agents.ts';
 import type { AgentBackend, Answers, TranscriptEntry } from '../agent/backend.ts';
 import { agentSettingsView, backendFor, chooseAgent, chooseTrialAgent, NO_TRIAL_AGENT, type AgentChoice } from '../agent/select.ts';
+import { endTurn, expectTurn, newTurnWatch, noteState, replyDue, retryRead, stateSignature, type TurnWatch } from '../agent/turn.ts';
 import type { CodeCheck, EvalSuite, EvalTask, GradeReview, Run, RunManifest, ScorePoint, SuiteContent, Trial } from '../model.ts';
 import { isYourCopy, isYours } from '../records.ts';
 import { skillerDir, writeJsonAtomic } from '../store.ts';
@@ -83,7 +84,11 @@ type Studio = {
   closeProxy: () => Promise<void>;
   /** Assistant replies already turned into drafts. */
   consumed: number;
-  timer: ReturnType<typeof setInterval>;
+  timer: ReturnType<typeof setTimeout> | null;
+  watching: Promise<void> | null;
+  closed: boolean;
+  /** Whether the turn sent last has shown yet, so a stale idle from the last one doesn't end the watch. */
+  turn: TurnWatch;
   /** Entries written before this session (an earlier session's conversation): kept ahead of this one's. */
   prior: TranscriptEntry[];
   /** What was last written to conversation.json: each entry's length and the status, so a reply still streaming is saved again. */
@@ -284,10 +289,24 @@ export function createEvals(ctx: EvalsContext) {
     return attach(suiteId, r, choice, backend, sessionId, workdir, proxy.close, savedConversation(suiteId).entries, work);
   };
 
-  const attach = (suiteId: string, r: Resolved, choice: AgentChoice, backend: AgentBackend, sessionId: string, workdir: string, closeProxy: () => Promise<void>, prior: TranscriptEntry[], work: boolean): Studio => {
-    const studio: Studio = { suiteId, target: r, choice, backend, sessionId, workdir, closeProxy, consumed: 0, saved: '', prior, link: null, work, timer: setInterval(() => { void watch(studio); }, 300) };
+  const scheduleWatch = (studio: Studio): void => {
+    if (studio.closed || studio.timer) return;
+    studio.timer = setTimeout(() => {
+      studio.timer = null;
+      void watch(studio);
+    }, 300);
     studio.timer.unref();
+  };
+  /** After a message or an answer is sent: a reply is due, so the watch keeps going through a stale idle. */
+  const expectReply = (studio: Studio): void => {
+    expectTurn(studio.turn, studio.saved);
+    scheduleWatch(studio);
+  };
+
+  const attach = (suiteId: string, r: Resolved, choice: AgentChoice, backend: AgentBackend, sessionId: string, workdir: string, closeProxy: () => Promise<void>, prior: TranscriptEntry[], work: boolean): Studio => {
+    const studio: Studio = { suiteId, target: r, choice, backend, sessionId, workdir, closeProxy, consumed: 0, saved: '', prior, link: null, work, timer: null, watching: null, closed: false, turn: newTurnWatch() };
     studios.set(suiteId, studio);
+    expectReply(studio);
     return studio;
   };
 
@@ -310,42 +329,67 @@ export function createEvals(ctx: EvalsContext) {
     const prior = saved.entries.filter((e) => !e.runId.includes(mine) && !e.runId.includes(s.id));
     const studio = attach(suiteId, target, { backend: 't3', model: saved.model, key: 't3', label: 'T3 Code' }, backend, s.id, workdir, async () => {}, prior, s.work === true);
     studio.link = s.link;
+    // Found again, not just sent to: one look says whether it is still working.
+    endTurn(studio.turn);
     return studio;
   };
 
-  /** Keeps the conversation on disk and turns each new reply into a draft. */
-  const watch = async (studio: Studio): Promise<void> => {
-    let state;
-    try { state = await studio.backend.read(studio.sessionId); } catch { return; }
-    agentStates.set(studio.suiteId, state);
-    if (state.link) studio.link = state.link;
-    const signature = `${state.status}:${state.entries.map((e) => e.text.length).join(',')}`;
-    if (signature !== studio.saved) {
-      studio.saved = signature;
-      const session: SavedSession = { backend: studio.backend.id, id: studio.sessionId, link: studio.link, target: { kind: studio.target.kind, id: studio.target.id }, ...(studio.work ? { work: true as const } : {}) };
-      writeJsonAtomic(conversationPath(studio.suiteId), { label: state.agent ? `${state.agent} via ${studio.choice.label}` : studio.choice.label, model: studio.choice.model ?? state.model ?? null, session, entries: [...studio.prior, ...state.entries] });
+  /** Keeps the conversation on disk and turns each new reply into a draft. Serialized; stops once idle/failed. */
+  const watch = async (studio: Studio, force = false): Promise<void> => {
+    if (studio.watching) {
+      if (!force) return;
+      await studio.watching;
     }
-    // A reply is read once its turn has ended: T3 shows a reply while it is still being written, and the suite comes last.
-    if (state.status === 'running' || state.status === 'waiting') return;
-    const replies = state.entries.filter((e) => e.role === 'assistant');
-    if (replies.length <= studio.consumed) return;
-    studio.consumed = replies.length;
-    const reply = replies.at(-1)?.text ?? '';
-    const latest = latestSuite(home, studio.suiteId);
-    try {
-      const work = studio.work || latest?.judge === 'done-when';
-      const ctxNow = latest ? contextFor(latest) : draftContext(studio.target);
-      const { content, summary } = work ? parseWorkDraft(reply, ctxNow, latest) : parseDraft(reply, ctxNow);
-      draftErrors.delete(studio.suiteId);
-      const draftedBy = { backend: studio.choice.label, model: studio.choice.model };
-      if (!latest) {
-        writeSuite(home, { ...content, id: studio.suiteId, version: 1, parent: null, status: 'draft', approval: null, createdAt: now().toISOString(), draftedBy, summary, summaryTasks: content.tasks.map((t) => t.id) });
-      } else if (latest.status === 'draft' || latest.digest !== suiteDigest(content)) {
-        saveContent(home, latest, content, { summary, draftedBy, now: now().toISOString() });
+    const task = (async (): Promise<void> => {
+      let state;
+      try { state = await studio.backend.read(studio.sessionId); } catch {
+        // A failed read (a busy CLI, say) is tried again while a turn is under way or a reply is due.
+        if (retryRead(studio.turn)) scheduleWatch(studio);
+        return;
       }
-    } catch (error) {
-      draftErrors.set(studio.suiteId, error instanceof DraftError ? `Draft rejected: ${error.message}` : String(error));
-    }
+      agentStates.set(studio.suiteId, state);
+      if (state.link) studio.link = state.link;
+      noteState(studio.turn, state);
+      const signature = stateSignature(state);
+      if (signature !== studio.saved) {
+        studio.saved = signature;
+        const session: SavedSession = { backend: studio.backend.id, id: studio.sessionId, link: studio.link, target: { kind: studio.target.kind, id: studio.target.id }, ...(studio.work ? { work: true as const } : {}) };
+        writeJsonAtomic(conversationPath(studio.suiteId), { label: state.agent ? `${state.agent} via ${studio.choice.label}` : studio.choice.label, model: studio.choice.model ?? state.model ?? null, session, entries: [...studio.prior, ...state.entries] });
+      }
+      // A reply is read once its turn has ended: T3 shows a reply while it is still being written, and the suite comes last.
+      if (state.status === 'running' || state.status === 'waiting') {
+        scheduleWatch(studio);
+        return;
+      }
+      const replies = state.entries.filter((e) => e.role === 'assistant');
+      if (replies.length <= studio.consumed) {
+        // Idle with nothing new: the turn just sent may not have started yet. Look again until its reply is due.
+        if (replyDue(studio.turn)) scheduleWatch(studio);
+        else endTurn(studio.turn);
+        return;
+      }
+      if (studio.timer) { clearTimeout(studio.timer); studio.timer = null; }
+      endTurn(studio.turn);
+      studio.consumed = replies.length;
+      const reply = replies.at(-1)?.text ?? '';
+      const latest = latestSuite(home, studio.suiteId);
+      try {
+        const work = studio.work || latest?.judge === 'done-when';
+        const ctxNow = latest ? contextFor(latest) : draftContext(studio.target);
+        const { content, summary } = work ? parseWorkDraft(reply, ctxNow, latest) : parseDraft(reply, ctxNow);
+        draftErrors.delete(studio.suiteId);
+        const draftedBy = { backend: studio.choice.label, model: studio.choice.model };
+        if (!latest) {
+          writeSuite(home, { ...content, id: studio.suiteId, version: 1, parent: null, status: 'draft', approval: null, createdAt: now().toISOString(), draftedBy, summary, summaryTasks: content.tasks.map((t) => t.id) });
+        } else if (latest.status === 'draft' || latest.digest !== suiteDigest(content)) {
+          saveContent(home, latest, content, { summary, draftedBy, now: now().toISOString() });
+        }
+      } catch (error) {
+        draftErrors.set(studio.suiteId, error instanceof DraftError ? `Draft rejected: ${error.message}` : String(error));
+      }
+    })();
+    studio.watching = task;
+    try { await task; } finally { studio.watching = null; }
   };
 
   // --- Views
@@ -424,8 +468,7 @@ export function createEvals(ctx: EvalsContext) {
   const refresh = async (suiteId: string): Promise<void> => {
     const live = studios.get(suiteId);
     if (!live) return;
-    try { agentStates.set(suiteId, await live.backend.read(live.sessionId)); } catch { /* the agent went away */ }
-    await watch(live);
+    await watch(live, true);
   };
 
   // --- Runs
@@ -433,14 +476,42 @@ export function createEvals(ctx: EvalsContext) {
   const runDir = (id: string): string => join(runsDir, id);
   const isRunId = (v: unknown): v is string => isString(v) && /^run-\d+-[a-f0-9]{4}$/.test(v);
   const trialPath = (runId: string, task: string, attempt: number): string => join(runDir(runId), 'trials', `${task}--${attempt}.json`);
+  const isFinishedStatus = (status: Run['status']): boolean => status !== 'running' && status !== 'queued' && status !== 'waiting';
+
+  const manifestCache = new Map<string, { mtimeMs: number; size: number; ino: number; manifest: RunManifest }>();
+  const finishedRunCache = new Map<string, { mtimeMs: number; size: number; ino: number; run: Run; trials: Trial[] | null }>();
+
+  const readManifest = (id: string): RunManifest | null => {
+    const path = join(runDir(id), 'manifest.json');
+    let st: ReturnType<typeof statSync>;
+    try { st = statSync(path); } catch { manifestCache.delete(path); return null; }
+    const hit = manifestCache.get(path);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino) return hit.manifest;
+    const manifest = readJsonOrNull(path, (v): v is RunManifest => isRecord(v) && v.id === id && isNumber(v.number) && Array.isArray(v.scheduled));
+    if (manifest) manifestCache.set(path, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, manifest });
+    return manifest;
+  };
 
   const readRun = (id: string): Run | null => {
     if (!isRunId(id)) return null;
-    const manifest = readJsonOrNull(join(runDir(id), 'manifest.json'), (v): v is RunManifest => isRecord(v) && v.id === id && isNumber(v.number) && Array.isArray(v.scheduled));
-    const state = readJsonOrNull(join(runDir(id), 'state.json'), (v): v is Omit<Run, 'manifest'> => isRecord(v) && isString(v.status) && isRecord(v.counts));
-    return manifest && state ? { ...state, manifest } : null;
+    const statePath = join(runDir(id), 'state.json');
+    let st: ReturnType<typeof statSync>;
+    try { st = statSync(statePath); } catch { finishedRunCache.delete(id); return null; }
+    const hit = finishedRunCache.get(id);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino) return hit.run;
+    const manifest = readManifest(id);
+    const state = readJsonOrNull(statePath, (v): v is Omit<Run, 'manifest'> => isRecord(v) && isString(v.status) && isRecord(v.counts));
+    if (!manifest || !state) return null;
+    const run: Run = { ...state, manifest };
+    if (isFinishedStatus(run.status)) {
+      finishedRunCache.set(id, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, run, trials: null });
+    } else {
+      finishedRunCache.delete(id);
+    }
+    return run;
   };
   const writeState = (run: Run): void => {
+    finishedRunCache.delete(run.manifest.id);
     const { manifest: _manifest, ...state } = run;
     writeJsonAtomic(join(runDir(run.manifest.id), 'state.json'), { ...state, updatedAt: now().toISOString() });
   };
@@ -449,12 +520,40 @@ export function createEvals(ctx: EvalsContext) {
     try { ids = readdirSync(runsDir).filter(isRunId); } catch { /* no runs yet */ }
     return ids.map(readRun).filter((r): r is Run => r !== null).sort((a, b) => b.manifest.number - a.manifest.number);
   };
+  const groupRunsBySuite = (runs: readonly Run[]): Map<string, Run[]> => {
+    const by = new Map<string, Run[]>();
+    for (const r of runs) {
+      const list = by.get(r.manifest.suite.id);
+      if (list) list.push(r);
+      else by.set(r.manifest.suite.id, [r]);
+    }
+    return by;
+  };
   const readTrial = (runId: string, task: string, attempt: number): Trial | null =>
     readJsonOrNull(trialPath(runId, task, attempt), (v): v is Trial => isRecord(v) && v.task === task && v.attempt === attempt && Array.isArray(v.events));
 
-  const trialsOf = (run: Run): Trial[] => run.manifest.scheduled.flatMap((s) => { const t = readTrial(run.manifest.id, s.task, s.attempt); return t ? [t] : []; });
+  const trialsOf = (run: Run): Trial[] => {
+    if (isFinishedStatus(run.status)) {
+      const hit = finishedRunCache.get(run.manifest.id);
+      if (hit && hit.run.updatedAt === run.updatedAt && hit.trials !== null) return hit.trials;
+      const trials = run.manifest.scheduled.flatMap((s) => { const t = readTrial(run.manifest.id, s.task, s.attempt); return t ? [t] : []; });
+      if (hit && hit.run.updatedAt === run.updatedAt) hit.trials = trials;
+      return trials;
+    }
+    return run.manifest.scheduled.flatMap((s) => { const t = readTrial(run.manifest.id, s.task, s.attempt); return t ? [t] : []; });
+  };
 
   // --- Scores and evidence (evals/scores.ts holds the rules)
+
+  const currentRevisions = (): Map<string, string> => {
+    const out = new Map<string, string>();
+    for (const s of ctx.scan().skills) {
+      if (out.has(s.name)) continue;
+      const copy = skillCopy(s);
+      if (copy) out.set(s.name, copy.hash);
+    }
+    return out;
+  };
 
   /** A skill's revision on disk now: the folder hash of your copy. Null when it's gone. */
   const revisionNow = (name: string): string | null => {
@@ -464,9 +563,9 @@ export function createEvals(ctx: EvalsContext) {
   };
 
   /** Every finished run of a suite as a point with its trials, oldest first. Runs going now and runs where nothing finished are left out. */
-  const seriesOf = (suiteId: string): { point: ScorePoint; trials: Trial[]; agent: string; tasks: { done: number; of: number } }[] =>
-    listRuns()
-      .filter((r) => r.manifest.suite.id === suiteId && r.status !== 'running' && r.status !== 'queued' && r.status !== 'waiting')
+  const seriesOf = (suiteId: string, suiteRuns?: readonly Run[]): { point: ScorePoint; trials: Trial[]; agent: string; tasks: { done: number; of: number } }[] =>
+    (suiteRuns ?? listRuns().filter((r) => r.manifest.suite.id === suiteId))
+      .filter((r) => isFinishedStatus(r.status))
       .map((r) => { const trials = trialsOf(r); return { point: scorePoint(r, readSuite(home, suiteId, r.manifest.suite.version), trials), trials, agent: `${r.manifest.agent}${r.manifest.model ? ` · ${r.manifest.model}` : ''}`, tasks: taskCount(r, trials) }; })
       .filter((e) => e.point.completion.ran + e.point.completion.errored > 0)
       .sort((a, b) => a.point.date.localeCompare(b.point.date) || a.point.number - b.point.number);
@@ -544,14 +643,18 @@ export function createEvals(ctx: EvalsContext) {
   };
 
   /** Each approved suite's evidence about each skill it covers. */
-  const suiteEvidences = (): { suite: EvalSuite; series: ReturnType<typeof seriesOf>; bySkill: Map<string, SuiteEvidence> }[] =>
-    suiteIds(home).flatMap((id) => {
+  const suiteEvidences = (
+    ids = suiteIds(home),
+    seriesFor: (id: string) => ReturnType<typeof seriesOf> = (id) => seriesOf(id),
+    revisions = currentRevisions(),
+  ): { suite: EvalSuite; series: ReturnType<typeof seriesOf>; bySkill: Map<string, SuiteEvidence> }[] =>
+    ids.flatMap((id) => {
       const suite = approvedOf(id);
       if (!suite) return [];
-      const series = seriesOf(id);
+      const series = seriesFor(id);
       const judged = [...series].reverse().find((e) => e.point.verdict !== null) ?? null;
       const bySkill = new Map(Object.keys(suite.target.revisions).map((skill): [string, SuiteEvidence] => {
-        const current = revisionNow(skill);
+        const current = revisions.get(skill) ?? null;
         return [skill, {
           suiteId: id, title: suite.target.title, targetKind: suite.target.kind, version: suite.version,
           state: suiteEvidence({ point: judged?.point ?? null, skill, current }),
@@ -561,16 +664,32 @@ export function createEvals(ctx: EvalsContext) {
       return [{ suite, series, bySkill }];
     });
 
-  const evidenceOf = (all = suiteEvidences()): SkillEvidence[] =>
-    ctx.scan().skills.filter(isYours).map((s) => {
-      const suites = all.flatMap((e) => { const x = e.bySkill.get(s.name); return x ? [x] : []; });
+  const evidenceOf = (all?: ReturnType<typeof suiteEvidences>): SkillEvidence[] => {
+    const resolved = all ?? (() => {
+      const bySuite = groupRunsBySuite(listRuns());
+      return suiteEvidences(suiteIds(home), (id) => seriesOf(id, bySuite.get(id) ?? []));
+    })();
+    return ctx.scan().skills.filter(isYours).map((s) => {
+      const suites = resolved.flatMap((e) => { const x = e.bySkill.get(s.name); return x ? [x] : []; });
       return { skill: s.name, state: combineEvidence(suites.map((x) => x.state)), suites };
     });
+  };
 
   /** What the Overview shows from the evals: evidence, failing and errored runs, the workflows strip. */
   const summary = (): EvalsSummary => {
     recover();
-    const all = suiteEvidences();
+    const ids = suiteIds(home);
+    const bySuite = groupRunsBySuite(listRuns());
+    const revisions = currentRevisions();
+    const seriesCache = new Map<string, ReturnType<typeof seriesOf>>();
+    const cachedSeries = (id: string): ReturnType<typeof seriesOf> => {
+      const hit = seriesCache.get(id);
+      if (hit) return hit;
+      const built = seriesOf(id, bySuite.get(id) ?? []);
+      seriesCache.set(id, built);
+      return built;
+    };
+    const all = suiteEvidences(ids, cachedSeries, revisions);
     const needs: NeedRow[] = [];
     const errored: NeedRow[] = [];
     for (const { suite, series, bySkill } of all) {
@@ -581,20 +700,20 @@ export function createEvals(ctx: EvalsContext) {
         needs.push({ kind: 'failing', skill: suite.target.title, run: judged.point.run, text: `failed · ${c.passed}/${c.ran} trials passed · ${ago(judged.point.date, now())} ago` });
       }
     }
-    for (const id of suiteIds(home)) {
-      const last = seriesOf(id).at(-1);
+    for (const id of ids) {
+      const last = cachedSeries(id).at(-1);
       if (last?.point.status !== 'errored') continue;
       errored.push({ kind: 'errored', skill: latestSuite(home, id)?.target.title ?? id, run: last.point.run, text: `run #${last.point.number} errored · not a failure` });
     }
-    const workflows: OverviewWorkflow[] = suiteIds(home).flatMap((id) => {
+    const workflows: OverviewWorkflow[] = ids.flatMap((id) => {
       const s = latestSuite(home, id);
       if (s?.target.kind !== 'workflow') return [];
-      const series = seriesOf(id).filter((e) => e.point.status !== 'errored');
+      const series = cachedSeries(id).filter((e) => e.point.status !== 'errored');
       const latest = series.at(-1)?.point ?? null;
       return [{
         id: s.target.id, title: s.target.title, suite: id, latest,
         spark: series.slice(-12).map((e) => ({ completion: e.point.completion.ran ? e.point.completion.passed / e.point.completion.ran : null, partial: e.point.status === 'partial' })),
-        stale: latest ? Object.entries(latest.revisions).some(([name, rev]) => revisionNow(name) !== rev) : false,
+        stale: latest ? Object.entries(latest.revisions).some(([name, rev]) => (revisions.get(name) ?? null) !== rev) : false,
       }];
     });
     const models = [...new Set(all.flatMap((e) => [...e.series].reverse().filter((x) => x.point.verdict !== null).slice(0, 1).map((x) => x.agent)))];
@@ -611,15 +730,18 @@ export function createEvals(ctx: EvalsContext) {
   };
   const trialView = (runId: string, t: Trial): TrialView => ({ ...t, codeChecks: t.codeChecks.map((c) => ({ ...c, detail: plainCheckDetail(c.check, c.detail) })), reviews: readReviews(runId).filter((r) => r.task === t.task && r.attempt === t.attempt) });
 
-  const rowOf = (r: Run): RunRow => ({
-    id: r.manifest.id, number: r.manifest.number, suite: r.manifest.suite.id, version: r.manifest.suite.version, status: r.status, partial: r.partial,
-    createdAt: r.manifest.createdAt, counts: r.counts, tasks: taskCount(r, trialsOf(r)), spendUsd: r.spendUsd, agent: r.manifest.agent, model: r.manifest.model, host: r.manifest.host === 'mac' ? 'This Mac' : 'Team server', without: r.manifest.without === true,
-    // The verdict the run page gives, so a list row never reads ✗ for a run that passed its policy.
-    ...verdictOf(r),
-  });
-  const verdictOf = (r: Run): Pick<RunRow, 'verdict' | 'smoke'> => {
-    if (r.status === 'running' || r.status === 'queued' || r.status === 'waiting') return { verdict: null, smoke: r.manifest.scope === 'one' };
-    const p = scorePoint(r, readSuite(home, r.manifest.suite.id, r.manifest.suite.version), trialsOf(r));
+  const rowOf = (r: Run): RunRow => {
+    const trials = trialsOf(r);
+    return {
+      id: r.manifest.id, number: r.manifest.number, suite: r.manifest.suite.id, version: r.manifest.suite.version, status: r.status, partial: r.partial,
+      createdAt: r.manifest.createdAt, counts: r.counts, tasks: taskCount(r, trials), spendUsd: r.spendUsd, agent: r.manifest.agent, model: r.manifest.model, host: r.manifest.host === 'mac' ? 'This Mac' : 'Team server', without: r.manifest.without === true,
+      // The verdict the run page gives, so a list row never reads ✗ for a run that passed its policy.
+      ...verdictOf(r, trials),
+    };
+  };
+  const verdictOf = (r: Run, trials: Trial[]): Pick<RunRow, 'verdict' | 'smoke'> => {
+    if (!isFinishedStatus(r.status)) return { verdict: null, smoke: r.manifest.scope === 'one' };
+    const p = scorePoint(r, readSuite(home, r.manifest.suite.id, r.manifest.suite.version), trials);
     return { verdict: p.verdict, smoke: p.smoke === true };
   };
 
@@ -697,17 +819,19 @@ export function createEvals(ctx: EvalsContext) {
   const runView = (run: Run): RunView => {
     const suite = readSuite(home, run.manifest.suite.id, run.manifest.suite.version);
     const tasks = [...new Set(run.manifest.scheduled.map((s) => s.task))];
-    const going = run.status === 'running' || run.status === 'queued' || run.status === 'waiting';
+    const going = !isFinishedStatus(run.status);
     const trials = trialsOf(run);
+    const trialByKey = new Map(trials.map((t) => [`${t.task}\0${t.attempt}`, t]));
     const score = going ? null : scorePoint(run, suite, trials);
     const latest = latestSuite(home, run.manifest.suite.id);
     const tallies = new Map(taskTallies(trials).map((t) => [t.task, t]));
+    const revisions = currentRevisions();
     return {
       target: suite ? { kind: suite.target.kind, id: suite.target.id } : null,
       score,
       criterionScores: going ? [] : criterionScores(suite, trials),
       compare: score ? compareWith(score, trials, seriesOf(run.manifest.suite.id).filter((e) => e.point.run !== run.manifest.id)) : null,
-      current: Object.fromEntries(Object.keys(run.manifest.revisions).map((name) => [name, revisionNow(name)])),
+      current: Object.fromEntries(Object.keys(run.manifest.revisions).map((name) => [name, revisions.get(name) ?? null])),
       tasks: tasks.map((task) => {
         const t = latest?.tasks.find((x) => x.id === task);
         const tally = tallies.get(task);
@@ -721,7 +845,7 @@ export function createEvals(ctx: EvalsContext) {
         task,
         title: suite?.tasks.find((t) => t.id === task)?.title ?? task,
         cells: run.manifest.scheduled.filter((s) => s.task === task).map((s) => {
-          const t = readTrial(run.manifest.id, task, s.attempt);
+          const t = trialByKey.get(`${task}\0${s.attempt}`);
           if (!t) return { attempt: s.attempt, outcome: going ? 'queued' : 'not-run' };
           return { attempt: s.attempt, outcome: t.outcome, seconds: t.seconds, costUsd: t.costUsd, startedAt: t.startedAt, doneWhen: t.grades.find((g) => g.criterion === 'done-when')?.score ?? null };
         }),
@@ -1007,6 +1131,16 @@ export function createEvals(ctx: EvalsContext) {
     evals: async (): Promise<EvalsView> => {
       recover();
       const runs = listRuns();
+      const latestBySuite = new Map<string, Run>();
+      for (const r of runs) if (!latestBySuite.has(r.manifest.suite.id)) latestBySuite.set(r.manifest.suite.id, r);
+      const rows = new Map<string, RunRow>();
+      const cachedRow = (r: Run): RunRow => {
+        const hit = rows.get(r.manifest.id);
+        if (hit) return hit;
+        const built = rowOf(r);
+        rows.set(r.manifest.id, built);
+        return built;
+      };
       return {
         sandbox: sandboxAvailable(),
         suites: (await Promise.all(suiteFolders(home).map(async (id) => {
@@ -1020,10 +1154,10 @@ export function createEvals(ctx: EvalsContext) {
             if (!s && live) return [{ id, title: live.target.title, targetKind: live.target.kind, version: 0, status: 'drafting' as const, approved: null, tasks: 0, skills: Object.keys(live.target.revisions), where: `${where}, sandboxed`, lastRun: null, updatedAt: null }];
           }
           if (!s) return [];
-          const last = runs.find((r) => r.manifest.suite.id === id);
-          return [{ id, title: s.target.title, targetKind: s.target.kind, version: s.version, status: s.status, approved: s.status === 'approved' ? null : approvedOf(id)?.version ?? null, tasks: s.tasks.length, skills: Object.keys(s.target.revisions), where: `${where}, sandboxed`, lastRun: last ? rowOf(last) : null, updatedAt: s.createdAt }];
+          const last = latestBySuite.get(id);
+          return [{ id, title: s.target.title, targetKind: s.target.kind, version: s.version, status: s.status, approved: s.status === 'approved' ? null : approvedOf(id)?.version ?? null, tasks: s.tasks.length, skills: Object.keys(s.target.revisions), where: `${where}, sandboxed`, lastRun: last ? cachedRow(last) : null, updatedAt: s.createdAt }];
         }))).flat(),
-        runs: runs.slice(0, 50).map(rowOf),
+        runs: runs.slice(0, 50).map(cachedRow),
       };
     },
 
@@ -1057,6 +1191,7 @@ export function createEvals(ctx: EvalsContext) {
       const live = studios.get(suiteId);
       if (!live) throw new Error('The agent\'s session ended. Ask again.');
       await live.backend.answer(live.sessionId, requestId, answers);
+      expectReply(live);
       await refresh(suiteId);
       return studioView(suiteId);
     },
@@ -1071,6 +1206,7 @@ export function createEvals(ctx: EvalsContext) {
         const state = await live.backend.read(live.sessionId).catch(() => null);
         if (state?.status === 'running' || state?.status === 'waiting') throw new Error('The agent is still working. Wait for its answer first.');
         await live.backend.send(live.sessionId, retryBrief(failed, message.trim()));
+        expectReply(live);
         await refresh(suiteId);
         return studioView(suiteId);
       }
@@ -1079,6 +1215,7 @@ export function createEvals(ctx: EvalsContext) {
         const state = await live.backend.read(live.sessionId).catch(() => null);
         if (state && (state.status === 'idle' || state.status === 'failed')) {
           await live.backend.send(live.sessionId, briefToRevise(latest, message.trim()));
+          expectReply(live);
           await refresh(suiteId);
           return studioView(suiteId);
         }
@@ -1396,7 +1533,7 @@ export function createEvals(ctx: EvalsContext) {
 
     /** Stops every agent session and run this engine started (app quit, tests). */
     close: async (): Promise<void> => {
-      for (const id of [...studios.keys()]) await closeStudio(id);
+      await Promise.allSettled([...studios.keys()].map((id) => closeStudio(id)));
       for (const a of active.values()) a.controller.abort('quit');
       await Promise.all([...active.values()].map((a) => a.done));
     },
@@ -1405,12 +1542,17 @@ export function createEvals(ctx: EvalsContext) {
   async function closeStudio(suiteId: string): Promise<void> {
     const live = studios.get(suiteId);
     if (!live) return;
-    clearInterval(live.timer);
-    await watch(live);
-    studios.delete(suiteId);
-    agentStates.delete(suiteId);
-    await live.backend.close();
-    await live.closeProxy();
-    rmSync(live.workdir, { recursive: true, force: true });
+    live.closed = true;
+    if (live.timer) { clearTimeout(live.timer); live.timer = null; }
+    // Each step runs even when one before it fails: the proxy and the work folder never outlive the session.
+    try {
+      await watch(live, true).catch(() => {});
+      studios.delete(suiteId);
+      agentStates.delete(suiteId);
+      await live.backend.close().catch(() => {});
+    } finally {
+      await live.closeProxy().catch(() => {});
+      rmSync(live.workdir, { recursive: true, force: true });
+    }
   }
 }

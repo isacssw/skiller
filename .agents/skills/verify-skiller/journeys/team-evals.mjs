@@ -21,7 +21,7 @@ export default async ({ page, assert, shot, run, log }) => {
   const server = teamServer(run, serverHome, 'evals-server.log');
   const ben = peerAt(benHome);
   const nav = (name) => page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: new RegExp(`^${name}`) });
-  const teamEvals = page.getByRole('region', { name: 'Team deep checks' });
+  const teamEvals = page.getByRole('region', { name: 'Team tests' });
   const suiteRow = teamEvals.locator('[data-suite="skill-grill-me"]');
   const runButton = suiteRow.getByRole('button', { name: 'Run on acme' });
   const tile = page.getByTestId('team-tile');
@@ -64,7 +64,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await teamEvals.getByRole('button', { name: 'Propose grill-me to acme' }).click();
     await assert.visible(teamEvals.getByRole('status').getByText('Published grill-me on acme as team suite v1.'), 'the owner\'s team suite publishes directly');
     await assert.visible(suiteRow.getByText('APPROVED'), 'acme has grill-me\'s suite, approved');
-    await assert.visible(teamEvals.getByTestId('team-agent-line').filter({ hasText: /subscription login \(Claude\): only the owner runs team deep checks/ }), 'the agent line: a subscription login, only the owner runs');
+    await assert.visible(teamEvals.getByTestId('team-agent-line').filter({ hasText: /subscription login \(Claude\): only the owner runs team tests/ }), 'the agent line: a subscription login, only the owner runs');
     assert.ok(await runButton.isEnabled(), 'Run on acme is on for the owner');
     await runOnAcme('Ana');
     await assert.visible(teamEvals.getByTestId('team-run').filter({ hasText: 'Ana' }), 'the team runs list Ana\'s run, by name, with no run number');
@@ -72,11 +72,11 @@ export default async ({ page, assert, shot, run, log }) => {
     await assert.hidden(teamEvals.getByText(/Run #\d/), 'no run numbers name a team run');
     await shot('owner-ran-on-acme');
 
-    // Settings › Team: with a subscription agent nobody else may run team deep checks, so Cal's switch is off, with why.
+    // Settings › Team: with a subscription agent nobody else may run team tests, so Cal's switch is off, with why.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('tab', { name: 'Team' }).click();
     const calRow = page.getByRole('region', { name: 'Team' }).locator('[data-testid="member-row"][data-member="cal"]');
-    const runsEvals = calRow.getByRole('switch', { name: 'Runs team deep checks' });
+    const runsEvals = calRow.getByRole('switch', { name: 'Runs team tests' });
     await assert.visible(runsEvals, 'Cal\'s row has Runs team evals');
     assert.ok(await runsEvals.isDisabled(), 'and it is disabled, not a box that ignores the click');
     const why = (await runsEvals.getAttribute('title')) ?? '';
@@ -89,7 +89,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await nav('Tests').click();
     await assert.visible(suiteRow, 'Ben reads the team suite');
     assert.ok(await runButton.isDisabled(), 'Run on acme is off for an admin');
-    await assert.visible(teamEvals.getByTestId('team-run-off').filter({ hasText: /subscription login \(Claude\).*only the owner runs team deep checks, so nobody else uses the owner's subscription/ }), 'the reason: only the owner uses the subscription');
+    await assert.visible(teamEvals.getByTestId('team-run-off').filter({ hasText: /subscription login \(Claude\).*only the owner runs team tests, so nobody else uses the owner's subscription/ }), 'the reason: only the owner uses the subscription');
     await assert.visible(teamEvals.getByTestId('team-run').filter({ hasText: 'Ana' }), 'and he reads the owner\'s result');
     await shot('admin-run-off');
 
@@ -101,7 +101,7 @@ export default async ({ page, assert, shot, run, log }) => {
     await assert.visible(teamEvals.getByTestId('team-run-off').filter({ hasText: /API key \(pi\).*may allow you/ }), 'the reason: the owner and admins may allow you');
     const benCode = server.cli('pair', '--member', 'ben', '--no-wait');
     assert.equal(ben('pair', server.address, benCode.code).outcome.ok, true, 'Ben\'s own Mac pairs');
-    assert.ok(ben('allow', 'cal').settings?.evalRunners.includes('cal'), 'Ben, an admin, allows Cal to run team deep checks');
+    assert.ok(ben('allow', 'cal').settings?.evalRunners.includes('cal'), 'Ben, an admin, allows Cal to run team tests');
     await assert.visible(suiteRow.getByRole('button', { name: 'Run on acme', disabled: false }), 'allowed: Run on acme turns on for Cal', 30000);
     await runOnAcme('Cal');
     await assert.visible(teamEvals.getByTestId('team-run').filter({ hasText: 'Cal' }), 'the team runs list Cal\'s run, by name');

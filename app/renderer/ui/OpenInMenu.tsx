@@ -6,6 +6,31 @@ import { Icon } from './Icon.tsx';
 import { cx } from './cx.ts';
 import { appGroups, appInitial } from './open-in.logic.ts';
 
+let cachedEditors: EditorsView | undefined;
+let inflightEditors: Promise<EditorsView> | undefined;
+const editorListeners = new Set<(v: EditorsView) => void>();
+let focusRefreshBound = false;
+
+function fetchEditors(force = false): Promise<EditorsView> {
+  if (!force && inflightEditors) return inflightEditors;
+  const p = bridge().api.editors().then((v) => {
+    cachedEditors = v;
+    for (const fn of editorListeners) fn(v);
+    return v;
+  });
+  inflightEditors = p;
+  void p.finally(() => { if (inflightEditors === p) inflightEditors = undefined; });
+  return p;
+}
+
+function bindFocusRefresh() {
+  if (focusRefreshBound || typeof window === 'undefined') return;
+  focusRefreshBound = true;
+  window.addEventListener('focus', () => {
+    if (cachedEditors !== undefined || editorListeners.size > 0) void fetchEditors(true).catch(() => {});
+  });
+}
+
 function AppMark({ app }: { app: EditorApp }) {
   if (app.icon) return <img src={app.icon} alt="" aria-hidden className="size-4 shrink-0" />;
   return <span aria-hidden className="grid size-4 shrink-0 place-items-center rounded-[4px] bg-ink-hot text-[9px] font-semibold text-fog">{appInitial(app.name)}</span>;
@@ -21,14 +46,16 @@ export function OpenInMenu({ onOpen, quietMore = false }: {
   /** ▾ (More apps) shows on hover or focus only: the app shown is the one you use. */
   quietMore?: boolean;
 }) {
-  const [view, setView] = useState<EditorsView>();
+  const [view, setView] = useState<EditorsView | undefined>(cachedEditors);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    let stopped = false;
-    bridge().api.editors().then((v) => { if (!stopped) setView(v); }, () => {});
-    return () => { stopped = true; };
+    bindFocusRefresh();
+    editorListeners.add(setView);
+    if (cachedEditors) setView(cachedEditors);
+    else void fetchEditors().catch(() => {});
+    return () => { editorListeners.delete(setView); };
   }, []);
   useEffect(() => {
     if (!open) return;
@@ -41,7 +68,13 @@ export function OpenInMenu({ onOpen, quietMore = false }: {
   }, [open]);
   const chosen = view?.apps.find((a) => a.id === view.chosen);
   if (!view || !chosen) return null;
-  const pick = (app: EditorApp) => { setOpen(false); setView({ ...view, chosen: app.id }); onOpen(app); };
+  const pick = (app: EditorApp) => {
+    setOpen(false);
+    const next = { ...view, chosen: app.id };
+    cachedEditors = next;
+    for (const fn of editorListeners) fn(next);
+    onOpen(app);
+  };
   const half = 'no-drag inline-flex h-7 items-center border border-line text-xs font-medium text-fog hover:bg-ink hover:text-bone';
   return (
     <div ref={root} className="group/open relative inline-flex" data-testid="open-in">

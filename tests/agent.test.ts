@@ -175,6 +175,16 @@ describe('T3 backend', () => {
     assert.equal(b.capabilities.sandboxable, false, 'T3 can\'t run inside Skiller\'s sandbox');
     await assert.rejects(b.interrupt(id), /can't stop a turn/);
   });
+
+  test('a failed turn reads as failed, with the reason T3 gives beside the thread', async () => {
+    const b = createT3Backend({
+      bin: 't3',
+      cli: async () => JSON.stringify({ thread: { activeRunId: null, pendingRequestCount: 0 }, messages: [{ role: 'user', runId: 'r1', text: 'hi' }], error: 'Not signed in.' }),
+    });
+    const state = await b.read('th-1');
+    assert.equal(state.status, 'failed');
+    assert.equal(state.error, 'Not signed in.');
+  });
 });
 
 test('an agent that signs in through the Keychain finds it from a scratch home, and only that folder is readable', () => {

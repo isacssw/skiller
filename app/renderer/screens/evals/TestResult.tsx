@@ -254,11 +254,12 @@ function LiveSteps({ runId, task, attempt }: { runId: string; task: string; atte
 /** This test's runs, oldest first, as points on a line: the one on screen marked and labelled, runs without the skill said, a new baseline drawn where the tasks or agent changed. */
 function ScoreOverTime({ target, runId, going, onRun }: { target: NonNullable<RunView['target']>; runId: string; going: boolean; onRun: (id: string) => void }) {
   const [view, setView] = useState<ScoreView>();
+  const { kind, id } = target;
   useEffect(() => {
     let stopped = false;
-    bridge().api.scores(target).then((v) => { if (!stopped) setView(v); }, () => {});
+    bridge().api.scores({ kind, id }).then((v) => { if (!stopped) setView(v); }, () => {});
     return () => { stopped = true; };
-  }, [target, going]);
+  }, [kind, id, going]);
   const chips = view ? scoreChips(view, runId, day) : [];
   if (chips.length < 2) return null;
   const n = chips.length;

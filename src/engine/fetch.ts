@@ -2,8 +2,8 @@
 // pinned to one commit and nothing in it runs: no hooks (an empty template and hooksPath=/dev/null), no submodules,
 // no filters or LFS, no system or global git config. Symbolic links in a skill are never followed or copied.
 import { randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { parseFrontmatter } from '../core/frontmatter.ts';
 import { SKIP_DIRS } from '../core/locations.ts';
 import { run } from '../lib/run.ts';
@@ -25,6 +25,8 @@ export function parseRepoAddress(input: string): RepoAddress {
   let subpath = (m[5] ?? '').replace(/\/+$/, '');
   // A blob URL names a file: the skill is its folder.
   if (m[3] === 'blob') subpath = subpath.split('/').slice(0, -1).join('/');
+  // A folder inside the repository, never above it.
+  if (subpath.split('/').some((part) => part === '..' || part === '.')) throw new Error(`Not a folder in the repository: ${subpath}.`);
   return github(m[1], m[2], m[4] ?? null, subpath);
 }
 
@@ -52,24 +54,35 @@ export async function fetchRepo(home: string, address: RepoAddress): Promise<Fet
   mkdirSync(join(skillerDir(home), 'cache'), { recursive: true });
   const from = readMirrors(home)[address.url] ?? address.cloneUrl;
   const branch = address.ref ? ['--branch', address.ref] : [];
+  // A failed fetch leaves nothing behind in the cache.
   try {
-    await git(['clone', '--quiet', '--template=', '--no-recurse-submodules', '--depth', '1', ...branch, '--', from, dir]);
-  } catch (error) {
-    if (!address.ref) throw cloneError(address, error);
-    // A commit, not a branch or tag: a full clone, then check that commit out.
     try {
-      await git(['clone', '--quiet', '--template=', '--no-recurse-submodules', '--no-checkout', '--', from, dir]);
-      await git(['-C', dir, 'checkout', '--quiet', '--detach', address.ref]);
-    } catch (second) {
-      throw cloneError(address, second);
+      await git(['clone', '--quiet', '--template=', '--no-recurse-submodules', '--depth', '1', ...branch, '--', from, dir]);
+    } catch (error) {
+      if (!address.ref) throw cloneError(address, error);
+      // A commit, not a branch or tag: a full clone, then check that commit out.
+      rmSync(dir, { recursive: true, force: true });
+      try {
+        await git(['clone', '--quiet', '--template=', '--no-recurse-submodules', '--no-checkout', '--', from, dir]);
+        await git(['-C', dir, 'checkout', '--quiet', '--detach', address.ref]);
+      } catch (second) {
+        throw cloneError(address, second);
+      }
     }
+    const commit = (await git(['-C', dir, 'rev-parse', 'HEAD'])).trim();
+    const root = join(dir, address.subpath);
+    let stat;
+    try { stat = lstatSync(root); } catch { throw new Error(`${address.subpath} is not in ${address.display} at ${commit.slice(0, 7)}.`); }
+    if (!stat.isDirectory()) throw new Error(`${address.subpath} is not a folder in the repository.`);
+    // A link in the repository on the way to the subpath must not lead out of it.
+    const real = realpathSync(root);
+    const top = realpathSync(dir);
+    if (real !== top && !real.startsWith(top + sep)) throw new Error(`${address.subpath} is not a folder in the repository.`);
+    return { id, address, commit, dir, skills: findSkills(dir, root) };
+  } catch (error) {
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
   }
-  const commit = (await git(['-C', dir, 'rev-parse', 'HEAD'])).trim();
-  const root = join(dir, address.subpath);
-  let stat;
-  try { stat = lstatSync(root); } catch { throw new Error(`${address.subpath} is not in ${address.display} at ${commit.slice(0, 7)}.`); }
-  if (!stat.isDirectory()) throw new Error(`${address.subpath} is not a folder in the repository.`);
-  return { id, address, commit, dir, skills: findSkills(dir, root) };
 }
 
 function cloneError(address: RepoAddress, error: unknown): Error {

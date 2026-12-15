@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { InstallKind, ScanResult } from '../../../../src/core/types.ts';
 import { bridge } from '../../bridge.ts';
 import type { AgentSettingsView, TeamView, ToolSkillKind } from '../../../../src/engine/types.ts';
@@ -6,7 +6,7 @@ import { TeamSettings } from './TeamSettings.tsx';
 import { SERVER_DOCS_URL } from './team-settings.logic.ts';
 import { missingWords } from './settings.logic.ts';
 import { UpdateRow } from '../../shell/UpdateRow.tsx';
-import { Button, Input, KIND_WORDS, Markdown, TOOL_KINDS, toolKindsOf, PageHeader, Select, Skeleton, Tabs, Toggle, cx, WORDS } from '../../ui/index.ts';
+import { Button, errorText, Input, KIND_WORDS, tilde, Markdown, TOOL_KINDS, toolKindsOf, PageHeader, Select, Skeleton, Tabs, Toggle, cx, WORDS } from '../../ui/index.ts';
 
 export type SettingsTab = 'general' | 'agent' | 'folders' | 'team';
 const TABS: { id: SettingsTab; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'agent', label: 'Agent' }, { id: 'folders', label: 'Folders' }, { id: 'team', label: 'Team' }];
@@ -48,7 +48,7 @@ function TourRow() {
 /** Settings, one topic at a time: General (new skills, the tour, updates), the built-in agent, the agent folders, the team. */
 export function SettingsScreen({ scan, team, onTeam, onConnect, initialTab = 'general' }: { scan: ScanResult; team: TeamView | undefined; onTeam: () => void; onConnect: () => void; initialTab?: SettingsTab }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
-  const home = (path: string) => (path.startsWith(scan.home) ? `~${path.slice(scan.home.length)}` : path);
+  const home = (path: string) => tilde(path, scan.home);
   return (
     <div className="h-full overflow-auto pb-12">
       <PageHeader title="Settings" summary={null} />
@@ -94,20 +94,38 @@ function ShownSkills({ scan }: { scan: ScanResult }) {
   // The switches as last clicked, and which save is the latest: a reply to an earlier save never undoes a later click.
   const latest = useRef<ToolSkillKind[]>(undefined);
   const saves = useRef(0);
-  useEffect(() => { void bridge().api.settings().then((s) => { if (saves.current === 0) { latest.current = s.toolSkills; setKinds(s.toolSkills); } }); }, []);
-  // Skills, not copies: a skill in two folders counts once, as the Skills screen counts it.
-  const count = (kind: InstallKind) => scan.skills.filter((s) => (kind === 'user' ? !s.builtIn : toolKindsOf(s).includes(kind))).length;
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    bridge().api.settings().then((s) => { if (saves.current === 0) { latest.current = s.toolSkills; setKinds(s.toolSkills); } }, (e: unknown) => setError(errorText(e)));
+  }, []);
+  // Skills, not copies: a skill in two folders counts once, as the Skills screen counts it. One pass over the scan.
+  const counts = useMemo(() => {
+    const by = new Map<InstallKind, number>();
+    for (const s of scan.skills) {
+      if (!s.builtIn) by.set('user', (by.get('user') ?? 0) + 1);
+      else for (const k of toolKindsOf(s)) by.set(k, (by.get(k) ?? 0) + 1);
+    }
+    return by;
+  }, [scan]);
+  const count = (kind: InstallKind) => counts.get(kind) ?? 0;
   const toggle = (kind: ToolSkillKind, on: boolean) => {
     const now = latest.current ?? [];
     const next = on ? [...now.filter((k) => k !== kind), kind] : now.filter((k) => k !== kind);
     latest.current = next;
     setKinds(next);
     const save = ++saves.current;
-    void bridge().api.updateSettings({ toolSkills: next }).then((s) => {
+    bridge().api.updateSettings({ toolSkills: next }).then((s) => {
       if (save !== saves.current) return;
       latest.current = s.toolSkills;
       setKinds(s.toolSkills);
+      setError(undefined);
       window.dispatchEvent(new Event('skiller-settings'));
+    }, (e: unknown) => {
+      // Not saved: the switch goes back to what is saved.
+      if (save !== saves.current) return;
+      latest.current = now;
+      setKinds(now);
+      setError(errorText(e));
     });
   };
   return (
@@ -117,7 +135,7 @@ function ShownSkills({ scan }: { scan: ScanResult }) {
         <div className="mt-2 border-t border-line pt-3">
           <p className="mb-1 text-xs text-grave">From your tools · read-only</p>
           {/* No switch until its state is read: a switch shown off while it loads would lie, and a click on it would be lost. */}
-          {kinds === undefined ? <Skeleton lines={4} className="max-w-56 py-1" /> : (
+          {kinds === undefined ? (error ? null : <Skeleton lines={4} className="max-w-56 py-1" />) : (
             <div className="grid">
               {TOOL_KINDS.map((k) => (
                 <Toggle key={k} on={kinds.includes(k)} onChange={(on) => toggle(k, on)}>
@@ -126,6 +144,7 @@ function ShownSkills({ scan }: { scan: ScanResult }) {
               ))}
             </div>
           )}
+          {error ? <p role="alert" className="mt-2 text-xs font-medium text-blood-hot">Couldn’t save: {error}</p> : null}
         </div>
       </Row>
     </Rows>
@@ -176,7 +195,7 @@ function NewSkillFolder() {
   const [folder, setFolder] = useState<string | null>();
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string>();
-  useEffect(() => { void bridge().api.settings().then((s) => { setFolder(s.newSkillFolder); setDraft(s.newSkillFolder ?? ''); }); }, []);
+  useEffect(() => { bridge().api.settings().then((s) => { setFolder(s.newSkillFolder); setDraft(s.newSkillFolder ?? ''); }, (e: unknown) => setError(errorText(e))); }, []);
   const save = () => {
     bridge().api.updateSettings({ newSkillFolder: draft.trim() || null })
       .then((s) => { setFolder(s.newSkillFolder); setError(undefined); }, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));

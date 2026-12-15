@@ -20,12 +20,13 @@ export type MdBlock =
   | { kind: 'table'; align: Align[]; head: Inline[][]; rows: Inline[][][] }
   | { kind: 'rule' };
 
+const INLINE_RE = /`([^`]+)`|!?\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])|(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?![\w_])/g;
+
 /** Bold, italic, strikethrough, code and `[text](url)` links; everything else, HTML tags included, is text. */
 function inlineSpans(line: string): Inline[] {
   const out: Inline[] = [];
-  const re = /`([^`]+)`|!?\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])|(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?![\w_])/g;
   let last = 0;
-  for (const m of line.matchAll(re)) {
+  for (const m of line.matchAll(INLINE_RE)) {
     if (m.index > last) out.push({ kind: 'text', text: line.slice(last, m.index) });
     if (m[1] !== undefined) out.push({ kind: 'code', text: m[1] });
     else if (m[2] !== undefined) out.push({ kind: 'link', text: m[2], href: m[3] ?? '' });
@@ -117,8 +118,9 @@ function parse(lines: string[]): MdBlock[] {
     if (fence) {
       const [, pad = '', mark = ''] = fence;
       const body: string[] = [];
+      const closeFence = new RegExp(`^\\s*${mark[0] === '`' ? '`' : '~'}{${mark.length},}\\s*$`);
       i++;
-      while (i < lines.length && !new RegExp(`^\\s*${mark[0] === '`' ? '`' : '~'}{${mark.length},}\\s*$`).test(lines[i] ?? '')) {
+      while (i < lines.length && !closeFence.test(lines[i] ?? '')) {
         const l = lines[i++] ?? '';
         body.push(l.slice(Math.min(pad.length, indentOf(l))));
       }

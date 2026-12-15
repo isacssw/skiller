@@ -37,7 +37,7 @@ export function TeamDrawer({ row, team, onClose, onPlan, onTeam }: {
           <div className="flex items-center gap-2"><Badge tone={b.tone}>{b.badge}</Badge><span className="text-fog">{b.here}</span></div>
           <p className="text-fog">Team v{row.version} · shared by {row.sharedByYou ? 'you' : row.ownerName}</p>
         </Tile>
-        {team.offline ? <p className="text-sm font-medium text-blood-hot" data-testid="team-offline">{team.offline}</p> : null}
+        {team.offline ? <Offline text={team.offline} /> : null}
         {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
         {done ? <p role="status" className="text-sm font-medium text-bone">{done}</p> : null}
         <div className="space-y-2" aria-label="Team actions">
@@ -94,8 +94,8 @@ function SuggestDialog({ name, team, onClose, onDone }: { name: string; team: Te
         <div className="mt-4 space-y-4">
           <FileDiffs diffs={view.diff} label="Your change" empty="Your copy is the same as the team version." />
           {view.runs.length ? (
-            <label className="block text-xs font-medium text-fog">Deep check evidence
-              <Select aria-label="Deep check evidence" value={runId} onChange={(e) => setRunId(e.target.value)} className="mt-1 w-full">
+            <label className="block text-xs font-medium text-fog">Test evidence
+              <Select aria-label="Test evidence" value={runId} onChange={(e) => setRunId(e.target.value)} className="mt-1 w-full">
                 <option value="">None</option>
                 {view.runs.map((r) => <option key={r.runId} value={r.runId}>{r.label}</option>)}
               </Select>
@@ -137,5 +137,18 @@ function UndoDialog({ row, team, onClose, onDone }: { row: TeamSkillRow; team: T
         <Button tone="primary" disabled={busy} onClick={send}>{busy ? 'Sending…' : owner ? 'Publish undo' : 'Propose undo'}</Button>
       </div>
     </Dialog>
+  );
+}
+
+/** Offline: what it means in blood, then what to check, quieter. */
+function Offline({ text }: { text: string }) {
+  const cut = text.indexOf('. ');
+  const head = cut < 0 ? text : text.slice(0, cut + 1);
+  const rest = cut < 0 ? '' : text.slice(cut + 2);
+  return (
+    <div data-testid="team-offline">
+      <p className="text-sm font-medium text-blood-hot">{head}</p>
+      {rest ? <p className="mt-1 text-xs text-fog">{rest}</p> : null}
+    </div>
   );
 }

@@ -140,7 +140,7 @@ function ProposalDetail({ id, team, onTeam }: { id: string; team: TeamView; onTe
       {error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : null}
       {p.evidence ? (
         <Tile className="text-sm text-fog" data-testid="proposal-evidence">
-          <Eyebrow>Deep check</Eyebrow>
+          <Eyebrow>Test</Eyebrow>
           {p.evidence.suite} v{p.evidence.version}, run #{p.evidence.run}: {p.evidence.after.passed}/{p.evidence.after.ran} passed{p.evidence.after.rubric !== null ? `, rubric ${p.evidence.after.rubric}` : ''}
           {p.evidence.before ? ` (before: ${p.evidence.before.passed}/${p.evidence.before.ran})` : ''}{p.evidence.reason ? ` · ${p.evidence.reason}` : ''}
         </Tile>

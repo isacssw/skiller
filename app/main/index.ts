@@ -54,11 +54,23 @@ const iconOf = async (path: string | null): Promise<string | null> => {
   if (!appIcons.has(path)) appIcons.set(path, await app.getFileIcon(path, { size: 'small' }).then((i) => (i.isEmpty() ? null : i.toDataURL()), () => null));
   return appIcons.get(path) ?? null;
 };
+const APPS_TTL_MS = 60_000;
+let appsCache: { value: Awaited<ReturnType<Host['apps']>>; expiresAt: number } | null = null;
+let appsInFlight: Promise<Awaited<ReturnType<Host['apps']>>> | null = null;
 const host: Host = {
   trash: fakeHome ? homeTrashHost(home).trash : (path) => shell.trashItem(path),
   apps: async () => {
-    const found = detectApps({ platform: process.platform, userHome: userInfo().homedir, exists: existsSync, stub: fakeHome ? process.env.SKILLER_EDITORS : undefined });
-    return Promise.all(found.map(async (a) => ({ ...a, icon: await iconOf(a.path) })));
+    const now = Date.now();
+    if (appsCache && now < appsCache.expiresAt) return appsCache.value;
+    if (!appsInFlight) {
+      appsInFlight = (async () => {
+        const found = detectApps({ platform: process.platform, userHome: userInfo().homedir, exists: existsSync, stub: fakeHome ? process.env.SKILLER_EDITORS : undefined });
+        const value = await Promise.all(found.map(async (a) => ({ ...a, icon: await iconOf(a.path) })));
+        appsCache = { value, expiresAt: Date.now() + APPS_TTL_MS };
+        return value;
+      })().finally(() => { appsInFlight = null; });
+    }
+    return appsInFlight;
   },
   open: async (target, path) => {
     if (openStub) { appendFileSync(openStub, `${target.id}\t${path}\n`); return; }
@@ -75,10 +87,6 @@ const host: Host = {
 const fixturesDir = fileURLToPath(new URL('../../../fixtures', import.meta.url));
 const engine = createEngine({ home, host, fixturesDir, log: (line) => console.log(`[skiller] ${line}`) });
 registerApi(ipcMain, engine);
-// The team server's event stream, when this Mac is paired: each change tells the window to read the team again.
-engine.followTeam(() => {
-  if (window && !window.isDestroyed()) window.webContents.send(CHANNELS.teamChanged);
-});
 
 const feed = localFeed(process.env.SKILLER_UPDATES_FEED);
 
@@ -171,6 +179,11 @@ function createWindow(): BrowserWindow {
     if (opensInBrowser(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
+  // The window never leaves Skiller's own page: a dropped file or a plain link goes nowhere, or to the browser.
+  win.webContents.on('will-navigate', (event, url) => {
+    event.preventDefault();
+    if (opensInBrowser(url)) void shell.openExternal(url);
+  });
   void win.loadFile(join(outDir, 'renderer/index.html'));
   return win;
 }
@@ -198,6 +211,10 @@ void app.whenReady().then(() => {
   // The packaged app takes its Dock icon from icon.icns; a copy run from source would show Electron's.
   if (!app.isPackaged && mac) app.dock?.setIcon(nativeImage.createFromPath(iconPath));
   window = createWindow();
+  // The team server's event stream, when this Mac is paired: started after the window so startup isn't delayed.
+  engine.followTeam(() => {
+    if (window && !window.isDestroyed()) window.webContents.send(CHANNELS.teamChanged);
+  });
   if (smoke) {
     window.webContents.once('did-finish-load', () => { void runSmoke(window!); });
     return;

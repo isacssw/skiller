@@ -3,7 +3,7 @@
 // exact operations and keeps them under an id; `applyPlan(id)` runs exactly those, records the result, and updates
 // Skiller's lock as each operation succeeds.
 import { createHash, randomUUID } from 'node:crypto';
-import { accessSync, constants, existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, unlinkSync } from 'node:fs';
+import { accessSync, constants, existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { parseFrontmatter } from '../core/frontmatter.ts';
 import { hashFolder } from '../core/hash.ts';
@@ -34,10 +34,23 @@ export type LifecycleContext = {
   workflowsUsing: (name: string) => string[];
 };
 
-/** An action as kept in `~/.skiller/history.json`: the view, plus what Undo needs. */
-type ActionRecord = Omit<ActionView, 'failed' | 'canUndo'> & { traces: (Trace | null)[]; lockBefore: Lock; settingsBefore: Settings };
+/**
+ * An action as kept in `~/.skiller/history.json`: the view, plus what Undo needs: `lockChanged`, `lockAdded` and
+ * `settingsChanged` hold only the entries the action changed, so an undo puts back those and leaves what other actions
+ * did since. `lockBefore` and `settingsBefore` are an earlier version's whole files: still undone that way, and never
+ * written now, so that version, reading these records, restores nothing rather than a partial lock as the whole.
+ */
+type ActionRecord = Omit<ActionView, 'failed' | 'canUndo'> & {
+  traces: (Trace | null)[]; lockChanged?: Lock; lockAdded?: string[]; settingsChanged?: Partial<Settings>;
+  lockBefore?: Lock; settingsBefore?: Settings;
+};
 
 const HISTORY_MAX = 200;
+
+/** Every settings field, so a new one can't be left out of what an undo puts back. */
+const SETTINGS_KEYS = { newSkillFolder: true, keptClashes: true, toolSkills: true } satisfies Record<keyof Settings, true>;
+const isSettingsKey = (k: string): k is keyof Settings => k in SETTINGS_KEYS;
+const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
 
 /** The app Open in used last: `<home>/.skiller/editor.json`, apart from settings.json so an Undo never changes it. */
 const editorFile = (home: string): string => join(skillerDir(home), 'editor.json');
@@ -48,7 +61,12 @@ const readLastEditor = (home: string): string | null => {
 
 const isActionRecord = (v: unknown): v is ActionRecord =>
   isRecord(v) && isString(v.id) && isString(v.at) && isString(v.kind) && isString(v.title) && Array.isArray(v.skills)
-  && Array.isArray(v.ops) && Array.isArray(v.results) && Array.isArray(v.traces) && isRecord(v.lockBefore) && isRecord(v.settingsBefore);
+  && Array.isArray(v.ops) && Array.isArray(v.results) && Array.isArray(v.traces)
+  && (v.lockBefore === undefined || isRecord(v.lockBefore))
+  && (v.lockChanged === undefined || isRecord(v.lockChanged))
+  && (v.settingsChanged === undefined || isRecord(v.settingsChanged))
+  && (v.lockAdded === undefined || (Array.isArray(v.lockAdded) && v.lockAdded.every(isString)))
+  && (v.settingsBefore === undefined || isRecord(v.settingsBefore));
 
 const isHistoryFile = (v: unknown): v is { version: 1; actions: unknown[] } => isRecord(v) && v.version === 1 && Array.isArray(v.actions);
 
@@ -87,13 +105,21 @@ function listFiles(dir: string, limit = 500): string[] {
   return out.sort();
 }
 
-/** Each file's hash, for telling what an editor changed. */
+/** Each file's sha256 digest, for telling what an editor changed. */
 function fileHashes(dir: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const f of listFiles(dir, 5000)) {
-    try { out.set(f, readFileSync(join(dir, f)).toString('base64')); } catch { /* a file that vanished mid-read */ }
+    try {
+      out.set(f, createHash('sha256').update(readFileSync(join(dir, f))).digest('hex'));
+    } catch { /* a file that vanished mid-read */ }
   }
   return out;
+}
+
+function filesRevision(files: Map<string, string>): string {
+  const hash = createHash('sha256');
+  for (const [f, digest] of [...files].sort(([a], [b]) => a.localeCompare(b))) hash.update(`${f}\0${digest}\0`);
+  return hash.digest('hex').slice(0, 16);
 }
 
 function compareFiles(before: Map<string, string>, after: Map<string, string>): FileChange[] {
@@ -124,7 +150,8 @@ export function createLifecycle(ctx: LifecycleContext) {
   const { home, host } = ctx;
   const plans = new Map<string, Plan>();
   const fetches = new Map<string, Fetched>();
-  const editorSnapshots = new Map<string, Map<string, string>>();
+  // One snapshot per skill (digests only), replaced on each Open in: an editor session can last as long as it likes.
+  const editorSnapshots = new Map<string, { files: Map<string, string>; lastRevision: string }>();
   const historyPath = join(skillerDir(home), 'history.json');
   const draftPath = (name: string): string => join(skillerDir(home), 'drafts', name, 'SKILL.md');
   const realHome = realOrNull(home) ?? home;
@@ -137,11 +164,46 @@ export function createLifecycle(ctx: LifecycleContext) {
 
   // --- Reading
 
-  const readHistory = (): ActionRecord[] => readJsonOrNull(historyPath, isHistoryFile)?.actions.filter(isActionRecord) ?? [];
-  const writeHistory = (actions: ActionRecord[]): void => writeJsonAtomic(historyPath, { version: 1, actions: actions.slice(0, HISTORY_MAX) });
+  let historyCache: { mtimeMs: number; size: number; ino: number; actions: ActionRecord[] } | null = null;
+  const readHistory = (): ActionRecord[] => {
+    let st: ReturnType<typeof statSync>;
+    try { st = statSync(historyPath); } catch { historyCache = null; return []; }
+    if (historyCache && historyCache.mtimeMs === st.mtimeMs && historyCache.size === st.size && historyCache.ino === st.ino) {
+      return historyCache.actions;
+    }
+    const actions = readJsonOrNull(historyPath, isHistoryFile)?.actions.filter(isActionRecord) ?? [];
+    historyCache = { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, actions };
+    return actions;
+  };
+  /**
+   * An earlier version's whole-file snapshots (lockBefore/settingsBefore) stay only on the record that can still be
+   * undone, or on the one whose newest undo failed in part: an older one would write the whole lock back.
+   */
+  const stripOldSnapshots = (actions: ActionRecord[]): ActionRecord[] => {
+    const newest = actions[0];
+    const keep = new Set<string>();
+    if (newest && newest.kind !== 'undo' && !newest.undoneBy) keep.add(newest.id);
+    if (newest?.kind === 'undo' && newest.undoOf && newest.results.some((r) => !r.ok)) keep.add(newest.undoOf);
+    return actions.map((rec) => {
+      if (keep.has(rec.id)) return rec;
+      if (rec.lockBefore === undefined && rec.settingsBefore === undefined) return rec;
+      const { lockBefore: _l, settingsBefore: _s, ...slim } = rec;
+      return slim;
+    });
+  };
+  const writeHistory = (actions: ActionRecord[]): void => {
+    const trimmed = stripOldSnapshots(actions.slice(0, HISTORY_MAX));
+    writeJsonAtomic(historyPath, { version: 1, actions: trimmed });
+    try {
+      const st = statSync(historyPath);
+      historyCache = { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, actions: trimmed };
+    } catch {
+      historyCache = null;
+    }
+  };
 
   const view = (rec: ActionRecord, newest: ActionRecord | undefined): ActionView => {
-    const { traces: _t, lockBefore: _l, settingsBefore: _s, ...rest } = rec;
+    const { traces: _t, lockBefore: _l, settingsBefore: _s, lockChanged: _c, lockAdded: _a, settingsChanged: _sc, ...rest } = rec;
     return {
       ...rest,
       failed: rec.results.filter((r) => !r.ok && !r.skipped).length,
@@ -707,10 +769,13 @@ export function createLifecycle(ctx: LifecycleContext) {
     }
   };
 
-  /** Runs the operations at `indices` of `rec`, in order, recording each result and lock effect. */
+  /**
+   * Runs the operations at `indices` of `rec`, in order, recording each result. Their effects on the lock and settings
+   * are applied at the end, in one synchronous step on the files as they are then: another action that finished while
+   * this one awaited keeps its changes, and only this one's changes are noted for its undo.
+   */
   const execute = async (rec: ActionRecord, indices: number[]): Promise<void> => {
-    const lock = readLock(home);
-    const settings = readSettings(home);
+    const done: PlannedOp[] = [];
     const blocked = new Set<string>();
     for (const i of indices) {
       const op = rec.ops[i];
@@ -720,19 +785,25 @@ export function createLifecycle(ctx: LifecycleContext) {
       try {
         rec.traces[i] = await runOp(op, { home, host, backup: join(skillerDir(home), 'undo', rec.id, String(i)) });
         rec.results[i] = { ok: true, skipped: false, error: null };
-        applyEffect(op, lock, settings);
+        done.push(op);
       } catch (e) {
         rec.results[i] = { ok: false, skipped: false, error: message(e) };
         if (op.blocking) blocked.add(op.skill);
       }
     }
-    writeLock(home, lock);
-    writeSettings(home, settings);
+    const lockAt = readLock(home);
+    const settingsAt = readSettings(home);
+    const lock = structuredClone(lockAt);
+    const settings = structuredClone(settingsAt);
+    for (const op of done) applyEffect(op, lock, settings);
+    if (differs(lock, lockAt)) writeLock(home, lock);
+    if (differs(settings, settingsAt)) writeSettings(home, settings);
+    if (rec.kind !== 'undo') noteChanges(rec, lockAt, lock, settingsAt, settings);
     ctx.changed();
   };
 
   const save = (rec: ActionRecord): ActionView => {
-    const all = readHistory();
+    const all = [...readHistory()];
     const at = all.findIndex((r) => r.id === rec.id);
     if (at >= 0) all[at] = rec; else all.unshift(rec);
     writeHistory(all);
@@ -746,29 +817,63 @@ export function createLifecycle(ctx: LifecycleContext) {
     const rec: ActionRecord = {
       id: randomUUID(), at: new Date().toISOString(), kind: p.kind, title: p.title, skills: p.skills, ops: p.ops,
       results: p.ops.map((): OpResult => ({ ok: false, skipped: false, error: 'Not run.' })), traces: p.ops.map(() => null),
-      undoOf: null, undoneBy: null, select: p.select, lockBefore: readLock(home), settingsBefore: readSettings(home),
+      undoOf: null, undoneBy: null, select: p.select, lockChanged: {}, lockAdded: [], settingsChanged: {},
     };
     await execute(rec, p.ops.map((_, i) => i));
     return save(rec);
   };
 
+  /** Adds what Skiller's records looked like before, for each entry this run of `rec` changed and none before it did. */
+  const noteChanges = (rec: ActionRecord, lockAt: Lock, lockNow: Lock, settingsAt: Settings, settingsNow: Settings): void => {
+    if (rec.lockAdded === undefined) return;
+    const lockBefore = rec.lockChanged ?? {};
+    for (const name of new Set([...Object.keys(lockAt), ...Object.keys(lockNow)])) {
+      if (!differs(lockAt[name], lockNow[name]) || name in lockBefore || rec.lockAdded.includes(name)) continue;
+      const was = lockAt[name];
+      if (was) lockBefore[name] = was; else rec.lockAdded.push(name);
+    }
+    rec.lockChanged = lockBefore;
+    const settingsBefore: Partial<Settings> = rec.settingsChanged ?? {};
+    for (const key of Object.keys(SETTINGS_KEYS).filter(isSettingsKey)) {
+      if (differs(settingsAt[key], settingsNow[key]) && !(key in settingsBefore)) Object.assign(settingsBefore, { [key]: settingsAt[key] });
+    }
+    rec.settingsChanged = settingsBefore;
+  };
+
   /** After an undo has fully run, Skiller's records go back to what they were before the undone action. */
-  const finishUndo = (rec: ActionRecord): void => {
+  const finishUndo = (rec: ActionRecord, original?: ActionRecord): void => {
     if (rec.kind !== 'undo' || rec.results.some((r) => !r.ok)) return;
-    const original = readHistory().find((r) => r.id === rec.undoOf);
-    if (!original) return;
-    writeLock(home, original.lockBefore);
-    writeSettings(home, original.settingsBefore);
+    const orig = original ?? readHistory().find((r) => r.id === rec.undoOf);
+    if (!orig) return;
+    if (orig.lockAdded === undefined) {
+      if (orig.lockBefore) writeLock(home, orig.lockBefore);
+      if (orig.settingsBefore) writeSettings(home, orig.settingsBefore);
+      return;
+    }
+    // Only the entries the action changed go back: what other actions did since stays.
+    const lock = readLock(home);
+    for (const name of orig.lockAdded) delete lock[name];
+    Object.assign(lock, orig.lockChanged ?? {});
+    writeLock(home, lock);
+    if (orig.settingsChanged && Object.keys(orig.settingsChanged).length > 0) writeSettings(home, { ...readSettings(home), ...orig.settingsChanged });
   };
 
   const retryFailed = async (actionId: string): Promise<ActionView> => {
-    const rec = readHistory().find((r) => r.id === actionId);
-    if (!rec) throw new Error('No such action.');
+    const all = readHistory();
+    const found = all.find((r) => r.id === actionId);
+    if (!found) throw new Error('No such action.');
+    const rec = structuredClone(found);
+    const original = rec.kind === 'undo' ? all.find((r) => r.id === rec.undoOf) : undefined;
+    if (rec.kind === 'undo') {
+      // An undo put back what was there before its action: after a later action on the same skill, that is out of date.
+      const later = all.slice(0, all.indexOf(found)).find((r) => r.skills.some((name) => rec.skills.includes(name)));
+      if (later) throw new Error(`${later.title} changed ${rec.skills.find((name) => later.skills.includes(name)) ?? 'this skill'} since. This undo can't be finished.`);
+    }
     const failed = rec.results.flatMap((r, i) => (!r.ok && !r.skipped ? [i] : []));
     if (failed.length === 0) throw new Error('Nothing failed.');
     await execute(rec, failed);
     const v = save(rec);
-    finishUndo(rec);
+    finishUndo(rec, original);
     return v;
   };
 
@@ -788,14 +893,17 @@ export function createLifecycle(ctx: LifecycleContext) {
     const u: ActionRecord = {
       id: randomUUID(), at: new Date().toISOString(), kind: 'undo', title: `Undo: ${rec.title}`, skills: rec.skills, ops,
       results: ops.map(() => ({ ok: false, skipped: false, error: 'Not run.' })), traces: ops.map(() => null),
-      undoOf: rec.id, undoneBy: null, select: rec.kind === 'delete' ? rec.skills[0] ?? null : null, lockBefore: readLock(home), settingsBefore: readSettings(home),
+      undoOf: rec.id, undoneBy: null, select: rec.kind === 'delete' ? rec.skills[0] ?? null : null,
     };
     await execute(u, ops.map((_, i) => i));
-    rec.undoneBy = u.id;
-    save(rec);
-    const v = save(u);
-    finishUndo(u);
-    return v;
+    // Read again: another action may have been saved while this undo ran. The undo goes just above the action it
+    // undid, so one saved meanwhile stays the newest (and can still be undone).
+    const latest = readHistory().map((r) => (r.id === rec.id ? { ...r, undoneBy: u.id } : r));
+    const at = latest.findIndex((r) => r.id === rec.id);
+    const next = at < 0 ? [u, ...latest] : [...latest.slice(0, at), u, ...latest.slice(at)];
+    writeHistory(next);
+    finishUndo(u, rec);
+    return view(u, next[0]);
   };
 
   // --- The API
@@ -910,23 +1018,26 @@ export function createLifecycle(ctx: LifecycleContext) {
       const apps = await host.apps();
       const app = appId === undefined ? chooseApp(apps, readLastEditor(home)) : apps.find((a) => a.id === appId);
       if (!app) throw new Error(`${String(appId)} isn't installed here.`);
-      editorSnapshots.set(name, fileHashes(source));
+      const files = fileHashes(source);
+      editorSnapshots.set(name, { files, lastRevision: filesRevision(files) });
       await host.open(app, source);
       writeJsonAtomic(editorFile(home), { version: 1, app: app.id });
       return { opened: source, app };
     },
     editorChanges: async (name: string): Promise<{ files: FileChange[]; workflows: string[]; revision: string }> => {
-      const before = editorSnapshots.get(name);
-      if (!before) throw new Error(`Open ${name} in your editor first.`);
+      const snap = editorSnapshots.get(name);
+      if (!snap) throw new Error(`Open ${name} in your editor first.`);
       const { skill, entry } = yours(name);
       const source = canonical(skill, entry);
-      const now = source ? fileHashes(source) : new Map<string, string>();
-      const files = source ? compareFiles(before, now) : [];
+      const current = source ? fileHashes(source) : new Map<string, string>();
+      const files = source ? compareFiles(snap.files, current) : [];
       // Changes on every save, so a second edit to the same file still refreshes the panel.
-      const hash = createHash('sha256');
-      for (const [f, body] of [...now].sort(([a], [b]) => a.localeCompare(b))) hash.update(`${f}\0${body}\0`);
-      if (files.length > 0) ctx.changed();
-      return { files, workflows: files.length > 0 ? ctx.workflowsUsing(name) : [], revision: hash.digest('hex').slice(0, 16) };
+      const revision = filesRevision(current);
+      if (revision !== snap.lastRevision) {
+        snap.lastRevision = revision;
+        ctx.changed();
+      }
+      return { files, workflows: files.length > 0 ? ctx.workflowsUsing(name) : [], revision };
     },
 
     applyPlan, retryFailed, undo,
