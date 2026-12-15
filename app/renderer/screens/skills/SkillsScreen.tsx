@@ -38,12 +38,25 @@ const scrollToRow = (name: string) => {
   document.querySelector(`table[aria-label="Skills"] tr[data-skill="${CSS.escape(name)}"]`)?.scrollIntoView({ block: 'center' });
 };
 
+type ScanAuxData = {
+  scannedAt: string;
+  home: string;
+  library: LibrarySkill[];
+  evidence: SkillEvidence[];
+  usage: UsageView | undefined;
+  checks: CheckSummary[];
+};
+
+const EMPTY_AUX: ScanAuxData = { scannedAt: '', home: '', library: [], evidence: [], usage: undefined, checks: [] };
+let cachedAux: ScanAuxData | undefined;
+
 /**
  * Home: your skills ranked by how often your agents loaded them, with a strip (Used · Quiet · Checked) that filters,
  * and each skill's check score. `focus` narrows the list to a few names (from ⌘K) until cleared; `select` opens one.
  */
-export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan, onApplied, onUndo, onChanged, onEvals, onAgentSettings, inbox, onInbox, missing, team, onTeam }: {
-  scan: ScanResult; focus?: SkillsFocus; select?: SkillSelect & { n: number }; onClearFocus: () => void;
+export function SkillsScreen({ active = true, scan, toolKinds, focus, select, onClearFocus, onAdd, onPlan, onApplied, onUndo, onChanged, onEvals, onAgentSettings, inbox, onInbox, missing, team, onTeam }: {
+  active?: boolean;
+  scan: ScanResult; toolKinds: readonly ToolSkillKind[]; focus?: SkillsFocus; select?: SkillSelect & { n: number }; onClearFocus: () => void;
   onAdd: () => void; onPlan: (request: PlanRequest) => void; onApplied: (a: ActionView, undoHere?: boolean) => void; onUndo: (actionId: string) => void;
   onChanged: () => void; onEvals: (open: EvalOpen, from?: string) => void; onAgentSettings: () => void;
   /** The team's Inbox: a line over the list while something waits on you, and where it goes. */
@@ -59,45 +72,65 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
   const [driftOnly, setDriftOnly] = useState(false);
   const [noSourceOnly, setNoSourceOnly] = useState(false);
   const [selected, setSelected] = useState<string | undefined>(select?.name ?? focus?.select);
-  const [library, setLibrary] = useState<LibrarySkill[]>([]);
   const [teamSelected, setTeamSelected] = useState<string>();
-  const [evidence, setEvidence] = useState<SkillEvidence[]>([]);
   const [show, setShow] = useState<Show>('all');
-  const [usage, setUsage] = useState<UsageView>();
-  const [checks, setChecks] = useState<CheckSummary[]>([]);
+  const [aux, setAux] = useState<ScanAuxData>(() =>
+    cachedAux && cachedAux.scannedAt === scan.scannedAt && cachedAux.home === scan.home ? cachedAux : EMPTY_AUX,
+  );
+  const { library, evidence, usage, checks } = aux;
   const [syncing, setSyncing] = useState(false);
   const [layout] = useState(readLayout);
+  const more = usePopover();
   const focusNames = useMemo(() => (focus && focus.names.length > 0 ? new Set(focus.names) : null), [focus]);
-  // Only your skills unless Settings › Folders turns on a kind of tool skill.
-  const [toolKinds, setToolKinds] = useState<ToolSkillKind[]>([]);
-  useEffect(() => {
-    const load = () => { void bridge().api.settings().then((s) => setToolKinds(s.toolSkills)); };
-    load();
-    window.addEventListener('skiller-settings', load);
-    return () => window.removeEventListener('skiller-settings', load);
-  }, []);
   const toolSkills = useMemo(() => scan.skills.filter((s) => s.builtIn && shownSkill(s, toolKinds)), [scan, toolKinds]);
 
+  const checksKeyRef = useRef(JSON.stringify(aux.checks));
+  const evidenceKeyRef = useRef(JSON.stringify(aux.evidence));
+
+  // Batch initial/scan fetches into one Promise.all + one state update, cached per scan so remounts skip IPC.
   useEffect(() => {
-    void bridge().api.library().then(setLibrary);
-    void bridge().api.evidence().then(setEvidence);
-    void bridge().api.usage().then(setUsage, () => {});
+    if (cachedAux && cachedAux.scannedAt === scan.scannedAt && cachedAux.home === scan.home) {
+      const hit = cachedAux;
+      checksKeyRef.current = JSON.stringify(hit.checks);
+      evidenceKeyRef.current = JSON.stringify(hit.evidence);
+      setAux((prev) => (prev === hit ? prev : hit));
+      return;
+    }
+    let cancelled = false;
+    const api = bridge().api;
+    void Promise.all([
+      api.library(),
+      api.evidence(),
+      api.usage().catch(() => undefined),
+      api.checks().catch(() => [] as CheckSummary[]),
+    ]).then(([nextLibrary, nextEvidence, nextUsage, nextChecks]) => {
+      if (cancelled) return;
+      const next: ScanAuxData = { scannedAt: scan.scannedAt, home: scan.home, library: nextLibrary, evidence: nextEvidence, usage: nextUsage, checks: nextChecks };
+      cachedAux = next;
+      checksKeyRef.current = JSON.stringify(nextChecks);
+      evidenceKeyRef.current = JSON.stringify(nextEvidence);
+      setAux(next);
+    });
+    return () => { cancelled = true; };
   }, [scan]);
-  const checksKeyRef = useRef('[]');
+
   const readChecks = useCallback(() => {
     void bridge().api.checks().then((next) => {
       const key = JSON.stringify(next);
       if (key === checksKeyRef.current) return;
       checksKeyRef.current = key;
-      setChecks(next);
+      setAux((prev) => {
+        const updated = { ...prev, checks: next };
+        if (cachedAux && cachedAux.scannedAt === prev.scannedAt && cachedAux.home === prev.home) cachedAux = updated;
+        return updated;
+      });
     }, () => {});
   }, []);
-  // Scores change when a check starts or finishes: read on scan change and on CheckTab's event.
+  // Scores change when a check starts or finishes: listen to CheckTab's event.
   useEffect(() => {
-    readChecks();
     window.addEventListener('skiller-check', readChecks);
     return () => window.removeEventListener('skiller-check', readChecks);
-  }, [scan, readChecks]);
+  }, [readChecks]);
   // Poll only while some check is actually running.
   const anyCheckRunning = useMemo(() => checks.some((c) => c.running), [checks]);
   useEffect(() => {
@@ -105,6 +138,60 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
     const t = setInterval(readChecks, 3000);
     return () => clearInterval(t);
   }, [anyCheckRunning, readChecks]);
+
+  // Sync focus changes without remounting SkillsScreen.
+  const prevFocus = useRef(focus);
+  useEffect(() => {
+    const hadFocus = prevFocus.current !== undefined;
+    prevFocus.current = focus;
+    if (focus) {
+      setQuery('');
+      setScope('all');
+      setAgent('all');
+      setKind('yours');
+      setDriftOnly(false);
+      setNoSourceOnly(false);
+      setShow('all');
+      setSelected(focus.select);
+      setTeamSelected(undefined);
+    } else if (hadFocus) {
+      setSelected(undefined);
+      setTeamSelected(undefined);
+    }
+  }, [focus]);
+
+  // While hidden on another screen, close drawers/dialogs; on return, quietly refresh evidence & checks if changed.
+  const wasActive = useRef(active);
+  useEffect(() => {
+    const prev = wasActive.current;
+    wasActive.current = active;
+    if (!active) {
+      setSelected(undefined);
+      setTeamSelected(undefined);
+      setSyncing(false);
+      more.current?.removeAttribute('open');
+      return;
+    }
+    if (prev) return;
+    let cancelled = false;
+    const api = bridge().api;
+    void Promise.all([api.evidence().catch(() => null), api.checks().catch(() => null)]).then(([nextEv, nextCh]) => {
+      if (cancelled) return;
+      const evKey = nextEv ? JSON.stringify(nextEv) : null;
+      const chKey = nextCh ? JSON.stringify(nextCh) : null;
+      const evChanged = evKey !== null && evKey !== evidenceKeyRef.current;
+      const chChanged = chKey !== null && chKey !== checksKeyRef.current;
+      if (!evChanged && !chChanged) return;
+      if (evChanged) evidenceKeyRef.current = evKey;
+      if (chChanged) checksKeyRef.current = chKey;
+      setAux((cur) => {
+        const updated = { ...cur, ...(evChanged && nextEv ? { evidence: nextEv } : {}), ...(chChanged && nextCh ? { checks: nextCh } : {}) };
+        if (cachedAux && cachedAux.scannedAt === cur.scannedAt && cachedAux.home === cur.home) cachedAux = updated;
+        return updated;
+      });
+    });
+    return () => { cancelled = true; };
+  }, [active, more]);
   const checkOf = useMemo(() => new Map(checks.map((c) => [c.skill, c])), [checks]);
   const ranked = (usage?.sources.length ?? 0) > 0;
   // Skills with a deep check verdict: counted as checked, as the Check tab shows them.
@@ -252,7 +339,6 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
   const skill = selected ? skillById.get(selected) : undefined;
   const teamRow = useMemo(() => team?.skills.find((r) => r.name === teamSelected), [team, teamSelected]);
   const drawerName = skill ? selected : selected && notInstalledSet.has(selected) ? selected : undefined;
-  const more = usePopover();
   const open = drawerName ?? (teamRow && team ? teamRow.name : undefined);
   const selectSkill = useCallback((id: string) => { setSelected(id); setTeamSelected(undefined); }, []);
   const selectTeam = useCallback((name: string) => { setTeamSelected(name); setSelected(undefined); }, []);
@@ -262,21 +348,21 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
   useEffect(() => {
     const row = lastOpen.current;
     lastOpen.current = open;
-    if (open || !row) return;
-    const active = document.activeElement;
-    if (active && active !== document.body && active.isConnected) return;
+    if (open || !row || !active) return;
+    const activeEl = document.activeElement;
+    if (activeEl && activeEl !== document.body && activeEl.isConnected) return;
     document.querySelector<HTMLElement>(`table[aria-label="Skills"] tr[aria-label="${CSS.escape(row)}"]`)?.focus();
-  }, [open]);
+  }, [open, active]);
 
   // Escape closes the drawer wherever focus is (the sidebar too), unless a dialog or popover takes it first.
   const closeRef = useRef(closeDrawer);
   closeRef.current = closeDrawer;
   useEffect(() => {
-    if (!open) return;
+    if (!open || !active) return;
     const onKey = (e: KeyboardEvent) => { if (escapeClosesDrawer(e)) closeRef.current(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [open, active]);
 
   return (
     <div className="relative flex h-full">
@@ -455,7 +541,7 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
           ) : null}
         </div>
       </section>
-      {drawerName ? (
+      {active && drawerName ? (
         <SkillDrawer
           key={select?.name === drawerName ? `${drawerName}:${select.n}` : drawerName}
           layout={layout}
@@ -479,8 +565,8 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
           onOpenSkill={selectSkill}
         />
       ) : null}
-      {syncing ? <SyncDialog home={scan.home} onApplied={(a) => onApplied(a)} onClose={() => setSyncing(false)} /> : null}
-      {!drawerName && teamRow && team ? (
+      {active && syncing ? <SyncDialog home={scan.home} onApplied={(a) => onApplied(a)} onClose={() => setSyncing(false)} /> : null}
+      {active && !drawerName && teamRow && team ? (
         <TeamDrawer key={`team:${teamRow.name}`} row={teamRow} team={team} onClose={closeDrawer} onPlan={onPlan} onTeam={onTeam} />
       ) : null}
     </div>

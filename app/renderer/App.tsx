@@ -126,7 +126,7 @@ export function App() {
 
   const go = (target: Target, fromSkill?: string) => {
     setBack(fromSkill);
-    setFocus(target.screen === 'skills' ? target.focus : undefined);
+    setFocus(target.screen === 'skills' && target.focus ? { ...target.focus } : undefined);
     const pick = target.screen === 'skills' ? target.select : undefined;
     // A new target drops the last pick: a jump's focus must not reopen the skill you came back to.
     setSelect((s) => (pick ? { ...pick, n: (s?.n ?? 0) + 1 } : undefined));
@@ -150,19 +150,38 @@ export function App() {
   const body = () => {
     if (error) return <div role="alert" className="p-10 text-sm text-blood-hot">Something went wrong: {error}</div>;
     if (!scan || !overview) return screen === 'skills' ? <SkillsLoading /> : <div className="p-10 text-sm text-grave">Reading your skills…</div>;
-    switch (screen) {
-      case 'skills': return (
-        <SkillsScreen key={focus ? JSON.stringify(focus) : 'all'} scan={scan} focus={focus} select={select} onClearFocus={() => setFocus(undefined)} onAdd={() => setAdding(true)} onPlan={setRequest} onApplied={announce} onUndo={undo} onChanged={() => rescan(true)}
-          onEvals={(open, skill) => go({ screen: 'evals', open }, skill ?? (open.kind === 'draft' && open.target.kind === 'skill' ? open.target.id : select?.name))}
-          onAgentSettings={() => { setSettingsTab('agent'); go({ screen: 'settings' }); }}
-          inbox={inbox ?? { count: 0, words: '' }} onInbox={() => go({ screen: 'inbox' })}
-          missing={missingLinks(overview.reach.agents)} team={team} onTeam={refreshTeam} />
-      );
-      case 'evals': return <EvalsScreen key={evalsVisit} {...(evalOpen ? { open: evalOpen } : {})} team={team} onTeam={refreshTeam}
-        onSkill={(name: string, options?: Pick<SkillSelect, 'suiteId' | 'fixRun'>) => go({ screen: 'skills', select: { name, tab: 'check', ...options } })} onPlace={setEvalsPlace} />;
-      case 'inbox': return <InboxScreen team={team} onTeam={refreshTeam} onPlan={setRequest} onGo={go} />;
-      case 'settings': return <SettingsScreen key={settingsTab} scan={scan} team={team} onTeam={refreshTeam} onConnect={() => setConnecting(true)} initialTab={settingsTab} />;
-    }
+    return (
+      <>
+        <div className={screen === 'skills' ? 'h-full' : 'hidden'}>
+          <SkillsScreen
+            active={screen === 'skills'}
+            scan={scan}
+            toolKinds={toolKinds}
+            focus={focus}
+            select={select}
+            onClearFocus={() => setFocus(undefined)}
+            onAdd={() => setAdding(true)}
+            onPlan={setRequest}
+            onApplied={announce}
+            onUndo={undo}
+            onChanged={() => rescan(true)}
+            onEvals={(open, skill) => go({ screen: 'evals', open }, skill ?? (open.kind === 'draft' && open.target.kind === 'skill' ? open.target.id : select?.name))}
+            onAgentSettings={() => { setSettingsTab('agent'); go({ screen: 'settings' }); }}
+            inbox={inbox ?? { count: 0, words: '' }}
+            onInbox={() => go({ screen: 'inbox' })}
+            missing={missingLinks(overview.reach.agents)}
+            team={team}
+            onTeam={refreshTeam}
+          />
+        </div>
+        {screen === 'evals' ? (
+          <EvalsScreen key={evalsVisit} {...(evalOpen ? { open: evalOpen } : {})} team={team} onTeam={refreshTeam}
+            onSkill={(name: string, options?: Pick<SkillSelect, 'suiteId' | 'fixRun'>) => go({ screen: 'skills', select: { name, tab: 'check', ...options } })} onPlace={setEvalsPlace} />
+        ) : null}
+        {screen === 'inbox' ? <InboxScreen team={team} onTeam={refreshTeam} onPlan={setRequest} onGo={go} /> : null}
+        {screen === 'settings' ? <SettingsScreen key={settingsTab} scan={scan} team={team} onTeam={refreshTeam} onConnect={() => setConnecting(true)} initialTab={settingsTab} /> : null}
+      </>
+    );
   };
 
   toPlace.current = (s: Screen) => { setSettingsTab('general'); go({ screen: s }); };
