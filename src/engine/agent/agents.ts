@@ -151,16 +151,15 @@ function nvmBins(home: string): string[] {
 
 /** The command's full path on `path`, or null. An absolute command is checked as is. */
 export function findCommand(command: string, path: string): string | null {
+  const executable = (file: string): boolean => { try { accessSync(file, constants.X_OK); return true; } catch { return false; } };
+  if (isAbsolute(command)) return executable(command) ? command : null;
+  if (command.includes('/')) return null;
   const key = `${command}\0${path}`;
   const now = Date.now();
   const hit = commandCache.get(key);
   if (hit && now < hit.expiresAt) return hit.value;
-  const executable = (file: string): boolean => { try { accessSync(file, constants.X_OK); return true; } catch { return false; } };
   let value: string | null = null;
-  if (isAbsolute(command)) value = executable(command) ? command : null;
-  else if (!command.includes('/')) {
-    for (const dir of path.split(delimiter)) if (dir && executable(join(dir, command))) { value = join(dir, command); break; }
-  }
+  for (const dir of path.split(delimiter)) if (dir && executable(join(dir, command))) { value = join(dir, command); break; }
   if (commandCache.size >= COMMAND_CACHE_MAX) commandCache.clear();
   commandCache.set(key, { value, expiresAt: now + AGENT_PROBE_TTL_MS });
   return value;
