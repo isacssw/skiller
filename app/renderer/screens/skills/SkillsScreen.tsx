@@ -83,15 +83,28 @@ export function SkillsScreen({ scan, focus, select, onClearFocus, onAdd, onPlan,
     void bridge().api.evidence().then(setEvidence);
     void bridge().api.usage().then(setUsage, () => {});
   }, [scan]);
-  // Scores change while a check runs in the drawer: read them every few seconds while it's open, and when it closes.
+  const checksKeyRef = useRef('[]');
+  const readChecks = useCallback(() => {
+    void bridge().api.checks().then((next) => {
+      const key = JSON.stringify(next);
+      if (key === checksKeyRef.current) return;
+      checksKeyRef.current = key;
+      setChecks(next);
+    }, () => {});
+  }, []);
+  // Scores change when a check starts or finishes: read on scan change and on CheckTab's event.
   useEffect(() => {
-    const read = () => { void bridge().api.checks().then(setChecks, () => {}); };
-    read();
-    // The Check tab says when its score changed: the row follows at once, not on the next poll.
-    window.addEventListener('skiller-check', read);
-    const t = selected ? setInterval(read, 3000) : undefined;
-    return () => { clearInterval(t); window.removeEventListener('skiller-check', read); };
-  }, [scan, selected]);
+    readChecks();
+    window.addEventListener('skiller-check', readChecks);
+    return () => window.removeEventListener('skiller-check', readChecks);
+  }, [scan, readChecks]);
+  // Poll only while some check is actually running.
+  const anyCheckRunning = useMemo(() => checks.some((c) => c.running), [checks]);
+  useEffect(() => {
+    if (!anyCheckRunning) return;
+    const t = setInterval(readChecks, 3000);
+    return () => clearInterval(t);
+  }, [anyCheckRunning, readChecks]);
   const checkOf = useMemo(() => new Map(checks.map((c) => [c.skill, c])), [checks]);
   const ranked = (usage?.sources.length ?? 0) > 0;
   // Skills with a deep check verdict: counted as checked, as the Check tab shows them.
