@@ -24,7 +24,7 @@ export function inboxCounts(items: InboxItem[]): Record<InboxFilter, number> {
 export const KIND_WORD: Record<Proposal['kind'], string> = { share: 'Share', edit: 'Suggestion', reversal: 'Undo', 'eval-suite': 'Team suite' };
 
 /** What a proposal is, as a noun after "your": "your suggestion for tdd". */
-const YOUR: Record<Proposal['kind'], string> = { share: 'share of', edit: 'suggestion for', reversal: 'undo of', 'eval-suite': 'deep check for' };
+const YOUR: Record<Proposal['kind'], string> = { share: 'share of', edit: 'suggestion for', reversal: 'undo of', 'eval-suite': 'test for' };
 
 /** What the item is, in one plain sentence: "Ben suggested a change to tdd." */
 export function itemSentence(i: InboxItem): string {
@@ -39,7 +39,7 @@ export function itemSentence(i: InboxItem): string {
         case 'share': return `${p.authorName} wants to share ${p.name} with the team.`;
         case 'edit': return `${p.authorName} suggested a change to ${p.name}.`;
         case 'reversal': return `${p.authorName} wants to undo ${p.name} to an earlier version.`;
-        case 'eval-suite': return `${p.authorName} proposed a deep check for ${p.name}.`;
+        case 'eval-suite': return `${p.authorName} proposed a test for ${p.name}.`;
       }
     }
   }

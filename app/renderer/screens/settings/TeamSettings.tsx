@@ -64,7 +64,7 @@ export function TeamSettings({ team, onTeam }: { team: TeamView; onTeam: () => v
                   {evalsCell ? (
                     <td className="py-2 pr-4 pl-4 text-right">
                       {m.role === 'member' ? (
-                        <Toggle on={c.allowed} disabled={busy || c.evals !== null} {...(c.evals ? { title: c.evals } : {})} onChange={(allowed) => act(() => bridge().api.setEvalAccess({ member: m.id, allowed }))}>Runs team deep checks</Toggle>
+                        <Toggle on={c.allowed} disabled={busy || c.evals !== null} {...(c.evals ? { title: c.evals } : {})} onChange={(allowed) => act(() => bridge().api.setEvalAccess({ member: m.id, allowed }))}>Runs team tests</Toggle>
                       ) : null}
                     </td>
                   ) : null}
