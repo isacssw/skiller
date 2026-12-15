@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scan as scanHome } from '../core/scan.ts';
 import type { ScanResult } from '../core/types.ts';
-import { listWorkflows, parseWorkflow } from '../core/workflow.ts';
+import { createWorkflowCache, listWorkflows, parseWorkflow, type WorkflowCache } from '../core/workflow.ts';
 import { readUsage, type UsageCache } from '../core/usage.ts';
 import { createChecks } from './checks.ts';
 import { createEvals } from './evals/index.ts';
@@ -48,6 +48,7 @@ export type Engine = SkillerApi & { close(): Promise<void>; followTeam(changed: 
 
 export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, log, t3Bin }: EngineOptions): Engine {
   let last: ScanResult | undefined;
+  let workflowCache: WorkflowCache | undefined;
   let usedBy: Map<string, string[]> | undefined;
   let calls: Map<string, string[]> | undefined;
   let missingCalls: Map<string, string[]> | undefined;
@@ -55,12 +56,15 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
 
   const rescan = (): ScanResult => {
     last = scanHome(home);
+    workflowCache = undefined;
     usedBy = undefined;
     calls = undefined;
+    missingCalls = undefined;
     for (const s of last.skills) for (const c of s.copies) readable.add(join(c.realPath, 'SKILL.md'));
     return last;
   };
   const current = (): ScanResult => last ?? rescan();
+  const wfCache = (scan: ScanResult): WorkflowCache => (workflowCache ??= createWorkflowCache(scan));
 
   /** Which workflows call each skill: every skill of yours parsed as an entry, once per scan. */
   const built = createWorkflows({ home, scan: current });
@@ -75,6 +79,7 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     // Scan first: a rescan forgets the maps, so they are built from the scan they belong to.
     const scan = current();
     if (!usedBy || !calls) {
+      const cache = wfCache(scan);
       const by = new Map<string, string[]>();
       const out = new Map<string, string[]>();
       const lost = new Map<string, string[]>();
@@ -82,7 +87,7 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
         let nodes: string[];
         let gone: string[];
         try {
-          const all = parseWorkflow(scan, entry.name).nodes.filter((n) => n.kind === 'skill');
+          const all = parseWorkflow(scan, entry.name, cache).nodes.filter((n) => n.kind === 'skill');
           nodes = all.filter((n) => !n.missing).map((n) => n.label);
           gone = all.filter((n) => n.missing).map((n) => n.label);
         } catch { continue; }
@@ -113,7 +118,7 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
       // Only what is a map: playbooks, and skills that call other skills. A skill that calls nothing is just a skill.
       const scan = current();
       const routers = callMaps().calls;
-      return [...built.entries(), ...listWorkflows(scan, scan.skills.filter(isYours).map((s) => s.name)).filter((e) => e.kind !== 'skill' || routers.has(e.skill))];
+      return [...built.entries(), ...listWorkflows(scan, scan.skills.filter(isYours).map((s) => s.name), wfCache(scan)).filter((e) => e.kind !== 'skill' || routers.has(e.skill))];
     },
     workflow: async (entry) => {
       if (typeof entry !== 'string') throw new Error('entry must be a skill name or <skill>/<playbook>.md');
