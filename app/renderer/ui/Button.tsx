@@ -42,7 +42,7 @@ export function Button({ tone = 'handle', size = 'md', keys, className, type = '
     >
       {children}
       {/* A key hint only where the key would work: a disabled button shows none. */}
-      {keys && !rest.disabled ? <kbd aria-hidden className={cx('keycap -mr-0.5 ml-0.5', tone === 'primary' ? 'text-void/55' : 'text-grave')}>{keys}</kbd> : null}
+      {keys && !rest.disabled ? <kbd aria-hidden className={cx('keycap -mr-0.5 ml-0.5', tone === 'primary' ? 'text-void/60' : 'text-grave')}>{keys}</kbd> : null}
     </button>
   );
 }

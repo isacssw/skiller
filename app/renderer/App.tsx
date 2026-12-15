@@ -12,6 +12,7 @@ import { inboxBadge } from './shell/inbox.logic.ts';
 import { jumpItems } from './shell/quickjump.logic.ts';
 import { Sidebar } from './shell/Sidebar.tsx';
 import { Icon, PlanDialog, Toast, actionLine, type PlanRequest, WORDS } from './ui/index.ts';
+import { usePresence } from './ui/motion.ts';
 
 /** Code-splits a screen via React.lazy, and renders it synchronously once preloaded so switching never hits Suspense throttle. */
 function lazyScreen<P extends object>(load: () => Promise<(props: P) => ReactElement>) {
@@ -46,9 +47,16 @@ export function App() {
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [jumping, setJumping] = useState(false);
+  // ⌘K opens it at once; a click on Jump to… lets it pop in.
+  const [jumpByKey, setJumpByKey] = useState(false);
   const [adding, setAdding] = useState(false);
   const [request, setRequest] = useState<PlanRequest>();
   const [toast, setToast] = useState<{ text: string; undo?: string }>();
+  // The last toast stays a moment after it goes, so it can sink away instead of vanishing.
+  const toastShow = usePresence(!!toast, 140);
+  const lastToast = useRef(toast);
+  if (toast) lastToast.current = toast;
+  const shownToast = toast ?? lastToast.current;
   // A note with nothing to act on fades after 5 seconds, so it never sits over a control; one with Undo stays 12,
   // long enough to Undo.
   useEffect(() => {
@@ -138,7 +146,7 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // The tour has no ⌘K: it would open behind it, then pop up when the tour ends.
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !document.querySelector('[data-testid="tour"]')) { e.preventDefault(); setJumping((j) => !j); }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !document.querySelector('[data-testid="tour"]')) { e.preventDefault(); setJumpByKey(true); setJumping((j) => !j); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -146,12 +154,15 @@ export function App() {
   // ⌘1, ⌘2 (⌘3 Inbox with a team) and ⌘, open the places in the sidebar, as its tooltips say. Not over the tour or a
   // dialog: a dialog owns the keys while it is open.
   const toPlace = useRef<(s: Screen) => void>(undefined);
+  // A screen reached by its key shows at once; from the sidebar it rises in (styles.css, .screen-in).
+  const byKey = useRef(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.defaultPrevented) return;
       const place = placeForKey(e.key, paired);
       if (!place || document.querySelector('[data-testid="tour"], [role="dialog"]')) return;
       e.preventDefault();
+      byKey.current = true;
       toPlace.current?.(place);
     };
     window.addEventListener('keydown', onKey);
@@ -190,7 +201,8 @@ export function App() {
     return (
       <>
         <div
-          className={screen === 'skills' ? 'h-full' : 'pointer-events-none invisible fixed inset-0 -z-10 overflow-hidden [content-visibility:hidden]'}
+          className={screen === 'skills' ? 'screen-in h-full' : 'pointer-events-none invisible fixed inset-0 -z-10 overflow-hidden [content-visibility:hidden]'}
+          data-instant={(screen === 'skills' && byKey.current) || undefined}
           aria-hidden={screen !== 'skills' || undefined}
           inert={screen !== 'skills' || undefined}
         >
@@ -215,6 +227,8 @@ export function App() {
             onTeam={refreshTeam}
           />
         </div>
+        {screen === 'skills' ? null : (
+        <div key={screen} className="screen-in h-full" data-instant={byKey.current || undefined}>
         <Suspense fallback={null}>
           {screen === 'evals' ? (
             <EvalsScreen key={evalsVisit} {...(evalOpen ? { open: evalOpen } : {})} team={team} onTeam={refreshTeam}
@@ -223,6 +237,8 @@ export function App() {
           {screen === 'inbox' ? <InboxScreen team={team} onTeam={refreshTeam} onPlan={setRequest} onGo={go} /> : null}
           {screen === 'settings' ? <SettingsScreen key={settingsTab} scan={scan} team={team} onTeam={refreshTeam} onConnect={() => setConnecting(true)} initialTab={settingsTab} /> : null}
         </Suspense>
+        </div>
+        )}
       </>
     );
   };
@@ -257,7 +273,7 @@ export function App() {
   }
 
   return (
-    <div className="flex h-full bg-void text-bone">
+    <div className="mood flex h-full text-bone" onPointerDown={() => { byKey.current = false; }}>
       <Sidebar
         screen={screen}
         onScreen={(s) => toPlace.current?.(s)}
@@ -270,7 +286,7 @@ export function App() {
         folders={scan?.locations}
         loading={loading}
         onRescan={() => rescan(true)}
-        onQuickJump={() => setJumping(true)}
+        onQuickJump={() => { setJumpByKey(false); setJumping(true); }}
       />
       <main className="flex min-w-0 flex-1 flex-col">
         {(screen === 'evals' && evalsPlace === 'one') || screen === 'inbox' ? (
@@ -290,13 +306,14 @@ export function App() {
             ) : <span className="px-2 text-bone">{VIEW_LABEL[screen]}</span>}
           </div>
         ) : null}
+        {/* Skills stays mounted while hidden, so it rises in from its class instead of a remount. */}
         <div className="min-h-0 flex-1">{body()}</div>
       </main>
       <Suspense fallback={null}>
         {connecting ? <ConnectDialog onClose={() => setConnecting(false)} onPaired={() => { refreshTeam(); setToast({ text: `Connected. Nothing on ${WORDS.here} was shared.` }); }} /> : null}
         {adding && scan ? <AddSheet home={scan.home} onApplied={applied} onClose={() => setAdding(false)} onDone={(s) => go({ screen: 'skills', select: s })} /> : null}
       </Suspense>
-      {jumping ? <QuickJump items={items} onGo={go} onClose={() => setJumping(false)} /> : null}
+      {jumping ? <QuickJump instant={jumpByKey} items={items} onGo={go} onClose={() => setJumping(false)} /> : null}
       {request && scan ? (
         <PlanDialog
           load={request.load}
@@ -307,7 +324,10 @@ export function App() {
           onClose={() => { setRequest(undefined); if (afterSelect) go({ screen: 'skills', select: { name: afterSelect } }); setAfterSelect(undefined); }}
         />
       ) : null}
-      {toast ? <Toast onClose={() => setToast(undefined)} {...(toast.undo ? { action: { label: 'Undo', run: () => { if (toast.undo) undo(toast.undo); } } } : {})}>{toast.text}</Toast> : null}
+      {shownToast && toastShow.shown ? (
+        <Toast key={shownToast.text} leaving={toastShow.leaving} life={shownToast.undo ? 12_000 : undefined} onClose={() => setToast(undefined)}
+          {...(shownToast.undo ? { action: { label: 'Undo', run: () => { if (shownToast.undo) undo(shownToast.undo); } } } : {})}>{shownToast.text}</Toast>
+      ) : null}
     </div>
   );
 }

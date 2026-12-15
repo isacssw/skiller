@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ActionView, CheckCompareView, CheckPick, CheckPrompt, CheckResultView, CheckView, EditProposalView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, cx, errorText, Input, LiveDot, Popover, ProposalPanel, ProposeDialog, Skeleton, Toggle, ToolRow, Working, timeline } from '../../ui/index.ts';
+import { Button, Count, useLanded, cx, errorText, Input, LiveDot, Popover, ProposalPanel, ProposeDialog, Skeleton, Toggle, ToolRow, Working, timeline } from '../../ui/index.ts';
 import { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, compareSetup, delta, groupScore, headline, outcome, pickWord, progress, runMeta, score } from '../../ui/index.ts';
 
 const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave' } as const;
@@ -120,6 +120,8 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   };
   const compare = (prompt: string) => { setComparing(prompt); act(api.compareAnswers({ skill: name, prompt, others: withOthers })); };
   const pick = (prompt: string, p: CheckPick) => act(api.pickAnswer({ skill: name, prompt, pick: p }));
+  // The cut plays once, when a run you watched here lands its score; reopening the tab shows it still.
+  const landedNow = useLanded(view?.latest?.status === 'running' ? view.latest.id : undefined, view?.last?.id);
   if (!view) return error ? <p role="alert" className="text-sm font-medium text-blood-hot">{error}</p> : <div role="status" aria-label="Reading the check" className="space-y-3"><Skeleton className="w-40" /><Skeleton lines={3} /></div>;
 
   const shown = view.latest?.status === 'running' ? view.latest : view.last;
@@ -169,17 +171,23 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
 
       {view.last && !running ? (
         // The score is the hero: the number, its change and Fix it. Each half's count heads its list below; the agent, setup and cost are on hover.
-        <div key={view.last.id} className="rise-in rounded-xl border border-line bg-void/40 px-4 py-4" data-testid="check-result" title={runMeta(view.last)}>
+        <div key={view.last.id} className={cx('cut rounded-xl border border-line bg-void/40 px-4 py-4', !landedNow && 'rise-in')} data-cut={landedNow || undefined}
+          data-tone={view.last.right < view.last.total || !headline(view.last).complete ? 'miss' : 'pass'} data-testid="check-result" title={runMeta(view.last)}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <div className="flex items-baseline gap-x-2.5">
+            <div className="cut-part flex items-baseline gap-x-2.5">
               {d && view.before ? <span className="text-2xl leading-none font-semibold tracking-tight tabular-nums text-grave" data-testid="check-before">{score(view.before)} →</span> : null}
-              <span className={cx('leading-none font-semibold tracking-tight tabular-nums', headline(view.last).complete ? 'text-[40px] text-bone' : 'text-2xl text-blood-hot')} data-testid="check-score">{headline(view.last).text}</span>
+              <span className="relative">
+                <span className={cx('leading-none font-semibold tracking-tight tabular-nums', headline(view.last).complete ? 'text-[40px] text-bone' : 'text-2xl text-blood-hot')} data-testid="check-score">
+                  {headline(view.last).complete ? <><Count value={view.last.right} enter={landedNow} from={d && view.before ? view.before.right : 0} />/{view.last.total}</> : headline(view.last).text}
+                </span>
+                {headline(view.last).complete && view.last.right < view.last.total ? <span aria-hidden className="nick absolute inset-x-0 -bottom-1.5" /> : null}
+              </span>
               {headline(view.last).complete ? <span className="text-[13px] text-fog">right</span> : null}
             </div>
             {d && view.before ? (
-              <span className={cx('rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums', d.tone === 'up' ? 'border-line-strong text-bone' : d.tone === 'down' ? 'border-blood/40 bg-blood-soft text-blood-hot' : 'border-line text-fog')} data-testid="check-delta" data-tone={d.tone}>vs last run {d.text}</span>
+              <span style={{ '--d': '90ms' }} className={cx('cut-part rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums', d.tone === 'up' ? 'border-line-strong text-bone' : d.tone === 'down' ? 'border-blood/40 bg-blood-soft text-blood-hot' : 'border-line text-fog')} data-testid="check-delta" data-tone={d.tone}>vs last run {d.text}</span>
             ) : null}
-            {canFix && !drafting ? <Button className="ml-auto" tone={editing ? 'handle' : 'primary'} disabled={busy} onClick={() => setFix({})} data-testid="check-improve">Fix it</Button> : null}
+            {canFix && !drafting ? <Button style={{ '--d': '160ms' }} className="cut-part ml-auto" tone={editing ? 'handle' : 'primary'} disabled={busy} onClick={() => setFix({})} data-testid="check-improve">Fix it</Button> : null}
           </div>
           {view.agentChanged ? <p className="mt-2 text-xs text-fog" data-testid="check-agent-changed">New agent or setup: a fresh baseline.</p> : null}
           {view.edited ? <p className="mt-2 border-l-4 border-blood pl-2 text-xs text-bone" data-testid="check-edited">Edited since. Re-check.</p> : null}
@@ -333,7 +341,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
             )}
             {/* The rarer moves sit behind one named menu (the drawer's ⋯ is the skill's): edit the prompts, six more, and
                 your other skills beside it. */}
-            <Popover label="Prompt options" summary={<>Prompts<ChevronMark /></>} summaryClassName="h-8 gap-1.5 rounded-lg px-2.5 text-[13px] text-fog hover:bg-ink hover:text-bone" panelClassName="left-0 right-auto! w-60 space-y-1">
+            <Popover label="Prompt options" summary={<>Prompts<ChevronMark /></>} summaryClassName="h-8 gap-1.5 rounded-lg px-2.5 text-[13px] text-fog hover:bg-ink hover:text-bone" panelClassName="left-0 right-auto! w-60 space-y-1 [--origin:top_left]">
               <MenuButton disabled={busy} onClick={() => setEditing(view.prompts)}>Edit prompts</MenuButton>
               {/* After a score, six new prompts beside these: a re-check then tests more than the examples an edit came from. */}
               {view.last && view.prompts.length <= 6 ? <MenuButton disabled={busy || view.draftBlocked !== null} onClick={() => act(api.draftCheck(name, { fresh: true }))} title="Six new prompts beside these." testid="check-fresh">More prompts</MenuButton> : null}

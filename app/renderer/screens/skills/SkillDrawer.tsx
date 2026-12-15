@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Copy, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, EditorApp, EditProposalView, FileChange, InstallRow, Plan, SkillDetail, SkillEvidence, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, Dialog, DrawerClose, MarkdownDocument, PlanOps, PlanWarnings, Popover, Segmented, Skeleton, SkillMarkdown, SkillsTouch, StateMark, useDrawerFocus, Eyebrow, Input, Select, Tabs, Tile, cx, diffLines, errorText, runNow, tilde, day, when, type DiffLine, type PlanRequest } from '../../ui/index.ts';
+import { Button, Dialog, DrawerClose, MarkdownDocument, PlanOps, PlanWarnings, Popover, Segmented, Skeleton, SkillMarkdown, SkillsTouch, StateMark, useDrawerFocus, useExitGhost, Eyebrow, Input, Select, Tabs, Tile, cx, diffLines, errorText, runNow, tilde, day, when, type DiffLine, type PlanRequest } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { CheckTab } from './CheckTab.tsx';
 import { WorkTest } from '../../ui/WorkTest.tsx';
@@ -17,6 +17,8 @@ const DRAWER_SHOWS = ['name', 'description'] as const;
 const TABS: { id: Tab; label: string }[] = [{ id: 'content', label: 'Skill' }, { id: 'check', label: 'Test' }, { id: 'installs', label: 'Agents' }];
 
 type Props = {
+  /** It opened on another skill while already open: crossfade instead of gliding in again. */
+  swap?: boolean;
   /** How the drawer sits beside the list (skills.logic.ts DRAWER_LAYOUT). */
   layout: DrawerLayout;
   name: string; skill: Skill | undefined; scan: ScanResult; initialTab?: Tab; initialEdit?: boolean;
@@ -32,8 +34,11 @@ type Props = {
   onOpenSkill?: ((name: string) => void) | undefined;
 };
 
-export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit, suiteId, fixRun, onClose, onPlan, onChanged, onEvals, onAgentSettings, onApplied, onUndo, evidence, team, onTeam, onOpenSkill }: Props) {
+export function SkillDrawer({ swap = false, layout, name, skill, scan, initialTab, initialEdit, suiteId, fixRun, onClose, onPlan, onChanged, onEvals, onAgentSettings, onApplied, onUndo, evidence, team, onTeam, onOpenSkill }: Props) {
   const drawer = useDrawerFocus();
+  // How this drawer arrived, decided once: a later render of the list (where `swap` goes false) must not replay the glide.
+  const [swapped] = useState(swap);
+  useExitGhost(drawer, ':scope > aside:not(.exit-out)');
   const [sharing, setSharing] = useState(false);
   const [shared, setShared] = useState<string>();
   const paired = team !== undefined && team.status.state !== 'unpaired';
@@ -91,7 +96,9 @@ export function SkillDrawer({ layout, name, skill, scan, initialTab, initialEdit
   }, [body]);
 
   return (
-    <aside ref={drawer} tabIndex={-1} className={cx(drawerLayout(layout).aside, 'outline-none bg-panel')} data-layout={layout} aria-label="Skill detail">
+    // It glides in on a spring when it opens and slips out when it closes; another skill picked while it is open only
+    // crossfades its content (data-swap), the panel itself stays.
+    <aside ref={drawer} tabIndex={-1} className={cx(drawerLayout(layout).aside, 'slide-in outline-none bg-panel')} data-swap={swapped || undefined} data-layout={layout} aria-label="Skill detail">
       {/* The header stays put above the body, which scrolls on its own: name and source, description, actions, tabs. */}
       <header className="z-20 shrink-0 bg-panel px-6" style={gutter ? { paddingRight: `calc(1.5rem + ${gutter}px)` } : undefined} data-testid="drawer-header">
         <div className="drag h-10" />

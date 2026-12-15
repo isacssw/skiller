@@ -8,6 +8,8 @@
  * sit right on any surface, quiet grey text in three steps, and blood (from the knife in the icon) as the one accent.
  * `faint`-level text (grave) still reads at 4.5:1 on every surface.
  */
+/* These are Slasher, the default, for the first paint. ui/theme.logic.ts holds every theme (the same tokens) and
+   ui/theme.ts puts the chosen one on :root; `pnpm lint:repo` keeps this block equal to Slasher there. */
 @theme {
   --color-void: #09090b;        /* the canvas: every page and the sidebar */
   --color-panel: #0f0f11;       /* a card, a drawer, a dialog */
@@ -17,17 +19,17 @@
   --color-line-strong: #ffffff24; /* a control's edge */
   --color-handle: #1c1c21;      /* a secondary button's fill */
   --color-handle-hot: #26262d;
-  --color-grave: #8e8e98;       /* quiet text: labels, metadata */
-  --color-fog: #a1a1aa;         /* secondary text */
+  --color-grave: #92929c;       /* quiet text: labels, metadata */
+  --color-fog: #aeaeb6;         /* secondary text */
   --color-bone: #ececef;        /* main text */
   --color-up: #3ecf8e;          /* status: connected, passing */
   --color-blood: #e01e37;       /* the blood on the blade: the accent */
-  --color-blood-hot: #f2596c;
+  --color-blood-hot: #f5626a;
   --color-blood-soft: #e01e3726; /* a blood badge's tint */
-  /* The second accent, only for an agent at work (drafting, checking, running): a ghost-light glow. The pick is
-     ecto (violet). Options, one line to swap: ecto #a58bff · wisp (cyan) #5fd8e8 · bile (acid) #c6f04a. */
+  /* The second accent, only for an agent at work (drafting, checking, running): a ghost-light glow. */
   --color-spirit: #a58bff;
-  --color-spirit-soft: color-mix(in srgb, var(--color-spirit) 16%, transparent);
+  --color-spirit-soft: #a58bff29;
+  --color-mood: #7c6cff12;      /* the theme's faint light at the top of the window: atmosphere, never text */
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 }
@@ -50,33 +52,132 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
   button { min-width: 24px; }
 }
 
-/* Overlays fade in; nothing moves for people who asked for less motion. */
-@keyframes skiller-pop { from { opacity: 0; transform: translateY(4px) scale(0.97); } }
+/*
+ * Motion (docs/design/style.md, Motion). Entrances fill `backwards` only: a finished one leaves no transform behind,
+ * which would trap a fixed dialog inside it. Transform and opacity move, so the compositor does the work and a long list
+ * keeps its frames; the exceptions are named in style.md. Springs come from ui/motion.logic.ts, sampled into linear() and set on :root by ui/motion.ts before
+ * the first paint; the values here are their fallbacks. Exits are quicker than entrances. Nothing moves for people who
+ * asked for less motion (the prefers-reduced-motion rule below).
+ */
+:root {
+  --ease-out: cubic-bezier(.2,.7,.2,1);          /* the everyday curve: hover, colour, small fades */
+  --ease-out-expo: cubic-bezier(.16,1,.3,1);     /* arrivals: fast, then a long calm settle */
+  --ease-blade: cubic-bezier(.4,0,.1,1);         /* the cut: a short held breath, then the swipe */
+  --dur-instant: 90ms; --dur-fast: 140ms; --dur-base: 200ms; --dur-slow: 320ms;
+  --spring-snap: var(--ease-out-expo); --spring-snap-ms: 350ms;   /* a control under the finger */
+  --spring-glide: var(--ease-out-expo); --spring-glide-ms: 450ms; /* a drawer or panel arriving */
+  --spring-pop: var(--ease-out-expo); --spring-pop-ms: 550ms;     /* a mark landing, with a little overshoot */
+}
+@keyframes skiller-pop { from { opacity: 0; transform: translateY(6px) scale(0.965); } }
 @keyframes skiller-fade { from { opacity: 0; } }
 @keyframes skiller-rise { from { opacity: 0; transform: translateY(6px); } }
-[role="dialog"][aria-modal="true"] { animation: skiller-pop 140ms cubic-bezier(.2,.7,.2,1); }
-[data-scrim] { animation: skiller-fade 140ms cubic-bezier(.2,.7,.2,1); }
-[role="status"][aria-label="Toast"], [data-testid="update-notice"] { animation: skiller-rise 160ms cubic-bezier(.2,.7,.2,1); }
-/* Motion: fast and calm, 120–200 ms on one ease-out curve (docs/design/style.md, Motion). */
-:root { --ease-out: cubic-bezier(.2,.7,.2,1); }
-@keyframes skiller-slide { from { opacity: 0; transform: translateX(8px); } }
-@keyframes skiller-sheen { from { background-position: 150% 0; } to { background-position: -50% 0; } }
-/* Something new arriving in a list (a chat message, a tool row, a result): it rises 4 px and fades in, once. */
-.rise-in { animation: skiller-rise 160ms var(--ease-out) both; }
-/* A drawer beside its screen slides in from the right edge. */
-.slide-in { animation: skiller-slide 180ms var(--ease-out) both; }
-/* A placeholder the size of what loads: an ink bar with a slow sheen. */
-.skeleton {
-  border-radius: 6px;
-  background: linear-gradient(90deg, var(--color-ink) 30%, var(--color-ink-hot) 50%, var(--color-ink) 70%) 0 0 / 300% 100%;
-  animation: skiller-sheen 1.6s linear infinite;
+@keyframes skiller-slide { from { opacity: 0; transform: translateX(28px); } }
+@keyframes skiller-sink { to { opacity: 0; transform: translateY(10px) scale(.98); } }
+@keyframes skiller-menu { from { opacity: 0; transform: translateY(-4px) scale(.96); } }
+@keyframes skiller-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes skiller-drain { to { transform: scaleX(0); } }
+/* A dialog pops on a spring; its scrim fades. ⌘K opened from the keyboard shows at once (data-instant): a key you press
+   fifty times a day should never wait on an animation. */
+[role="dialog"][aria-modal="true"] { animation: skiller-pop var(--spring-snap-ms) var(--spring-snap); }
+[data-scrim] { animation: skiller-fade var(--dur-fast) var(--ease-out); }
+[data-instant][data-scrim], [data-instant] [role="dialog"] { animation: none; }
+[data-testid="update-notice"] { animation: skiller-rise var(--dur-base) var(--ease-out-expo); }
+/* Something new arriving in a list (a chat message, a tool row, a result): it rises 6 px and fades in, once. */
+.rise-in { animation: skiller-rise var(--dur-base) var(--ease-out-expo) backwards; }
+/* A drawer beside its screen glides in from the right on a spring; another skill in an open drawer only crossfades. */
+.slide-in { animation: skiller-slide var(--spring-glide-ms) var(--spring-glide) backwards; }
+.slide-in[data-swap] { animation: none; }
+/* Only the body fades in a swap: the header (name, actions, tabs, close) changes in place, never blinks. */
+.slide-in[data-swap] > :not(header) { animation: skiller-fade var(--dur-fast) var(--ease-out) backwards; }
+/* …and leaves quickly, a little to the right (ui/motion.ts useExitGhost). */
+@keyframes skiller-exit { to { opacity: 0; transform: translateX(16px); } }
+.exit-out { animation: skiller-exit 140ms var(--ease-out) both; pointer-events: none; }
+/* The copy is a still picture: nothing inside it plays again (a score's cut, a count, a fade-in). */
+.exit-out *, .exit-out *::before, .exit-out *::after { animation: none !important; transition: none !important; }
+/* A screen arriving from the sidebar: a short rise. From ⌘1, ⌘2 it is there at once. */
+.screen-in { animation: skiller-rise var(--dur-base) var(--ease-out-expo) backwards; }
+.screen-in[data-instant] { animation: none; }
+/* The first rows of a list arrive one after another (22 ms apart, --d), once per launch; the rest are already there. */
+.stagger-in { animation: skiller-rise var(--dur-slow) var(--ease-out-expo) backwards; animation-delay: var(--d, 0ms); }
+/* A menu opens from its corner (top right by default), never from nothing. */
+.menu-in { transform-origin: var(--origin, top right); animation: skiller-menu 150ms var(--ease-out-expo) backwards; }
+/* A toast lands on a spring and sinks away when it goes; one with Undo drains a hairline over its life. */
+.toast-in { animation: skiller-pop var(--spring-pop-ms) var(--spring-pop) backwards; }
+.toast-out { animation: skiller-sink var(--dur-fast) var(--ease-out) both; pointer-events: none; }
+.toast-life { transform-origin: left; animation: skiller-drain var(--life, 12s) linear both; }
+/* Tooltips fade in where they open. */
+[role="tooltip"]:popover-open { transition: opacity var(--dur-fast) var(--ease-out); @starting-style { opacity: 0; } }
+
+/* A placeholder the size of what loads: an ink bar crossed by a slow band of the theme's light. The band moves by
+   transform, so it costs the compositor, not a repaint per frame. */
+.skeleton { position: relative; overflow: hidden; border-radius: 6px; background: var(--color-ink); }
+.skeleton::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--color-bone) 6%, var(--color-mood)), transparent);
+  animation: skiller-sweep 1.6s var(--ease-out) infinite;
 }
+
+/* A number that counts (ui/Count.tsx). Its own text, the true number, sits invisible underneath; the painted copy is a
+   registered integer that the browser counts from the old value to the new one, or up from 0 when it first shows. */
+@property --count { syntax: '<integer>'; inherits: false; initial-value: 0; }
+/* Inline-block, not grid or flex: its text must read as one run ("4/6"), with no line breaks around the number. */
+/* A plain ease-out, not expo: each number on the way stays long enough to read (4, 5, 6), not only the last. */
+.count { position: relative; display: inline-block; counter-reset: count var(--count); transition: --count var(--count-ms, 600ms) ease-out; }
+.count > .count-value { opacity: 0; }
+.count::after { content: counter(count) / ""; position: absolute; top: 0; right: 0; }
+/* Counting up from 0 is a keyframe, not @starting-style: an animation outranks the element's inline --count. */
+@keyframes skiller-count-in { from { --count: var(--count-from, 0); } }
+.count[data-enter] { animation: skiller-count-in var(--count-ms, 600ms) ease-out backwards; }
+
+/*
+ * The cut: the signature moment, when a test you watched run lands its score. A blade of light swipes across the
+ * result in one beat (a held breath, then fast; about a third of a second), the score and its parts follow it in, a
+ * pass rings once in bone, and a miss draws its thin blood nick under the number, which stays. Sharp, never gory. Only on a finish seen live (useLanded): an old result opens
+ * still. All transform and opacity.
+ */
+@keyframes skiller-cut {
+  0% { transform: translateX(-140%) skewX(-20deg); opacity: 0; }
+  10% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateX(560%) skewX(-20deg); opacity: 0; }
+}
+@keyframes skiller-unveil { from { opacity: .15; transform: translateX(-12px); } }
+@keyframes skiller-ring { 0%, 100% { opacity: 0; } 35% { opacity: 1; } }
+@keyframes skiller-nick { from { transform: scaleX(0); } }
+@keyframes skiller-stamp { from { opacity: 0; transform: scale(.7) rotate(-8deg); } }
+.cut { position: relative; isolation: isolate; }
+.cut[data-cut] { overflow: hidden; }
+.cut[data-cut]::after {
+  content: ''; position: absolute; top: -30%; bottom: -30%; left: 0; width: 22%; pointer-events: none; z-index: 1;
+  background:
+    linear-gradient(90deg, transparent 47%, color-mix(in srgb, var(--cut-edge) 90%, transparent) 49.6%, #fff 50%, color-mix(in srgb, var(--cut-edge) 90%, transparent) 50.4%, transparent 53%),
+    linear-gradient(90deg, transparent 38%, color-mix(in srgb, var(--cut-edge) 14%, transparent) 50%, transparent 62%);
+  animation: skiller-cut 320ms var(--ease-blade) both;
+}
+.cut { --cut-edge: var(--color-bone); }
+.cut[data-tone="miss"] { --cut-edge: var(--color-blood-hot); }
+.cut[data-cut]::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cut-edge) 45%, transparent), inset 0 0 24px -12px var(--cut-edge);
+  opacity: 0; animation: skiller-ring 560ms var(--ease-out) 220ms both;
+}
+.cut[data-cut][data-tone="miss"]::before { animation: none; }
+/* The score follows the blade: it unveils and counts once the blade has crossed into the card (~90 ms), never before. */
+.cut[data-cut] .cut-part { animation: skiller-unveil 360ms var(--ease-out-expo) backwards; animation-delay: calc(90ms + var(--d, 0ms)); }
+.cut[data-cut] .count[data-enter] { animation-delay: 90ms; }
+.cut[data-cut] .cut-stamp { animation: skiller-stamp var(--spring-pop-ms) var(--spring-pop) 140ms backwards; }
+.nick { display: block; height: 2px; border-radius: 1px; background: var(--color-blood); transform-origin: left; }
+.cut[data-cut] .nick { animation: skiller-nick 320ms var(--ease-out-expo) 300ms backwards; }
+
+/* The theme's mood: one faint light at the top of the window, behind the sidebar and headers. Painted once. */
+.mood { background: radial-gradient(1100px 380px at 12% -140px, var(--color-mood), transparent 72%), var(--color-void); }
+
 /* A fold that opens to its content's height: put on a grid whose one child has min-height 0. */
 .fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 160ms var(--ease-out); }
 .fold[data-open] { grid-template-rows: 1fr; }
 .fold > * { min-height: 0; overflow: hidden; }
 /* A button gives under the finger. */
-@layer base { button:not(:disabled):active { transform: scale(.98); } button { transition-property: color, background-color, border-color, transform, opacity; transition-duration: 120ms; transition-timing-function: var(--ease-out); } }
+@layer base { button:not(:disabled):active { transform: scale(.98); transition-duration: 60ms; } button { transition-property: color, background-color, border-color, box-shadow, transform, opacity; transition-duration: 120ms; transition-timing-function: var(--ease-out); } }
 @layer components {
 /* A machined edge on a raised control: one light line along its top (ui/Button.tsx). The bone primary gets a brighter
    one and a faint shade along its foot, so it reads as a pressed blade, not a flat sticker. */
@@ -87,7 +188,7 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 .keycap { font-family: var(--font-sans); font-size: 11px; line-height: 16px; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
 /* A tab's underline and a segmented pill move to the choice instead of jumping (ui/Tabs.tsx, ui/Segmented.tsx). The
    first placement doesn't animate (data-still). */
-.slider { position: absolute; pointer-events: none; transform-origin: left; transition: transform 160ms var(--ease-out); }
+.slider { position: absolute; pointer-events: none; transition: transform var(--spring-snap-ms) var(--spring-snap), clip-path var(--spring-snap-ms) var(--spring-snap), opacity var(--dur-fast) var(--ease-out); }
 .slider[data-still] { transition: none; }
 /* A dialog's scrim: dims the app behind it without an expensive backdrop blur pass. */
 .scrim { background: #000000cc; }
@@ -96,7 +197,7 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
 }
 /* First-launch tour */
 @keyframes skiller-breathe { 50% { opacity: .3; } }
-.tour-rise { animation: skiller-rise 320ms cubic-bezier(.2,.7,.2,1) both; }
+.tour-rise { animation: skiller-rise var(--dur-slow) var(--ease-out-expo) backwards; }
 .tour-breathe { animation: skiller-breathe 1400ms ease-in-out infinite; }
 .tour-vignette { background: radial-gradient(ellipse at 50% 30%, transparent 40%, #00000099 100%); }
 /* A <summary> laid out as flex loses its ▸: .disclose draws one, turned when the <details> is open. */
@@ -121,11 +222,16 @@ details[open] > .disclose::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
-    animation-delay: 0ms !important; /* a staggered reveal shows at once, not one row after another */
+    /* Already over when it starts: a staggered reveal shows at once, and no first frame paints an entrance's start
+       (a drawer 28 px off and see-through). Its start and end events still fire, so whatever waits on them goes on. */
+    animation-delay: -1ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* A count shows its number; the cut's blade and ring never draw. */
+  .count > .count-value { opacity: 1; }
+  .count::after, .cut[data-cut]::after, .cut[data-cut]::before { content: none; }
 }
 
 /* Chat: the kit in ui/chat/ shared by every agent conversation (the work test's chat, Fix it, transcripts). One
@@ -240,7 +346,7 @@ details[open] > .disclose::before { transform: rotate(90deg); }
 /* Diffs: a line-number gutter, tinted added and removed lines, Copy on hover. */
 .diff-box { position: relative; }
 .diff-line { display: flex; min-height: 18px; }
-.diff-num { width: 4ch; flex: none; padding-right: 1ch; text-align: right; color: var(--color-grave); opacity: .7; user-select: none; font-variant-numeric: tabular-nums; }
+.diff-num { width: 4ch; flex: none; padding-right: 1ch; text-align: right; color: var(--color-grave); user-select: none; font-variant-numeric: tabular-nums; }
 .diff-sign { width: 2ch; flex: none; user-select: none; }
 .diff-text { min-width: 0; flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff-line[data-kind="add"] { background: color-mix(in srgb, var(--color-up) 10%, transparent); color: var(--color-bone); }

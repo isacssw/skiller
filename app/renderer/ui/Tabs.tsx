@@ -4,7 +4,7 @@ import { useSlider } from './slider.ts';
 
 /**
  * A row of tabs: one Tab stop, the arrow keys (and Home, End) move between them and select, as ARIA tabs do. The bone
- * underline slides to the chosen tab (160 ms) instead of jumping. A `live` tab has an agent at work in it: a small
+ * underline slides to the chosen tab on a spring instead of jumping. A `live` tab has an agent at work in it: a small
  * spirit dot beside its label, drawn in the gap after it so the tabs never shift when it comes and goes.
  */
 export function Tabs<T extends string>({ label, value, tabs, onChange, className }: {
@@ -31,7 +31,8 @@ export function Tabs<T extends string>({ label, value, tabs, onChange, className
           {t.live ? <><span aria-hidden className="pointer-events-none absolute top-[7px] -right-2 size-1.5 rounded-full bg-spirit shadow-[0_0_6px_var(--color-spirit)]" data-testid="tab-live" /><span className="sr-only">, working</span></> : null}
         </button>
       ))}
-      {at ? <span aria-hidden data-still={at.still || undefined} className="slider bottom-[-1px] left-0 h-0.5 w-full rounded-full bg-bone" style={{ transform: `translateX(${at.x}px) scaleX(${at.w / at.rowW})` }} /> : null}
+      {/* A 100 px line scaled to the tab: it moves by transform alone. */}
+      {at ? <span aria-hidden data-still={at.still || undefined} className="slider bottom-[-1px] left-0 h-0.5 w-[100px] origin-left rounded-full bg-bone" style={{ transform: `translateX(${at.x}px) scaleX(${at.w / 100})` }} /> : null}
     </div>
   );
 }

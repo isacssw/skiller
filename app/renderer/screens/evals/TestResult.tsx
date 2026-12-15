@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { RunView, ScoreView, TrialView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, InfoTip, Icon, LiveDot, PageHeader, Skeleton, Working, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus, ChatIcon, ChatLog, ToolRow, WorkingLine, timeline } from '../../ui/index.ts';
+import { Button, Count, useLanded, InfoTip, Icon, LiveDot, PageHeader, Skeleton, Working, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus, ChatIcon, ChatLog, ToolRow, WorkingLine, timeline } from '../../ui/index.ts';
 import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, failuresFirst, fixOff, fixWanted, gradeLine, labelSide, setupWords, tryTitle, liveSteps, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskLine, taskMeta, taskWhyLine, tasksDone, testSkill, vsLastRun, type ScoreChip } from './evals.logic.ts';
 import { usePoll } from './usePoll.ts';
 
@@ -88,6 +88,9 @@ export function TestResult({ runId, initialTrial, onRun, onSkill }: {
 /** The verdict as the hero: "2/3 done" large with one pass or fail mark, then vs last run, spend and time. While it runs, the agent at work and how far it got. */
 function Verdict({ run, going }: { run: RunView; going: boolean }) {
   const done = tasksDone(run.grid);
+  // The cut, once: when the run you watched here finishes. An old run opens still.
+  // A cancelled or failed run lands quietly: only a finished one gets the cut.
+  const cut = useLanded(going ? run.manifest.id : undefined, run.status === 'complete' ? run.manifest.id : undefined);
   // The clock ticks every second between polls, from when the run started; never behind what the run itself says.
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
@@ -114,12 +117,15 @@ function Verdict({ run, going }: { run: RunView; going: boolean }) {
   const all = done.of > 0 && done.done === done.of;
   const fail = !all;
   return (
-    <div className="rise-in flex flex-wrap items-end gap-x-6 gap-y-3" data-testid="result-line">
+    <div className={cx('cut -mx-3 -my-2 flex flex-wrap items-end gap-x-6 gap-y-3 rounded-xl px-3 py-2', !cut && 'rise-in')} data-cut={cut || undefined} data-tone={fail ? 'miss' : 'pass'} data-testid="result-line">
       <div className="flex items-center gap-4">
-        <span aria-hidden className={cx('grid size-10 shrink-0 place-items-center rounded-full border text-lg font-semibold', fail ? 'border-blood/50 bg-blood-soft text-blood-hot' : 'border-line-strong bg-ink text-bone')}>{fail ? '✗' : '✓'}</span>
+        <span aria-hidden className={cx('cut-stamp grid size-10 shrink-0 place-items-center rounded-full border text-lg font-semibold', fail ? 'border-blood/50 bg-blood-soft text-blood-hot' : 'border-line-strong bg-ink text-bone')}>{fail ? '✗' : '✓'}</span>
         {ended ? (
-          <p className="flex items-baseline gap-2" data-testid="result-done">
-            <span className={cx('text-[44px] leading-none font-semibold tracking-[-0.03em] tabular-nums', fail ? 'text-blood-hot' : 'text-bone')}>{done.done}/{done.of}</span>{' '}
+          <p className="cut-part relative flex items-baseline gap-2" data-testid="result-done">
+            {/* A miss keeps its blood nick under the number (drawn in by the cut when you watched it land). */}
+            <span className={cx('relative text-[44px] leading-none font-semibold tracking-[-0.03em] tabular-nums', fail ? 'text-blood-hot' : 'text-bone')}><Count value={done.done} enter={cut} />/{done.of}
+              {fail ? <span aria-hidden className="nick absolute inset-x-0 -bottom-1.5" /> : null}
+            </span>{' '}
             <span className="text-[15px] font-medium text-fog">done</span>
           </p>
         ) : (
@@ -132,7 +138,7 @@ function Verdict({ run, going }: { run: RunView; going: boolean }) {
           </p>
         )}
       </div>
-      <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 pb-1 text-[13px] tabular-nums">
+      <dl className="cut-part flex flex-wrap items-center gap-x-5 gap-y-1 pb-1 text-[13px] tabular-nums" style={{ '--d': '120ms' }}>
         {vs && ended ? (
           <div className="inline-flex items-center gap-2.5" data-testid="result-vs" data-move={vs.glyph}>
             <dt className="sr-only">Against the last run</dt>

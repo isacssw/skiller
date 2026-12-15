@@ -216,8 +216,43 @@ export default async ({ page, assert, shot, run, log }) => {
       await step('inbox', async () => { await nav('Skills').click(); await page.getByTestId('inbox-strip').click(); await settle(); await page.getByTestId('inbox-item').first().click(); await snap('08-inbox'); });
       await step('settings', async () => {
         await page.getByRole('button', { name: 'Settings', exact: true }).click(); await snap('09-settings');
+        // Every theme reads by its whole name at every size: the picker drops to two across before a name ellipsizes.
+        const names = await page.getByTestId('theme-picker').getByRole('radio').evaluateAll((cards) => cards.map((c) => {
+          const n = c.querySelector('.truncate');
+          return { name: n?.textContent ?? '', whole: !!n && n.scrollWidth <= n.clientWidth };
+        }));
+        assert.ok(names.length === 4 && names.every((n) => n.name && n.whole), `theme names read whole (${names.map((n) => `${n.name}${n.whole ? '' : '…'}`).join(', ')})`);
         const tab = page.getByRole('tab', { name: 'Team' });
         if (await tab.count()) { await tab.click(); await snap('10-settings-team'); }
+      });
+      // Closing a skill at this size: while its copy slips out, the copy keeps the drawer's width and the list is at its
+      // width from before the close or at its final one, never squeezed in between (a 50/50 split at 960).
+      await step('drawer-exit', async () => {
+        await nav('Skills').click();
+        await page.getByRole('table', { name: 'Skills' }).getByRole('row', { name: 'bald-mode' }).click();
+        await page.getByRole('complementary', { name: 'Skill detail' }).waitFor();
+        await page.waitForTimeout(700);
+        const frames = page.evaluate(() => new Promise((done) => {
+          const list = document.querySelector('section[aria-label="Skills"]');
+          const aside = document.querySelector('aside[aria-label="Skill detail"]');
+          const before = { list: list.getBoundingClientRect().width, aside: aside.getBoundingClientRect().width };
+          const seen = [];
+          let quiet = 0;
+          const look = () => {
+            const ghost = document.querySelector('.exit-out');
+            if (ghost) seen.push({ list: list.getBoundingClientRect().width, ghost: ghost.getBoundingClientRect().width });
+            if (!ghost && seen.length) quiet++;
+            if (quiet > 2 || (seen.length === 0 && quiet === 0 && performance.now() - t0 > 1500)) return done({ before, after: list.getBoundingClientRect().width, seen });
+            requestAnimationFrame(look);
+          };
+          const t0 = performance.now();
+          requestAnimationFrame(look);
+        }));
+        await page.keyboard.press('Escape');
+        const { before, after, seen } = await frames;
+        const near = (a, b) => Math.abs(a - b) < 1;
+        const odd = seen.filter((f) => !near(f.ghost, before.aside) || !(near(f.list, before.list) || near(f.list, after)));
+        assert.ok(seen.length > 0 && odd.length === 0, `${size}: closing a skill, the list is never squeezed beside its exit (${seen.length} exit frames, list ${Math.round(before.list)}→${Math.round(after)} px${odd.length ? `, odd: ${JSON.stringify(odd.slice(0, 3))}` : ''})`);
       });
     }
   } finally {

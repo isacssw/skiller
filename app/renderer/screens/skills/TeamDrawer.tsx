@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { SuggestPreview, TeamSkillRow, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Badge, Button, Dialog, DrawerClose, Eyebrow, cx, drawerClass, useDrawerFocus, FileDiffs, Select, TeamUpdate, TextArea, Tile, errorText, reviewLine, sentText, versionBy, day, type PlanRequest, WORDS } from '../../ui/index.ts';
+import { Badge, Button, Dialog, DrawerClose, Eyebrow, cx, drawerClass, useDrawerFocus, useExitGhost, FileDiffs, Select, TeamUpdate, TextArea, Tile, errorText, reviewLine, sentText, versionBy, day, type PlanRequest, WORDS } from '../../ui/index.ts';
 import { teamActions, teamBadge, type TeamAction } from './team.logic.ts';
 
 /** A team skill: who shared it, its versions, what is on this Mac, and the actions you have (or why not). */
@@ -9,6 +9,8 @@ export function TeamDrawer({ row, team, onClose, onPlan, onTeam }: {
   row: TeamSkillRow; team: TeamView; onClose: () => void; onPlan: (request: PlanRequest) => void; onTeam: () => void;
 }) {
   const drawer = useDrawerFocus();
+  // It slips out like a skill's drawer, and makes no copy when another drawer takes its place.
+  useExitGhost(drawer, ':scope > aside:not(.exit-out)');
   const [open, setOpen] = useState<TeamAction>();
   const [error, setError] = useState<string>();
   const [done, setDone] = useState<string>();

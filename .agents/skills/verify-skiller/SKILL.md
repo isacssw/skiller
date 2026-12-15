@@ -134,6 +134,9 @@ Stops only what this run started (pids in the run folder), never by process name
 - `journeys/team-evals.mjs` covers Team tests once paired: who may run on the team server (owner, admin, member, subscription versus API key), team runs by who ran them, and the version mismatch.
 - `journeys/layout.mjs`: every main screen, its drawers, sheets and popovers, with a clipping check on each, and a hit check: every button, link and summary at least 24 x 24 px and none in a window drag region (`hit-report.json`); one window size per drive (`VERIFY_VIEWPORT`).
 - `journeys/keyboard.mjs` checks visible focus, keyboard navigation and Escape.
+- `journeys/themes.mjs`: the theme picker, each theme on Skills, the drawer's score, the agent chat and Settings, and the choice kept across a restart.
+- `journeys/perf.mjs`: frame times on a 500-skill library (scroll, drawer, screens; median of 3) into `perf.json`. Compare before and after on the same machine.
+- `journeys/motion.mjs`: real-speed clips of the motion (launch, drawer, the cut on a miss, a cancel and a pass, theme, ⌘K) into `clips/`, and checks of what each motion must and must not do. Clips come from an unpinned CDP screencast that keeps only the clip's most common frame size: pinned metrics, or frames of another size, can show the window in one corner, and `beginFrameSubscription` caps at 30 fps. A passing drive is not a right clip: look at the frames.
 - `team/harness.mjs`: the team journeys' server (`node src/cli.ts server …` with its own `HOME`), second Mac and Connect. `team/server-at.mjs`: the same server speaking another team protocol.
 - `team/peer.mjs`: the second Mac: one engine operation per run (pair, share, approve, copy, suggest, allow) on its own home.
 - `journeys/real-home.mjs`: real home, read-only, with `VERIFY_REAL_HOME=1`.

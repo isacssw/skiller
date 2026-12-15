@@ -5,6 +5,7 @@
 // agents and no skills, a skill folder Skiller can't read, and no agent to run the check. Scripted agent, offline.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fadedText } from './contrast.mjs';
 
 export default async ({ page, assert, shot, run, relaunch }) => {
   if (process.env.VERIFY_REAL_HOME === '1') return assert.inconclusive('runs on the fixture home only');
@@ -52,6 +53,9 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await settle();
   assert.equal(await page.getByTestId('tour-count').textContent(), '8', 'the count lands on 8');
   await shot('01-skills');
+  // The tour's own words, its key hint on the primary button included, read at AA as painted (contrast.mjs).
+  const faded = await page.evaluate(fadedText);
+  assert.ok(faded.length === 0, `the tour has no faded text under AA${faded.length ? ` (${faded.join('; ')})` : ''}`);
   await page.keyboard.press('Enter');
 
   // --- 2 Your agent: pick the one you use; Connect makes it Settings › Agent's choice.
@@ -116,8 +120,13 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   await assert.visible(primary().getByText('Open bald-mode'), 'the action opens the skill');
   const minutes = (Date.now() - t0) / 60000;
   assert.ok(minutes < 10, `Skills to first result in ${minutes.toFixed(1)} min (under 10)`);
+  assert.equal(await page.locator('[data-testid="tour-result"][data-cut]').count(), 1, 'the score you watched run lands with the cut');
   await settle();
   await shot('06-check-result');
+  // A restart reopens the tour on that result: a score it already had shows still, without the cut again.
+  page = await relaunch();
+  await assert.visible(page.getByTestId('tour-score').getByText(scoreText), 'after a restart the tour shows the same score', 20000);
+  assert.equal(await page.locator('[data-testid="tour-result"][data-cut]').count(), 0, 'still: no cut for a score you didn\'t just watch');
   await primary().click();
   await assert.hidden(tour(), 'the tour is over');
   const detail = page.getByRole('complementary', { name: 'Skill detail' });

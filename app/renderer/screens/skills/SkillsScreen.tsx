@@ -3,7 +3,7 @@ import type { Agent, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, CheckSummary, LibrarySkill, SkillEvidence, TeamView, ToolSkillKind, UsageView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import type { SkillSelect, SkillsFocus } from '../../shell/nav.logic.ts';
-import { Badge, Button, Icon, InfoTip, Input, PageHeader, Segmented, Select, Skeleton, StateMark, Toggle, Working, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
+import { Badge, Button, Count, staggerDelay, Icon, InfoTip, Input, PageHeader, Segmented, Select, Skeleton, StateMark, Toggle, Working, behindDrawer, cx, escapeClosesDrawer, shownSkill, tilde, usePopover, type PlanRequest, WORDS } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { SkillDrawer } from './SkillDrawer.tsx';
 import { syncButton } from './sync.logic.ts';
@@ -53,6 +53,9 @@ let cachedAux: ScanAuxData | undefined;
  * Home: your skills ranked by how often your agents loaded them, with a strip (Used · Quiet · Checked) that filters,
  * and each skill's check score. `focus` narrows the list to a few names (from ⌘K) until cleared; `select` opens one.
  */
+/** Whether Skills has shown its list since launch (its stagger and counts play once). */
+let listArrived = false;
+
 export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, toolKinds, focus, select, onClearFocus, onAdd, onPlan, onApplied, onUndo, onChanged, onEvals, onAgentSettings, inbox, onInbox, missing, team, onTeam }: {
   active?: boolean;
   scan: ScanResult; toolKinds: readonly ToolSkillKind[]; focus?: SkillsFocus; select?: SkillSelect & { n: number }; onClearFocus: () => void;
@@ -64,6 +67,14 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
   missing: number;
   team: TeamView | undefined; onTeam: () => void;
 }) {
+  // The list arrives once per launch: its first rows one after another and the strip's numbers counting up. Coming back
+  // to Skills later, it is simply there.
+  const [arriving, setArriving] = useState(() => !listArrived);
+  useEffect(() => {
+    listArrived = true;
+    const t = setTimeout(() => setArriving(false), 900);
+    return () => clearTimeout(t);
+  }, []);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<Scope>('all');
   const [agent, setAgent] = useState<Agent | 'all'>('all');
@@ -73,6 +84,10 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
   const [selected, setSelected] = useState<string | undefined>(select?.name ?? focus?.select);
   const [teamSelected, setTeamSelected] = useState<string>();
   const [show, setShow] = useState<Show>('all');
+  // A search or filter during that first arrival shows its rows at once: only the launch list arrives in turn.
+  const filterKey = [query, scope, agent, kind, driftOnly, noSourceOnly, show].join('|');
+  const firstFilter = useRef(filterKey);
+  useEffect(() => { if (filterKey !== firstFilter.current) setArriving(false); }, [filterKey]);
   const [aux, setAux] = useState<ScanAuxData>(() =>
     cachedAux && cachedAux.scannedAt === scan.scannedAt && cachedAux.home === scan.home ? cachedAux : EMPTY_AUX,
   );
@@ -339,6 +354,10 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
   const teamRow = useMemo(() => team?.skills.find((r) => r.name === teamSelected), [team, teamSelected]);
   const drawerName = skill ? selected : selected && notInstalledSet.has(selected) ? selected : undefined;
   const open = drawerName ?? (teamRow && team ? teamRow.name : undefined);
+  // The drawer glides in when it opens; picking another skill while it is open only crossfades its content.
+  const lastDrawer = useRef<string | undefined>(undefined);
+  const swap = drawerName !== undefined && lastDrawer.current !== undefined && lastDrawer.current !== drawerName;
+  useEffect(() => { lastDrawer.current = drawerName; }, [drawerName]);
   const selectSkill = useCallback((id: string) => { setSelected(id); setTeamSelected(undefined); }, []);
   const selectTeam = useCallback((name: string) => { setTeamSelected(name); setSelected(undefined); }, []);
   const closeDrawer = useCallback(() => { setSelected(undefined); setTeamSelected(undefined); }, []);
@@ -364,7 +383,7 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
   }, [open, active]);
 
   return (
-    <div className="relative flex h-full">
+    <div className="relative flex h-full overflow-hidden">
       <section className={cx('flex min-w-0 flex-1 flex-col overflow-hidden', LIST_WIDTH, open ? (drawerName ? drawerLayout(layout).list : behindDrawer) : 'mx-auto')} aria-label="Skills">
         <PageHeader
           title="Skills"
@@ -386,14 +405,14 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
           <div className="flex flex-wrap items-stretch gap-3 px-8 pb-4" role="group" aria-label="Show" data-testid="skills-strip">
             {kind === 'yours' && scope !== 'team' && counts.skills > 0 && strip.used !== null && strip.quiet !== null ? (
               <>
-                <StripTile label="Used" value={strip.used} on={show === 'used'} onClick={() => setShow(show === 'used' ? 'all' : 'used')}
+                <StripTile enter={arriving} label="Used" value={strip.used} on={show === 'used'} onClick={() => setShow(show === 'used' ? 'all' : 'used')}
                   tip={usage ? <span data-testid="usage-note">Sessions in the last {usage.days} days that loaded each skill: {usageSources(usage)}. Nothing leaves {WORDS.here}.</span> : null} />
-                <StripTile label="Quiet" value={strip.quiet} on={show === 'quiet'} onClick={() => setShow(show === 'quiet' ? 'all' : 'quiet')}
+                <StripTile enter={arriving} label="Quiet" value={strip.quiet} on={show === 'quiet'} onClick={() => setShow(show === 'quiet' ? 'all' : 'quiet')}
                   tip={usage ? <span data-testid="quiet-note">No use in those logs. Agents without logs, like Cursor, read quiet.</span> : null} />
               </>
             ) : null}
             {kind === 'yours' && scope !== 'team' && counts.skills > 0 ? (
-              <StripTile label="Checked" value={strip.checked} on={show === 'checked'} onClick={() => setShow(show === 'checked' ? 'all' : 'checked')} />
+              <StripTile enter={arriving} label="Checked" value={strip.checked} on={show === 'checked'} onClick={() => setShow(show === 'checked' ? 'all' : 'checked')} />
             ) : null}
             {inbox.count > 0 ? (
               <button type="button" onClick={onInbox} className="no-drag ml-auto shrink-0 self-center rounded-lg border border-line px-3 py-1.5 text-[13px] text-bone hover:border-line-strong" data-testid="inbox-strip">
@@ -414,7 +433,7 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
             <summary className={cx('no-drag flex h-8 cursor-pointer list-none items-center rounded-lg border px-3 text-[13px] hover:text-bone [&::-webkit-details-marker]:hidden', driftOnly || noSourceOnly ? 'border-line-strong text-bone' : 'border-line text-fog')}>
               Filters{driftOnly || noSourceOnly ? ` · ${Number(driftOnly) + Number(noSourceOnly)}` : ''}
             </summary>
-            <div className="absolute top-9 right-0 z-20 w-64 space-y-2 rounded-xl border border-line-strong bg-panel p-3 shadow-2xl shadow-black">
+            <div className="menu-in absolute top-9 right-0 z-20 w-64 space-y-2 rounded-xl border border-line-strong bg-panel p-3 shadow-2xl shadow-black">
               <Toggle on={driftOnly} onChange={setDriftOnly}>Drift</Toggle>
               <Toggle on={noSourceOnly} onChange={setNoSourceOnly}>No source{counts.orphans > 0 ? ` (${counts.orphans})` : ''}</Toggle>
             </div>
@@ -442,6 +461,7 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
             checkOf={checkOf}
             evidenceOf={evidenceOf}
             harnessCounts={harnessCounts}
+            arriving={arriving}
             onSelectSkill={selectSkill}
             onSelectTeam={selectTeam}
           />
@@ -460,6 +480,7 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
       {active && drawerName ? (
         <SkillDrawer
           key={select?.name === drawerName ? `${drawerName}:${select.n}` : drawerName}
+          swap={swap}
           layout={layout}
           name={drawerName}
           skill={skill}
@@ -540,12 +561,12 @@ function readLayout(): DrawerLayout {
  * One count in the strip over Skills, which filters the list to it. Up to 9rem each, and never narrower than its label
  * and ⓘ: a squeezed strip wraps what follows the tiles (the inbox line) rather than cut a tile.
  */
-function StripTile({ label, value, on, onClick, tip }: { label: string; value: number; on: boolean; onClick: () => void; tip?: ReactNode }) {
+function StripTile({ label, value, on, onClick, tip, enter }: { label: string; value: number; on: boolean; onClick: () => void; tip?: ReactNode; enter: boolean }) {
   return (
     <div className={cx('group/tile flex min-w-28 flex-[0_1_9rem] items-start rounded-xl border transition-colors duration-150', on ? 'border-bone bg-ink' : 'border-line bg-panel hover:border-line-strong hover:bg-ink')}>
       <button type="button" onClick={onClick} aria-pressed={on} className="no-drag min-w-0 flex-1 rounded-xl px-4 py-3 text-left" data-testid={`strip-${label.toLowerCase()}`}>
         <span className="block text-xs font-medium text-grave">{label}</span>
-        <span className="mt-1 block text-2xl leading-7 font-semibold tracking-tight tabular-nums text-bone" data-testid={`strip-${label.toLowerCase()}-number`}>{value}</span>
+        <span className="mt-1 block text-2xl leading-7 font-semibold tracking-tight tabular-nums text-bone"><Count value={value} enter={enter} testid={`strip-${label.toLowerCase()}-number`} /></span>
       </button>
       {/* The definition is one hover away: the mark shows with the tile's hover or focus, not on every tile at rest. */}
       {tip ? <span className="pt-2.5 pr-2.5 opacity-0 transition-opacity duration-150 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100"><InfoTip label={`About ${label}`}>{tip}</InfoTip></span> : null}
@@ -564,13 +585,15 @@ type TeamRowMeta = {
 };
 
 const SkillsTable = memo(function SkillsTable({
-  visible, extra, teamMeta, columns, selected, teamSelected, lib, skillMeta, sourceById, usage, checkOf, evidenceOf, harnessCounts, onSelectSkill, onSelectTeam,
+  visible, extra, teamMeta, columns, selected, teamSelected, lib, skillMeta, sourceById, usage, checkOf, evidenceOf, harnessCounts, arriving, onSelectSkill, onSelectTeam,
 }: {
   visible: Skill[]; extra: LibrarySkill[]; teamMeta: TeamRowMeta[];
   columns: { agents: boolean; source: boolean; used: boolean; check: boolean };
   selected: string | undefined; teamSelected: string | undefined;
   lib: Map<string, LibrarySkill>; skillMeta: Map<string, SkillRowMeta>; sourceById: Map<string, string | null>;
   usage: UsageView | undefined; checkOf: Map<string, CheckSummary>; evidenceOf: Map<string, SkillEvidence>;
+  /** The first-launch list: its rows arrive one after another. */
+  arriving: boolean;
   harnessCounts: Map<Agent, number>; onSelectSkill: (id: string) => void; onSelectTeam: (name: string) => void;
 }) {
   return (
@@ -621,6 +644,7 @@ const SkillsTable = memo(function SkillsTable({
                 staleLock={Boolean(s.staleLock)}
                 agents={meta?.agents ?? ALL_AGENTS}
                 source={sourceById.get(s.id) ?? null}
+                enter={arriving ? staggerDelay(i) : undefined}
                 uses={s.builtIn ? undefined : (usage?.skills[s.name]?.uses ?? 0)}
                 check={s.builtIn ? undefined : checkOf.get(s.name)}
                 deep={ev?.state}
@@ -680,7 +704,7 @@ const SkillsTable = memo(function SkillsTable({
 const Row = memo(function Row({
   id, selectKey, name, description, blurbText, selected, onSelect,
   builtIn, drift, clash, staleLock, notInstalled, teamBadgeText, teamBadgeTone,
-  agents, source, uses, check, deep, tasksDone, tasksOf, testid,
+  agents, source, uses, check, deep, tasksDone, tasksOf, testid, enter,
   showUsed, showCheck, showAgents, showSource,
 }: {
   id?: string; selectKey: string; name: string; description: string; blurbText: string; selected: boolean; onSelect: (key: string) => void;
@@ -689,6 +713,8 @@ const Row = memo(function Row({
   agents: string; source: string | null;
   uses?: number | undefined; check?: CheckSummary | undefined; deep?: SkillEvidence['state'] | undefined;
   tasksDone?: number | undefined; tasksOf?: number | undefined; testid?: string;
+  /** Its delay in the first-launch stagger (ms), or none. */
+  enter?: number | undefined;
   showUsed: boolean; showCheck: boolean; showAgents: boolean; showSource: boolean;
 }) {
   const tasks = tasksDone !== undefined && tasksOf !== undefined ? { done: tasksDone, of: tasksOf } : null;
@@ -699,7 +725,7 @@ const Row = memo(function Row({
       // Up and down walk the rows, as in the workflow list.
       const next = e.key === 'ArrowDown' ? e.currentTarget.nextElementSibling : e.key === 'ArrowUp' ? e.currentTarget.previousElementSibling : null;
       if (next instanceof HTMLElement) { e.preventDefault(); next.focus(); }
-    }} tabIndex={0} aria-selected={selected} aria-label={name} data-skill={id} data-testid={testid} className={cx('cursor-pointer border-b border-line outline-none transition-colors duration-150 focus-visible:bg-ink focus-visible:shadow-[inset_2px_0_0_var(--color-bone)]', selected ? 'bg-ink shadow-[inset_2px_0_0_var(--color-bone)]' : 'hover:bg-ink/70')}>
+    }} tabIndex={0} aria-selected={selected} aria-label={name} data-skill={id} data-testid={testid} style={enter === undefined ? undefined : { '--d': `${enter}ms` }} className={cx(enter !== undefined && 'stagger-in', 'cursor-pointer border-b border-line outline-none transition-colors duration-150 focus-visible:bg-ink focus-visible:shadow-[inset_2px_0_0_var(--color-bone)]', selected ? 'bg-ink shadow-[inset_2px_0_0_var(--color-bone)]' : 'hover:bg-ink/70')}>
       <td className="py-2.5 pr-4 pl-8">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-[13px] font-medium text-bone">{name}</span>

@@ -3,7 +3,7 @@ import type { ScanResult } from '../../../../src/core/types.ts';
 import type { AgentSettingsView, CheckView, OnboardingStep, Overview, UsageView } from '../../../../src/engine/types.ts';
 import type { SkillSelect } from '../../shell/nav.logic.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, Icon, cx, errorText, WORDS } from '../../ui/index.ts';
+import { Button, Count, Icon, cx, errorText, useLanded, WORDS } from '../../ui/index.ts';
 import { CHECK_NAME, PROMPT_KIND, Working, capLine, groupScore, headline, outcome, progress, splitLine } from '../../ui/index.ts';
 import {
   REVEAL_MAX, STEPS, STEP_LABEL, USED_MAX, agentChoices, agentRows, agentsFound, checkPicks, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, listWords, nextStep, prevStep,
@@ -93,7 +93,7 @@ export function Onboarding({ start, scan, overview, error, loading, onRescan, on
             <div className="flex items-center gap-2">
               {primary.later && !primary.cancel ? <Button tone="ghost" className="border-transparent" onClick={primary.later}>Later</Button> : null}
               <Button tone="primary" className="h-9 px-4" onClick={primary.run} disabled={primary.disabled} data-testid="tour-primary">
-                {primary.label}{primary.disabled ? null : <kbd aria-hidden className="ml-1 font-sans text-[11px] text-void/50">↵</kbd>}
+                {primary.label}{primary.disabled ? null : <kbd aria-hidden className="ml-1 font-sans text-[11px] text-void/60">↵</kbd>}
               </Button>
             </div>
           ) : null}
@@ -449,6 +449,8 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
   // Draft or Run ends a choice, however the skill was picked (a click, or the arrow keys and Enter).
   const act = (p: Promise<CheckView>) => { setChoosing(false); setFailed(undefined); p.then(setView, (e: unknown) => setFailed(errorText(e))); };
   const later = () => onDone({ to: 'skills' });
+  // The cut plays when the check you ran here lands; a score this skill already had opens still.
+  const landedNow = useLanded(view?.latest?.status === 'running' ? view.latest.id : undefined, view?.last?.id);
   if (!scan && error) return <><Primary label="Finish" run={later} /><ScanFailed error={error} loading={loading} onRescan={onRescan} /></>;
   if (!scan || !usageRead) return <><Primary label="Draft 6 prompts" run={() => {}} disabled /><H>{CHECK_NAME}</H><Looking text={READING} /></>;
   if (yours.length === 0) {
@@ -499,12 +501,16 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
       {drafting ? <p className="mt-6" data-testid="tour-drafting"><Working className="text-[13px]">{view?.agent ?? 'Your agent'} is writing test requests for {chosen}…</Working></p> : null}
       {running && view?.latest ? <p className="mt-6" data-testid="tour-running"><Working className="text-[13px]">Testing {chosen} · {progress(view.latest)}</Working></p> : null}
       {result ? (
-        <div className="tour-rise mt-6" data-testid="tour-result">
-          <div className="flex items-baseline gap-3">
-            <span className={cx('leading-none font-semibold tracking-[-0.04em] tabular-nums', headline(result).complete ? 'text-[56px]' : 'text-[32px] text-blood-hot')} data-testid="tour-score">{headline(result).text}</span>
+        // The first score you see: it lands with the cut (styles.css) when you watched it run.
+        <div className={cx('cut -mx-3 mt-3 rounded-xl px-3 py-3', !landedNow && 'rise-in')} data-cut={landedNow || undefined} data-tone={result.right < result.total || !headline(result).complete ? 'miss' : 'pass'} data-testid="tour-result">
+          <div className="cut-part flex items-baseline gap-3">
+            <span className={cx('relative leading-none font-semibold tracking-[-0.04em] tabular-nums', headline(result).complete ? 'text-[56px]' : 'text-[32px] text-blood-hot')} data-testid="tour-score">
+              {headline(result).complete ? <><Count value={result.right} enter={landedNow} />/{result.total}</> : headline(result).text}
+              {headline(result).complete && result.right < result.total ? <span aria-hidden className="nick absolute inset-x-0 -bottom-2" /> : null}
+            </span>
             <span className="text-[14px] text-fog">{headline(result).complete ? 'right · ' : ''}{chosen}</span>
           </div>
-          <p className="mt-2 text-[14px] text-bone" data-testid="tour-split">{splitLine(result)}</p>
+          <p className="cut-part mt-2 text-[14px] text-bone" style={{ '--d': '100ms' }} data-testid="tour-split">{splitLine(result)}</p>
           {result.errors > 0 ? <p className="mt-3 text-[13px] text-fog">Some got no answer: open it and Re-check.</p> : null}
         </div>
       ) : null}
