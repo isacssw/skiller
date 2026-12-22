@@ -2,12 +2,17 @@
 import type { Copy, ScanResult, Skill } from '../core/types.ts';
 import type { Provenance, SkillRecord } from './model.ts';
 import type { Lock } from './store.ts';
+import type { SkillLoading } from './types.ts';
 
 /** A copy whose files are yours, not an agent's built-in one (claude.ai sync, a plugin, an agent's system skills). */
 export const isYourCopy = (copy: Copy): boolean => !copy.builtIn;
 
 /** A skill of yours: not built into an agent. */
 export const isYours = (skill: Skill): boolean => !skill.builtIn;
+
+/** `disable-model-invocation: true` keeps an agent from loading it by itself: it loads when you name it, or another skill calls it. */
+export const loadingOf = (skill: Skill): SkillLoading =>
+  (skill.copies.find(isYourCopy) ?? skill.copies[0])?.frontmatter['disable-model-invocation']?.trim() === 'true' ? 'asked' : 'automatic';
 
 function provenance(skill: Skill, lock: Lock): Provenance {
   const entry = lock[skill.name];

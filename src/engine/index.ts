@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { scan as scanHome } from '../core/scan.ts';
 import type { ScanResult } from '../core/types.ts';
 import { createWorkflowCache, listWorkflows, parseWorkflow, type WorkflowCache } from '../core/workflow.ts';
-import { readUsage, type UsageCache } from '../core/usage.ts';
 import { createChecks } from './checks.ts';
 import { createEvals } from './evals/index.ts';
 import { createLifecycle } from './lifecycle.ts';
@@ -15,8 +14,10 @@ import { readOnboarding, writeOnboarding } from './onboarding.ts';
 import { createProposals } from './proposals.ts';
 import { homeTrashHost, type Host } from './ops.ts';
 import { buildOverview } from './overview.ts';
+import { createReceipts } from './receipts.ts';
 import { allRecords, isYours } from './records.ts';
-import { readLock, readSettings, readUsageCache, writeUsageCache } from './store.ts';
+import { createSessionReviews } from './session-review.ts';
+import { readLock, readSettings } from './store.ts';
 import { createTeam } from './team/index.ts';
 import type { SkillerApi } from './types.ts';
 import { builtId, createWorkflows, mapBuilt, readBuiltWorkflow } from './workflows.ts';
@@ -111,7 +112,8 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
   const evals = createEvals({ home, fixturesDir: fixturesDir ?? CHECKOUT_FIXTURES, scan: current, ...(runsOn ? { runsOn } : {}), ...(log ? { log } : {}), ...(t3Bin ? { t3Bin } : {}) });
   const checks = createChecks({ home, scan: current, ...(log ? { log } : {}), ...(t3Bin ? { t3Bin } : {}) });
   const proposals = createProposals({ home, skillDetail: life.skillDetail, planEdit: life.planEdit, failures: evals.failures, checkMisses: checks.misses, ...(log ? { log } : {}), ...(t3Bin ? { t3Bin } : {}) });
-  let usageCache: UsageCache | undefined;
+  const receipts = createReceipts({ home, scan: current });
+  const reviews = createSessionReviews({ home, scan: current, receipts, check: checks.check, saveCheckPrompts: checks.saveCheckPrompts, ...(log ? { log } : {}), ...(t3Bin ? { t3Bin } : {}) });
   const team = createTeam({ home, scan: current, plans: life, run: evals.run, evals: evals.evals, ...(teamProtocol ? { protocol: teamProtocol } : {}) });
 
   return {
@@ -186,21 +188,15 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     draftWorkTest: evals.draftWorkTest,
     saveWorkTasks: evals.saveWorkTasks,
     runWorkTest: evals.runWorkTest,
-    usage: async () => {
-      usageCache ??= readUsageCache(home);
-      const before = new Map(usageCache);
-      const u = await readUsage(home, { cache: usageCache });
-      let cacheChanged = before.size !== usageCache.size;
-      if (!cacheChanged) {
-        for (const [k, v] of usageCache) {
-          if (before.get(k) !== v) { cacheChanged = true; break; }
-        }
-      }
-      if (cacheChanged) writeUsageCache(home, usageCache);
-      // Only names that are skills here: a typed `/compact` is a command, not a skill.
-      const names = new Set(current().skills.map((s) => s.name));
-      return { days: u.days, sources: u.sources.map((s) => ({ ...s, label: s.source === 'claude-code' ? 'Claude Code' : 'Codex' })), skills: Object.fromEntries(Object.entries(u.skills).filter(([n]) => names.has(n))) };
-    },
+    usage: receipts.usage,
+    receipts: receipts.receipts,
+    receipt: reviews.receipt,
+    checkFollowed: reviews.checkFollowed,
+    sessionReview: reviews.sessionReview,
+    startSessionReview: reviews.startSessionReview,
+    cancelSessionReview: reviews.cancelSessionReview,
+    judgeFinding: reviews.judgeFinding,
+    addMissToTest: reviews.addMissToTest,
     agentSettings: evals.agentSettings,
     updateAgentSettings: evals.updateAgentSettings,
     evals: evals.evals,
@@ -258,6 +254,6 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     teamWorkflows: team.teamWorkflows,
     teamWorkflow: team.teamWorkflow,
     followTeam: team.follow,
-    close: async () => { team.close(); await checks.close(); await proposals.close(); await evals.close(); },
+    close: async () => { team.close(); await reviews.close(); await checks.close(); await proposals.close(); await evals.close(); },
   };
 }

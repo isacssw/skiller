@@ -15,7 +15,7 @@ import { fetchRepo, parseRepoAddress, SKILL_NAME, type Fetched } from './fetch.t
 import type { Provenance } from './model.ts';
 import { chooseApp } from './editors.logic.ts';
 import { inverse, lstatOrNull, runOp, type Host, type Trace } from './ops.ts';
-import { isYourCopy, isYours } from './records.ts';
+import { isYourCopy, isYours, loadingOf } from './records.ts';
 import { readLock, readSettings, skillerDir, sourcesDir, writeJsonAtomic, writeLock, writeSettings, writeTextAtomic, type Lock, type LockEntry } from './store.ts';
 import {
   TOOL_SKILL_KINDS,
@@ -915,7 +915,7 @@ export function createLifecycle(ctx: LifecycleContext) {
       const settings = readSettings(home);
       const row = (name: string, skill: Skill | undefined, entry: LockEntry | undefined): LibrarySkill => ({
         name, sourceLabel: sourceLabel(skill, entry), managed: (entry?.installs.length ?? 0) > 0, owned: entry?.owned ?? false,
-        imported: entry?.provenance.kind === 'github', keptClash: settings.keptClashes.includes(name),
+        imported: entry?.provenance.kind === 'github', keptClash: settings.keptClashes.includes(name), loading: skill ? loadingOf(skill) : 'automatic',
       });
       return [
         ...scan.skills.filter(isYours).map((s) => row(s.name, s, lock[s.name])),

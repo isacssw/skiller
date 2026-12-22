@@ -70,7 +70,7 @@ test('Skills: the Used and Check cells, and the strip counts used, quiet and che
   const at = '';
   assert.equal(checkCell({ skill: 'a', last: { right: 6, total: 6, errors: 0, at }, before: { right: 4, total: 6 }, running: false, edited: false }).label, '6/6 right, ▲ +2 from 4/6');
   assert.equal(checkCell({ skill: 'a', last: null, before: null, running: true, edited: false }).text, 'checking…');
-  const usage: UsageView = { days: 30, sources: [{ source: 'claude-code', label: 'Claude Code', sessions: 312 }, { source: 'codex', label: 'Codex', sessions: 40 }], skills: { a: { uses: 3, last: '' } } };
+  const usage: UsageView = { days: 30, sources: [{ source: 'claude-code', label: 'Claude Code', sessions: 312 }, { source: 'codex', label: 'Codex', sessions: 40 }], skills: { a: { uses: 3, byYou: 3, last: '' } } };
   assert.deepEqual(stripCounts(['a', 'b', 'b'], usage, [{ skill: 'b', last: { right: 1, total: 2, errors: 0, at }, before: null, running: false, edited: false }]), { used: 1, quiet: 1, checked: 1 });
   assert.deepEqual(stripCounts(['a'], undefined, []), { used: null, quiet: null, checked: 0 }, 'no logs: no used or quiet, never 0');
   assert.deepEqual(stripCounts(['a', 'b'], undefined, [], ['a']), { used: null, quiet: null, checked: 1 }, 'a deep check result counts as checked');
