@@ -29,7 +29,8 @@ namespaces it relies on. Until that is built and tested as the Mac's sandbox is 
 sandbox"), trials stay off rather than run unsandboxed.
 
 Receipts (`skiller week`, `skiller session`) read logs and work the same. `skiller followed` and `skiller review` run
-your agent, so on Linux they need T3 Code, which runs it on its own server.
+your agent, so on Linux they need T3 Code, which runs it on its own server: outside any sandbox, and Ctrl-C ends the wait,
+not the turn.
 
 ## Updates
 

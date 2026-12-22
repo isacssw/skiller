@@ -1,6 +1,7 @@
 // `skiller sessions` and `skiller session`: the receipts, as a list and one in full.
-import type { ReceiptDetail, ReceiptRow, ReceiptsView, SkillerApi } from '../engine/types.ts';
-import { clock, COLUMNS, count, cut, dayOf, lastDays, padEnd, plural, shortId, VIA, when, WHY, wrap, type Paint } from './text.ts';
+import { sessionIdsFrom } from '../core/sessions.ts';
+import type { ReceiptDetail, ReceiptsView, SkillerApi } from '../engine/types.ts';
+import { clock, COLUMNS, count, cut, dayOf, lastDays, nameOf, padEnd, plural, shortId, VIA, when, WHY, wrap, type Paint } from './text.ts';
 
 const LIST_SHOWN = 30;
 
@@ -58,8 +59,8 @@ function timeline(s: ReceiptDetail, paint: Paint): string[] {
     // An agent often opens the same skill again straight away: once is enough here, --json has every load.
     const loads = new Set<string>();
     for (const t of run) {
-      if (t.kind === 'load' && !loads.has(t.skill)) row(t.at, 'loaded', `${paint.strong(t.skill)}  ${paint.quiet(VIA[t.via])}`);
-      if (t.kind === 'load') loads.add(t.skill);
+      if (t.kind === 'load' && !loads.has(nameOf(t))) row(t.at, 'loaded', `${paint.strong(nameOf(t))}  ${paint.quiet(VIA[t.via])}`);
+      if (t.kind === 'load') loads.add(nameOf(t));
       if (t.kind === 'unmet') {
         row(t.ask.at, 'missed', `${paint.strong(t.ask.skill)}  ${WHY[t.ask.why]}`, paint.needs);
         out.push(`${' '.repeat(GUTTER)}${quote(`"${cut(t.ask.quote, COLUMNS - GUTTER - 2)}"`)}`);
@@ -75,7 +76,7 @@ export function renderSession(s: ReceiptDetail, { paint, run, now }: { paint: Pa
     s.startedBy === 'agent' ? 'started by an agent' : '', s.offered === null ? '' : `shown ${plural(s.offered, 'skill')}`].filter(Boolean).join(' · ')));
   out.push('', ...timeline(s, paint));
   if (!s.loaded.length && !s.unmet.length) out.push('', 'No skill loaded, and you asked for none by name.');
-  for (const f of s.followed) if (f.status === 'done') out.push('', ...followedLines(f, paint));
+  for (const f of s.followed) if (f.steps.length) out.push('', ...followedLines(f, paint));
   const unchecked = s.loaded.find((l) => l.yours && !s.followed.some((f) => f.skill === l.skill));
   if (unchecked) out.push('', `Next  ${paint.strong(`${run} followed ${unchecked.skill} --session ${shortId(s.id)}`)}  ${paint.quiet('(asks your agent)')}`);
   return out.join('\n');
@@ -92,27 +93,29 @@ export function followedLines(f: ReceiptDetail['followed'][number], paint: Paint
     if (s.why) out.push(...wrap(s.why, 0, COLUMNS - 11).map((l) => `           ${l}`));
     if (s.evidence) out.push(`           ${paint.quiet(`"${cut(s.evidence, COLUMNS - 13)}"`)}`);
   }
-  out.push(paint.quiet(`  Judged by ${f.judge}${f.costUsd === null ? '' : `, $${f.costUsd.toFixed(2)}`}.${f.skillChanged ? ' The skill changed since this session; it was judged on today\'s text.' : ''}`));
+  const text = f.judgedOn === 'today' ? ' The skill changed after this session loaded it: it was judged on the newer text.' : f.skillChanged ? ' The skill has changed since.' : '';
+  out.push(...wrap(`Judged by ${f.judge}${f.costUsd === null ? '' : `, $${f.costUsd.toFixed(2)}`}.${text}`, 0, COLUMNS - 2).map((l) => paint.quiet(`  ${l}`)));
   return out;
 }
 
-/** How far back an id or `--last` looks, as far as the engine opens one. */
-const LOOK_BACK_DAYS = 30;
+/** How far back "the last one" looks. */
+export const LOOK_BACK_DAYS = 30;
 
 /** The session you started last; with `skill`, the last one that loaded it. */
 export async function lastSession(engine: Pick<SkillerApi, 'receipts'>, skill?: string): Promise<string> {
   const { sessions } = await engine.receipts({ days: LOOK_BACK_DAYS });
   const found = skill === undefined ? sessions[0] : sessions.find((s) => s.loaded.some((l) => l.skill === skill));
-  if (!found) throw new Error(skill === undefined ? `You started no sessions in ${lastDays(LOOK_BACK_DAYS)}.` : `No session of yours loaded ${skill} in ${lastDays(LOOK_BACK_DAYS)}.`);
+  if (!found) throw new Error(skill === undefined ? `You started no sessions in ${lastDays(LOOK_BACK_DAYS)}.` : `No session of yours loaded ${skill} in ${lastDays(LOOK_BACK_DAYS)}. For an older one, add --session <id>.`);
   return found.id;
 }
 
-/** A whole id, or the start of one as `sessions` prints it. */
-export async function findSession(engine: Pick<SkillerApi, 'receipts'>, id: string): Promise<string> {
+/** A whole id, or the start of one as `sessions` prints it: of your sessions of the last month, else of any on disk. */
+export async function findSession(engine: Pick<SkillerApi, 'receipts'>, home: string, id: string): Promise<string> {
   if (id.includes(':')) return id;
   const { sessions } = await engine.receipts({ days: LOOK_BACK_DAYS });
-  const found: ReceiptRow[] = sessions.filter((s) => s.id.slice(s.id.indexOf(':') + 1).startsWith(id));
-  if (found.length > 1) throw new Error(`${found.length} sessions start with ${id}. Use more of the id: ${found.slice(0, 4).map((s) => s.id).join(', ')}`);
-  if (!found[0]) throw new Error(`No session of yours starts with ${id}. skiller sessions lists them.`);
-  return found[0].id;
+  const recent = sessions.map((s) => s.id).filter((s) => s.slice(s.indexOf(':') + 1).startsWith(id));
+  const found = recent.length ? recent : await sessionIdsFrom(home, id);
+  if (found.length > 1) throw new Error(`${found.length} sessions start with ${id}. Use more of the id: ${found.slice(0, 4).join(', ')}`);
+  if (!found[0]) throw new Error(`No session here starts with ${id}. skiller sessions lists yours.`);
+  return found[0];
 }

@@ -12,6 +12,8 @@ const ENOUGH_CHARS = 1000;
 const TOP_LINES = 10;
 /** Loops an agent writes are short; anything longer is not worth following. */
 const MAX_LOOP = 60;
+/** Commands followed in one line of shell, each turn of a loop counted. */
+const MAX_STEPS = 20_000;
 
 type Part = { lit: string } | { variable: string } | { unknown: true };
 type Token = { op: string } | { word: Part[]; quoted: boolean } | { redirect: string; target: Part[] };
@@ -193,6 +195,7 @@ const PREFIXES = new Set(['command', 'builtin', 'sudo', 'exec', 'nohup']);
 class Reader {
   readonly prints: string[] = [];
   private pos = 0;
+  private steps = 0;
   private readonly tokens: Token[];
   private readonly vars: Map<string, string>;
   private readonly home: string;
@@ -237,6 +240,7 @@ class Reader {
 
   list(until: string[] = []): void {
     while (this.pos < this.tokens.length) {
+      if (++this.steps > MAX_STEPS) throw new Error('Too much to follow.');
       const op = this.op();
       if (op !== null && until.includes(op)) return;
       const word = this.bare();
@@ -335,6 +339,7 @@ class Reader {
 /** The absolute paths of the files `command` prints from their start, in order, run in `cwd` by the owner of `home`. */
 export function printedFiles(command: string, { cwd, home }: { cwd: string | null; home: string }): string[] {
   const reader = new Reader(command, cwd, home);
-  reader.list();
+  // Groups inside groups by the thousand, or loops inside loops: nothing an agent writes to read a skill.
+  try { reader.list(); } catch { return []; }
   return reader.prints;
 }

@@ -46,6 +46,12 @@ export const seed = async ({ home }) => {
   claudeSession(home, { id: 'typed', cwd: api, startedAt: ago(30), offered, steps: [command('tdd', 'the parser'), say('Parser covered.')] });
   for (const [i, days] of [2, 4, 5].entries()) claudeSession(home, { id: `notes-${i}`, cwd: web, startedAt: ago(days * 24 + 1), offered, steps: [prompt(AGAIN), say('Here they are.')] });
   claudeSession(home, { id: 'older', cwd: web, startedAt: ago(12 * 24), offered, steps: [prompt('Look at the slow checkout page'), skillTool('tdd'), say('Found it.')] });
+  // The shop keeps a tdd of its own.
+  const shop = path.join(home, 'src/shop');
+  skill(path.join(shop, '.claude/skills'), 'tdd', 'How the shop tests.', '1. Read the banner aloud.\n2. Write the snapshot test.');
+  claudeSession(home, { id: 'shop', cwd: shop, startedAt: ago(50), offered, steps: [prompt('Shorten the shop banner'), bash(`cat ${path.join(shop, '.claude/skills/tdd/SKILL.md')}`, { output: '---\nname: tdd' }), say('The snapshot covers it now.')] });
+  // Loaded once, long before the window: Skiller kept the day, and the log is gone.
+  fs.writeFileSync(path.join(home, '.skiller/last-loaded.json'), JSON.stringify({ version: 1, skills: { 'house-style': ago(80 * 24).toISOString() } }));
   for (const i of [0, 1, 2]) claudeSession(home, { id: `helper-${i}`, cwd: web, startedAt: ago(3 + i), startedBy: 'agent', offered, steps: [prompt('Check the parser task'), skillTool('tdd'), say('Checked.')] });
 };
 
@@ -72,11 +78,12 @@ export default async ({ page, assert, shot, run, relaunch, eventually }) => {
 
   // --- The answer, then the list.
   await assert.visible(page.getByTestId('sessions-answer'), 'the app opens on Sessions, with its answer', 30000);
-  assert.equal(await text(page.getByTestId('sessions-answer')), '2 of 8 sessions used a skill', 'one sentence: 2 of 8 sessions used a skill');
+  assert.equal(await text(page.getByTestId('sessions-answer')), '3 of 9 sessions used a skill', 'one sentence: 3 of 9 sessions used a skill');
   assert.equal(await text(page.getByTestId('sessions-agents')), 'Another 3 were started by your agents.', 'the 3 your agents started are one line, not in the list');
-  assert.equal(await page.locator('[data-session]').count(), 8, 'the list has the 8 you started');
+  assert.equal(await page.locator('[data-session]').count(), 9, 'the list has the 9 you started');
   assert.equal(await row('Check the parser task').count(), 0, 'and none an agent started');
   assert.ok((await text(page.locator('[data-session]').first())).includes('Fix the login redirect after sign-out'), 'newest first');
+  await assert.visible(page.getByTestId('sessions-lead').getByText('Did your agent follow the skill?'), 'one line leads to the first check');
   await assert.visible(row('Fix the login redirect').getByTestId('session-skills').getByText('small-prs', { exact: true }), 'a row shows the skill it loaded');
   await assert.visible(row('use the orphan skill').getByTestId('session-unmet').getByText('orphan not loaded'), 'and marks one you asked for and never got');
   assert.equal(await text(row(AGAIN).first().getByTestId('session-skills')), '', 'a session with no skill just has nothing there');
@@ -110,7 +117,9 @@ export default async ({ page, assert, shot, run, relaunch, eventually }) => {
   await assert.visible(drawer.getByTestId('session-ask').getByText('Asked for, not loaded.'), 'and says why, with the same fix');
   await shot('session-unmet');
   await page.keyboard.press('Escape');
-  await row('Fix the login redirect').click();
+  await page.getByTestId('sessions-lead').getByRole('button', { name: 'Open the latest' }).click();
+  await assert.visible(drawer.getByRole('heading', { name: 'Fix the login redirect after sign-out' }), 'Open the latest opens the newest session that loaded a skill');
+  await shot('did-it-follow');
   await assert.visible(drawer.getByTestId('moment-load').getByText('small-prs loaded · the agent picked it'), 'the load is on the timeline, with how it got in');
   await assert.visible(drawer.getByRole('button', { name: '4 more prompts' }), 'a long run of prompts is folded');
   await drawer.getByRole('button', { name: '4 more prompts' }).click();
@@ -122,12 +131,18 @@ export default async ({ page, assert, shot, run, relaunch, eventually }) => {
 
   // --- Did it follow the skill? The agent reads it only when asked.
   await assert.visible(drawer.getByRole('heading', { name: 'Did it follow the skill?' }), 'Did it follow the skill?');
-  assert.equal(await text(drawer.getByTestId('follow-says')), 'Scripted agent reads this session and the skill, on your own account.', 'it says which agent reads what before you press Check');
+  assert.equal(await text(drawer.getByTestId('follow-says')), 'Scripted agent reads the session on your own account. Common keys and passwords are taken out, not every one.', 'it says which agent reads what before you press Check, and what is taken out');
   await drawer.getByRole('button', { name: 'Check small-prs' }).click();
   await assert.visible(drawer.getByTestId('follow-running').getByText('Scripted agent is reading the session…'), 'the agent at work');
   await drawer.getByRole('button', { name: 'Cancel' }).click();
   await assert.visible(drawer.getByTestId('follow-cancelled'), 'Cancel stops it, and nothing is red', 15000);
   await drawer.getByRole('button', { name: 'Check small-prs' }).click();
+  await page.keyboard.press('Escape');
+  await assert.visible(row('Fix the login redirect').getByTestId('session-checking'), 'with the drawer closed, its row says a check is going');
+  await assert.visible(row('Fix the login redirect').getByTestId('session-skipped').getByText('1 skipped'), 'then what it skipped', 60000);
+  await assert.hidden(page.getByTestId('sessions-lead'), 'and the line that led to it is gone');
+  await shot('row-skipped');
+  await row('Fix the login redirect').click();
   await assert.visible(drawer.getByTestId('follow-counts'), 'checked', 60000);
   assert.equal(await text(drawer.getByTestId('follow-counts')), '2 done · 1 skipped', '2 done · 1 skipped');
   const steps = drawer.getByTestId('follow-step');
@@ -138,6 +153,13 @@ export default async ({ page, assert, shot, run, relaunch, eventually }) => {
   await assert.visible(done.locator('blockquote').getByText('I wrote the failing test first'), 'a step shows the line of the session that says so');
   await targets('the session');
   await shot('followed');
+  await drawer.getByRole('button', { name: 'Check small-prs again' }).click();
+  await assert.visible(drawer.getByTestId('follow-running'), 'Check again reads it once more');
+  assert.equal(await steps.count(), 3, 'with the answer you had still there');
+  await shot('check-again');
+  await drawer.getByRole('button', { name: 'Cancel' }).click();
+  await assert.hidden(drawer.getByTestId('follow-running'), 'cancelled');
+  assert.equal(await text(drawer.getByTestId('follow-counts')), '2 done · 1 skipped', 'and the answer stays');
   await drawer.getByRole('button', { name: 'Fix the skill' }).click();
   const propose = page.getByRole('dialog', { name: 'Ask the agent' });
   await assert.visible(propose.getByRole('heading', { name: 'Ask the agent to improve small-prs' }), 'a skip leads to the improve flow');
@@ -151,10 +173,35 @@ export default async ({ page, assert, shot, run, relaunch, eventually }) => {
 
   // --- 30 days: the same answer over a longer window.
   await page.getByRole('radio', { name: '30 days' }).click();
-  await assert.visible(page.getByTestId('sessions-answer').filter({ hasText: '3 of 9 sessions used a skill' }), '30 days: 3 of 9');
+  await assert.visible(page.getByTestId('sessions-answer').filter({ hasText: '4 of 10 sessions used a skill' }), '30 days: 4 of 10');
   await page.getByRole('radio', { name: '7 days' }).click();
 
+  // --- A project's own skill of the same name as one of yours: it never leads to yours.
+  await row('Shorten the shop banner').click();
+  await assert.visible(drawer.getByText('It opened the file · this project’s own'), 'the project\'s own tdd says whose it is');
+  assert.equal(await drawer.getByRole('button', { name: 'tdd', exact: true }).count(), 0, 'and its name is no link to yours');
+  await drawer.getByRole('button', { name: 'Check tdd' }).click();
+  await assert.visible(drawer.getByTestId('follow-counts').getByText(/skipped/), 'checked against the project\'s text', 60000);
+  await assert.visible(drawer.getByText('Read the banner aloud.'), 'which only that one holds');
+  assert.equal(await drawer.getByRole('button', { name: 'Fix the skill' }).count(), 0, 'with no Fix the skill, which would edit yours');
+  await shot('project-skill');
+  await page.keyboard.press('Escape');
+
   // --- Find missed skills: says who reads what, then findings with an action each.
+  // One that can't start says why, and keeps saying it.
+  const agentFile = path.join(home, '.skiller/agent.json');
+  const agentWas = fs.readFileSync(agentFile, 'utf8');
+  await page.locator('summary', { hasText: 'Find missed skills' }).click();
+  fs.writeFileSync(agentFile, JSON.stringify({ backend: 'acp', agent: 'codex', agents: [{ id: 'codex', name: 'Codex', command: '/nonexistent/codex-acp', needs: '/nonexistent/codex', apiHosts: [] }] }));
+  await page.getByTestId('review-start').click();
+  await assert.visible(page.getByTestId('review-failed').getByText(/Codex/), 'a review that can\'t start says why');
+  await page.waitForTimeout(2500);
+  await assert.visible(page.getByTestId('review-failed').getByText(/Codex/), 'and the sentence stays');
+  await shot('review-refused');
+  await assert.visible(page.getByTestId('review-failed').getByRole('button', { name: 'Agent settings' }), 'with the way to fix it');
+  fs.writeFileSync(agentFile, agentWas);
+  await page.keyboard.press('Meta+2');
+  await page.keyboard.press('Meta+1');
   await page.locator('summary', { hasText: 'Find missed skills' }).click();
   await assert.visible(page.getByTestId('review-says').getByText(/^Scripted agent reads the prompts you typed in the last 30 days/), 'before anything is sent it says which agent reads which prompts');
   await shot('find-missed');
@@ -183,6 +230,9 @@ export default async ({ page, assert, shot, run, relaunch, eventually }) => {
   await assert.visible(skillDrawer.getByRole('heading', { name: 'grill-me' }), 'Add to its test opens grill-me');
   await assert.visible(skillDrawer.getByRole('tab', { name: 'Test', selected: true }), 'on its Test tab');
   await assert.visible(skillDrawer.getByLabel('Should load it').getByText(MISSED), 'with the prompt under Should load it');
+  await assert.visible(skillDrawer.getByTestId('check-drafting'), 'and the agent writing the rest of its first test');
+  assert.ok(await eventually(async () => (await skillDrawer.locator('[data-prompt]').count()) === 7, { timeout: 30000 }), 'six more beside it');
+  await assert.visible(skillDrawer.getByLabel('Should load it').getByText(MISSED), 'and yours still there');
   await shot('added-to-test');
   await page.keyboard.press('Meta+1');
   await assert.visible(page.getByTestId('sessions-answer'), 'back on Sessions');
@@ -196,6 +246,7 @@ export default async ({ page, assert, shot, run, relaunch, eventually }) => {
   await page.getByTestId('strip-quiet').click();
   assert.equal(await table.locator('tbody tr[data-skill]').count(), quiet, 'the Quiet number and its filter agree');
   assert.equal(await table.getByRole('row', { name: 'orphan' }).count(), 0, 'and orphan is in neither');
+  assert.ok(/^Last used /.test(await table.getByRole('row', { name: 'house-style' }).getByTestId('used-cell').getAttribute('title') ?? ''), 'a quiet skill says when it was last used, on hover');
   await page.getByTestId('strip-quiet').click();
   assert.equal(await table.getByRole('row', { name: 'tdd' }).getByTestId('used-cell').getAttribute('title'), '2 in your sessions · 3 in sessions your agents started', 'Used says whose sessions, on hover');
   await table.getByRole('row', { name: 'orphan' }).click();

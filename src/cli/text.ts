@@ -6,8 +6,29 @@ export type Paint = { strong(s: string): string; quiet(s: string): string; needs
 
 const plain = (s: string): string => s;
 export const NO_PAINT: Paint = { strong: plain, quiet: plain, needs: plain };
-const ansi = (open: number, close: number) => (s: string): string => `\u001b[${open}m${s}\u001b[${close}m`;
-const COLOUR: Paint = { strong: ansi(1, 22), quiet: ansi(2, 22), needs: ansi(31, 39) };
+/**
+ * Colour is marked with characters no text has (Unicode keeps them for this) until `terminal` prints it. So every
+ * escape code in a report is one Skiller wrote, and one that came in with a log, a folder name or an answer never is.
+ */
+const CODES = { '\ufdd0': 1, '\ufdd1': 2, '\ufdd2': 22, '\ufdd3': 31, '\ufdd4': 39 } as const;
+type Mark = keyof typeof CODES;
+const isMark = (c: string): c is Mark => c in CODES;
+const between = (open: Mark, close: Mark) => (s: string): string => `${open}${s}${close}`;
+const COLOUR: Paint = { strong: between('\ufdd0', '\ufdd2'), quiet: between('\ufdd1', '\ufdd2'), needs: between('\ufdd3', '\ufdd4') };
+
+/** Control characters but tab and line end, and the ones that turn text around: a terminal acts on them. */
+const ACTS = /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+
+/**
+ * What a terminal may get of `text`: no control character, and colour only where Skiller painted it. Everything a
+ * command prints goes through here (`src/cli.ts`), so no command has to remember to.
+ */
+export const terminal = (text: string, colour: boolean): string =>
+  text.replace(ACTS, (c) => (c === '\n' || c === '\t' ? c : '')).replace(/[\ufdd0-\ufdd4]/g, (c) => (colour && isMark(c) ? `\u001b[${CODES[c]}m` : ''));
+
+/** JSON with the same characters escaped, so a reader gets back every one the data had. */
+export const jsonText = (value: unknown): string => (JSON.stringify(value, null, 2) ?? 'null')
+  .replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufdd0-\ufdd4]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 /** Colour only on a terminal that shows it, and never with NO_COLOR set (no-color.org). */
 export const paintFor = (stream: { isTTY?: boolean }, env: NodeJS.ProcessEnv): Paint =>
@@ -22,7 +43,7 @@ const chars = (s: string): string[] => Array.from(letters.segment(s), (c) => c.s
 /** Columns a string takes in a terminal: two for a CJK character or an emoji. */
 const width = (s: string): number => chars(s).reduce((n, c) => n + (WIDE.test(c) ? 2 : 1), 0);
 
-/** A prompt or a quote as one safe line: a log can hold escape codes, which must not reach the terminal. */
+/** A prompt or a quote on one line, with a space for each run of anything that isn't text, so its width is what it shows. */
 export const oneLine = (s: string): string => s.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
 
 /** `s` on one line, at most `max` columns, ending in … when cut. */
@@ -94,6 +115,9 @@ export const WHY = {
   ignored: 'shown to the agent, not loaded',
   unknown: 'not loaded; the log has no skill list',
 } as const;
+
+/** A project's or a plugin's skill says so: it can have the name of one of yours. */
+export const nameOf = ({ skill, from }: { skill: string; from?: 'project' | 'plugin' | undefined }): string => (from ? `${skill} (${from})` : skill);
 
 /** How a skill came in, in a few words. */
 export const VIA = { command: 'you typed it', tool: 'the agent loaded it', file: 'the agent read its file' } as const;

@@ -1,23 +1,31 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FollowedStep, FollowedView, ReceiptDetail, ReceiptRow } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import type { SkillSelect } from '../../shell/nav.logic.ts';
 import { Button, ChatIcon, DrawerClose, ProposeDialog, Skeleton, Working, cx, drawerClass, errorText, useDrawerFocus, useExitGhost, usePoll } from '../../ui/index.ts';
-import { Blocked } from './Review.tsx';
-import { askFix, dayLabel, fixGoal, foldTimeline, followedCounts, followedOf, lasted, orderSteps, rowMeta, timeOf, viaWords, type SkillNow, type TimelineItem } from './sessions.logic.ts';
+import { Blocked, REDACTED } from './Review.tsx';
+import { askFix, dayLabel, fixGoal, foldTimeline, followCard, followedCounts, followedOf, isHomeSkill, lasted, loadLine, orderSteps, rowMeta, timeOf, viaWords, whose, type SkillNow, type TimelineItem } from './sessions.logic.ts';
 
 /** One session: whether it followed the skills it loaded, what happened in order, and what the agent was shown. */
-export function SessionDrawer({ id, row, reader, skills, onClose, onSkill, onAgentSettings }: {
+export function SessionDrawer({ id, row, reader, skills, onClose, onSkill, onAgentSettings, onChecked }: {
   id: string;
   /** The list's row for it: the header shows at once, before the log is read again. */
   row: ReceiptRow | undefined;
   reader: string | null; skills: ReadonlyMap<string, SkillNow>;
   onClose: () => void; onSkill: (select: SkillSelect) => void; onAgentSettings: () => void;
+  /** A check began or ended here: the list's row says so too, also when the drawer was closed meanwhile. */
+  onChecked: () => void;
 }) {
   const drawer = useDrawerFocus();
   useExitGhost(drawer, ':scope > aside:not(.exit-out)');
   const { value: detail, error, set } = usePoll<ReceiptDetail>(() => bridge().api.receipt(id), (d) => d.followed.some((f) => f.status === 'running'), 700);
   const s = detail ?? row;
+  const checks = detail?.followed.map((f) => `${f.skill}:${f.status}`).join();
+  const had = useRef<string>(undefined);
+  useEffect(() => {
+    if (had.current !== undefined && had.current !== checks) onChecked();
+    had.current = checks;
+  }, [checks, onChecked]);
   const [now] = useState(() => new Date());
   const when = s ? [dayLabel(s.startedAt, now), timeOf(s.startedAt)].filter(Boolean).join(' ') : '';
   return (
@@ -35,7 +43,7 @@ export function SessionDrawer({ id, row, reader, skills, onClose, onSkill, onAge
         {!detail && !error ? <div role="status" aria-label="Reading the session" className="space-y-6"><Skeleton lines={2} /><Skeleton lines={5} /></div> : null}
         {detail ? (
           <>
-            <Skills detail={detail} reader={reader} skills={skills} onDetail={set} onSkill={onSkill} onAgentSettings={onAgentSettings} />
+            <Skills detail={detail} reader={reader} skills={skills} onDetail={(d) => { set(d); onChecked(); }} onSkill={onSkill} onAgentSettings={onAgentSettings} />
             <Timeline detail={detail} />
             <Shown detail={detail} />
           </>
@@ -52,20 +60,20 @@ function Skills({ detail, reader, skills, onDetail, onSkill, onAgentSettings }: 
   detail: ReceiptDetail; reader: string | null; skills: ReadonlyMap<string, SkillNow>;
   onDetail: (d: ReceiptDetail) => void; onSkill: (select: SkillSelect) => void; onAgentSettings: () => void;
 }) {
-  const yours = detail.loaded.filter((l) => l.yours || skills.has(l.skill));
+  const yours = detail.loaded.filter((l) => l.yours || isHomeSkill(l, skills));
   const tools = detail.loaded.filter((l) => !yours.includes(l));
-  const unchecked = yours.some((l) => followedOf(detail, l.skill)?.status !== 'done');
+  const unchecked = yours.filter((l) => !followedOf(detail, l.skill)?.steps.length);
   if (detail.loaded.length + detail.unmet.length === 0) return <p className="text-[13px] text-grave" data-testid="session-no-skill">No skill loaded.</p>;
   return (
     <section aria-label="Skills" className="space-y-3">
       {yours.length ? (
         <div>
           <h3 className={HEAD}>{yours.length === 1 ? 'Did it follow the skill?' : 'Did it follow its skills?'}</h3>
-          {unchecked && !detail.followBlocked ? <p className="mt-1 text-xs leading-[18px] text-grave" data-testid="follow-says">{reader ?? 'Your agent'} reads this session and the skill, on your own account.</p> : null}
+          {unchecked.length && !detail.followBlocked ? <p className="mt-1 text-xs leading-[18px] text-grave" data-testid="follow-says">{reader ?? 'Your agent'} reads the session on your own account. {REDACTED}</p> : null}
         </div>
       ) : null}
-      {detail.followBlocked && unchecked && yours.length ? <Blocked text={detail.followBlocked} onAgentSettings={onAgentSettings} /> : null}
-      {yours.map((l) => <Loaded key={l.skill} detail={detail} load={l} known={skills.has(l.skill)} reader={reader} onDetail={onDetail} onSkill={onSkill} />)}
+      {detail.followBlocked && unchecked.length ? <Blocked text={detail.followBlocked} onAgentSettings={onAgentSettings} /> : null}
+      {yours.map((l) => <Loaded key={l.skill} detail={detail} load={l} home={isHomeSkill(l, skills)} first={l === unchecked[0] && unchecked.length === yours.length} reader={reader} onDetail={onDetail} onSkill={onSkill} />)}
       {detail.unmet.map((u) => {
         const now = skills.get(u.skill);
         const { why, fix } = now ? askFix(u, detail, now) : { why: 'You no longer have it.', fix: null };
@@ -85,48 +93,55 @@ function Skills({ detail, reader, skills, onDetail, onSkill, onAgentSettings }: 
 }
 
 /** One loaded skill: how it got in, Check, the agent at work, then what it did, skipped, or left unclear. */
-function Loaded({ detail, load, known, reader, onDetail, onSkill }: {
-  detail: ReceiptDetail; load: ReceiptRow['loaded'][number]; /** It is in Skills, so its name opens there. A project's own skill isn't. */ known: boolean; reader: string | null; onDetail: (d: ReceiptDetail) => void; onSkill: (select: SkillSelect) => void;
+function Loaded({ detail, load, home, first, reader, onDetail, onSkill }: {
+  detail: ReceiptDetail; load: ReceiptRow['loaded'][number];
+  /** It is the one in Skills, so its name opens there. A project's own skill, or a plugin's, isn't. */
+  home: boolean;
+  /** Nothing is checked here yet, and this is the first to check: its button is the drawer's one action. */
+  first: boolean;
+  reader: string | null; onDetail: (d: ReceiptDetail) => void; onSkill: (select: SkillSelect) => void;
 }) {
   const api = bridge().api;
   const [error, setError] = useState<string>();
   const [fixing, setFixing] = useState(false);
   const f = followedOf(detail, load.skill);
-  const running = f?.status === 'running';
-  const done = f?.status === 'done' ? f : undefined;
-  const skipped = done?.steps.some((s) => s.result === 'skipped') ?? false;
-  // A fix, or any edit since: the old answer stays, and the way on is to read the session again, not to fix it twice.
-  const again = done?.skillChanged ?? false;
-  const check = () => { setError(undefined); api.checkFollowed({ id: detail.id, skill: load.skill }).then(onDetail, (e: unknown) => setError(errorText(e))); };
+  const card = followCard(f, { home, blocked: detail.followBlocked !== null });
+  const it = { id: detail.id, skill: load.skill };
+  const failed = (e: unknown) => setError(errorText(e));
+  const check = () => { setError(undefined); api.checkFollowed(it).then(onDetail, failed); };
+  const cancel = () => { void api.cancelSessionReview(it).then(() => api.receipt(detail.id)).then(onDetail, failed); };
   return (
     <div className="overflow-hidden rounded-xl border border-line" data-testid="session-skill" data-skill={load.skill}>
       <div className="flex min-h-14 items-center gap-3 px-4 py-2.5">
         <span className="min-w-0 flex-1">
-          {known ? <button type="button" className="no-drag block max-w-full truncate text-left text-[13px] leading-6 font-medium text-bone underline-offset-2 hover:underline" onClick={() => onSkill({ name: load.skill })}>{load.skill}</button>
+          {home ? <button type="button" className="no-drag block max-w-full truncate text-left text-[13px] leading-6 font-medium text-bone underline-offset-2 hover:underline" onClick={() => onSkill({ name: load.skill })}>{load.skill}</button>
             : <span className="block truncate text-[13px] leading-6 font-medium text-bone">{load.skill}</span>}
-          <span className="block text-xs leading-[18px] text-grave tabular-nums">{done ? <Counts followed={done} /> : viaWords(load.via).replace(/^./, (c) => c.toUpperCase())}</span>
+          <span className="block text-xs leading-[18px] text-grave tabular-nums">{f && card.answered ? <><Counts followed={f} />{whose(load) ? ` · ${whose(load) ?? ''}` : null}</> : loadLine(load)}</span>
         </span>
-        {running ? <Button size="sm" tone="ghost" onClick={() => { void api.cancelSessionReview().then(() => api.receipt(detail.id)).then(onDetail, (e: unknown) => setError(errorText(e))); }}>Cancel</Button>
-          : skipped && known && !again ? <Button size="sm" onClick={() => setFixing(true)}>Fix the skill</Button>
-          : (done && !again) || detail.followBlocked ? null
-          : <Button size="sm" onClick={check} aria-label={`Check ${load.skill}${again ? ' again' : ''}`}>{again ? 'Check again' : 'Check'}</Button>}
+        {card.running ? <Button size="sm" tone="ghost" onClick={cancel}>Cancel</Button>
+          : card.action === 'fix' ? <Button size="sm" onClick={() => setFixing(true)}>Fix the skill</Button>
+          : card.action === 'check' ? <Button size="sm" tone={first ? 'primary' : 'handle'} onClick={check} aria-label={`Check ${load.skill}`}>Check</Button> : null}
       </div>
-      {running ? <div className="border-t border-line px-4 py-3" data-testid="follow-running"><Working className="text-[13px]" since={Date.parse(f.at)}>{f.judge || reader || 'Your agent'} is reading the session…</Working></div> : null}
-      {f?.status === 'failed' ? <Note tone="blood" testid="follow-failed">{f.error ?? 'The check stopped.'}</Note> : null}
-      {f?.status === 'cancelled' ? <Note testid="follow-cancelled">Cancelled.</Note> : null}
+      {card.running && f ? <div className="border-t border-line px-4 py-3" data-testid="follow-running"><Working className="text-[13px]" since={Date.parse(f.at)}>{f.judge || reader || 'Your agent'} is reading the session…</Working></div> : null}
+      {card.trouble ? <Note tone={card.trouble.failed ? 'blood' : undefined} testid={card.trouble.failed ? 'follow-failed' : 'follow-cancelled'}>{card.trouble.text}</Note> : null}
       {error ? <Note tone="blood" testid="follow-error">{error}</Note> : null}
-      {done ? (
+      {f && card.answered ? (
         <ul className="divide-y divide-line border-t border-line" aria-label={`What it did of ${load.skill}`}>
-          {orderSteps(done.steps).map((s, i) => <Step key={i} step={s} />)}
+          {orderSteps(f.steps).map((s, i) => <Step key={i} step={s} />)}
         </ul>
       ) : null}
-      {done?.skillChanged ? <Note testid="follow-changed">The skill has changed since.</Note> : null}
-      {fixing && done ? <ProposeDialog skill={load.skill} goal={fixGoal(done.steps)} onClose={() => setFixing(false)} onStarted={() => onSkill({ name: load.skill, tab: 'check' })} /> : null}
+      {card.note ? (
+        <div className="flex min-h-9 items-center gap-3 border-t border-line py-1 pr-2 pl-4">
+          <p className="min-w-0 flex-1 text-xs leading-[18px] text-grave" data-testid="follow-note">{card.note}</p>
+          {card.again ? <Button size="sm" tone="ghost" onClick={check} aria-label={`Check ${load.skill} again`}>Check again</Button> : null}
+        </div>
+      ) : null}
+      {fixing && f ? <ProposeDialog skill={load.skill} goal={fixGoal(f.steps)} onClose={() => setFixing(false)} onStarted={() => onSkill({ name: load.skill, tab: 'check' })} /> : null}
     </div>
   );
 }
 
-const Note = ({ children, tone, testid }: { children: string; tone?: 'blood'; testid: string }) => (
+const Note = ({ children, tone, testid }: { children: string; tone?: 'blood' | undefined; testid: string }) => (
   <p role={tone ? 'alert' : undefined} data-testid={testid} className={cx('border-t border-line px-4 py-2.5 text-xs', tone ? 'text-blood-hot' : 'text-grave')}>{children}</p>
 );
 

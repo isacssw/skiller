@@ -3,7 +3,7 @@ import type { MissFinding, RepeatFinding, SessionReviewView } from '../../../../
 import { bridge } from '../../bridge.ts';
 import type { SkillSelect } from '../../shell/nav.logic.ts';
 import { Button, cx, day, errorText } from '../../ui/index.ts';
-import type { Look } from './sessions.logic.ts';
+import { restOfTest, type Look } from './sessions.logic.ts';
 
 /** Rows shown before "Show N more": the newest few are the ones to act on. */
 const MAX = 4;
@@ -23,7 +23,13 @@ export function NeedsALook({ looks, misses, repeats, onOpen, onSkill, onNewSkill
   };
   const addToTest = (m: MissFinding) => {
     setBusy(m.id);
-    api.addMissToTest(m.id).then(() => onSkill({ name: m.skill, tab: 'check' }), (e: unknown) => { onSay(errorText(e)); setBusy(undefined); });
+    api.addMissToTest(m.id).then(async (v) => {
+      const rest = restOfTest(v);
+      // One prompt alone tests little: the agent writes the others beside it, as it does for a new test.
+      if (rest === 'draft') await api.draftCheck(m.skill, { fresh: true }).catch((e: unknown) => onSay(errorText(e)));
+      else if (rest === 'write') onSay('Added. Write a few more prompts beside it.');
+      onSkill({ name: m.skill, tab: 'check' });
+    }, (e: unknown) => { onSay(errorText(e)); setBusy(undefined); });
   };
   const notRight = (id: string) => <Button size="sm" tone="ghost" disabled={busy !== undefined} onClick={() => wrong(id)}>Not right</Button>;
   const rows = [

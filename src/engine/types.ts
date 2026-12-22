@@ -136,8 +136,8 @@ export type SkillerApi = {
   sessionReview(): Promise<SessionReviewView>;
   /** Asks your agent to read the prompts you typed in the last `days` (30). Runs in the background; `sessionReview` follows it. */
   startSessionReview(options?: { days?: number }): Promise<SessionReviewView>;
-  /** Stops a review or a followed check that is going. */
-  cancelSessionReview(): Promise<SessionReviewView>;
+  /** Stops the review that is going, or with `input` that one followed check, also when another Skiller on this computer started it. */
+  cancelSessionReview(input?: { id: string; skill: string }): Promise<SessionReviewView>;
   /** Says whether a finding was right. A wrong one is hidden, and never found again. */
   judgeFinding(input: { id: string; right: boolean }): Promise<SessionReviewView>;
   /** Adds a missed prompt to the skill's own test as one that should load it, and returns that test. */
@@ -1186,11 +1186,17 @@ export type UsageView = {
   sources: { source: 'claude-code' | 'codex'; label: string; sessions: number }[];
   /** `uses`: sessions that loaded it. `byYou`: how many of those a person started; the rest were started by another agent. */
   skills: Record<string, { uses: number; byYou: number; last: string }>;
+  /** Skills nothing loaded in those days, with the last time something did, as far back as Skiller has seen (a year at most). */
+  older: Record<string, string>;
 };
 
 // --- Sessions (receipts.ts, session-review.ts)
 
-/** automatic: the agent may load it by itself. asked: only when you name it (`disable-model-invocation: true`, or Codex's `allow_implicit_invocation: false`). */
+/**
+ * automatic: an agent may load it by itself. asked: only when you name it (`disable-model-invocation: true`, or, for a skill
+ * only Codex has, `allow_implicit_invocation: false` in its agents/openai.yaml). Codex doesn't read the first line, so
+ * there it can still load an `asked` skill by itself: `loadingOf(skill, agent)` in records.ts answers for one agent.
+ */
 export type SkillLoading = 'automatic' | 'asked';
 
 /** You asked for a skill by name and the session never loaded it. hidden: the agent was not shown it. ignored: it was shown, and didn't load. unknown: the log doesn't say what was shown. */
@@ -1212,9 +1218,17 @@ export type ReceiptRow = {
   prompts: number;
   /** How many skills the agent was shown; null when the log doesn't say. */
   offered: number | null;
-  /** Skills loaded, each once, in order, with how the first load came in. */
-  loaded: { skill: string; via: 'command' | 'tool' | 'file'; at: string | null; /** A skill of yours, not one that ships with an agent. */ yours: boolean }[];
+  /** Skills loaded, each once, in order, with how the first load came in. In `receipts`, only what loaded in its days; so is `unmet`. */
+  loaded: {
+    skill: string; via: 'command' | 'tool' | 'file'; at: string | null;
+    /** A skill of yours, not one that ships with an agent. */
+    yours: boolean;
+    /** It came from the project's own skills, or a plugin: not the skill of that name in your home. Absent: your home, or an agent's own. */
+    from?: 'project' | 'plugin';
+  }[];
   unmet: UnmetAsk[];
+  /** In `receipts()`: the loaded skills with a "Did it follow the skill?" check here: how many instructions the last answer says it skipped (null: no answer yet), and whether a check is going. */
+  checked?: { skill: string; skipped: number | null; going: boolean }[];
 };
 
 export type ReceiptsView = {
@@ -1238,22 +1252,27 @@ export type ReceiptsView = {
 export type FollowedStep = { instruction: string; result: 'done' | 'skipped' | 'unclear'; evidence: string | null; why?: string };
 export type FollowedView = {
   skill: string;
+  /** The latest check. One that is running, failed or was cancelled leaves the answer before it in `steps`. */
   status: 'running' | 'done' | 'failed' | 'cancelled';
+  /** Why it failed; for a cancelled one, what Skiller could not stop. */
   error: string | null;
   /** The agent that judged it. */
   judge: string;
   at: string;
   costUsd: number | null;
+  /** The last answer; empty when there is none yet. */
   steps: FollowedStep[];
-  /** The skill changed since the session, so it was judged against today's text. */
+  /** The skill today is not the one it was judged on. */
   skillChanged: boolean;
+  /** Set when the log holds no copy of the skill and its file changed after the load: it was judged on that newer text. Absent: on the text the session loaded. */
+  judgedOn?: 'today';
 };
 
 export type ReceiptDetail = ReceiptRow & {
   /** What the agent was shown; null when the log doesn't say. */
   offeredSkills: { name: string; yours: boolean }[] | null;
   /** Prompts, loads and unmet asks in the order they happened. */
-  timeline: ({ kind: 'prompt'; text: string; at: string | null } | { kind: 'load'; skill: string; via: 'command' | 'tool' | 'file'; at: string | null } | { kind: 'unmet'; ask: UnmetAsk })[];
+  timeline: ({ kind: 'prompt'; text: string; at: string | null } | { kind: 'load'; skill: string; via: 'command' | 'tool' | 'file'; at: string | null; from?: 'project' | 'plugin' } | { kind: 'unmet'; ask: UnmetAsk })[];
   followed: FollowedView[];
   /** Why `checkFollowed` can't run here; null when it can. */
   followBlocked: string | null;

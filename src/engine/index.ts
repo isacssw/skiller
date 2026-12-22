@@ -189,7 +189,7 @@ export function createEngine({ home, teamProtocol, host, fixturesDir, runsOn, lo
     saveWorkTasks: evals.saveWorkTasks,
     runWorkTest: evals.runWorkTest,
     usage: receipts.usage,
-    receipts: receipts.receipts,
+    receipts: reviews.receipts,
     receipt: reviews.receipt,
     checkFollowed: reviews.checkFollowed,
     sessionReview: reviews.sessionReview,

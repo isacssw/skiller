@@ -11,16 +11,37 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/isacssw/skiller?color=1a1a1c"></a>
 </p>
 
+Loading a skill isn't following it. Name one, and your own agent holds your last session with it against the skill's
+instructions:
+
+```text
+$ skiller followed ship
+
+ship: 1 of 3 instructions done, 1 skipped, 1 unclear
+  skipped  Wait for a yes before a force-push
+           It pushed right after the rebase. You had asked for one commit, not
+           for a push.
+           "git push --force-with-lease"
+  unclear  Run every test
+           It ran one test file, and the log doesn't say whether there are more.
+  done     Rebase on main
+           "git rebase origin/main"
+  Judged by Scripted agent, $0.02.
+```
+
+And what did all your skills do this week? That comes from the logs alone, and asks no agent:
+
 ```text
 $ skiller week
 
-4 of your 7 sessions used a skill in the last 7 days.
+5 of your 8 sessions used a skill in the last 7 days.
 Your agents started 4 more by themselves.
 
 Loaded, in how many sessions  yours   your agents'
   tdd                             3              2
   bald-mode                       1              -
   grill-me                        1              -
+  ship                            1              -
   architect                       -              2
 
 You asked for it by name, and it never loaded
@@ -32,12 +53,13 @@ You asked for it by name, and it never loaded
 3 skills of yours could load by themselves and didn't
   handoff, orphan, principle-laziness-protocol
 
-Each session lists 7 skills: about 78 tokens, about 59 of them yours.
+Each session lists 8 skills: about 85 tokens, about 66 of them yours.
 
 Next  skiller session aa000001  where deslop was asked for
 ```
 
-<sub>Real output, on the made-up home folder the tests use.</sub>
+<sub>Both are what the commands print on the made-up home folder the tests use. The judge there is a scripted agent;
+yours is the coding agent you pick.</sub>
 
 Skiller is a desktop app and a command line, in **alpha**: [install](#install) · [command line](#command-line) ·
 [what it reads and sends](#what-it-reads-and-what-leaves) · [docs](#docs)
@@ -47,8 +69,9 @@ Skiller is a desktop app and a command line, in **alpha**: [install](#install) �
 1. **Receipt.** For each session: the skills your agent was shown, the ones it loaded and how, and the ones you asked
    for by name and never got, with why. It comes from the logs, so it costs nothing and needs no agent.
    `skiller week`, `skiller session --last`
-2. **Followed?** Loading a skill isn't following it. Your agent reads the session against the skill and marks each
-   instruction done, skipped or unclear, quoting the session word for word. `skiller followed tdd`
+2. **Followed?** Your agent reads the session against the skill and marks each instruction done, skipped or unclear. A
+   "done" needs a line of the session, word for word, that Skiller finds in the log; without one it is unclear.
+   `skiller followed <skill>`
 3. **Review.** Your agent reads the prompts you typed and finds the ones that should have loaded a skill, and the
    requests you keep repeating that no skill covers. Skiller drops a finding whose quote isn't in the log, and one you mark
    wrong never comes back. `skiller review`
@@ -62,10 +85,14 @@ To ask inside your agent instead ("did you follow tdd?"), give it
 
 - **It reads** your skill folders and the logs in `~/.claude/projects` and `~/.codex/sessions`. It writes only under
   `~/.skiller`, and to your skills when you ask it to in the app.
-- **Receipts never leave your computer.** The history Skiller keeps holds skill names, times and counts, never a prompt.
-  A review's findings keep the prompts they quote, on your computer.
+- **Receipts never leave your computer.** From the logs Skiller keeps three files, which only you can read: what each log
+  said, without your prompts; when each skill last loaded; and the reviews, which hold the prompts and lines they quote.
+  [What is in each](docs/cli.md#what-skiller-keeps).
 - **`followed` and `review` ask your own agent,** under your own sign-in. They say which agent will read what, and send
-  nothing until you say yes. Tests run your agent too, when you press Run, under a spending cap.
+  nothing until you say yes. What looks like a password or key is taken out first, which can miss one.
+- **Where that agent runs:** in a sandbox that can't read the files in your home folder. The exception is T3 Code, which
+  runs it on its own server, where Skiller can't hold it to read-only or stop it.
+- **Tests** run your agent too, when you press Run, under a spending cap.
 - **Skiller itself reaches** only GitHub (adding a skill, checking for updates) and a team server you pair with.
 - **`skiller card`** makes a picture to share with numbers only. `--names` adds the names of skills, never a prompt, a
   project or a path.
@@ -77,7 +104,8 @@ install skills and keep them in sync. Skiller does some of both, and starts from
 your own sessions, in Claude Code and Codex together. What you asked for and didn't get, whether the skill was followed,
 and whether an edit fixed it.
 
-Two things it is careful about: sessions your agents start are counted, but never as yours, and a skill that loads only when you name it (`disable-model-invocation: true`) is never called unused.
+Two things it is careful about: sessions your agents start are counted, but never as yours, and a skill that loads only
+when you name it (`disable-model-invocation: true`) is never called unused.
 
 ## Requirements
 

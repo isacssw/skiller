@@ -20,7 +20,7 @@ sessions, across agents, and a way from a miss to a proven fix.
 - **You are not your agents.** Sessions another agent started are counted, never listed as yours or read by the review.
 - **"Asked" skills are not unused.** A skill with `disable-model-invocation: true` loads only when you name it. It is
   never called quiet, never a miss, and its test does not ask whether the agent picks it.
-- **Private.** Receipts never leave the computer. History keeps skill names, times and counts, never a prompt. The
+- **Private.** Receipts never leave the computer. What outlives the logs is each skill's name and its last load. The
   reviews send prompts only to the agent you picked, after you press the button that says so.
 
 ## Who owns what
@@ -29,7 +29,7 @@ sessions, across agents, and a way from a miss to a proven fix.
 | --- | --- |
 | Log parsers, facts, transcript | `src/core/sessions.ts` (and `src/core/usage.ts`, which it replaces) |
 | Receipts, usage, history | `src/engine/receipts.ts` |
-| Followed, review, findings | `src/engine/session-review.ts` |
+| Followed, review, findings | `src/engine/session-review.ts`, `followed.logic.ts` (what of a long session is read), `redact.ts` |
 | Command line, `npx` bundle, card | `src/cli.ts`, `src/cli/`, `scripts/build-cli.ts` |
 | Sessions screen, Skills list | `app/renderer/screens/sessions/`, `app/renderer/screens/skills/` |
 

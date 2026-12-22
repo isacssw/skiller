@@ -1,13 +1,13 @@
 // What Skiller keeps about sessions under `<home>/.skiller/`, both private to this computer:
 // - `session-cache.json`: what each log said, so an unchanged one is not read again. It keeps where a prompt is in the
 //   log, never its words.
-// - `history-sessions.json`: the skills each session loaded or missed, which outlives the logs (Claude Code deletes its
-//   own after 30 days). No prompt, no title, and of the folder only its name.
+// - `last-loaded.json`: each skill's name and when a session last loaded it, for a year. It outlives the logs, because
+//   Claude Code deletes its own after 30 days. Nothing about the session.
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { SessionCache, type LoadVia, type OfferedSkill, type SessionAgent, type SkillLoad, type StartedBy } from '../core/sessions.ts';
 import { isBoolean, isNumber, isRecord, isString, isStringOrNull, readJsonOrNull } from '../lib/guards.ts';
-import { skillerDir, writeTextAtomic } from './store.ts';
+import { skillerDir, writePrivateJson } from './store.ts';
 
 const isAgent = (v: unknown): v is SessionAgent => v === 'claude-code' || v === 'codex';
 const isStartedBy = (v: unknown): v is StartedBy => v === 'you' || v === 'agent';
@@ -33,7 +33,7 @@ const isCacheRow = (v: unknown): v is CacheRow =>
   && isBoolean(v.sdk) && isStringOrNull(v.opening) && Array.isArray(v.spots) && v.spots.every(isSpot) && (v.offered === null || isNumber(v.offered));
 
 /** A new number when a parser change makes an old reading wrong. */
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 const isCacheFile = (v: unknown): v is { skills: unknown[]; listings: unknown[]; files: Record<string, unknown> } =>
   isRecord(v) && v.version === CACHE_VERSION && Array.isArray(v.skills) && Array.isArray(v.listings) && isRecord(v.files);
 
@@ -71,44 +71,36 @@ export function writeSessionCache(home: string, cache: SessionCache): void {
   const files: Record<string, CacheRow> = {};
   for (const [path, { mtimeMs, size, log }] of cache.logs) {
     const { id, agent, cwd, startedAt, endedAt, startedBy, loads, offered } = log.facts;
-    files[path] = { mtimeMs, size, id, agent, cwd, startedAt, endedAt, startedBy, loads, parent: log.parent, reached: startedBy === 'you' ? log.reached : [], sdk: log.sdk, opening: log.opening, spots: log.spots, offered: offered ? place(offered) : null };
+    files[path] = { mtimeMs, size, id, agent, cwd, startedAt, endedAt, startedBy, loads, parent: log.parent, reached: log.reached, sdk: log.sdk, opening: log.opening, spots: log.spots, offered: offered ? place(offered) : null };
   }
   try {
-    writeTextAtomic(cachePath(home), JSON.stringify({ version: CACHE_VERSION, skills: [...skills.keys()].map((s) => [s.name, s.description]), listings: shown, files }));
+    writePrivateJson(cachePath(home), { version: CACHE_VERSION, skills: [...skills.keys()].map((s) => [s.name, s.description]), listings: shown, files });
     // The cache this one replaced.
     rmSync(join(skillerDir(home), 'usage-cache.json'), { force: true });
   } catch { /* read-only home */ }
 }
 
-// --- History
+// --- Last loads
 
-/** One session Skiller saw: yours, or another agent's that loaded a skill. */
-type PastSession = {
-  agent: SessionAgent; startedAt: string | null; startedBy: StartedBy; project: string | null;
-  skills: string[];
-  /** Asked for by name, never loaded. */
-  unmet: string[];
-};
-export type SessionHistory = Record<string, PastSession>;
+const DAY_MS = 86_400_000;
+/** Older than this, a date says no more than "long ago". */
+const KEPT_DAYS = 365;
 
-const historyPath = (home: string): string => join(skillerDir(home), 'history-sessions.json');
-const isPast = (v: unknown): v is PastSession =>
-  isRecord(v) && isAgent(v.agent) && isStringOrNull(v.startedAt) && isStartedBy(v.startedBy) && isStringOrNull(v.project) && isStrings(v.skills) && isStrings(v.unmet);
-const isHistoryFile = (v: unknown): v is { sessions: Record<string, unknown> } => isRecord(v) && v.version === 1 && isRecord(v.sessions);
+const lastLoadsPath = (home: string): string => join(skillerDir(home), 'last-loaded.json');
+const isLastLoads = (v: unknown): v is { skills: Record<string, unknown> } => isRecord(v) && v.version === 1 && isRecord(v.skills);
 
-/** The skills of every session Skiller has seen, gone logs included. A broken file or entry reads as nothing. */
-function readSessionHistory(home: string): SessionHistory {
-  const file = readJsonOrNull(historyPath(home), isHistoryFile);
-  return Object.fromEntries(Object.entries(file?.sessions ?? {}).flatMap(([id, s]): [string, PastSession][] =>
-    (isPast(s) ? [[id, { agent: s.agent, startedAt: s.startedAt, startedBy: s.startedBy, project: s.project, skills: s.skills, unmet: s.unmet }]] : [])));
-}
-
-const same = (a: PastSession | undefined, b: PastSession): boolean => a !== undefined && JSON.stringify(a) === JSON.stringify(b);
-
-/** Adds what the logs say now to the history, and writes it only when that changes something. Best effort. */
-export function recordSessions(home: string, now: SessionHistory): void {
-  const past = readSessionHistory(home);
-  const news = Object.entries(now).filter(([id, s]) => !same(past[id], s));
-  if (news.length === 0) return;
-  try { writeTextAtomic(historyPath(home), `${JSON.stringify({ version: 1, sessions: { ...past, ...Object.fromEntries(news) } })}\n`); } catch { /* read-only home */ }
+/**
+ * Adds when each skill last loaded, as the logs say now, to what Skiller remembers, and returns all of it: a year at
+ * most. Writes only what changed. Best effort: a home that can't be written still gets the answer.
+ */
+export function rememberLoads(home: string, loads: Record<string, string>, now: Date): Record<string, string> {
+  const past = readJsonOrNull(lastLoadsPath(home), isLastLoads)?.skills ?? {};
+  const since = new Date(now.getTime() - KEPT_DAYS * DAY_MS).toISOString();
+  const all: Record<string, string> = {};
+  for (const [skill, at] of [...Object.entries(past), ...Object.entries(loads)]) if (isString(at) && at >= since && at > (all[skill] ?? '')) all[skill] = at;
+  const names = Object.keys(all);
+  if (names.length !== Object.keys(past).length || names.some((n) => all[n] !== past[n])) {
+    try { writePrivateJson(lastLoadsPath(home), { version: 1, skills: all }); } catch { /* read-only home */ }
+  }
+  return all;
 }

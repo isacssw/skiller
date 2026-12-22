@@ -4,10 +4,10 @@
 
 - The answer: `8 of 14 sessions used a skill`, for 7 or 30 days, and one line for the sessions your agents started.
 - **Needs a look**, only when there is something. An ask that went nowhere names its real reason and goes to the fix: not installed for that agent (`Add to Codex`, its Agents tab), loads only when asked (`Edit skill`, its SKILL.md), or shown and not loaded (`Test it`, its Test tab). One the same agent loaded later is over.
-- The list: sessions you started, newest first, by day, with the skills each loaded and a blood chip for one you asked for and never got.
+- The list: sessions you started, newest first, by day, with the skills each loaded and a blood chip for one you asked for and never got. After a check, `2 skipped`; while one goes, `checking`, also with the drawer closed.
 - One session: what happened in order (long runs of prompts folded), and what the agent was shown (folded).
-- **Did it follow the skill?** `Check` sends that session and the skill to your agent: each instruction done, skipped or unclear, with its line of the session on a click. Skipped leads to `Fix the skill`, the edit proposal with the skipped steps filled in.
-- **Find missed skills** says which agent reads which prompts before it sends them. A miss goes into that skill's test, a repeat into New skill, and `Not right` hides either for good.
+- **Did it follow the skill?** Until a session was checked, one line under the answer leads to the newest that loaded a skill (`Open the latest`). `Check` sends that session and the skill to your agent: each instruction done, skipped or unclear, with its line of the session on a click. Skipped leads to `Fix the skill`, the edit proposal with the skipped steps filled in; not for a project's or a plugin's skill, which is not the one in your home. `Check again` keeps the answer there while it runs, and when it fails or is cancelled.
+- **Find missed skills** says which agent reads which prompts before it sends them. A miss goes into that skill's test (a first one gets six more from your agent), a repeat into New skill, and `Not right` hides either for good.
 
 ## How to get to it (user POV)
 

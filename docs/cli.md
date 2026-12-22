@@ -5,8 +5,7 @@
 in [server.md](server.md).
 
 It reads the session logs Claude Code (`~/.claude/projects`) and Codex (`~/.codex/sessions`) keep, and your skill
-folders. It writes only under `~/.skiller` (what it already read, your reviews and verdicts) and the file `skiller card`
-makes. `followed` and `review` send what they name to your own agent, after you say yes or with `--yes`; nothing else
+folders. It writes only under `~/.skiller` ([what is in it](#what-skiller-keeps)) and the file `skiller card` makes. `followed` and `review` send what they name to your own agent, after you say yes or with `--yes`; nothing else
 sends anything.
 
 ## Options
@@ -23,7 +22,13 @@ sends anything.
 | `--out <file>`, `--names` | `card` | where to write it (`skiller-card.html`); add the names of your most used skills |
 
 An id is `<agent>:<session id>`; the first characters of the session id, as `skiller sessions` prints them, are enough.
+A session opens for as long as its log is on disk, however old; `followed` without `--session` looks back 30 days.
 A command that fails prints one sentence on stderr and exits 1. Saying no to a question also exits 1.
+
+Ctrl-C while an agent reads stops that agent. Two go on, and the command says so: a turn in T3 Code, which only T3 Code
+can stop, and a check or review that another Skiller (the app, another terminal) started.
+
+Control characters in a log, a file name or an answer never reach your terminal; `--json` escapes them.
 
 ## JSON
 
@@ -33,9 +38,9 @@ null when the log has none. The types are in `src/engine/types.ts` and, for `wee
 | Command | Prints |
 | --- | --- |
 | `week` | `WeekView`, below |
-| `sessions` | `ReceiptsView`: `days`, `sessions` (yours, newest first: `id`, `agent`, `title`, `project`, `startedAt`, `prompts`, `offered`, `loaded`, `unmet`), `totals` |
-| `session` | `ReceiptDetail`: one of those, plus `offeredSkills`, `timeline` and `followed` |
-| `followed` | `session`, plus `FollowedView`: `skill`, `judge`, `steps` (`instruction`, `result`: `done`, `skipped` or `unclear`, `evidence`, `why`), `skillChanged`, `costUsd` |
+| `sessions` | `ReceiptsView`: `days`, `sessions` (yours, newest first: `id`, `agent`, `title`, `project`, `startedAt`, `prompts`, `offered`, `loaded`, `unmet`; the last two only for the days asked for), `totals` |
+| `session` | `ReceiptDetail`: one of those, from start to end, plus `offeredSkills`, `timeline` and `followed` |
+| `followed` | `session`, plus `FollowedView`: `skill`, `judge`, `steps` (`instruction`, `result`: `done`, `skipped` or `unclear`, `evidence`, `why`), `skillChanged` (the skill today is not the one it was judged on), `judgedOn` (`today`: the log holds no copy of the text the session loaded, and it changed since), `costUsd` |
 | `review`, `right`, `wrong` | `SessionReviewView`: `status`, `misses`, `repeats`, `read`, `verdicts`, `costUsd` |
 | `agent` | `AgentSettingsView`: `backend`, `agent`, and `agents` with what is installed |
 | `card` | `days`, `used`, `skills`, `sessions`, `names`; writes no file |
@@ -50,9 +55,30 @@ null when the log has none. The types are in `src/engine/types.ts` and, for `wee
 | `days` | the window |
 | `read` | the agents whose logs were read |
 | `sessions` | `yours`, `agents` (started by another agent) and `withSkill` (yours that loaded one) |
-| `loaded` | per skill: `skill`, `you` and `agents` (sessions that loaded it, by who started them), `yours` (false: it ships with an agent) |
+| `loaded` | per skill: `skill`, `you` and `agents` (sessions that loaded it, by who started them), `yours` (false: it ships with an agent), `from` (`project` or `plugin`: not the skill of that name in your home; `agents` is 0 for these, because only your own sessions are looked at for them) |
 | `unmet` | skills you named that never loaded: `skill`, `quote`, `at`, `why` (`hidden`, `ignored` or `unknown`), `session`, `project`, `sessions` (how many) |
 | `skills` | `total` of yours, and how many are `asked`: they load only when you name them |
 | `quiet` | your automatic skills no session loaded; never an `asked` one |
+| `older` | for a skill nothing loaded in the window, when something last did; a year back at most |
 | `listing` | the newest list of skills an agent was shown: `skills`, `chars`, `aboutTokens` (characters / 4) and the part that is yours, `yours`, `yourChars`, `yourAboutTokens`; null when no log says |
 | `next` | `command` and `why`: what the report suggests |
+
+## What Skiller keeps
+
+Everything is under `~/.skiller`, on your computer. Three files hold something from the session logs, and only you can
+read them (mode 600).
+
+| File | Holds |
+| --- | --- |
+| `session-cache.json` | What each log on disk said, so an unchanged one isn't read again: its path, size and time; the session's id, folder, start, end and who started it; the skills it was shown (with their descriptions), loaded, or opened a file of; a hash of the first prompt's opening words; and where in the log each prompt is. Never a prompt's words. |
+| `last-loaded.json` | Each skill's name and when a session last loaded it, for a year. With it, `week` can say "last 3 Oct" after Claude Code has cleaned up the log. |
+| `session-review.json` | The last review, your verdicts, and the last 200 `followed` checks. Both quote your sessions: a finding holds the prompt it is about, a check the lines that show each step. What looks like a password or key is taken out. |
+
+The rest is what you set up or make in the app:
+
+- `settings.json`, `agent.json` (the agent you picked), `editor.json`, `onboarding.json`
+- `lock.json` (the skills Skiller installed), `sources/`, `cache/` and `drafts/` (skills you add or edit), `history.json`
+  and `undo/` (what you changed, and how to take it back), `workflows/`
+- `checks/`, `evals/` and `proposals/`: tests, results and proposed edits, with the prompts in them. A missed prompt you
+  add to a test is one of these.
+- `team/` when you pair with a team server, `server/` when you run one

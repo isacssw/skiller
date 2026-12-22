@@ -8,7 +8,7 @@ import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { SkillDrawer } from './SkillDrawer.tsx';
 import { syncButton } from './sync.logic.ts';
 import { SyncDialog } from './SyncDialog.tsx';
-import { askedNames, checkCell, evidenceTasks, hasScore, isQuiet, stripCounts, usageSources, usesSplit, usesText } from '../../ui/index.ts';
+import { askedNames, checkCell, evidenceTasks, hasScore, isQuiet, stripCounts, usageSources, usesText, usesTip } from '../../ui/index.ts';
 import { AGENT_LABEL, ALL_AGENTS, blurb, agentsCell, DRAWER_LAYOUT, drawerLayout, isDrawerLayout, quietColumns, type DrawerLayout, type Scope } from './skills.logic.ts';
 import { teamBadge, teamRowsFor } from './team.logic.ts';
 import { TeamDrawer } from './TeamDrawer.tsx';
@@ -651,7 +651,7 @@ const SkillsTable = memo(function SkillsTable({
                 source={sourceById.get(s.id) ?? null}
                 enter={arriving ? staggerDelay(i) : undefined}
                 uses={s.builtIn ? undefined : (usage?.skills[s.name]?.uses ?? 0)}
-                usedBy={s.builtIn ? undefined : usesSplit(usage?.skills[s.name])}
+                usedBy={s.builtIn ? undefined : usesTip(usage, s.name)}
                 asked={!s.builtIn && l?.loading === 'asked'}
                 check={s.builtIn ? undefined : checkOf.get(s.name)}
                 deep={ev?.state}

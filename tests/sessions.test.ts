@@ -1,7 +1,7 @@
 // The session-log reader: which files a shell command shows, which SKILL.md counts as a skill loaded, who started a
 // session, what a person typed, what the agent was shown, and the transcript a judge reads.
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -46,6 +46,13 @@ describe('what a shell command shows from the top', () => {
       'cat <<\'EOF\' > x\ncat z\nEOF', 'python3 - <<PY\ncat x\nPY', 'echo "$(cat x)"', 'echo cat x', '# cat x', 'cat "$(ls | head -1)/SKILL.md"', 'cat */SKILL.md', 'cat $UNSET/x',
     ]) assert.deepEqual(shows(line), [], line);
   });
+  test('nesting too deep to follow, and loops in loops, read as nothing and end soon', () => {
+    assert.deepEqual(shows(`${'('.repeat(50_000)}cat x${')'.repeat(50_000)}`), []);
+    const loop = `for v in ${'a '.repeat(50)}; do `;
+    const started = Date.now();
+    assert.deepEqual(shows(`${loop.repeat(5)}cat x; ${'done; '.repeat(5)}`), []);
+    assert.ok(Date.now() - started < 2000);
+  });
   test('broken shell reads as nothing, not an error', () => {
     for (const line of ['cat "x', 'for f in', 'cat $(', 'cat <<EOF', '((', 'done; }', 'cat ${x', '|| | &&']) assert.doesNotThrow(() => shows(line), line);
   });
@@ -58,6 +65,12 @@ describe('which SKILL.md is a skill an agent loads', () => {
     assert.deepEqual(at('/Users/you/.codex/skills/.system/imagegen/SKILL.md'), { skill: 'imagegen' });
     assert.deepEqual(at('/Users/you/src/app/.agents/skills/verify-app/SKILL.md'), { skill: 'verify-app', from: 'project' });
     assert.deepEqual(at('/Users/you/.claude/plugins/cache/official/figma/1.0.0/skills/figma-use/SKILL.md'), { skill: 'figma-use', from: 'plugin' });
+  });
+  test('your home when its folder is a link: opened by its own path or by the real one', () => {
+    const [home, dotfiles] = [newHome(), newHome()];
+    mkdirSync(join(dotfiles, '.agents/skills/tdd'), { recursive: true });
+    symlinkSync(join(dotfiles, '.agents'), join(home, '.agents'));
+    for (const base of [home, dotfiles]) assert.deepEqual(loadedSkill(join(base, '.agents/skills/tdd/SKILL.md'), { cwd: '/Users/you/src/app', home }), { skill: 'tdd' });
   });
   test('not a skill\'s source, a loose folder, or a copy in a temporary folder', () => {
     assert.equal(at('/Users/you/src/stack/skills/tdd/SKILL.md'), null);
@@ -100,6 +113,9 @@ describe('loads in Claude Code', () => {
     const unknown = { type: 'user', message: { role: 'user', content: '<local-command-stdout>Unknown skill: tdd</local-command-stdout>' } };
     assert.deepEqual(loads(await claude(newHome(), { steps: [command('tdd'), { kind: 'row', row: unknown }] })), []);
   });
+  test('a command nobody can follow costs its own load, not the session', async () => {
+    assert.deepEqual(loads(await claude(newHome(), { steps: [bash(`${'('.repeat(50_000)}cat ~/.agents/skills/why/SKILL.md`), skillTool('tdd')] })), ['tdd:tool']);
+  });
   test('text that only mentions a skill is not a load', async () => {
     assert.deepEqual(loads(await claude(newHome(), { steps: [say('I read ~/.agents/skills/tdd/SKILL.md with the "Skill" tool'), bash('ls ~/.agents/skills')] })), []);
   });
@@ -111,6 +127,13 @@ describe('loads in Codex', () => {
     const steps = [command('grill-me'), bashCat('~/.agents/skills/tdd/SKILL.md'), bash('cat ~/.agents/skills/nope/SKILL.md', { failed: true, output: 'cat: nope/SKILL.md: No such file or directory' })];
     assert.deepEqual(loads(await codex(home, { steps })), ['grill-me:command', 'tdd:file']);
     assert.deepEqual(loads(await codex(home, { steps, commandItems: false })), ['grill-me:command', 'tdd:file']);
+  });
+  test('a $name says which skill it sent: the project\'s own is not the one in your home', async () => {
+    const home = newHome();
+    const sent = (path: string): SessionStep => ({ kind: 'row', row: { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: `<skill>\n<name>tdd</name>\n<path>${path}</path>\n</skill>` }] } } });
+    const from = async (path: string) => (await codex(home, { cwd: '/Users/you/src/app', steps: [prompt('$tdd'), sent(path)] })).facts.loads.map((l) => l.from);
+    assert.deepEqual(await from('/Users/you/src/app/.agents/skills/tdd/SKILL.md'), ['project']);
+    assert.deepEqual(await from(join(home, '.agents/skills/tdd/SKILL.md')), [undefined]);
   });
   test('the instructions that list every skill\'s path are not loads', async () => {
     const log = await codex(newHome(), { offered: [{ name: 'tdd', description: 'Test first.' }, { name: 'plug:pdf' }], steps: [prompt('hi')] });
@@ -137,6 +160,19 @@ describe('who started it', () => {
     assert.equal(by(await claude(home, { entrypoint: 'sdk-ts', cwd: '/private/var/folders/ab/T/trial-1', steps: [prompt('hi')] })), 'agent');
     assert.equal(by(await claude(home, { cwd: '/private/var/folders/ab/T/x', steps: [prompt('hi')] })), 'you', 'a person in a terminal can be anywhere');
     assert.equal(by(await claude(home, { steps: [prompt('Context handoff (full_thread_summary):\nProvider context handoff. Thread: mcp:launch:af32.')] })), 'agent');
+  });
+  test('an agent: Skiller\'s own turns, by their brief or by the folder they run in, whichever way it was started', async () => {
+    const home = newHome();
+    const brief = prompt('[skiller:followed] Did this session follow the skill "tdd" after it loaded it?');
+    assert.equal(by(await claude(home, { steps: [brief] })), 'agent');
+    assert.equal(by(await codex(home, { steps: [brief] })), 'agent');
+    for (const label of ['review', 'check-tdd-s1', 'answer-tdd-s1', 'check-draft-tdd', 'edit-a1b2', 'draft-tdd', 'trial-pager-1']) {
+      const cwd = `/private/var/folders/ab/T/skiller-${label}-Ab12Cd/empty`;
+      assert.equal(by(await claude(home, { cwd, steps: [prompt('hi')] })), 'agent', label);
+      assert.equal(by(await codex(home, { cwd, steps: [prompt('hi')] })), 'agent', label);
+    }
+    for (const cwd of ['/Users/you/src/skiller-review-abcdef', '/tmp/skiller-notes']) assert.equal(by(await claude(home, { cwd, steps: [prompt('hi')] })), 'you', cwd);
+    assert.equal(by(await claude(home, { steps: [prompt('why does the brief start with [skiller:followed]?')] })), 'you');
   });
   test('what an agent sends later does not make your session its own', async () => {
     const log = await claude(newHome(), { steps: [prompt('fix the pager'), prompt('[T3 Code: the agent in T3 thread "a" sent this message, not the user.]\n\nDone.')] });
@@ -190,6 +226,12 @@ test('the log\'s place in time and on disk', async () => {
   const log = await claude(newHome(), { startedAt: '2026-12-01T10:00:00.000Z', cwd: '/Users/you/src/lib', steps: [prompt('a'), say('b'), prompt('c')] });
   const { id, cwd, startedAt, endedAt } = log.facts;
   assert.deepEqual({ id, cwd, startedAt, endedAt }, { id: 'claude-code:one', cwd: '/Users/you/src/lib', startedAt: '2026-12-01T10:00:00.000Z', endedAt: '2026-12-01T10:01:00.000Z' });
+});
+
+test('a last row too long to hold its own time ends when the file was written', async () => {
+  const home = newHome();
+  const path = codexSession(home, { id: 'long', startedAt: '2026-12-01T10:00:00.000Z', steps: [prompt('go'), say('x'.repeat(200_000))] });
+  assert.equal((await readSessionLog(path, 'codex', home)).facts.endedAt, '2026-12-01T10:00:30.000Z');
 });
 
 test('a row longer than the read buffer, a broken row and a file with no last newline are all read', async () => {

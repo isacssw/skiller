@@ -6,15 +6,17 @@ import { COLUMNS, count, cut, lastDays, padEnd, plural, shortId, wrap, type Pain
 
 export type Ask = { yes: boolean; tell: (line: string) => void; input: NodeJS.ReadStream; output: NodeJS.WriteStream; everyMs?: number; signal?: AbortSignal };
 
+type Reader = { name: string; /** T3 Code runs the turn on its own server: Skiller can stop waiting for it, not stop it. */ stops: boolean };
+
 /** Who will read it, as Settings has it. */
-async function readerOf(engine: Pick<SkillerApi, 'agentSettings'>): Promise<string> {
+async function readerOf(engine: Pick<SkillerApi, 'agentSettings'>): Promise<Reader> {
   const s = await engine.agentSettings();
   // T3 Code is the default nobody chose: without it here, only you can say which agent may read this.
   if (!s.configured && !s.t3.installed) {
     const here = s.agents.filter((a) => a.installed);
     throw new Error(here.length ? `Pick the agent that reads it first: ${here.map((a) => `skiller agent ${a.id}`).join(', or ')}.` : 'This needs a coding agent, and none is installed here. skiller agent lists the ones Skiller knows.');
   }
-  return s.backend === 't3' ? 'T3 Code' : s.agents.find((a) => a.id === s.agent)?.name ?? 'Your agent';
+  return s.backend === 't3' ? { name: 'T3 Code', stops: false } : { name: s.agents.find((a) => a.id === s.agent)?.name ?? 'Your agent', stops: true };
 }
 
 /** Says what is about to be sent, then asks y/N. With no terminal to answer on, only --yes goes ahead. */
@@ -33,14 +35,25 @@ async function agreed(what: string, ask: Ask): Promise<boolean> {
   return false;
 }
 
-/** Reads the view again until it is no longer running. Ctrl-C stops the agent too. */
-async function untilDone<T>(read: () => Promise<T>, running: (v: T) => boolean, stop: () => Promise<unknown>, ask: Ask): Promise<T> {
+/** What Ctrl-C does to what is being waited for, and says of it. */
+type OnStop = { stop: () => Promise<unknown>; said: string };
+
+/** `stop` ends the wait here; whether it also ends the agent depends on who runs it. */
+const stopping = (reader: Reader, stop: () => Promise<unknown>): OnStop => ({
+  stop,
+  said: reader.stops ? 'Stopped, and so is the agent.' : `Stopped waiting, and its answer won't be kept. ${reader.name} is still running it: Skiller can't stop a turn there, so stop it in ${reader.name}.`,
+});
+/** Another Skiller started it: that one runs it, and keeps the answer. */
+const joined = (what: string, command: string): OnStop => ({ stop: async () => {}, said: `Stopped waiting. The ${what} is still running in the Skiller that started it (the app, or another terminal). ${command} shows it when it's done.` });
+
+/** Reads the view again until it is no longer running, or Ctrl-C. */
+async function untilDone<T>(read: () => Promise<T>, running: (v: T) => boolean, { stop, said }: OnStop, ask: Ask): Promise<T> {
   for (;;) {
     const view = await read();
     if (!running(view)) return view;
     if (ask.signal?.aborted) {
       await stop();
-      throw new Error('Stopped. The agent was told to stop too.');
+      throw new Error(said);
     }
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, ask.everyMs ?? 1000);
@@ -58,10 +71,17 @@ export async function followed(engine: Pick<SkillerApi, 'receipt' | 'agentSettin
   }
   if (before.followBlocked) throw new Error(before.followBlocked);
   const of = (r: typeof before): FollowedView | undefined => r.followed.find((f) => f.skill === skill);
-  if (!await agreed(`${await readerOf(engine)} will read ${skill} and what was said and done in session ${shortId(id)} ("${cut(before.title, 40)}"). What looks like a password or key is taken out. It goes to that agent under your own sign-in, and nowhere else.`, ask)) return null;
-  const started = await engine.checkFollowed({ id, skill });
-  ask.tell('Reading the session…');
-  const last = of(started)?.status === 'running' ? of(await untilDone(() => engine.receipt(id), (r) => of(r)?.status === 'running', () => engine.cancelSessionReview(), ask)) : of(started);
+  let how = joined('check', `skiller session ${shortId(id)}`);
+  let now = before;
+  if (of(before)?.status === 'running') ask.tell('Another Skiller is checking this already. Waiting for its answer…');
+  else {
+    const reader = await readerOf(engine);
+    if (!await agreed(`${reader.name} will read ${skill} and what was said and done in session ${shortId(id)} ("${cut(before.title, 40)}"). What looks like a password or key is taken out. It goes to that agent under your own sign-in, and nowhere else.`, ask)) return null;
+    now = await engine.checkFollowed({ id, skill });
+    how = stopping(reader, () => engine.cancelSessionReview({ id, skill }));
+    ask.tell('Reading the session…');
+  }
+  const last = of(now)?.status === 'running' ? of(await untilDone(() => engine.receipt(id), (r) => of(r)?.status === 'running', how, ask)) : of(now);
   if (!last) throw new Error('The agent gave no answer.');
   if (last.status !== 'done') throw new Error(last.error ?? 'The check was stopped.');
   return last;
@@ -71,15 +91,19 @@ export async function followed(engine: Pick<SkillerApi, 'receipt' | 'agentSettin
 export async function review(engine: Pick<SkillerApi, 'receipts' | 'agentSettings' | 'sessionReview' | 'startSessionReview' | 'cancelSessionReview'>, days: number, ask: Ask): Promise<SessionReviewView | null> {
   const before = await engine.sessionReview();
   if (before.blocked) throw new Error(before.blocked);
-  if (before.status !== 'running') {
+  let how = joined('review', 'skiller review --last');
+  if (before.status === 'running') ask.tell('Another Skiller is reviewing your sessions already. Waiting for its answer…');
+  else {
     const { sessions } = await engine.receipts({ days });
     const prompts = sessions.reduce((n, s) => n + s.prompts, 0);
     if (!prompts) throw new Error(`You typed no prompts in ${lastDays(days)}, so there is nothing to review.`);
-    if (!await agreed(`${await readerOf(engine)} will read the prompts you typed in ${lastDays(days)} (${count(prompts)} in ${plural(sessions.length, 'session')}) and the names and descriptions of your skills. What looks like a password or key is taken out. They go to that agent under your own sign-in, and nowhere else.`, ask)) return null;
+    const reader = await readerOf(engine);
+    if (!await agreed(`${reader.name} will read the prompts you typed in ${lastDays(days)} (${count(prompts)} in ${plural(sessions.length, 'session')}) and the names and descriptions of your skills. What looks like a password or key is taken out. They go to that agent under your own sign-in, and nowhere else.`, ask)) return null;
     await engine.startSessionReview({ days });
+    how = stopping(reader, () => engine.cancelSessionReview());
+    ask.tell('Reading your prompts. This can take a few minutes…');
   }
-  ask.tell('Reading your prompts. This can take a few minutes…');
-  const view = await untilDone(() => engine.sessionReview(), (v) => v.status === 'running', () => engine.cancelSessionReview(), ask);
+  const view = await untilDone(() => engine.sessionReview(), (v) => v.status === 'running', how, ask);
   if (view.status !== 'done') throw new Error(view.error ?? 'The review was stopped.');
   return view;
 }

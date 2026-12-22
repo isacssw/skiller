@@ -9,9 +9,10 @@
 // from another session (`origin.kind: peer`), `claude -p` (`entrypoint: sdk-cli`), Codex's `thread_source: subagent`,
 // `source: exec`. Tools that drive an agent through its SDK (T3 Code, an editor, a script) all look alike there, so
 // for them, and only then: the line T3 Code puts on a message a person didn't type, a folder the system makes for
-// temporary files, and the same opening words in several sessions.
+// temporary files, and the same opening words in several sessions. Skiller's own turns say so themselves: their brief
+// opens with `[skiller:…]`, and they run in a folder of Skiller's.
 import { createHash } from 'node:crypto';
-import type { Dirent } from 'node:fs';
+import { realpathSync, type Dirent } from 'node:fs';
 import { open, readdir, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { isRecord } from '../lib/guards.ts';
@@ -32,7 +33,7 @@ export type LoadVia = 'command' | 'tool' | 'file';
 export type SkillLoad = { skill: string; via: LoadVia; at: string | null; from?: 'project' | 'plugin' };
 
 /** One prompt a person typed, whole, as it is in the log. Never written to Skiller's history. */
-export type SessionPrompt = { turn: number; text: string; at: string | null };
+export type SessionPrompt = { turn: number; text: string; at: string | null; /** The log marks it as a command, not words that start with a slash. */ command?: true };
 
 /** What one log says. `prompts` holds only what the session's user turns said, with injected context removed. */
 export type SessionFacts = {
@@ -114,6 +115,9 @@ const FROM_AGENT = /^\s*\[T3 Code: [^\]]*\bnot (?:from )?the user\b[^\]]*\]/;
 /** A handoff opens a thread's next session; the thread's own id says who opened the thread. */
 const HANDED_ON_BY_AGENT = /^\s*Context handoff \([^\n]*\n[^\n]*Thread: (?:mcp|thread):/;
 
+/** The tag Skiller opens every brief of its own with, whichever agent runs it. */
+const FROM_SKILLER = /^\[skiller:/;
+
 const COMMAND = /<command-name>\/?([^<\s]+)<\/command-name>/;
 
 /** What the person typed in one user message: `/name args` for a command, '' when they typed none of it. */
@@ -141,7 +145,22 @@ const untemp = (path: string): string => path.replace(/^\/private(?=\/(?:var|tmp
 /** Folders the system or an agent makes for temporary work, not ones a person opens a project in. */
 const isScratch = (path: string): boolean => /^\/(?:var\/folders|tmp\/claude-\d+)\//.test(untemp(path));
 const isTemp = (path: string): boolean => /^\/(?:var\/folders|tmp|var\/tmp)\//.test(untemp(path));
+/** The folders Skiller makes for its own agent turns (`trialFolder` in src/engine/evals/trial.ts). No person works in one. */
+const isSkillers = (path: string): boolean => isTemp(path) && /\/skiller-(?:review|check|answer|edit|draft|trial|ref)(?:-[^/]+)?-[A-Za-z0-9]{6}(?:\/|$)/.test(path);
 const within = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder}/`);
+
+const homes = new Map<string, ReadonlySet<string>>();
+/** Your home, and where its agent folders really are: a `~/.agents` linked from a dotfiles repository is still yours. */
+function homeFolders(home: string): ReadonlySet<string> {
+  const known = homes.get(home);
+  if (known) return known;
+  const all = new Set([untemp(home)]);
+  for (const agent of ['.claude', '.agents', '.codex', '.cursor']) {
+    try { const real = realpathSync(join(home, agent)); if (basename(real) === agent) all.add(untemp(dirname(real))); } catch { /* not here */ }
+  }
+  homes.set(home, all);
+  return all;
+}
 
 const LOADED_FROM = /^(.*)\/\.(?:claude|agents|codex|cursor)\/(?:skills\/(?:\.system\/|synced\/[^/]+\/)?|(plugins)\/(?:cache|synced)\/.*?\/skills\/(?:\.[^/]+\/)?)([^/]+)\/SKILL\.md$/;
 
@@ -154,7 +173,7 @@ export function loadedSkill(path: string, { cwd, home }: { cwd: string | null; h
   const skill = m?.[3] ?? '';
   if (!m || !SKILL_NAME.test(skill)) return null;
   const base = m[1] ?? '';
-  if (base === untemp(home)) return m[2] ? { skill, from: 'plugin' } : { skill };
+  if (homeFolders(home).has(base)) return m[2] ? { skill, from: 'plugin' } : { skill };
   if (m[2]) return null;
   const here = cwd === null ? null : untemp(cwd);
   if (isTemp(path) && !(here && (within(here, base) || within(base, here)))) return null;
@@ -191,14 +210,14 @@ class Reading {
   constructor(home: string) { this.home = home; }
 
   /** A user message. Only the first says who started the session. */
-  message(raw: string, at: string | null, spot: [number, number]): void {
-    if (this.startedBy === null) {
-      if (FROM_AGENT.test(raw) || HANDED_ON_BY_AGENT.test(raw)) this.startedBy = 'agent';
-      else if (typedText(raw)) this.startedBy = 'you';
-    }
+  message(raw: string, at: string | null, spot: [number, number], command = false): void {
     const text = typedText(raw);
+    if (this.startedBy === null) {
+      if (FROM_AGENT.test(raw) || HANDED_ON_BY_AGENT.test(raw) || FROM_SKILLER.test(text)) this.startedBy = 'agent';
+      else if (text) this.startedBy = 'you';
+    }
     if (!text) return;
-    this.prompts.push({ turn: this.prompts.length + 1, text, at });
+    this.prompts.push({ turn: this.prompts.length + 1, text, at, ...(command ? { command } : {}) });
     this.spots.push(spot);
   }
 
@@ -346,7 +365,7 @@ function claudeRow(read: Reading, row: Row): void {
     if (rec(d.origin).kind === 'peer') { read.startedBy ??= 'agent'; return; }
     const command = /^\s*<command-/.test(text) ? COMMAND.exec(text)?.[1] : undefined;
     // Several blocks are one message, except the pasted files and pictures, which hold no text.
-    read.message(text, at, row.spot);
+    read.message(text, at, row.spot, command !== undefined);
     if (command) read.loads.push({ skill: bareSkill(command), via: 'command', at, ...(command.includes(':') ? { from: 'plugin' as const } : {}) });
     return;
   }
@@ -446,8 +465,13 @@ function codexRow(read: Reading, row: Row): void {
   if (shownHere) read.offer(shownHere);
   if (p.role !== 'user') return;
   // `$name` makes Codex send the skill's text itself.
-  const sent = /^\s*<skill>\s*<name>([^<]+)<\/name>/.exec(text)?.[1]?.trim();
-  if (sent) { read.loads.push({ skill: bareSkill(sent), via: 'command', at }); return; }
+  const sent = /^\s*<skill>\s*<name>([^<]+)<\/name>(?:\s*<path>([^<]+)<\/path>)?/.exec(text);
+  const name = sent?.[1]?.trim();
+  if (name) {
+    const from = loadedSkill(sent?.[2]?.trim() ?? '', { cwd: read.cwd, home: read.home })?.from ?? (name.includes(':') ? 'plugin' : undefined);
+    read.loads.push({ skill: bareSkill(name), via: 'command', at, ...(from ? { from } : {}) });
+    return;
+  }
   read.message(text, at, row.spot);
 }
 
@@ -473,8 +497,8 @@ const fallbackId = (path: string, agent: SessionAgent): string => {
 /** Buffers no read is using: thousands of logs share a few, so a cold read stays small. */
 const spare: Buffer[] = [];
 
-/** Runs `onRow` on each line of a file, without decoding it. The bytes are only good during the call. Returns the file's two ends as text. */
-async function eachLine(path: string, onRow: (buffer: Buffer, start: number, end: number, offset: number) => void): Promise<{ first: string; last: string }> {
+/** Runs `onRow` on each line of a file, without decoding it. The bytes are only good during the call. Returns the file's two ends as text, and when it was last written. */
+async function eachLine(path: string, onRow: (buffer: Buffer, start: number, end: number, offset: number) => void): Promise<{ first: string; last: string; writtenAt: string | null }> {
   const file = await open(path, 'r');
   let buffer = spare.pop() ?? Buffer.allocUnsafe(CHUNK_BYTES);
   try {
@@ -500,7 +524,7 @@ async function eachLine(path: string, onRow: (buffer: Buffer, start: number, end
       held = size - start;
     }
     const end = async (from: number): Promise<string> => buffer.toString('utf8', 0, (await file.read(buffer, 0, TAIL_BYTES, from)).bytesRead);
-    return { first: await end(0), last: await end(Math.max(0, offset - TAIL_BYTES)) };
+    return { first: await end(0), last: await end(Math.max(0, offset - TAIL_BYTES)), writtenAt: offset > 0 ? (await file.stat()).mtime.toISOString() : null };
   } finally {
     if (buffer.length <= 8 * CHUNK_BYTES && spare.length < READ_CONCURRENCY) spare.push(buffer);
     await file.close();
@@ -521,13 +545,14 @@ export async function readSessionLog(path: string, agent: SessionAgent, home: st
     });
   });
   // A script that works in a scratch folder is an agent's; a person opens a project.
-  if (read.sdk && read.cwd !== null && isScratch(read.cwd)) read.startedBy = 'agent';
+  if (read.cwd !== null && (isSkillers(read.cwd) || (read.sdk && isScratch(read.cwd)))) read.startedBy = 'agent';
   const loads = read.loads.filter((l) => !read.sawItems || l.tag !== 'call').map(({ skill, via, at, from }): SkillLoad => ({ skill: own(skill), via, at, ...(from ? { from } : {}) }));
   const inSubagents = /^(.*)\/([^/]+)\/subagents\//.exec(path);
   return {
     facts: {
       id: `${agent}:${read.id ?? fallbackId(path, agent)}`, agent, path, cwd: read.cwd,
-      startedAt: isoIn(ends.first, false), endedAt: isoIn(ends.last, true), startedBy: read.startedBy ?? 'you',
+      // A last row longer than the tail read hides its own time: the file's is as good.
+      startedAt: isoIn(ends.first, false), endedAt: isoIn(ends.last, true) ?? ends.writtenAt, startedBy: read.startedBy ?? 'you',
       prompts: read.prompts.map((p) => ({ ...p, text: own(p.text) })), offered: read.sawListing ? [...read.offered.values()] : null, loads,
     },
     parent: agent === 'claude-code' && inSubagents ? `claude-code:${inSubagents[2] ?? ''}` : null,
@@ -577,26 +602,34 @@ export async function mapConcurrent<T, R>(items: readonly T[], limit: number, fn
   return results;
 }
 
-/** Every `.jsonl` under `dir` changed since `sinceMs`. Every folder is walked: a resumed Codex session appends to its first day's file. */
-async function logsIn(dir: string, agent: SessionAgent, sinceMs: number, depth = 4): Promise<LogFile[]> {
+/** Every `.jsonl` under `dir`. Every folder is walked: a resumed Codex session appends to its first day's file. */
+async function logsIn(dir: string, agent: SessionAgent, depth = 4): Promise<LogFile[]> {
   let entries: Dirent[];
   try { entries = await readdir(dir, { withFileTypes: true }); } catch { return []; }
   const files = entries.filter((e) => e.isFile() && e.name.endsWith('.jsonl')).map((e) => join(dir, e.name));
   const found = await mapConcurrent(files, READ_CONCURRENCY, async (path): Promise<LogFile[]> => {
     try {
       const s = await stat(path);
-      return s.mtimeMs >= sinceMs ? [{ path, agent, mtimeMs: s.mtimeMs, size: s.size }] : [];
+      return [{ path, agent, mtimeMs: s.mtimeMs, size: s.size }];
     } catch { return []; }
   });
   const folders = depth > 0 ? entries.filter((e) => e.isDirectory()).map((e) => join(dir, e.name)) : [];
-  const nested = await mapConcurrent(folders, READ_CONCURRENCY, (sub) => logsIn(sub, agent, sinceMs, depth - 1));
+  const nested = await mapConcurrent(folders, READ_CONCURRENCY, (sub) => logsIn(sub, agent, depth - 1));
   return [...found.flat(), ...nested.flat()];
 }
 
-/** The session logs in `home` changed since `sinceMs`. */
-async function sessionLogFiles(home: string, sinceMs: number): Promise<LogFile[]> {
-  const lists = await Promise.all(LOG_DIRS.map(({ agent, dir }) => logsIn(join(home, ...dir), agent, sinceMs)));
+/** Every session log in `home`. */
+async function sessionLogFiles(home: string): Promise<LogFile[]> {
+  const lists = await Promise.all(LOG_DIRS.map(({ agent, dir }) => logsIn(join(home, ...dir), agent)));
   return lists.flat();
+}
+
+const SUBAGENTS = /\/([^/]+)\/subagents\//;
+
+/** The ids of every session on disk, however old, whose own id starts with `start`: from the files' names, without reading them. */
+export async function sessionIdsFrom(home: string, start: string): Promise<string[]> {
+  const files = await sessionLogFiles(home);
+  return [...new Set(files.filter((f) => !SUBAGENTS.test(f.path)).map((f) => ({ agent: f.agent, id: fallbackId(f.path, f.agent) })).filter((s) => s.id.startsWith(start)).map((s) => `${s.agent}:${s.id}`))];
 }
 
 /** A log already read, good while the file keeps its size and time. `hasPrompts` is false for one that came from disk. */
@@ -630,11 +663,14 @@ export class SessionCache {
 }
 
 /**
- * Reads every log in `home` changed since `sinceMs`, taking what `cache` already has. A log that can't be read is left
- * out, and tried again next time. `changed`: the cache is worth writing again.
+ * Reads every log in `home` changed since `sinceMs`, taking what `cache` already has; with `id`, only that session's and
+ * its subagents'. A log that can't be read is left out, and tried again next time. `changed`: the cache is worth writing
+ * again. It keeps every log that is still on disk, so a short look back doesn't throw away what a long one read.
  */
-export async function readSessions(home: string, { sinceMs, cache }: { sinceMs: number; cache: SessionCache }): Promise<{ logs: SessionLog[]; files: number; changed: boolean }> {
-  const files = await sessionLogFiles(home, sinceMs);
+export async function readSessions(home: string, { sinceMs, cache, id }: { sinceMs: number; cache: SessionCache; id?: string }): Promise<{ logs: SessionLog[]; files: number; changed: boolean }> {
+  const onDisk = await sessionLogFiles(home);
+  const bare = id?.slice(id.indexOf(':') + 1);
+  const files = onDisk.filter((f) => f.mtimeMs >= sinceMs && (bare === undefined || fallbackId(f.path, f.agent) === bare || SUBAGENTS.exec(f.path)?.[1] === bare));
   let changed = false;
   const read = await mapConcurrent(files, READ_CONCURRENCY, async (f): Promise<SessionLog | null> => {
     const hit = cache.logs.get(f.path);
@@ -649,7 +685,7 @@ export async function readSessions(home: string, { sinceMs, cache }: { sinceMs: 
       return null;
     }
   });
-  const seen = new Set(files.map((f) => f.path));
+  const seen = new Set(onDisk.map((f) => f.path));
   for (const path of cache.logs.keys()) if (!seen.has(path)) { cache.logs.delete(path); changed = true; }
   // The same session in two places (archived while Skiller looked, a moved project): the longer log has all of it.
   const byId = new Map<string, { log: SessionLog; size: number }>();

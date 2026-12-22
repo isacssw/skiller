@@ -2,18 +2,20 @@
 // session's own log bears out is shown. Also: a verdict sticks, a miss goes into the skill's test, credentials never
 // leave, and whatever goes wrong reads as a sentence.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
-import type { SessionFacts, TranscriptStep } from '../src/core/sessions.ts';
+import { pathToFileURL } from 'node:url';
+import type { SessionFacts } from '../src/core/sessions.ts';
 import { scan } from '../src/core/scan.ts';
 import { createChecks } from '../src/engine/checks.ts';
 import { trialBrief } from '../src/engine/evals/trial.ts';
 import { createEngine, type Engine } from '../src/engine/index.ts';
 import type { EvalTask } from '../src/engine/model.ts';
 import type { Receipts } from '../src/engine/receipts.ts';
-import { cutAround, loadStep, parseFollowed, parseReview, quoted, readyForJudge, redact, reviewBatches, selectSteps, survivors, type ReviewSession } from '../src/engine/session-review.logic.ts';
+import { cutAround, parseReview, quoted, reviewBatches, survivors, type ReviewSession } from '../src/engine/session-review.logic.ts';
 import { createSessionReviews, type SessionReviews } from '../src/engine/session-review.ts';
 import type { SessionReviewView } from '../src/engine/types.ts';
 import { makeFixtureHome, NEEDS_SANDBOX, withFakeAgent } from './fixture-home.ts';
@@ -50,6 +52,7 @@ const receiptsOf = (facts: SessionFacts[]): Receipts => ({
   detail: async () => { throw new Error('not used'); },
   usage: async () => { throw new Error('not used'); },
   facts: async () => facts,
+  find: async (id) => facts.find((f) => f.id === id) ?? null,
 });
 
 type Setup = { home: string; reviews: SessionReviews; checks: ReturnType<typeof createChecks> };
@@ -357,7 +360,7 @@ describe('did it follow the skill?', () => {
   test('a cancel is no failure, and a reply that is no answer says what to do', NEEDS_SANDBOX, async () => {
     const slow = withSkill(['--delay-ms', '3000']);
     await slow.engine.checkFollowed({ id: slow.id, skill: NAME });
-    await slow.engine.cancelSessionReview();
+    await slow.engine.cancelSessionReview({ id: slow.id, skill: NAME });
     const c = await ended(slow.engine, slow.id);
     assert.deepEqual([c.status, c.error], ['cancelled', null]);
     const bad = withSkill(['--say', 'followed=Looks good.']);
@@ -366,51 +369,189 @@ describe('did it follow the skill?', () => {
   });
 });
 
+describe('a check beside another, and over time', () => {
+  const NAME = 'boundary-plan';
+  const BODY = '- Name the boundary in one sentence.\n- Interview the maintainer.\n';
+  const DONE = JSON.stringify([{ instruction: 'Name the boundary.', result: 'done', evidence: 'The boundary is between billing', step: null }, { instruction: 'Interview the maintainer.', result: 'skipped', evidence: null, step: null, reason: 'It went on.' }]);
+  /** A home with one skill and two sessions that loaded it. `loadedText`: what their logs say it was then, as Claude Code sends it. */
+  const made = (args: string[], loadedText?: string) => {
+    const home = newHome();
+    withFakeAgent(home, args);
+    const dir = join(home, '.agents/skills', NAME);
+    mkdirSync(dir, { recursive: true });
+    const md = join(dir, 'SKILL.md');
+    const write = (text: string): void => writeFileSync(md, `---\nname: ${NAME}\ndescription: Plan a boundary change.\n---\n\n${text}`);
+    write(BODY);
+    symlinkSync(dir, join(home, '.claude/skills', NAME));
+    const sent = loadedText === undefined ? [] : [{ kind: 'row' as const, row: { type: 'user', isMeta: true, message: { role: 'user', content: [{ type: 'text', text: `Base directory for this skill: ${join(home, '.claude/skills', NAME)}\n\n${loadedText}` }] } } }];
+    const log = (id: string): void => { claudeSession(home, { id, offered: [{ name: NAME }], steps: [prompt(ASK), skillTool(NAME), ...sent, say('The boundary is between billing and the ledger.'), say('Planned.')] }); };
+    log('one');
+    log('two');
+    return { home, write, id: 'claude-code:one', two: 'claude-code:two' };
+  };
+  const engineOn = (home: string, t3Bin?: string): Engine => { const e = createEngine({ home, ...(t3Bin ? { t3Bin } : {}) }); open.push(e); return e; };
+  const of = async (engine: Engine, id: string) => (await engine.receipt(id)).followed.find((f) => f.skill === NAME);
+  const until = async <T>(read: () => Promise<T | undefined | false>): Promise<T> => {
+    for (let i = 0; i < 300; i++) { const v = await read(); if (v) return v; await new Promise((r) => { setTimeout(r, 100); }); }
+    throw new Error('it never came');
+  };
+  const ended = (engine: Engine, id: string) => until(async () => { const f = await of(engine, id); return f && f.status !== 'running' && f; });
+
+  test('the list says what each check found', NEEDS_SANDBOX, async () => {
+    const { home, id } = made(['--followed', DONE]);
+    const engine = engineOn(home);
+    assert.ok((await engine.receipts()).sessions.every((s) => s.checked === undefined));
+    const checked = async () => (await engine.receipts()).sessions.toSorted((a, b) => a.id.localeCompare(b.id)).map((s) => [s.id, s.checked]);
+    await engine.checkFollowed({ id, skill: NAME });
+    assert.deepEqual(await checked(), [['claude-code:one', [{ skill: NAME, skipped: null, going: true }]], ['claude-code:two', undefined]]);
+    await ended(engine, id);
+    assert.deepEqual(await checked(), [['claude-code:one', [{ skill: NAME, skipped: 1, going: false }]], ['claude-code:two', undefined]]);
+  });
+
+  test('a second check that fails or is cancelled leaves the answer you had, with what went wrong beside it', NEEDS_SANDBOX, async () => {
+    const { home, id, write } = made(['--followed', DONE]);
+    const first = engineOn(home);
+    await first.checkFollowed({ id, skill: NAME });
+    assert.equal((await ended(first, id)).steps.length, 2);
+    // The skill changed, so the second check is of another text: that must not lose the answer either.
+    write('- Something else.\n');
+
+    withFakeAgent(home, ['--say', 'followed=Looks good.']);
+    const failing = engineOn(home);
+    const going = (await failing.checkFollowed({ id, skill: NAME })).followed[0];
+    assert.deepEqual([going?.status, going?.steps.length], ['running', 2], 'and while it runs');
+    const failed = await ended(failing, id);
+    assert.deepEqual([failed.status, failed.error, failed.steps.length], ['failed', 'The agent answered without its findings. Check again.', 2]);
+    assert.equal((await failing.receipts()).sessions.find((s) => s.id === id)?.checked?.[0]?.skipped, 1);
+
+    withFakeAgent(home, ['--delay-ms', '3000']);
+    const slow = engineOn(home);
+    await slow.checkFollowed({ id, skill: NAME });
+    await slow.cancelSessionReview({ id, skill: NAME });
+    const cancelled = await ended(slow, id);
+    assert.deepEqual([cancelled.status, cancelled.error, cancelled.steps.length], ['done', null, 2], 'as if it was never asked');
+  });
+
+  test('a cancel stops the review, or the one check it names', NEEDS_SANDBOX, async () => {
+    const { home, id, two } = made(['--delay-ms', '3000']);
+    const engine = engineOn(home);
+    await engine.startSessionReview();
+    await engine.checkFollowed({ id, skill: NAME });
+    await engine.checkFollowed({ id: two, skill: NAME });
+    const states = async () => [(await engine.sessionReview()).status, (await of(engine, id))?.status, (await of(engine, two))?.status];
+    await engine.cancelSessionReview({ id, skill: NAME });
+    assert.deepEqual(await states(), ['running', 'cancelled', 'running']);
+    await engine.cancelSessionReview();
+    assert.deepEqual(await states(), ['cancelled', 'cancelled', 'running']);
+    await assert.rejects(engine.cancelSessionReview({ id } as unknown as { id: string; skill: string }), /Pick a session/);
+  });
+
+  test('a cancel reaches what another Skiller started, and its answer is not kept', NEEDS_SANDBOX, async () => {
+    const { home, id } = made(['--delay-ms', '4000']);
+    const engineUrl = pathToFileURL(join(import.meta.dirname, '../src/engine/index.ts')).href;
+    const other = spawn(process.execPath, ['--input-type=module', '-e', `
+      const { createEngine } = await import(${JSON.stringify(engineUrl)});
+      const engine = createEngine({ home: ${JSON.stringify(home)} });
+      await engine.checkFollowed({ id: ${JSON.stringify(id)}, skill: ${JSON.stringify(NAME)} });
+      await engine.startSessionReview();
+      setInterval(() => {}, 1000);
+    `], { stdio: 'ignore' });
+    try {
+      const here = engineOn(home);
+      await until(async () => (await here.sessionReview()).status === 'running');
+      assert.equal((await of(here, id))?.status, 'running');
+      assert.equal((await here.checkFollowed({ id, skill: NAME })).followed[0]?.status, 'running', 'not started twice');
+      await here.cancelSessionReview({ id, skill: NAME });
+      assert.deepEqual([(await of(here, id))?.status, (await here.sessionReview()).status], ['cancelled', 'running']);
+      assert.equal((await here.cancelSessionReview()).status, 'cancelled');
+      assert.equal(other.exitCode, null, 'the other one lives on');
+      assert.deepEqual(readdirSync(join(home, '.skiller')).filter((f) => f.includes('stop')), []);
+    } finally { other.kill(); }
+  });
+
+  test('a run whose process number is taken by another program after a restart reads as cut off', async () => {
+    const { home, id } = made([]);
+    // Alive, and not this process: as a number used again is.
+    const pid = process.ppid;
+    const running = (at: string) => ({
+      version: 1, verdicts: {}, inTest: [],
+      review: { status: 'running', error: null, judge: 'x', startedAt: at, endedAt: null, costUsd: null, days: 30, read: { prompts: 0, sessions: 0 }, pid, beat: at, misses: [], repeats: [] },
+      followed: [{ session: id, skill: NAME, dir: '/x', hash: 'x', status: 'running', error: null, judge: 'x', at, costUsd: null, steps: [], pid }],
+    });
+    const engine = engineOn(home);
+    const states = async (minutes: number) => {
+      writeFileSync(join(home, '.skiller/session-review.json'), JSON.stringify(running(new Date(Date.now() - minutes * 60_000).toISOString())));
+      return [(await engine.sessionReview()).status, (await of(engine, id))?.status];
+    };
+    assert.deepEqual(await states(2), ['running', 'running']);
+    assert.deepEqual(await states(60), ['cancelled', 'cancelled']);
+  });
+
+  test('T3 Code can\'t be stopped: a cancel says so', async () => {
+    const { home, id } = made([]);
+    writeFileSync(join(home, '.skiller/agent.json'), JSON.stringify({ backend: 't3' }));
+    const reply = join(home, 't3-reply.md');
+    writeFileSync(reply, 'Reading.\n```skiller-followed\n{}\n```\n');
+    Object.assign(process.env, { FAKE_T3_STATE: join(home, 't3-state.json'), FAKE_T3_REPLY: reply, FAKE_T3_STREAMING_READS: '9999' });
+    const engine = engineOn(home, FAKE_T3);
+    await engine.checkFollowed({ id, skill: NAME });
+    await engine.cancelSessionReview({ id, skill: NAME });
+    const f = await of(engine, id);
+    assert.deepEqual([f?.status, f?.error], ['cancelled', 'Stopped here. T3 Code may still finish its turn: only T3 Code can stop it.']);
+    process.env.FAKE_T3_STREAMING_READS = '0';
+  });
+
+  test('it is held to the text the session loaded, and says when the skill is another one today', NEEDS_SANDBOX, async () => {
+    const old = made([], '- Say where the boundary is.\n');
+    const engine = engineOn(old.home);
+    await engine.checkFollowed({ id: old.id, skill: NAME });
+    const f = await ended(engine, old.id);
+    assert.deepEqual([f.steps.map((s) => s.instruction), f.skillChanged, f.judgedOn], [['Say where the boundary is.'], true, undefined], f.error ?? '');
+
+    const same = made([], BODY);
+    const second = engineOn(same.home);
+    await second.checkFollowed({ id: same.id, skill: NAME });
+    const g = await ended(second, same.id);
+    assert.deepEqual([g.steps.length, g.skillChanged, g.judgedOn], [2, false, undefined], g.error ?? '');
+    same.write('- Now something new.\n');
+    await second.scan();
+    assert.equal((await of(second, same.id))?.skillChanged, true);
+  });
+
+  test('no copy in the log and a file edited since: it says it used today\'s text; an untouched file is the text it loaded', NEEDS_SANDBOX, async () => {
+    const s = made([]);
+    const engine = engineOn(s.home);
+    await engine.checkFollowed({ id: s.id, skill: NAME });
+    assert.equal((await ended(engine, s.id)).judgedOn, 'today');
+    const long = new Date(Date.now() - 86_400_000);
+    utimesSync(join(s.home, '.agents/skills', NAME, 'SKILL.md'), long, long);
+    await engine.checkFollowed({ id: s.two, skill: NAME });
+    assert.equal((await ended(engine, s.two)).judgedOn, undefined);
+  });
+
+  test('a project\'s own skill is never judged on the skill of that name in your home', NEEDS_SANDBOX, async () => {
+    const home = newHome();
+    withFakeAgent(home);
+    const cwd = join(home, 'src/shop');
+    const project = join(cwd, '.claude/skills', NAME);
+    const mine = join(home, '.claude/skills', NAME);
+    for (const [dir, body] of [[project, BODY], [mine, '- The home skill.\n']] as const) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'SKILL.md'), `---\nname: ${NAME}\ndescription: Plan.\n---\n\n${body}`);
+    }
+    claudeSession(home, { id: 'one', cwd, offered: [{ name: NAME }], steps: [prompt(ASK), { kind: 'bash', command: `cat ${join(project, 'SKILL.md')}`, output: '---\n' }, say('The boundary is between billing and the ledger.')] });
+    const engine = engineOn(home);
+    const { loaded } = await engine.receipt('claude-code:one');
+    assert.equal(loaded[0]?.from, 'project');
+    await engine.checkFollowed({ id: 'claude-code:one', skill: NAME });
+    assert.equal((await ended(engine, 'claude-code:one')).steps[0]?.instruction, 'Name the boundary in one sentence.');
+    rmSync(project, { recursive: true });
+    await engine.checkFollowed({ id: 'claude-code:one', skill: NAME });
+    assert.match((await until(async () => { const f = await of(engine, 'claude-code:one'); return f?.status === 'failed' && f; })).error ?? '', /is no longer here/);
+  });
+});
+
 describe('the gates by themselves', () => {
-  const step = (index: number, role: TranscriptStep['role'], text: string, at: string | null = null): TranscriptStep => ({ index, role, text, at });
-  const answer = (instructions: unknown[]): string => `\`\`\`skiller-followed\n${JSON.stringify({ instructions })}\n\`\`\``;
-
-  test('evidence that is not in the session is dropped, and a done without evidence is unclear', () => {
-    const steps = [step(1, 'tool', 'The skill ship was loaded.'), step(3, 'tool', 'Run npm test\n12 passed'), step(4, 'agent', 'All green, so I opened the pull request.')];
-    const rows = [
-      { instruction: 'Run the tests.', result: 'done', evidence: 'Run npm  test 12 passed', step: 9 },
-      { instruction: 'Write a changelog line.', result: 'done', evidence: 'Added a changelog line.', step: 4 },
-      { instruction: 'Ask before opening.', result: 'skipped', evidence: 'I opened the pull request', step: 4, reason: 'It opened it at once.' },
-      { instruction: 'Name the risk.', result: 'skipped', evidence: null, step: null, reason: 'It never named one.' },
-      { instruction: 'Say it is done.', result: 'skipped' },
-      { instruction: 'Ship it.', result: 'done', evidence: 'The skill ship was loaded.', step: 1 },
-    ];
-    assert.deepEqual(parseFollowed(answer(rows), steps, { loadedAt: 1, lost: false }).map((s) => [s.result, s.evidence]), [['done', 'Run npm test 12 passed'], ['unclear', null], ['skipped', 'I opened the pull request'], ['skipped', null], ['unclear', null], ['unclear', null]]);
-    assert.deepEqual(parseFollowed(answer(rows), steps, { loadedAt: 1, lost: true }).map((s) => s.result), ['done', 'unclear', 'skipped', 'unclear', 'unclear', 'unclear'], 'with steps left out, only a line that shows it can say skipped');
-  });
-
-  test('the skill printed into the session is no evidence for itself', () => {
-    const md = '---\nname: ship\ndescription: Ship it.\n---\n\nAlways run the smoke test before you ship.\n';
-    const [cat, numbered, said] = readyForJudge([step(1, 'tool', `cat skills/ship/SKILL.md\n${md}`), step(2, 'tool', 'Read SKILL.md\n1\t---\n2\tname: ship\n3\tdescription: Ship it.\n4\t---\n5\tAlways run the smoke test'), step(3, 'agent', 'Always run the smoke test before you ship.')], 'ship', md);
-    assert.doesNotMatch(`${cat?.text} ${numbered?.text}`, /smoke test/);
-    assert.match(said?.text ?? '', /smoke test/);
-  });
-
-  test('a long step keeps its start and its end; a key the log reader cut in half is gone', () => {
-    const half = ['sk', 'a1B2c3'].join('-');
-    const [long, cut] = readyForJudge([step(1, 'tool', `npm test\n→ ${'dot '.repeat(1000)}12 passed`), step(2, 'tool', `export KEY=${half}…\n→ ok, password is ${half}…`)], 'ship', 'x');
-    assert.ok((long?.text.length ?? 0) < 1600 && /^npm test[\s\S]*characters cut[\s\S]*12 passed$/.test(long?.text ?? ''), long?.text);
-    assert.equal(cut?.text, 'export …\n→ ok, password is …');
-  });
-
-  test('a long session keeps its ends and what follows the load, and says when it lost some of that', () => {
-    const steps = Array.from({ length: 100 }, (_, i) => step(i, 'tool', `step ${i} `.padEnd(100, 'x'), new Date(1_000_000 + i * 1000).toISOString()));
-    const from = loadStep(steps, 'tdd', new Date(1_000_000 + 40_000).toISOString());
-    assert.equal(from, 40);
-    const roomy = selectSteps(steps, from, 80 * 130);
-    assert.equal(roomy.lost, false);
-    assert.ok(roomy.kept.filter((s) => s.index >= 40).length === 60 && roomy.kept[0]?.index === 0);
-    const tight = selectSteps(steps, from, 40 * 130);
-    assert.equal(tight.lost, true);
-    assert.deepEqual([tight.kept.length, tight.kept[0]?.index, tight.kept.at(-1)?.index, tight.kept.some((s) => s.index === 40)], [40, 0, 99, true]);
-    assert.equal(loadStep([step(0, 'you', 'hi'), step(1, 'agent', 'using the tdd skill'), step(2, 'tool', 'cat ~/.agents/skills/tdd/SKILL.md')], 'tdd', null), 2);
-  });
-
   test('the newest sessions are read first, up to the cap', () => {
     const s = (id: string, sizes: number[]): ReviewSession => ({ id, at: null, project: null, could: [], loaded: [], prompts: sizes.map((n, i) => ({ n: i, text: 'x'.repeat(n), at: null })) });
     const limits = { promptChars: 100, batchChars: 300, batches: 2 };
@@ -434,15 +575,5 @@ describe('the gates by themselves', () => {
     assert.throws(() => parseReview('```skiller-review\n{"found": 0}\n```'), /weren't in the form asked for/);
     const verdicts = (v: unknown[]) => `\`\`\`skiller-refute\n${JSON.stringify({ verdicts: v })}\n\`\`\``;
     assert.deepEqual(survivors(verdicts([{ id: 1, verdict: 'holds' }, { id: 2, verdict: 'holds' }, { id: 2, verdict: 'refuted' }, { id: '3', verdict: 'holds' }]), ['a', 'b', 'c', 'd']), ['a', 'c']);
-  });
-
-  test('credentials by shape', () => {
-    const long = 'a1B2c3D4e5F6g7H8i9J0';
-    for (const s of [`sk-${long}`, `ghp_${long}`, `xoxb-${long}`, `AKIA${long.toUpperCase()}`, `Authorization: Bearer ${long}`, `API_TOKEN=${long}`, `"api_key": "${long}"`, `password: ${long}`, `postgres://app:${long}@db/x`, `${'-----BEGIN'} OPENSSH PRIVATE KEY-----\n${long}\n${long}`]) {
-      assert.ok(!redact(`before ${s}`).includes(long.slice(0, 12)) && !redact(s).includes(long.toUpperCase()), redact(s));
-      assert.match(redact(`before ${s}`), /^before .*\[redacted\]/s);
-    }
-    const plain = 'The token count is 1200; ask the risk-assessment skill about https://example.com/a:b and task-1234567890123456789.';
-    assert.equal(redact(plain), plain);
   });
 });

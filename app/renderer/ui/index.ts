@@ -45,7 +45,7 @@ export { Markdown } from './Markdown.tsx';
 export { MarkdownDocument, SkillMarkdown } from './SkillMarkdown.tsx';
 export { StateMark, SkillsTouch } from './StateMark.tsx';
 export { KIND_WORDS, TOOL_KINDS, shownSkill, toolKindsOf } from './tool-skills.logic.ts';
-export { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, checkCell, compareSetup, evidenceTasks, askedNames, groupScore, hasScore, headline, isQuiet, delta, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesSplit, usesText } from './check.logic.ts';
+export { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, checkCell, compareSetup, evidenceTasks, askedNames, groupScore, hasScore, headline, isQuiet, delta, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText, usesTip } from './check.logic.ts';
 export { ChatLog } from './chat/ChatLog.tsx';
 export { ToolRow, WorkingLine } from './chat/WorkLog.tsx';
 export { ChatIcon } from './chat/ChatIcon.tsx';

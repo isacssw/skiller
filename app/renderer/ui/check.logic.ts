@@ -1,6 +1,7 @@
 // The Check tab's pure half ("Does it fire?"): the cap on the Run button, the score and its before → after, each
 // prompt's outcome in a glyph and a word, the Skills list's Used and Check cells, and the strip's counts. No React.
 import type { CheckAnswerView, CheckPick, CheckResultView, CheckRunView, CheckSummary, CheckView, LibrarySkill, UsageView } from '../../../src/engine/types.ts';
+import { day } from './when.ts';
 
 /** What one Run costs at most, said before it starts: "≤ 2 min each · ≤ $1". The prompts are on screen to count. */
 export const capLine = (l: CheckView['limits']): string =>
@@ -133,8 +134,14 @@ export const askedNames = (library: readonly Pick<LibrarySkill, 'name' | 'loadin
 export const isQuiet = (uses: number, asked: boolean): boolean => uses === 0 && !asked;
 
 /** Whose sessions loaded a skill, for the Used cell's hover: "4 yours · 8 your agents'". */
-export const usesSplit = (u: UsageView['skills'][string] | undefined): string | undefined =>
+const usesSplit = (u: UsageView['skills'][string] | undefined): string | undefined =>
   u ? [u.byYou ? `${u.byYou} in your sessions` : null, u.uses > u.byYou ? `${u.uses - u.byYou} in sessions your agents started` : null].filter(Boolean).join(' · ') || undefined : undefined;
+
+/** The Used cell's hover: whose sessions, or for a skill nothing loaded in the window, when something last did. */
+export const usesTip = (usage: Pick<UsageView, 'skills' | 'older'> | undefined, name: string): string | undefined => {
+  const last = usage?.older[name];
+  return usesSplit(usage?.skills[name]) ?? (last ? `Last used ${day(last)}` : undefined);
+};
 
 /** Where the uses come from, for the strip's ⓘ: "Claude Code (312 sessions), Codex (40)". */
 export const usageSources = (u: UsageView): string => u.sources.map((s, i) => `${s.label} (${s.sessions}${i === 0 ? ' sessions' : ''})`).join(', ');

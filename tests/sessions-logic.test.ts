@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  agentsLine, answer, askFix, byDay, chips, dayLabel, fixGoal, foldTimeline, followedCounts, followedOf, lasted, openMisses, openRepeats, orderSteps, readerName, reviewLine, reviewSays, rowMeta, timeOf,
-  unmetLooks, viaWords, type SkillNow, type TimelineItem,
+  agentsLine, answer, askFix, byDay, chips, dayLabel, firstToCheck, fixGoal, foldTimeline, followCard, followedCounts, followedOf, isHomeSkill, lasted, loadLine, newestOnly, openMisses, openRepeats, orderSteps, readerName, restOfTest, reviewLine, reviewSays,
+  rowCheck, rowMeta, timeOf, unmetLooks, viaWords, type SkillNow, type TimelineItem,
 } from '../app/renderer/screens/sessions/sessions.logic.ts';
 import type { FollowedStep, FollowedView, MissFinding, ReceiptRow, RepeatFinding, SessionReviewView, UnmetAsk } from '../src/engine/types.ts';
 
@@ -101,6 +101,7 @@ test('the review says what it read, and says so plainly when it found nothing', 
   assert.equal(reviewLine(review({ misses: [miss('1')] }), day), 'Claude Code read 84 prompts on Dec 22.');
   assert.equal(reviewLine(review({ read: { prompts: 1, sessions: 1 } }), day), 'Claude Code read 1 prompt on Dec 22: no missed skills.');
   assert.equal(reviewLine(review({ status: 'cancelled' }), day), 'Review cancelled.');
+  assert.equal(reviewLine(review({ status: 'cancelled', error: 'T3 Code may still finish its turn.' }), day), 'T3 Code may still finish its turn.');
   assert.equal(reviewLine(review({ status: 'running' }), day), null, 'running and failed have their own line');
   assert.equal(reviewLine(review({ verdicts: { right: 0, wrong: 1 } }), day), 'Claude Code read 84 prompts on Dec 22.', 'one you marked wrong was still found');
   assert.equal(reviewSays(review({ status: 'none' })), false, 'never run: nothing on screen');
@@ -145,4 +146,57 @@ test('did it follow the skill: the newest answer, skips first, and a fix that na
   assert.deepEqual(followedCounts([step('Run the suite', 'done')]).map((c) => c.text), ['1 done'], 'nothing skipped is not said');
   assert.equal(fixGoal(steps), 'A session skipped “Write a failing test”. Make that harder to miss.');
   assert.equal(fixGoal([step('One', 'skipped'), step('Two', 'skipped')]), 'A session skipped “One” and “Two”. Make that harder to miss.');
+});
+
+test('a card shows the last answer under a later check that runs, failed or was cancelled', () => {
+  const steps = [step('Run the suite', 'done'), step('Refactor', 'skipped')];
+  const card = (f: Partial<FollowedView> | undefined, home = true, blocked = false) => followCard(f && { ...followed('tdd', at(22)), ...f }, { home, blocked });
+  assert.deepEqual(card(undefined), { answered: false, running: false, action: 'check', again: false, trouble: null, note: null });
+  assert.equal(card(undefined, true, true).action, null, 'no agent: nothing to press');
+  assert.deepEqual(card({ steps }), { answered: true, running: false, action: 'fix', again: true, trouble: null, note: 'Read by Claude Code.' });
+  assert.deepEqual(card({ steps, status: 'failed', error: 'The agent stopped.' }), { answered: true, running: false, action: 'fix', again: true, trouble: { text: 'The agent stopped.', failed: true }, note: 'Read by Claude Code.' });
+  const again = card({ steps, status: 'running' });
+  assert.deepEqual([again.answered, again.running, again.action, again.again], [true, true, null, false]);
+  assert.deepEqual([card({ status: 'cancelled' }).action, card({ status: 'cancelled' }).trouble], ['check', { text: 'Cancelled.', failed: false }]);
+  assert.deepEqual(card({ steps, status: 'cancelled', error: 'T3 Code may go on.' }).trouble, { text: 'T3 Code may go on.', failed: false });
+  assert.equal(card({ steps: [step('Run the suite', 'done')] }).action, null, 'nothing to fix');
+});
+
+test('a skill that changed is not fixed twice, and a project\'s or a plugin\'s skill never leads to yours of that name', () => {
+  const steps = [step('Refactor', 'skipped')];
+  const f = { ...followed('tdd', at(22)), steps };
+  assert.deepEqual([followCard({ ...f, skillChanged: true }, { home: true, blocked: false }).action, followCard({ ...f, skillChanged: true }, { home: true, blocked: false }).note], [null, 'The skill has changed since. A new session shows if that helped.']);
+  assert.match(followCard({ ...f, judgedOn: 'today' }, { home: true, blocked: false }).note ?? '', /today’s skill/);
+  assert.equal(followCard(f, { home: false, blocked: false }).action, null);
+  const mine = skills(['tdd']);
+  assert.deepEqual([isHomeSkill(load('tdd'), mine), isHomeSkill(load('tdd', { from: 'project' }), mine), isHomeSkill(load('tdd', { from: 'plugin' }), mine), isHomeSkill(load('gone'), mine)], [true, false, false, false]);
+  assert.equal(loadLine(load('tdd')), 'The agent picked it');
+  assert.equal(loadLine(load('tdd', { via: 'command', from: 'project' })), 'You typed it · this project’s own');
+});
+
+test('a row says a check is going, then what it skipped; until the first one, the newest session with a skill of yours leads there', () => {
+  const checked = (...list: [string, number | null, boolean?][]): Partial<ReceiptRow> => ({ checked: list.map(([skill, skipped, going = false]) => ({ skill, skipped, going })) });
+  assert.equal(rowCheck(row('a')), null);
+  assert.equal(rowCheck(row('a', checked(['tdd', 0]))), null, 'followed: nothing needs you');
+  assert.deepEqual(rowCheck(row('a', checked(['tdd', 2], ['deslop', 1], ['why', 0]))), { going: false, text: '3 skipped', title: 'Steps skipped: 2 of tdd, 1 of deslop' });
+  assert.deepEqual(rowCheck(row('a', checked(['tdd', 2], ['deslop', null, true]))), { going: true });
+  const rows = [row('none'), row('tool', { loaded: [load('run', { yours: false })] }), row('mine', { loaded: [load('tdd')] }), row('older', { loaded: [load('tdd')] })];
+  assert.equal(firstToCheck(rows), 'mine');
+  assert.equal(firstToCheck([...rows, row('b', checked(['tdd', 0]))]), null);
+  assert.equal(firstToCheck([row('none')]), null);
+});
+
+test('of two reads that overlap, only the one asked for last is shown', () => {
+  const ticket = newestOnly();
+  const week = ticket();
+  assert.equal(week(), true);
+  const month = ticket();
+  assert.deepEqual([month(), week()], [true, false], 'the slow week comes in after the month: dropped');
+});
+
+test('a miss that starts a test leaves the rest to the agent, or to you', () => {
+  const p = (id: string) => ({ id, text: id, should: true });
+  assert.equal(restOfTest({ prompts: [p('a')], draftBlocked: null, drafting: null }), 'draft');
+  assert.equal(restOfTest({ prompts: [p('a')], draftBlocked: 'No agent.', drafting: null }), 'write');
+  assert.equal(restOfTest({ prompts: [p('a'), p('b')], draftBlocked: null, drafting: null }), null);
 });

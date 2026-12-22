@@ -1,9 +1,10 @@
 // `skiller` and `skiller week`: what your skills did in the last days, from the logs alone. `weekView` gathers it from
 // the engine and is what --json prints; `renderWeek` is the same thing in a screenful.
-import type { SkillerApi, UnmetAsk } from '../engine/types.ts';
-import { COLUMNS, count, cut, lastDays, nameList, padEnd, plural, shortId, WHY, wrap, type Paint } from './text.ts';
+import type { ReceiptRow, SkillerApi, UnmetAsk } from '../engine/types.ts';
+import { LOOK_BACK_DAYS } from './sessions.ts';
+import { COLUMNS, count, cut, dayOf, lastDays, nameList, nameOf, padEnd, plural, shortId, WHY, wrap, type Paint } from './text.ts';
 
-type WeekSkill = { skill: string; /** Sessions that loaded it, by who started them. */ you: number; agents: number; /** Yours, not one an agent ships with. */ yours: boolean };
+type WeekSkill = { skill: string; /** Sessions that loaded it, by who started them. */ you: number; agents: number; /** Yours, not one an agent ships with. */ yours: boolean; /** A project's or a plugin's, not the one of that name in your home. */ from?: 'project' | 'plugin' };
 type WeekAsk = UnmetAsk & { session: string; project: string | null; /** Sessions this skill was asked for and never loaded in. */ sessions: number };
 
 export type WeekView = {
@@ -19,6 +20,8 @@ export type WeekView = {
   skills: { total: number; asked: number };
   /** Your automatic skills that no session loaded. */
   quiet: string[];
+  /** When a skill nothing loaded in these days last did, as far as Skiller remembers. */
+  older: Record<string, string>;
   /** What the newest skill list costs every session, and the part that is yours. About: characters / 4. */
   listing: { skills: number; chars: number; aboutTokens: number; yours: number; yourChars: number; yourAboutTokens: number } | null;
   /** One thing worth doing next. */
@@ -30,18 +33,21 @@ const aboutTokens = (chars: number): number => Math.round(chars / 4);
 
 export async function weekView(engine: Pick<SkillerApi, 'receipts' | 'usage' | 'library'>, days: number): Promise<WeekView> {
   const [{ sessions, totals }, usage, library] = await Promise.all([engine.receipts({ days }), engine.usage({ days }), engine.library()]);
-  // Yours come from the receipts, which also know a project's own skills; your agents' only from the counts.
+  // Yours come from the receipts, which also know a project's own skills; your agents' only from the counts, which hold
+  // the skills in your home and the ones your agents ship.
   const rows = new Map<string, WeekSkill>();
+  const mine = new Set(library.map((s) => s.name));
   for (const s of sessions) {
-    for (const { skill, yours } of s.loaded) {
-      const row = rows.get(skill) ?? { skill, you: 0, agents: 0, yours };
-      rows.set(skill, { ...row, you: row.you + 1 });
+    for (const { skill, yours, from } of s.loaded) {
+      const apart = from === 'project' || (from === 'plugin' && mine.has(skill)) ? from : undefined;
+      const key = `${apart ?? ''}:${skill}`;
+      const row = rows.get(key) ?? { skill, you: 0, agents: 0, yours, ...(apart ? { from: apart } : {}) };
+      rows.set(key, { ...row, you: row.you + 1 });
     }
   }
-  const mine = new Set(library.map((s) => s.name));
   for (const [skill, u] of Object.entries(usage.skills)) {
     const agents = u.uses - u.byYou;
-    if (agents > 0) rows.set(skill, { ...rows.get(skill) ?? { skill, you: 0, yours: mine.has(skill) }, agents });
+    if (agents > 0) rows.set(`:${skill}`, { ...rows.get(`:${skill}`) ?? { skill, you: 0, yours: mine.has(skill) }, agents });
   }
   const loaded = [...rows.values()].toSorted((a, b) => b.you - a.you || b.agents - a.agents || a.skill.localeCompare(b.skill));
 
@@ -54,7 +60,7 @@ export async function weekView(engine: Pick<SkillerApi, 'receipts' | 'usage' | '
       else if (ask) unmet.set(skill, { ...ask, session: s.id, project: s.project, sessions: 1 });
     }
   }
-  const used = new Set(loaded.map((s) => s.skill));
+  const used = new Set(loaded.filter((s) => !s.from).map((s) => s.skill));
   const { listing } = totals;
   const view: Omit<WeekView, 'next'> = {
     days,
@@ -64,18 +70,22 @@ export async function weekView(engine: Pick<SkillerApi, 'receipts' | 'usage' | '
     unmet: [...unmet.values()],
     skills: { total: totals.skills, asked: library.filter((s) => s.loading === 'asked').length },
     quiet: library.filter((s) => s.loading === 'automatic' && !used.has(s.name) && !unmet.has(s.name)).map((s) => s.name),
+    older: usage.older,
     listing: listing && { ...listing, aboutTokens: aboutTokens(listing.chars), yourAboutTokens: aboutTokens(listing.yourChars) },
   };
-  return { ...view, next: nextStep(view) };
+  return { ...view, next: nextStep(view, sessions) };
 }
 
 /** The one thing to do next: look at a miss, check the skill you lean on most, or ask what should have loaded. */
-function nextStep(view: Omit<WeekView, 'next'>): WeekView['next'] {
+function nextStep(view: Omit<WeekView, 'next'>, sessions: ReceiptRow[]): WeekView['next'] {
   const ask = view.unmet[0];
-  const top = view.loaded.find((s) => s.yours && s.you > 0);
+  // One of your home: it is there to check against, and `followed` finds the last session of yours that loaded it.
+  const top = view.loaded.find((s) => s.yours && s.you > 0 && !s.from);
   if (view.sessions.yours + view.sessions.agents === 0) return view.days < 30 ? { command: 'week --days 30', why: 'look further back' } : { command: 'scan', why: 'the skills on this computer' };
   if (ask) return { command: `session ${shortId(ask.session)}`, why: `where ${ask.skill} was asked for` };
-  if (top) return { command: `followed ${top.skill}`, why: `did your agent follow it? (asks your agent)` };
+  // Past that month the step has to name the session.
+  const last = top && sessions.find((x) => x.loaded.some((l) => l.skill === top.skill && !l.from));
+  if (top) return { command: `followed ${top.skill}${last && view.days > LOOK_BACK_DAYS ? ` --session ${shortId(last.id)}` : ''}`, why: 'did it follow the skill? (asks your agent)' };
   return view.sessions.yours ? { command: 'review', why: 'which prompts should have loaded a skill? (asks your agent)' } : { command: 'week --days 30', why: 'look further back' };
 }
 
@@ -106,10 +116,10 @@ export function renderWeek(view: WeekView, { paint, run, here }: { paint: Paint;
 
   if (loaded.length) {
     const rows = loaded.slice(0, SKILLS_SHOWN);
-    const name = Math.min(44, Math.max(22, ...rows.map((r) => r.skill.length + 4)));
+    const name = Math.min(44, Math.max(22, ...rows.map((r) => nameOf(r).length + 4)));
     const number = (n: number, wide: number): string => (n ? count(n) : '-').padStart(wide);
     out.push('', `${padEnd('Loaded, in how many sessions', name + 6)}${paint.quiet('  yours   your agents\'')}`);
-    for (const r of rows) out.push(`  ${padEnd(cut(r.skill, name - 2), name)}${' '.repeat(4)}${number(r.you, 7)}${number(r.agents, 15)}`);
+    for (const r of rows) out.push(`  ${padEnd(cut(nameOf(r), name - 2), name)}${' '.repeat(4)}${number(r.you, 7)}${number(r.agents, 15)}`);
     if (loaded.length > rows.length) out.push(paint.quiet(`  and ${count(loaded.length - rows.length)} more`));
   }
 
@@ -124,7 +134,7 @@ export function renderWeek(view: WeekView, { paint, run, here }: { paint: Paint;
   }
 
   if (quiet.length) {
-    out.push('', `${plural(quiet.length, 'skill')} of yours could load by ${quiet.length === 1 ? 'itself' : 'themselves'} and didn't`, ...nameList(quiet, 2).map(paint.quiet));
+    out.push('', `${plural(quiet.length, 'skill')} of yours could load by ${quiet.length === 1 ? 'itself' : 'themselves'} and didn't`, ...nameList(quiet.map((q) => (view.older[q] ? `${q} (last ${dayOf(view.older[q])})` : q)), 2).map(paint.quiet));
   }
 
   if (listing) {

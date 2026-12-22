@@ -1,6 +1,6 @@
 // Sessions' pure half: the answer at the top, sessions by day, what needs a look and the one thing that fixes it, a
 // session's timeline, and what an agent said a session followed. No React.
-import type { AgentSettingsView, FollowedStep, FollowedView, MissFinding, ReceiptDetail, ReceiptRow, ReceiptsView, RepeatFinding, SessionReviewView, SkillLoading, UnmetAsk } from '../../../../src/engine/types.ts';
+import type { AgentSettingsView, CheckView, FollowedStep, FollowedView, MissFinding, ReceiptDetail, ReceiptRow, ReceiptsView, RepeatFinding, SessionReviewView, SkillLoading, UnmetAsk } from '../../../../src/engine/types.ts';
 import type { SkillSelect } from '../../shell/nav.logic.ts';
 
 export type Days = 7 | 30;
@@ -58,6 +58,35 @@ export function chips(loaded: ReceiptRow['loaded'], max = 3): { shown: ReceiptRo
 type Via = ReceiptRow['loaded'][number]['via'];
 /** How a skill got in. */
 export const viaWords = (via: Via): string => (via === 'command' ? 'you typed it' : via === 'tool' ? 'the agent picked it' : 'it opened the file');
+
+/** Whose skill it was, when not the one of that name in your home. */
+export const whose = (l: Pick<ReceiptRow['loaded'][number], 'from'>): string | null => (l.from === 'project' ? 'this project’s own' : l.from === 'plugin' ? 'from a plugin' : null);
+
+/** How it got in, and whose it was: "The agent picked it · this project's own". */
+export const loadLine = (l: Pick<ReceiptRow['loaded'][number], 'via' | 'from'>): string =>
+  [viaWords(l.via).replace(/^./, (c) => c.toUpperCase()), whose(l)].filter(Boolean).join(' · ');
+
+/** Whether the skill a session loaded is the one of that name in Skills: only then may its name and "Fix the skill" lead there. */
+export const isHomeSkill = (l: Pick<ReceiptRow['loaded'][number], 'skill' | 'from'>, skills: ReadonlyMap<string, unknown>): boolean => !l.from && skills.has(l.skill);
+
+/** What a row says of its checks: one going, or how many steps the session skipped. Null when nothing needs you. */
+export function rowCheck(r: Pick<ReceiptRow, 'checked'>): { going: true } | { going: false; text: string; title: string } | null {
+  const checked = r.checked ?? [];
+  if (checked.some((c) => c.going)) return { going: true };
+  const missed = checked.filter((c) => c.skipped);
+  if (missed.length === 0) return null;
+  return { going: false, text: `${missed.reduce((n, c) => n + (c.skipped ?? 0), 0)} skipped`, title: `Steps skipped: ${missed.map((c) => `${c.skipped ?? 0} of ${c.skill}`).join(', ')}` };
+}
+
+/** The newest session that loaded a skill of yours, to lead a person to their first "Did it follow the skill?"; null once any here was checked. */
+export const firstToCheck = (rows: readonly Pick<ReceiptRow, 'id' | 'loaded' | 'checked'>[]): string | null =>
+  rows.some((r) => r.checked?.length) ? null : rows.find((r) => r.loaded.some((l) => l.yours))?.id ?? null;
+
+/** Reads that overlap: each asks for a ticket, and only the newest ticket may show what it read. */
+export function newestOnly(): () => () => boolean {
+  let last = 0;
+  return () => { const mine = ++last; return () => mine === last; };
+}
 
 // --- Needs a look
 
@@ -125,12 +154,16 @@ export const openMisses = (v: Pick<SessionReviewView, 'misses'>): MissFinding[] 
 export const openRepeats = (v: Pick<SessionReviewView, 'repeats'>, skills: ReadonlyMap<string, SkillNow>): RepeatFinding[] =>
   v.repeats.filter((r) => r.right !== false && !skills.has(r.suggested.name));
 
+/** A miss was the first prompt of its skill's test, which needs more beside it: the agent drafts them, or you write them. Null when there are others. */
+export const restOfTest = (v: Pick<CheckView, 'prompts' | 'draftBlocked' | 'drafting'>): 'draft' | 'write' | null =>
+  v.prompts.length > 1 ? null : v.draftBlocked || v.drafting?.status === 'drafting' ? 'write' : 'draft';
+
 /** Whether the last review has anything to show under what needs a look. */
 export const reviewSays = (v: Pick<SessionReviewView, 'status'>): boolean => v.status !== 'none';
 
 /** Where the last review stands, in one quiet line; null when there is nothing to say. */
 export function reviewLine(v: SessionReviewView, day: (at: string) => string): string | null {
-  if (v.status === 'cancelled') return 'Review cancelled.';
+  if (v.status === 'cancelled') return v.error ?? 'Review cancelled.';
   if (v.status !== 'done') return null;
   const read = `${v.judge ?? 'Your agent'} read ${v.read.prompts} prompt${v.read.prompts === 1 ? '' : 's'}${v.endedAt ? ` on ${day(v.endedAt)}` : ''}`;
   // Findings you have dealt with are not "no missed skills": then it says only what was read.
@@ -179,6 +212,32 @@ export function foldTimeline(items: readonly TimelineItem[]): TimelineRow[] {
 /** The latest answer about one skill in a session. */
 export const followedOf = (d: Pick<ReceiptDetail, 'followed'>, skill: string): FollowedView | undefined =>
   d.followed.filter((f) => f.skill === skill).toSorted((a, b) => b.at.localeCompare(a.at))[0];
+
+/** One loaded skill's card. `answered`: there is an answer to show, also under a later check that runs or failed. */
+export type FollowCard = {
+  answered: boolean; running: boolean;
+  /** The one button: nothing while it runs, or once an answer has nothing to fix. */
+  action: 'check' | 'fix' | null;
+  /** The quiet way to ask once more, under an answer. */
+  again: boolean;
+  /** What went wrong with the latest check, or what a cancel left going. */
+  trouble: { text: string; failed: boolean } | null;
+  /** What to know of the answer's text of the skill. */
+  note: string | null;
+};
+export function followCard(f: FollowedView | undefined, { home, blocked }: { /** It is the skill in your home, so it can be fixed there. */ home: boolean; blocked: boolean }): FollowCard {
+  const answered = (f?.steps.length ?? 0) > 0;
+  const running = f?.status === 'running';
+  const skipped = f?.steps.some((s) => s.result === 'skipped') ?? false;
+  return {
+    answered, running,
+    // Once the skill changed, a new session tells whether that helped: this one can't have followed the new text.
+    action: running ? null : !answered ? (blocked ? null : 'check') : skipped && home && !f?.skillChanged ? 'fix' : null,
+    again: answered && !running && !blocked,
+    trouble: f?.status === 'failed' ? { text: f.error ?? 'The check stopped.', failed: true } : f?.status === 'cancelled' && (!answered || f.error) ? { text: f.error ?? 'Cancelled.', failed: false } : null,
+    note: !answered || !f ? null : f.skillChanged ? 'The skill has changed since. A new session shows if that helped.' : f.judgedOn === 'today' ? 'Read against today’s skill: the log has no copy of the one it loaded.' : `Read by ${f.judge}.`,
+  };
+}
 
 /** What needs you first: skipped, then unclear, then done. */
 const ORDER = { skipped: 0, unclear: 1, done: 2 } as const;

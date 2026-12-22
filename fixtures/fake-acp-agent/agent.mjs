@@ -388,11 +388,12 @@ async function refute(text, t) {
 
 async function followed(text, t) {
   const c = contextOf(text);
-  await think(t, `Read ${c.steps.length} steps`);
+  const steps = c.steps.map(([step, who, text]) => ({ step, who, text }));
+  await think(t, `Read ${steps.length} steps`);
   t.charge(0.02);
   const lines = c.text.split('\n').map((l) => /^\s*(?:[-*]|\d+\.)\s+(.+)$/.exec(l)?.[1]).filter(Boolean).slice(0, 6);
   const instructions = opts.followed ? JSON.parse(opts.followed) : lines.map((instruction) => {
-    const step = c.steps.find((s) => s.step > c.loadedAt && s.who !== 'you' && sharedWord(instruction, s.text, 5));
+    const step = steps.find((s) => s.step > c.loadedAt && s.who !== 'you' && sharedWord(instruction, s.text, 5));
     return step
       ? { instruction, result: 'done', evidence: step.text.split('\n')[0].slice(0, 160), step: step.step, reason: null }
       : { instruction, result: 'skipped', evidence: null, step: null, reason: 'It went on without it.' };

@@ -12,14 +12,17 @@ export const skillerDir = (home: string): string => join(home, '.skiller');
 export const sourcesDir = (home: string): string => join(skillerDir(home), 'sources');
 
 /** Writes text through a temp file and a rename, so a reader never sees half a file. */
-export function writeTextAtomic(path: string, text: string): void {
+export function writeTextAtomic(path: string, text: string, mode = 0o666): void {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, text);
+  writeFileSync(tmp, text, { mode });
   renameSync(tmp, path);
 }
 
 export const writeJsonAtomic = (path: string, value: unknown): void => writeTextAtomic(path, `${JSON.stringify(value, null, 2)}\n`);
+
+/** For what comes from the session logs: only you can read the file, as only you can read the logs. */
+export const writePrivateJson = (path: string, value: unknown): void => writeTextAtomic(path, `${JSON.stringify(value)}\n`, 0o600);
 
 // --- Lock
 

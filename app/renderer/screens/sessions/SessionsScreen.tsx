@@ -3,11 +3,11 @@ import type { ScanResult } from '../../../../src/core/types.ts';
 import type { ReceiptRow, ReceiptsView, SkillLoading } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
 import type { SkillSelect } from '../../shell/nav.logic.ts';
-import { Button, PageHeader, Segmented, Skeleton, WORDS, arrowFocus, behindDrawer, cx, errorText, escapeClosesDrawer, loadedBy, usePoll } from '../../ui/index.ts';
+import { Button, LiveDot, PageHeader, Segmented, Skeleton, WORDS, arrowFocus, behindDrawer, cx, errorText, escapeClosesDrawer, loadedBy, usePoll } from '../../ui/index.ts';
 import { NeedsALook } from './NeedsALook.tsx';
 import { FindMissed, ReviewStatus } from './Review.tsx';
 import { SessionDrawer } from './SessionDrawer.tsx';
-import { agentsLine, answer, byDay, chips, openMisses, openRepeats, readerName, reviewSays, rowMeta, timeOf, unmetLooks, viaWords, type Days, type SkillNow } from './sessions.logic.ts';
+import { agentsLine, answer, byDay, chips, firstToCheck, loadLine, newestOnly, openMisses, openRepeats, readerName, reviewSays, rowCheck, rowMeta, timeOf, unmetLooks, type Days, type SkillNow } from './sessions.logic.ts';
 
 /** The last answer per window: coming back shows it at once, and it is read again behind it. */
 const seen = new Map<Days, ReceiptsView>();
@@ -38,18 +38,33 @@ export function SessionsScreen({ scan, logs, onSkill, onNewSkill, onAgentSetting
   const [loading, setLoading] = useState<ReadonlyMap<string, SkillLoading>>(new Map());
   const [reader, setReader] = useState<string | null>(null);
   const review = usePoll(() => api.sessionReview(), (v) => v.status === 'running', 700);
+  /** Why the last try didn't start. Read again with it: "one is going" means there is one to show. */
+  const [refused, setRefused] = useState<string>();
+  const { reload: readReview } = review;
+  const onRefused = (why: string | undefined) => { setRefused(why); if (why) readReview(); };
+  const reviewing = review.value?.status === 'running';
+  useEffect(() => { if (reviewing) setRefused(undefined); }, [reviewing]);
 
+  // Reads overlap (another window picked, back to the app, a check that ended): only the last one asked for is shown,
+  // so a slow read of 7 days never lands on the 30 you are looking at.
+  const [ticket] = useState(newestOnly);
   const read = useCallback(() => {
-    let stopped = false;
-    api.receipts({ days }).then((v) => { seen.set(days, v); if (!stopped) { setView(v); setReadAt(new Date()); setError(undefined); } }, (e: unknown) => { if (!stopped) setError(errorText(e)); });
-    return () => { stopped = true; };
-  }, [api, days]);
-  useEffect(read, [read, scan]);
+    const newest = ticket();
+    api.receipts({ days }).then((v) => { seen.set(days, v); if (newest()) { setView(v); setReadAt(new Date()); setError(undefined); } }, (e: unknown) => { if (newest()) setError(errorText(e)); });
+  }, [api, days, ticket]);
+  useEffect(() => { read(); return () => { ticket(); }; }, [read, scan, ticket]);
   // A session goes on while Skiller is in the background: coming back to the window reads the logs again.
   useEffect(() => {
     window.addEventListener('focus', read);
     return () => window.removeEventListener('focus', read);
   }, [read]);
+  // A check goes on after its drawer is closed: its row says when it is done.
+  const checking = view?.sessions.some((r) => r.checked?.some((c) => c.going)) ?? false;
+  useEffect(() => {
+    if (!checking) return;
+    const t = setInterval(read, 2000);
+    return () => clearInterval(t);
+  }, [checking, read]);
   useEffect(() => { void api.library().then((l) => setLoading(new Map(l.map((s) => [s.name, s.loading]))), () => {}); }, [api, scan]);
   useEffect(() => { void api.agentSettings().then((s) => setReader(readerName(s)), () => {}); }, [api]);
 
@@ -60,6 +75,7 @@ export function SessionsScreen({ scan, logs, onSkill, onNewSkill, onAgentSetting
   const repeats = review.value ? openRepeats(review.value, skills) : [];
   const groups = useMemo(() => byDay(view?.sessions.slice(0, shown) ?? [], readAt), [view, shown, readAt]);
   const said = view ? answer(view.totals) : null;
+  const lead = view ? firstToCheck(view.sessions) : null;
 
   // The drawer: Escape closes it wherever focus is, and focus goes back to its row.
   const lastOpen = useRef<string>(undefined);
@@ -81,7 +97,7 @@ export function SessionsScreen({ scan, logs, onSkill, onNewSkill, onAgentSetting
     <div className="relative flex h-full overflow-hidden">
       <section className={cx('@container flex min-w-0 flex-1 flex-col overflow-auto pb-12', WIDTH, open ? behindDrawer : 'mx-auto')} aria-label="Sessions">
         <PageHeader wrap title="Sessions" summary={null}>
-          {view && view.sessions.length > 0 ? <FindMissed review={review.value} reader={reader} onReview={review.set} onAgentSettings={onAgentSettings} /> : null}
+          {view && view.sessions.length > 0 ? <FindMissed review={review.value} reader={reader} onReview={review.set} onAgentSettings={onAgentSettings} onRefused={onRefused} /> : null}
           {logs === false && !said ? null : <Segmented label="Window" value={days === 30 ? '30' : '7'} onChange={(v) => pick(v === '30' ? 30 : 7)} options={[{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }]} />}
         </PageHeader>
         <div className="space-y-8 px-8">
@@ -91,13 +107,14 @@ export function SessionsScreen({ scan, logs, onSkill, onNewSkill, onAgentSetting
             <div>
               <p className="text-[22px] leading-7 font-semibold tracking-[-0.015em] text-fog tabular-nums" data-testid="sessions-answer"><span className="text-bone">{said.strong}</span> {said.rest}</p>
               {agentsLine(view.totals.agents) ? <p className="mt-1 text-[13px] text-grave tabular-nums" data-testid="sessions-agents">{agentsLine(view.totals.agents)}</p> : null}
+              {lead ? <p className="mt-3 flex items-center gap-3 text-[13px] text-fog" data-testid="sessions-lead">Did your agent follow the skill? <Button size="sm" onClick={() => setOpen(lead)}>Open the latest</Button></p> : null}
             </div>
           ) : null}
           {view && !said ? <Empty days={days} logs={logs} agents={view.totals.agents} onMonth={() => pick(30)} /> : null}
-          {view && (looks.length + misses.length + repeats.length > 0 || (said && review.value && reviewSays(review.value))) ? (
+          {view && (looks.length + misses.length + repeats.length > 0 || (said && review.value && (refused || reviewSays(review.value)))) ? (
             <div className="space-y-3">
               {looks.length + misses.length + repeats.length > 0 ? <NeedsALook looks={looks} misses={misses} repeats={repeats} onOpen={setOpen} onSkill={onSkill} onNewSkill={onNewSkill} onReview={review.set} onSay={onSay} /> : null}
-              {said && review.value ? <ReviewStatus review={review.value} reader={reader} onReview={review.set} onAgentSettings={onAgentSettings} /> : null}
+              {said && review.value ? <ReviewStatus review={review.value} refused={refused} reader={reader} onReview={review.set} onAgentSettings={onAgentSettings} onRefused={onRefused} /> : null}
             </div>
           ) : null}
           {groups.length ? (
@@ -113,7 +130,7 @@ export function SessionsScreen({ scan, logs, onSkill, onNewSkill, onAgentSetting
           ) : null}
         </div>
       </section>
-      {open ? <SessionDrawer key={open} id={open} row={view?.sessions.find((r) => r.id === open)} reader={reader} skills={skills} onClose={() => setOpen(undefined)} onSkill={onSkill} onAgentSettings={onAgentSettings} /> : null}
+      {open ? <SessionDrawer key={open} id={open} row={view?.sessions.find((r) => r.id === open)} reader={reader} skills={skills} onClose={() => setOpen(undefined)} onSkill={onSkill} onAgentSettings={onAgentSettings} onChecked={read} /> : null}
     </div>
   );
 }
@@ -123,6 +140,7 @@ const CHIP = 'inline-flex h-6 max-w-44 items-center truncate rounded-md border p
 /** One session: when, what you asked, where, and its skills. One with no skill is just quieter on the right. */
 function Row({ row, on, onOpen }: { row: ReceiptRow; on: boolean; onOpen: (id: string) => void }) {
   const c = chips(row.loaded);
+  const check = rowCheck(row);
   return (
     <li>
       <button type="button" data-session={row.id} aria-current={on || undefined} onClick={() => onOpen(row.id)}
@@ -134,8 +152,10 @@ function Row({ row, on, onOpen }: { row: ReceiptRow; on: boolean; onOpen: (id: s
         </span>
         <span className="flex max-w-[55%] shrink-0 flex-wrap items-center justify-end gap-1.5" data-testid="session-skills">
           {row.unmet.map((u) => <span key={`ask-${u.skill}`} className={cx(CHIP, 'border-transparent bg-blood-soft text-blood-hot')} title={`You asked for ${u.skill}. It never loaded.`} data-testid="session-unmet">{u.skill} not loaded</span>)}
-          {c.shown.map((l) => <span key={l.skill} className={cx(CHIP, 'border-line', l.yours ? 'text-fog' : 'text-grave')} title={viaWords(l.via).replace(/^./, (x) => x.toUpperCase())}>{l.skill}</span>)}
+          {c.shown.map((l) => <span key={l.skill} className={cx(CHIP, 'border-line', l.yours ? 'text-fog' : 'text-grave')} title={loadLine(l)}>{l.skill}</span>)}
           {c.more ? <span className="text-xs text-grave tabular-nums">+{c.more}</span> : null}
+          {check?.going ? <span className="inline-flex items-center gap-1.5 text-xs text-grave" data-testid="session-checking"><LiveDot />checking</span>
+            : check ? <span className={cx(CHIP, 'border-transparent bg-blood-soft text-blood-hot tabular-nums')} title={check.title} data-testid="session-skipped">{check.text}</span> : null}
         </span>
       </button>
     </li>

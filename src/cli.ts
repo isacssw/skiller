@@ -12,7 +12,7 @@ import { invocation, version } from './cli/name.ts';
 import { followed, renderAgents, renderReview, review, type Ask } from './cli/review.ts';
 import { printOverview, printScan, printWorkflow } from './cli/scan.ts';
 import { findSession, followedLines, lastSession, renderSession, renderSessions } from './cli/sessions.ts';
-import { lastDays, paintFor } from './cli/text.ts';
+import { jsonText, lastDays, NO_PAINT, paintFor, terminal } from './cli/text.ts';
 import { USAGE } from './cli/usage.ts';
 import { renderWeek, weekView } from './cli/week.ts';
 import { createEngine, type Engine } from './engine/index.ts';
@@ -43,6 +43,14 @@ async function currentReceipt(engine: Engine, home: string): Promise<ReceiptDeta
   throw new Error('No Claude Code or Codex session found for this folder.');
 }
 
+const paint = paintFor(process.stdout, process.env);
+
+/** Every command prints with these two, the team server's too: what a log, a folder or an answer holds can't act on the terminal. */
+for (const [how, colour] of [['log', paint !== NO_PAINT], ['error', false]] as const) {
+  const print = console[how].bind(console);
+  console[how] = (text: string) => { print(terminal(text, colour)); };
+}
+
 async function main(): Promise<number> {
   if (process.argv[2] === 'server') return serverCommand(process.argv.slice(3), homedir());
   const { values, positionals } = parseArgs({ allowPositionals: true, options: OPTIONS });
@@ -52,14 +60,13 @@ async function main(): Promise<number> {
 
   const home = resolve(values.home ?? homedir());
   const engine = createEngine({ home });
-  const paint = paintFor(process.stdout, process.env);
   const run = invocation(process.env);
   const now = new Date();
   const print = <T>(value: T, human: (v: T) => string): number => {
-    console.log(values.json ? JSON.stringify(value, null, 2) : human(value));
+    console.log(values.json ? jsonText(value) : human(value));
     return 0;
   };
-  /** Runs what asks the agent: Ctrl-C stops the agent, and nothing it started outlives the command. */
+  /** Runs what asks the agent: Ctrl-C ends the wait, and what was started here is told to stop. */
   const asking = async <T>(work: (ask: Ask) => Promise<T>): Promise<T> => {
     const stop = new AbortController();
     const onSignal = (): void => stop.abort();
@@ -79,12 +86,12 @@ async function main(): Promise<number> {
       return print(await engine.receipts({ days: daysOf(values.days, 7) }), (v) => renderSessions(v, { paint, run, now }));
     case 'session': {
       if (!target && !values.last && !values.current) throw new Error(`Which session? skiller session <id>, --last or --current. skiller sessions lists them.`);
-      const receipt = values.current ? await currentReceipt(engine, home) : await engine.receipt(target ? await findSession(engine, target) : await lastSession(engine));
+      const receipt = values.current ? await currentReceipt(engine, home) : await engine.receipt(target ? await findSession(engine, home, target) : await lastSession(engine));
       return print(receipt, (r) => renderSession(r, { paint, run, now }));
     }
     case 'followed': {
       if (!target) throw new Error('Followed which skill? skiller followed <skill>');
-      const id = values.session ? await findSession(engine, values.session) : await lastSession(engine, target);
+      const id = values.session ? await findSession(engine, home, values.session) : await lastSession(engine, target);
       const answer = await asking((ask) => followed(engine, { id, skill: target }, ask));
       return answer ? print({ session: id, ...answer }, (f) => followedLines(f, paint).join('\n')) : 1;
     }
