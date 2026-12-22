@@ -10,8 +10,10 @@ const TONE = { right: 'text-bone', wrong: 'text-blood-hot', quiet: 'text-grave' 
 const seen = new Map<string, CheckView>();
 const starting = new Map<string, AbortController>();
 
-export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgentSettings, revision, fixRun, onRun, onLive, quiet = false }: {
+export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgentSettings, revision, fixRun, onRun, onLive, quiet = false, asked = false }: {
   name: string;
+  /** The agent never picks it, you name it: there is no pick to test, so one sentence stands in for the prompts. A fix to review still shows here. */
+  asked?: boolean;
   /** The work test below is the job in front of you: an idle quick test folds to its heading and score, one click to open. */
   quiet?: boolean;
   /** Whether an agent is at work here (drafting, a run, a compare): the drawer marks the tab. */
@@ -143,6 +145,39 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   const editWaits = !!proposal && (proposalStatus === undefined || proposalStatus === 'drafting' || proposalStatus === 'ready');
   const folded = quiet && !unfolded && !live && !proposal && !editing && !fix && !busy;
 
+  const fixDialog = fix && editable ? (
+    <ProposeDialog skill={name} fix runId={fix.runId}
+      onClose={() => setFix(null)} onStarted={(p) => { setCheckedAfter(null); setProposal(p); }} />
+  ) : null;
+  const proposalPanel = proposal ? (
+    <ProposalPanel
+      key={proposal.id}
+      initial={proposal}
+      revision={revision}
+      retest={asked ? undefined : busy || running || drafting ? 'busy' : 'ready'}
+      onRun={onRun}
+      onStatus={statusChanged}
+      onApplied={(a) => {
+        onApplied(a, a.failed === 0);
+        if (a.failed) return;
+        setCheckedAfter(view.last?.number ?? 0);
+        if (!asked) test();
+      }}
+      onUndo={(id) => { setCheckedAfter(null); onUndo(id); }}
+      onGone={() => { setProposal(undefined); setProposalStatus(undefined); onProposal('discarded'); }}
+    />
+  ) : null;
+
+  if (asked) {
+    return (
+      <div className="space-y-4" data-testid="check-asked" role="region" aria-label="Quick test">
+        <p className="text-[13px] leading-5 text-fog">It loads only when you ask for it by name, so there is no pick to test.</p>
+        {fixDialog}
+        {proposalPanel}
+      </div>
+    );
+  }
+
   if (folded) {
     // One line: the question and where it stands. A click opens it whole.
     return (
@@ -231,28 +266,8 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
         </div>
       ) : null}
 
-      {fix && editable ? (
-        <ProposeDialog skill={name} fix runId={fix.runId}
-          onClose={() => setFix(null)} onStarted={(p) => { setCheckedAfter(null); setProposal(p); }} />
-      ) : null}
-      {proposal ? (
-        <ProposalPanel
-          key={proposal.id}
-          initial={proposal}
-          revision={revision}
-          retest={busy || running || drafting ? 'busy' : 'ready'}
-          onRun={onRun}
-          onStatus={statusChanged}
-          onApplied={(a) => {
-            onApplied(a, a.failed === 0);
-            if (a.failed) return;
-            setCheckedAfter(view.last?.number ?? 0);
-            test();
-          }}
-          onUndo={(id) => { setCheckedAfter(null); onUndo(id); }}
-          onGone={() => { setProposal(undefined); setProposalStatus(undefined); onProposal('discarded'); }}
-        />
-      ) : null}
+      {fixDialog}
+      {proposalPanel}
 
       {editing ? (
         <PromptEditor prompts={editing} onChange={setEditing} onCancel={() => setEditing(null)} busy={busy}

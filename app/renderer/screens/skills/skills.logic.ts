@@ -2,27 +2,12 @@
 // scope filter, and which target failed in the latest action.
 import type { Agent, ScanResult, Skill } from '../../../../src/core/types.ts';
 import type { ActionView, AgentCoverage, InstallRow, Plan } from '../../../../src/engine/types.ts';
+import { agentsHere, LOADERS, loadedByActive } from '../../ui/agents.logic.ts';
 
 /** Each agent's name as the Skills list and drawer show it. */
 export const AGENT_LABEL: Record<Agent, string> = { shared: '~/.agents', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity' };
 
 export type Scope = 'all' | 'private' | 'team';
-
-const LOADERS = [
-  { agent: 'claude-code', label: 'Claude Code', reads: ['claude-code'] },
-  { agent: 'codex', label: 'Codex', reads: ['codex', 'shared'] },
-  { agent: 'cursor', label: 'Cursor', reads: ['cursor', 'shared', 'claude-code', 'codex'] },
-  { agent: 'antigravity', label: 'Antigravity', reads: ['antigravity'] },
-] as const satisfies readonly { agent: Agent; label: string; reads: Agent[] }[];
-
-const activeLoadersCache = new WeakMap<ScanResult['locations'], (typeof LOADERS)[number][]>();
-const inUse = (locations: ScanResult['locations']) => {
-  const hit = activeLoadersCache.get(locations);
-  if (hit) return hit;
-  const active = LOADERS.filter((l) => locations.some((loc) => loc.agent === l.agent && loc.exists));
-  activeLoadersCache.set(locations, active);
-  return active;
-};
 
 /** The Agents cell when every agent here loads the skill. */
 export const ALL_AGENTS = 'All agents';
@@ -33,25 +18,10 @@ export const ALL_AGENTS = 'All agents';
  */
 export function agentsCell(skill: Skill, locations: ScanResult['locations']): string {
   if (skill.builtIn) return LOADERS.find((l) => l.agent === skill.builtIn)?.label ?? skill.builtIn;
-  const active = inUse(locations);
+  const active = agentsHere(locations);
   const names = loadedByActive(skill, active);
   if (names.length === 0) return 'none';
   return names.length === active.length && names.length > 1 ? ALL_AGENTS : names.join(' · ');
-}
-
-function loadedByActive(skill: Skill, active: readonly (typeof LOADERS)[number][]): string[] {
-  const installs = skill.copies.flatMap((c) => c.installs);
-  return active
-    .filter((l) => installs.some((i) => (i.agent === l.agent && i.kind !== 'catalog') || (i.kind === 'user' && (l.reads as readonly Agent[]).includes(i.agent))))
-    .map((l) => l.label);
-}
-
-/**
- * The agents on this Mac that load a skill, by name: an agent loads its own folder's copies (catalog entries aside), and your
- * (user) installs in the folders it also reads (src/engine/agents.ts). Agents with no folder on this Mac are left out.
- */
-export function loadedBy(skill: Skill, locations: ScanResult['locations']): string[] {
-  return loadedByActive(skill, inUse(locations));
 }
 
 export type Check = { label: string; ok: boolean };

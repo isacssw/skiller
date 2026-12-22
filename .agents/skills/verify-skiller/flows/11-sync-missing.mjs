@@ -1,5 +1,5 @@
 import { reseedDemo } from './demo-home.mjs';
-import { flow } from './lib.mjs';
+import { flow, nav } from './lib.mjs';
 
 export const useCase = {
   id: '11',
@@ -34,6 +34,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const missing = async () => ((await sync.count()) ? Number((await sync.innerText()).match(/· (\d+)/)[1]) : 0);
 
   await step();
+  await nav(page, 'Skills').click();
   await assert.visible(sync.getByText(/^Link to all agents · \d+$/), 'Skills offers Link to all agents · N', 30000);
   const before = await missing();
   await shot('sync-button');

@@ -65,6 +65,28 @@ Every PR and push to `main` also builds the app in CI: the `.dmg` (`app`) and bo
 
 Signing and notarization are not set up. Adding them needs a paid Apple Developer account and the `CSC_LINK`, `CSC_KEY_PASSWORD` and `APPLE_API_KEY*` secrets in a `release` environment, wired as Serra's `release-publish.yml` does. The AppImages are unsigned either way.
 
+## Publishing the command line
+
+`pnpm cli:build` makes the npm package in `dist/npm/` (git-ignored): one bundled file, no dependencies, for Node.js 20
+or newer. **It is not published, and the name is not settled.** `skiller` on npm is another project, so the default is
+`@isacssw/skiller`. `NPM_NAME` in `src/cli/name.ts` is the one place it is set. `tests/cli-package.test.ts` packs
+the package and runs it on every `pnpm test`.
+
+Once the maintainer has chosen the name:
+
+1. Set `NPM_NAME`. Check that the name is free, or yours: `npm view <name>` says 404 for a free one. A scoped name
+   needs an npm account or organization that owns the scope.
+2. On the released commit of `main`, with a clean tree: `pnpm install --frozen-lockfile && pnpm test && pnpm cli:build`.
+   The package takes its version from `package.json`.
+3. Look at what would ship: `cd dist/npm && npm pack --dry-run` lists `LICENSE`, `README.md`, `package.json` and
+   `skiller.mjs`, nothing else. Try it on the oldest Node it names:
+   `npx -y -p node@20 node skiller.mjs week`.
+4. `npm login`, then from `dist/npm`: `npm publish --access public --tag alpha` for a version with a `-`, or
+   `npm publish --access public` for a stable one. A version can't be published twice.
+5. Check it from an empty folder: `npx -y <name>@<version> week`. A plain `npx <name>` runs whatever the `latest` tag
+   points at: look with `npm dist-tag ls <name>`, and set it with `npm dist-tag add <name>@<version> latest`.
+6. Only now put `npx <name>` in the README's install and command line sections.
+
 ## Repository setup
 
 How the public repository is set up, for a fork or a fresh start:

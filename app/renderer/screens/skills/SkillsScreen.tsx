@@ -8,7 +8,7 @@ import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { SkillDrawer } from './SkillDrawer.tsx';
 import { syncButton } from './sync.logic.ts';
 import { SyncDialog } from './SyncDialog.tsx';
-import { checkCell, evidenceTasks, hasScore, stripCounts, usageSources, usesText } from '../../ui/index.ts';
+import { askedNames, checkCell, evidenceTasks, hasScore, isQuiet, stripCounts, usageSources, usesSplit, usesText } from '../../ui/index.ts';
 import { AGENT_LABEL, ALL_AGENTS, blurb, agentsCell, DRAWER_LAYOUT, drawerLayout, isDrawerLayout, quietColumns, type DrawerLayout, type Scope } from './skills.logic.ts';
 import { teamBadge, teamRowsFor } from './team.logic.ts';
 import { TeamDrawer } from './TeamDrawer.tsx';
@@ -70,11 +70,13 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
   // The list arrives once per launch: its first rows one after another and the strip's numbers counting up. Coming back
   // to Skills later, it is simply there.
   const [arriving, setArriving] = useState(() => !listArrived);
+  // The app may open on Sessions, with this list waiting behind it: it arrives when you first come to it.
   useEffect(() => {
+    if (!active) return;
     listArrived = true;
     const t = setTimeout(() => setArriving(false), 900);
     return () => clearTimeout(t);
-  }, []);
+  }, [active]);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<Scope>('all');
   const [agent, setAgent] = useState<Agent | 'all'>('all');
@@ -244,6 +246,7 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
   }, [usage]);
 
   const lib = useMemo(() => new Map(library.map((l) => [l.name, l])), [library]);
+  const asked = useMemo(() => askedNames(library), [library]);
   const skillById = useMemo(() => new Map(scan.skills.map((s) => [s.id, s])), [scan]);
   const yourSkills = useMemo(() => scan.skills.filter(isYours), [scan]);
   const yourSkillNames = useMemo(() => new Set(yourSkills.map((s) => s.name)), [yourSkills]);
@@ -295,7 +298,7 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
       const meta = skillMeta.get(s.id);
       if (agent !== 'all' && !meta?.agentSet.has(agent)) return false;
       if (show !== 'all') {
-        if (show === 'used' ? usesOf(s.name) <= 0 : show === 'quiet' ? usesOf(s.name) !== 0 : !(hasScore(checkOf.get(s.name)) || deepChecked.has(s.name))) return false;
+        if (show === 'used' ? usesOf(s.name) <= 0 : show === 'quiet' ? !isQuiet(usesOf(s.name), asked.has(s.name)) : !(hasScore(checkOf.get(s.name)) || deepChecked.has(s.name))) return false;
       }
       if (q && !meta?.nameLower.includes(q) && !meta?.descLower.includes(q)) return false;
       return true;
@@ -305,7 +308,7 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
         (skillMeta.get(a.id)?.harnessRank ?? -1) - (skillMeta.get(b.id)?.harnessRank ?? -1)
         || usesOf(b.name) - usesOf(a.name)
         || a.name.localeCompare(b.name));
-  }, [scan, scope, focusNames, kind, toolSkills.length, toolKinds, driftOnly, noSourceOnly, agent, show, q, lib, usage, checkOf, deepChecked, skillMeta]);
+  }, [scan, scope, focusNames, kind, toolSkills.length, toolKinds, driftOnly, noSourceOnly, agent, show, q, lib, asked, usage, checkOf, deepChecked, skillMeta]);
 
   const harnessCounts = useMemo(() => {
     const counts = new Map<Agent, number>();
@@ -326,7 +329,8 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
     const builtIn = toolSkills.length;
     return { skills: yourSkills.length, builtIn, drift: yourSkills.filter((s) => s.drift).length, orphans: yourSkills.filter((s) => !s.source && !lib.get(s.name)?.sourceLabel).length };
   }, [yourSkills, lib, toolSkills]);
-  const strip = useMemo(() => stripCounts(yourSkillNamesList, usage, checks, deepChecked), [yourSkillNamesList, usage, checks, deepChecked]);
+  const strip = useMemo(() => stripCounts(yourSkillNamesList, usage, checks, deepChecked, asked), [yourSkillNamesList, usage, checks, deepChecked, asked]);
+  const askedOnly = useMemo(() => yourSkillNamesList.filter((n) => asked.has(n) && !usage?.skills[n]?.uses).length, [yourSkillNamesList, asked, usage]);
 
   const teamPrefix = team?.status.state === 'unpaired' ? '' : team?.status.team ?? '';
   const teamMeta = useMemo(() => teamList.map((r) => ({
@@ -408,7 +412,7 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
                 <StripTile enter={arriving} label="Used" value={strip.used} on={show === 'used'} onClick={() => setShow(show === 'used' ? 'all' : 'used')}
                   tip={usage ? <span data-testid="usage-note">Sessions in the last {usage.days} days that loaded each skill: {usageSources(usage)}. Nothing leaves {WORDS.here}.</span> : null} />
                 <StripTile enter={arriving} label="Quiet" value={strip.quiet} on={show === 'quiet'} onClick={() => setShow(show === 'quiet' ? 'all' : 'quiet')}
-                  tip={usage ? <span data-testid="quiet-note">No use in those logs. Agents without logs, like Cursor, read quiet.</span> : null} />
+                  tip={usage ? <span data-testid="quiet-note">No use in those logs. Agents without logs, like Cursor, read quiet.{askedOnly ? ` ${askedOnly} more ${askedOnly === 1 ? 'loads' : 'load'} only when asked.` : ''}</span> : null} />
               </>
             ) : null}
             {kind === 'yours' && scope !== 'team' && counts.skills > 0 ? (
@@ -489,6 +493,7 @@ export const SkillsScreen = memo(function SkillsScreen({ active = true, scan, to
           initialEdit={select?.name === drawerName ? select.edit : undefined}
           suiteId={select?.name === drawerName ? select.suiteId : undefined}
           fixRun={select?.name === drawerName ? select.fixRun : undefined}
+          asked={asked.has(drawerName)}
           onClose={closeDrawer}
           onPlan={onPlan}
           onApplied={onApplied}
@@ -598,7 +603,7 @@ const SkillsTable = memo(function SkillsTable({
 }) {
   return (
     <table className={cx('w-full table-fixed text-sm', visible.length + extra.length + teamMeta.length === 0 && 'hidden')} aria-label="Skills">
-      <colgroup><col />{columns.used ? <col className={cx('w-24', NARROW)} /> : null}{columns.check ? <col className={cx('w-32', NARROW)} /> : null}{columns.agents ? <col className={cx('w-44', MID)} /> : null}{columns.source ? <col className={cx('w-44', WIDE)} /> : null}</colgroup>
+      <colgroup><col />{columns.used ? <col className={cx('w-26', NARROW)} /> : null}{columns.check ? <col className={cx('w-32', NARROW)} /> : null}{columns.agents ? <col className={cx('w-44', MID)} /> : null}{columns.source ? <col className={cx('w-44', WIDE)} /> : null}</colgroup>
       <thead className="sticky top-0 z-10 border-b border-line bg-void text-left text-xs font-medium text-grave">
         <tr>
           <th className="py-2.5 pr-4 pl-8">Skill</th>
@@ -646,6 +651,8 @@ const SkillsTable = memo(function SkillsTable({
                 source={sourceById.get(s.id) ?? null}
                 enter={arriving ? staggerDelay(i) : undefined}
                 uses={s.builtIn ? undefined : (usage?.skills[s.name]?.uses ?? 0)}
+                usedBy={s.builtIn ? undefined : usesSplit(usage?.skills[s.name])}
+                asked={!s.builtIn && l?.loading === 'asked'}
                 check={s.builtIn ? undefined : checkOf.get(s.name)}
                 deep={ev?.state}
                 tasksDone={tasks?.done}
@@ -704,14 +711,14 @@ const SkillsTable = memo(function SkillsTable({
 const Row = memo(function Row({
   id, selectKey, name, description, blurbText, selected, onSelect,
   builtIn, drift, clash, staleLock, notInstalled, teamBadgeText, teamBadgeTone,
-  agents, source, uses, check, deep, tasksDone, tasksOf, testid, enter,
+  agents, source, uses, usedBy, asked = false, check, deep, tasksDone, tasksOf, testid, enter,
   showUsed, showCheck, showAgents, showSource,
 }: {
   id?: string; selectKey: string; name: string; description: string; blurbText: string; selected: boolean; onSelect: (key: string) => void;
   builtIn?: Agent | undefined; drift?: boolean | undefined; clash?: 'kept' | 'dup' | undefined; staleLock?: boolean | undefined;
   notInstalled?: boolean | undefined; teamBadgeText?: string | undefined; teamBadgeTone?: 'blood' | 'handle' | 'outline' | undefined;
   agents: string; source: string | null;
-  uses?: number | undefined; check?: CheckSummary | undefined; deep?: SkillEvidence['state'] | undefined;
+  uses?: number | undefined; /** Whose sessions, on hover. */ usedBy?: string | undefined; /** It loads only when you name it. */ asked?: boolean; check?: CheckSummary | undefined; deep?: SkillEvidence['state'] | undefined;
   tasksDone?: number | undefined; tasksOf?: number | undefined; testid?: string;
   /** Its delay in the first-launch stagger (ms), or none. */
   enter?: number | undefined;
@@ -739,8 +746,8 @@ const Row = memo(function Row({
         {/* The first sentence; the whole description is on hover and in the drawer. */}
         <div className="truncate text-xs text-grave" title={description}>{blurbText}</div>
       </td>
-      {showUsed ? <td className={cx('px-4 py-2.5 text-xs', NARROW)} data-testid="used-cell">
-        {uses ? <span className="font-medium text-bone tabular-nums">{usesText(uses)}</span> : uses === 0 ? <span className="text-grave">quiet</span> : <Empty />}
+      {showUsed ? <td className={cx('px-4 py-2.5 text-xs', NARROW)} data-testid="used-cell" title={usedBy}>
+        {uses ? <span className="font-medium text-bone tabular-nums">{usesText(uses)}</span> : uses === 0 ? <span className="whitespace-nowrap text-grave">{asked ? 'when asked' : 'quiet'}</span> : <Empty />}
       </td> : null}
       {showCheck ? <td className={cx('py-2.5 pl-4 text-xs', showAgents || showSource ? 'pr-4' : 'pr-8', NARROW)} data-testid="check-cell" aria-label={c.label} title={c.label}>
         {c.label === 'checking' ? <Working className="text-xs font-medium">{c.text}</Working>

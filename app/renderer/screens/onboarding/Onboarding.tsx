@@ -4,7 +4,7 @@ import type { AgentSettingsView, CheckView, OnboardingStep, Overview, UsageView 
 import type { SkillSelect } from '../../shell/nav.logic.ts';
 import { bridge } from '../../bridge.ts';
 import { Button, Count, Icon, cx, errorText, useLanded, WORDS } from '../../ui/index.ts';
-import { CHECK_NAME, PROMPT_KIND, Working, capLine, groupScore, headline, outcome, progress, splitLine } from '../../ui/index.ts';
+import { CHECK_NAME, PROMPT_KIND, Working, askedNames, capLine, groupScore, headline, outcome, progress, splitLine } from '../../ui/index.ts';
 import {
   REVEAL_MAX, STEPS, STEP_LABEL, USED_MAX, agentChoices, agentRows, agentsFound, checkPicks, connectInput, defaultPick, skillsOnlyRows, t3TrialAgent, countAt, deniedRows, enterAdvances, listWords, nextStep, prevStep,
   rankByUse, skillReveal, stepAnnouncement, stepIndex, type AgentChoice, type AgentRow, tourStart, type TourStep,
@@ -335,8 +335,12 @@ function Skills({ scan, overview, error, loading, onRescan, onNext, onDone }: {
   const shown = useCountUp(n, 800);
   const [usage, setUsage] = useState<UsageView>();
   const [usageRead, setUsageRead] = useState(false);
-  useEffect(() => { bridge().api.usage().then(setUsage, () => {}).finally(() => setUsageRead(true)); }, [scan]);
-  const ranked = usage ? rankByUse(reveal.yours, usage) : null;
+  const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const api = bridge().api;
+    void Promise.all([api.usage().then(setUsage, () => {}), api.library().then((l) => setAsked(askedNames(l)), () => {})]).finally(() => setUsageRead(true));
+  }, [scan]);
+  const ranked = usage ? rankByUse(reveal.yours, usage, asked) : null;
   const primary = <Primary label="Continue" run={onNext} />;
   if (error && !scan) return <>{primary}<ScanFailed error={error} loading={loading} onRescan={onRescan} /></>;
   // A tour resumed here opens before the first scan lands: it waits, rather than saying "No skills yet" for a moment.
@@ -429,8 +433,12 @@ function TourCheck({ scan, error, loading, onRescan, onDone }: {
   const yours = useMemo(() => (scan ? skillReveal(scan).yours : []), [scan]);
   const [usage, setUsage] = useState<UsageView>();
   const [usageRead, setUsageRead] = useState(false);
-  useEffect(() => { bridge().api.usage().then(setUsage, () => {}).finally(() => setUsageRead(true)); }, [scan]);
-  const picks = useMemo(() => checkPicks(yours, usage), [yours, usage]);
+  const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const api = bridge().api;
+    void Promise.all([api.usage().then(setUsage, () => {}), api.library().then((l) => setAsked(askedNames(l)), () => {})]).finally(() => setUsageRead(true));
+  }, [scan]);
+  const picks = useMemo(() => checkPicks(yours, usage, undefined, asked), [yours, usage, asked]);
   const [pick, setPick] = useState<string>();
   // Change skill: back to the list, even with prompts drafted for this one.
   const [choosing, setChoosing] = useState(false);

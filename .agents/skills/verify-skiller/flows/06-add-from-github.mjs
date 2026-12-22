@@ -44,6 +44,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const detail = page.getByRole('complementary', { name: 'Skill detail' });
 
   await step();
+  await nav(page, 'Skills').click();
   await assert.visible(page.getByTestId('skill-summary').getByText(/^14 of yours/), 'Skills is ready', 30000);
   await page.getByRole('button', { name: 'Add skill' }).first().click();
   await assert.visible(add, 'the Add skill dialog opens');

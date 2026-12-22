@@ -65,6 +65,7 @@ export default async ({ page, assert, shot, run }) => {
   const before = snapshot(home);
 
   // --- Every agent (Cursor too: ~/.cursor/skills is supported) loads all 8 of yours, so there is nothing to sync.
+  await nav('Skills').click();
   await assert.visible(page.getByTestId('skills-strip'), 'Skills is open');
   assert.equal(await sync.count(), 0, 'every agent loads all 8: no Link to all agents button');
 

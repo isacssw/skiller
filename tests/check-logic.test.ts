@@ -2,7 +2,7 @@
 // Skills list's Used and Check cells, and the strip's counts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerMeta, canImprove, capLine, checkCell, compareSetup, evidenceTasks, groupScore, hasScore, headline, delta, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText } from '../app/renderer/ui/check.logic.ts';
+import { answerMeta, askedNames, canImprove, capLine, checkCell, compareSetup, evidenceTasks, groupScore, hasScore, headline, delta, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesSplit, usesText } from '../app/renderer/ui/check.logic.ts';
 import type { CheckResultView, UsageView } from '../src/engine/types.ts';
 
 const result = (state: CheckResultView['state'], should: boolean, right: boolean | null): Pick<CheckResultView, 'state' | 'right' | 'should'> => ({ state, should, right });
@@ -103,4 +103,15 @@ test('Checked: one predicate for the count and the filter', () => {
   assert.equal(hasScore({ skill: 'a', last: { right: 0, total: 2, errors: 2, at }, before: null, running: false, edited: false }), false, 'all errors: not checked');
   assert.equal(hasScore({ skill: 'a', last: { right: 1, total: 2, errors: 1, at }, before: null, running: false, edited: false }), true);
   assert.equal(hasScore(undefined), false);
+});
+
+test('a skill that loads only when asked is not quiet, and Used says whose sessions loaded a skill', () => {
+  const usage: UsageView = { days: 30, sources: [{ source: 'claude-code', label: 'Claude Code', sessions: 9 }], skills: { tdd: { uses: 12, byYou: 4, last: '2026-12-20T10:00:00Z' }, why: { uses: 2, byYou: 2, last: '2026-12-20T10:00:00Z' } } };
+  const asked = askedNames([{ name: 'why', loading: 'asked' }, { name: 'orphan', loading: 'asked' }, { name: 'tdd', loading: 'automatic' }]);
+  assert.deepEqual([...asked], ['why', 'orphan']);
+  assert.deepEqual(stripCounts(['tdd', 'why', 'orphan', 'deslop'], usage, [], [], asked), { used: 2, quiet: 1, checked: 0 }, 'only deslop is quiet; why was used, orphan waits to be asked for');
+  assert.equal(usesSplit(usage.skills.tdd), '4 in your sessions · 8 in sessions your agents started');
+  assert.equal(usesSplit(usage.skills.why), '2 in your sessions');
+  assert.equal(usesSplit({ uses: 3, byYou: 0, last: '' }), '3 in sessions your agents started');
+  assert.equal(usesSplit(undefined), undefined);
 });

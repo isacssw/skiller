@@ -28,6 +28,9 @@ A Linux sandbox is the next step: bubblewrap (`bwrap`) can hold the files as `sa
 namespaces it relies on. Until that is built and tested as the Mac's sandbox is (`tests/evals.test.ts`, "the
 sandbox"), trials stay off rather than run unsandboxed.
 
+Receipts (`skiller week`, `skiller session`) read logs and work the same. `skiller followed` and `skiller review` run
+your agent, so on Linux they need T3 Code, which runs it on its own server.
+
 ## Updates
 
 The AppImage updates itself from GitHub Releases as the Mac app does, after a click

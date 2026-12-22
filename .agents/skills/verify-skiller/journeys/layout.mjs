@@ -143,6 +143,14 @@ export default async ({ page, assert, shot, run, log }) => {
   await server.start();
   try {
     await page.getByRole('button', { name: 'Rescan' }).click();
+    await nav('Sessions').click();
+    await assert.visible(page.getByTestId('sessions-answer'), 'Sessions shows');
+    await snap('00-sessions');
+    await page.locator('summary', { hasText: 'Find missed skills' }).click(); await snap('00b-find-missed'); await page.keyboard.press('Escape');
+    await page.locator('[data-session]').first().click();
+    await page.getByRole('complementary', { name: 'Session detail' }).getByRole('region', { name: 'Timeline' }).waitFor(); await snap('00c-session');
+    await page.keyboard.press('Escape');
+    await nav('Skills').click();
     await assert.visible(page.getByTestId('skills-strip'), 'Skills shows');
     await snap('01-solo');
     await openCheck(page, 'bald-mode');

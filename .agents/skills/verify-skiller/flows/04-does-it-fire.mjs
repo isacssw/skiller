@@ -1,5 +1,5 @@
 import { reseedDemo } from './demo-home.mjs';
-import { flow } from './lib.mjs';
+import { flow, nav } from './lib.mjs';
 
 export const useCase = {
   id: '04',
@@ -8,7 +8,7 @@ export const useCase = {
   goal: 'See how often the agent loads the skill when it should (and leaves it when it shouldn\'t), then make it better.',
   preconditions: 'The sample home with the scripted agent standing in for Claude Code.',
   steps: [
-    'Open architect and its Test tab: Does your agent use it? Test it shows its cap, ≤ $1.',
+    'In Skills, open architect and its Test tab: Does your agent use it? Test it shows its cap, ≤ $1.',
     'Click Test it: the agent writes three requests it should use the skill for and three it should leave alone, then runs them.',
     'The score: 4/6. Open a prompt to see what the agent did.',
     'Click Fix it, then Propose a fix: the agent proposes an edit from the misses.',
@@ -35,6 +35,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const check = detail.getByTestId('check');
 
   await step();
+  await nav(page, 'Skills').click();
   await table.getByRole('row', { name: 'architect' }).click();
   await detail.getByRole('tab', { name: 'Test', exact: true }).click();
   await assert.visible(check.getByRole('heading', { name: 'Does your agent use it?' }), 'the Test tab asks: Does your agent use it?');

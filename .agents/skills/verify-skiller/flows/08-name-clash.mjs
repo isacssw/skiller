@@ -35,6 +35,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const table = page.getByRole('table', { name: 'Skills' });
 
   await step();
+  await nav(page, 'Skills').click();
   const row = table.locator('tr[data-skill="handoff"]');
   await assert.visible(row.getByText('duplicate name'), 'handoff: duplicate name', 30000);
   await shot('flagged');

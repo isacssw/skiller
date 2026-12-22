@@ -1,11 +1,13 @@
 // Run the quick test and its automatic re-test against the scripted agent and fixture home.
 import fs from 'node:fs';
 import path from 'node:path';
+import { openSkills } from './nav.mjs';
 
 export default async ({ page, assert, shot, run, log }) => {
   const table = page.getByRole('table', { name: 'Skills' });
-  await assert.visible(page.getByTestId('skills-strip'), 'Skills is the first screen, with its strip');
   await assert.visible(page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Skills', exact: true }), 'Skills is in the sidebar');
+  await openSkills(page);
+  await assert.visible(page.getByTestId('skills-strip'), 'and opens the list, with its strip');
   await assert.visible(page.getByTestId('strip-used-number'), 'the strip counts skills your agents used');
   const used = Number(await page.getByTestId('strip-used-number').innerText());
   assert.ok(used >= 4, `skills used in the last 30 days: ${used} (bald-mode, architect, tdd, grill-me at least)`);

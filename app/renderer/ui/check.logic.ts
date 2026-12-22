@@ -1,6 +1,6 @@
 // The Check tab's pure half ("Does it fire?"): the cap on the Run button, the score and its before → after, each
 // prompt's outcome in a glyph and a word, the Skills list's Used and Check cells, and the strip's counts. No React.
-import type { CheckAnswerView, CheckPick, CheckResultView, CheckRunView, CheckSummary, CheckView, UsageView } from '../../../src/engine/types.ts';
+import type { CheckAnswerView, CheckPick, CheckResultView, CheckRunView, CheckSummary, CheckView, LibrarySkill, UsageView } from '../../../src/engine/types.ts';
 
 /** What one Run costs at most, said before it starts: "≤ 2 min each · ≤ $1". The prompts are on screen to count. */
 export const capLine = (l: CheckView['limits']): string =>
@@ -117,14 +117,24 @@ export const usesText = (n: number | undefined): string => (n ? `${n}×` : '');
 /** A check that counts as Checked: a finished run with at least one prompt answered. One where every prompt errored proves nothing. */
 export const hasScore = (c: CheckSummary | undefined): boolean => !!c?.last && c.last.errors < c.last.total;
 
-export function stripCounts(names: string[], usage: UsageView | undefined, checks: CheckSummary[], deep: Iterable<string> = []): { used: number | null; quiet: number | null; checked: number } {
+export function stripCounts(names: string[], usage: UsageView | undefined, checks: CheckSummary[], deep: Iterable<string> = [], asked: ReadonlySet<string> = new Set()): { used: number | null; quiet: number | null; checked: number } {
   const unique = [...new Set(names)];
   // Checked: a "Does it fire?" score, or a deep check with a verdict. Either is proof the row can show.
   const checked = new Set([...checks.filter(hasScore).map((c) => c.skill), ...deep]);
   if (!usage || usage.sources.length === 0) return { used: null, quiet: null, checked: unique.filter((n) => checked.has(n)).length };
   const used = unique.filter((n) => (usage.skills[n]?.uses ?? 0) > 0).length;
-  return { used, quiet: unique.length - used, checked: unique.filter((n) => checked.has(n)).length };
+  return { used, quiet: unique.filter((n) => isQuiet(usage.skills[n]?.uses ?? 0, asked.has(n))).length, checked: unique.filter((n) => checked.has(n)).length };
 }
+
+/** The skills an agent loads only when you name them (`loading: 'asked'`). */
+export const askedNames = (library: readonly Pick<LibrarySkill, 'name' | 'loading'>[]): Set<string> => new Set(library.filter((l) => l.loading === 'asked').map((l) => l.name));
+
+/** Quiet: no use, and an agent was free to load it. One that loads only when asked is waiting for you, not unused. */
+export const isQuiet = (uses: number, asked: boolean): boolean => uses === 0 && !asked;
+
+/** Whose sessions loaded a skill, for the Used cell's hover: "4 yours · 8 your agents'". */
+export const usesSplit = (u: UsageView['skills'][string] | undefined): string | undefined =>
+  u ? [u.byYou ? `${u.byYou} in your sessions` : null, u.uses > u.byYou ? `${u.uses - u.byYou} in sessions your agents started` : null].filter(Boolean).join(' · ') || undefined : undefined;
 
 /** Where the uses come from, for the strip's ⓘ: "Claude Code (312 sessions), Codex (40)". */
 export const usageSources = (u: UsageView): string => u.sources.map((s, i) => `${s.label} (${s.sessions}${i === 0 ? ' sessions' : ''})`).join(', ');

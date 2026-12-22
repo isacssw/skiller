@@ -12,13 +12,14 @@ import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFile
 import { join } from 'node:path';
 import type { ScanResult, Skill } from '../core/types.ts';
 import { isRecord, isString, readJsonOrNull } from '../lib/guards.ts';
-import type { AgentBackend, SessionState, TranscriptEntry } from './agent/backend.ts';
+import type { AgentBackend, TranscriptEntry } from './agent/backend.ts';
 import { launchFor } from './agent/agents.ts';
+import { askAgent, askBlocked } from './agent/ask.ts';
 import { backendFor, chooseAgent, chooseTrialAgent, NO_TRIAL_AGENT, type AgentChoice } from './agent/select.ts';
 import { egressProxy, NO_SANDBOX, programDirs, sandboxAvailable, sandboxEnv, spawnSandboxed } from './evals/sandbox.ts';
 import { trialFolder } from './evals/trial.ts';
 import type { TrialEvent } from './model.ts';
-import { isYourCopy } from './records.ts';
+import { isYourCopy, loadingOf } from './records.ts';
 import { skillerDir, writeJsonAtomic } from './store.ts';
 import type { CheckAnswerView, CheckCompareView, CheckPick, CheckPrompt, CheckResultView, CheckRunView, CheckSummary, CheckView } from './types.ts';
 
@@ -214,8 +215,21 @@ export function createChecks(ctx: ChecksContext) {
     };
   };
 
+  /**
+   * Why this check has nothing to test, in a sentence; null when it has. With `disable-model-invocation: true` Claude
+   * Code leaves the skill out of what the agent is shown and its Skill tool refuses it, so every prompt would read
+   * "didn't load": true, and no fault of the skill's.
+   */
+  const onlyAsked = (skill: string): string | null => {
+    let asked = false;
+    try { asked = loadingOf(skillOf(skill).skill) === 'asked'; } catch { /* gone: the run says so */ }
+    return asked ? `${skill} only loads when you name it, so your agent never picks it by itself: use the work test to see if it does its job.` : null;
+  };
+
   /** Why Run can't start here, in a sentence; null when it can. */
-  const blocked = (): string | null => {
+  const blocked = (skill: string): string | null => {
+    const asked = onlyAsked(skill);
+    if (asked) return asked;
     if (!sandboxAvailable()) return NO_SANDBOX.trial;
     try {
       const choice = chooseTrialAgent(home);
@@ -227,15 +241,7 @@ export function createChecks(ctx: ChecksContext) {
   };
 
   /** Why Draft can't start here, in a sentence; null when it can. T3 Code drafts outside the sandbox. */
-  const draftBlocked = (): string | null => {
-    try {
-      const choice = chooseAgent(home);
-      if (choice.backend === 't3') return null;
-      if (!sandboxAvailable()) return NO_SANDBOX.acp;
-      const launch = launchFor(choice.agent, {});
-      return 'missing' in launch ? launch.missing : null;
-    } catch (e) { return errorText(e); }
-  };
+  const draftBlocked = (skill: string): string | null => onlyAsked(skill) ?? askBlocked(home);
 
   const view = (skill: string): CheckView => {
     const f = settle(readCached(skill));
@@ -260,8 +266,8 @@ export function createChecks(ctx: ChecksContext) {
       draftedBy: f.draftedBy,
       drafting: d ? { status: d.done ? 'drafting' : 'failed', error: d.error } : null,
       agent,
-      blocked: blocked(),
-      draftBlocked: draftBlocked(),
+      blocked: blocked(skill),
+      draftBlocked: draftBlocked(skill),
       limits: { trials: f.prompts.length, ...CHECK_LIMITS },
       latest,
       last,
@@ -309,42 +315,13 @@ export function createChecks(ctx: ChecksContext) {
   /** What a skill copy takes: no .git or node_modules, and no link that leads nowhere (it would stop the copy). */
   const copyable = (p: string): boolean => !/\/(\.git|node_modules)(\/|$)/.test(p) && existsSync(p);
 
-  /** One read-only turn of the drafting agent in a scratch folder: its last reply, or a sentence why not. */
-  const oneTurn = async (choice: AgentChoice, workdir: string, title: string, brief: string, signal: AbortSignal): Promise<string> => {
-    if (choice.backend === 'acp' && !sandboxAvailable()) throw new Error(NO_SANDBOX.acp);
-    const proxy = await egressProxy(choice.backend === 'acp' ? choice.agent.apiHosts : [], (e) => { if (!e.allowed) log(`Check draft: refused a connection to ${e.target}.`); });
-    const port = Number(new URL(proxy.url).port);
-    const env = sandboxEnv(join(workdir, 'home'), join(workdir, 'tmp'), { HTTPS_PROXY: proxy.url, HTTP_PROXY: proxy.url, https_proxy: proxy.url, http_proxy: proxy.url });
-    let backend: AgentBackend | undefined;
-    try {
-      backend = backendFor(choice, {
-        env, log, ...(ctx.t3Bin ? { t3Bin: ctx.t3Bin } : {}),
-        spawn: (launch, cwd) => spawnSandboxed(launch, { workdir, protect: [home], readable: programDirs(launch, [home]), ports: [port] }, cwd),
-      });
-      const id = await backend.start({ cwd: workdir, title, brief, access: 'read-only' });
-      const deadline = Date.now() + 5 * 60_000;
-      let state: SessionState;
-      for (;;) {
-        state = await backend.wait(id, 500);
-        if (state.status !== 'running') break;
-        if (signal.aborted) throw new Error('Stopped.');
-        if (Date.now() > deadline) throw new Error('The agent took over 5 minutes. Draft again, or write your own.');
-      }
-      if (state.status === 'waiting') throw new Error('The agent asked a question instead. Draft again, or write your own.');
-      const reply = state.entries.filter((e) => e.role === 'assistant').at(-1)?.text ?? state.answer ?? '';
-      if (!reply && state.error) throw new Error(`The agent stopped: ${state.error}`);
-      return reply;
-    } finally {
-      await backend?.close().catch(() => {});
-      await proxy.close();
-    }
-  };
-
   /** Drafts six prompts; `fresh` adds six new ones beside those there, unlike them, so a re-check isn't only on the examples an edit was made from. */
   const draft = (skill: string, fresh = false): void => {
     const existing = drafting.get(skill);
     if (existing?.done) return;
     const { skill: s, dir: source } = skillOf(skill);
+    const asked = onlyAsked(skill);
+    if (asked) throw new Error(asked);
     const controller = new AbortController();
     const entry: { error: string | null; done: Promise<void> | null; cancel: () => void } = { error: null, done: null, cancel: () => controller.abort() };
     drafting.set(skill, entry);
@@ -357,7 +334,10 @@ export function createChecks(ctx: ChecksContext) {
         writeFileSync(join(workdir, 'others.md'), `${othersMd(skill)}\n`);
         const files = existsSync(join(workdir, 'skill', 'SKILL.md')) ? ['SKILL.md'] : [];
         const had = fresh ? read(skill).prompts : [];
-        const reply = await oneTurn(choice, workdir, `Check ${skill}`, draftBrief(skill, s.description, files, 'others.md', had.map((p) => p.text)), controller.signal);
+        const reply = await askAgent({
+          home, choice, workdir, title: `Check ${skill}`, brief: draftBrief(skill, s.description, files, 'others.md', had.map((p) => p.text)), signal: controller.signal,
+          minutes: 5, next: 'Draft again, or write your own.', log, ...(ctx.t3Bin ? { t3Bin: ctx.t3Bin } : {}),
+        });
         const drafted = parseCheckDraft(reply);
         const seen = new Set(had.map((p) => p.text.trim().toLowerCase()));
         // Fresh ids never collide with the prompts there, even after More prompts twice.
@@ -512,7 +492,7 @@ export function createChecks(ctx: ChecksContext) {
     const key = `${skill}\n${promptId}`;
     if (comparing.has(key)) throw new Error('Those answers are being compared.');
     if (running.has(skill)) throw new Error('Wait for the check, or cancel it.');
-    const why = blocked();
+    const why = blocked(skill);
     if (why) throw new Error(why);
     const choice = chooseTrialAgent(home);
     if (!choice) throw new Error(NO_TRIAL_AGENT);
@@ -542,7 +522,7 @@ export function createChecks(ctx: ChecksContext) {
 
   const start = (skill: string, withOthers: boolean): void => {
     if (running.has(skill)) throw new Error(`A check of ${skill} is running.`);
-    const why = blocked();
+    const why = blocked(skill);
     if (why) throw new Error(why);
     const choice = chooseTrialAgent(home);
     if (!choice) throw new Error(NO_TRIAL_AGENT);

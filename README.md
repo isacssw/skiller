@@ -2,52 +2,96 @@
 
 <h1 align="center">Skiller</h1>
 
-<p align="center">See which of your agent skills your agents actually use, check that each one fires when it should, and improve it with a before → after.</p>
+<p align="center"><b>Did your agent use your skill, and did it follow it?</b></p>
+
+<p align="center">Skiller answers from the session logs Claude Code and Codex already keep on your computer.</p>
 
 <p align="center">
   <a href="https://github.com/isacssw/skiller/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/isacssw/skiller/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/isacssw/skiller?color=1a1a1c"></a>
 </p>
 
-> **Alpha.** Skiller is a desktop app for macOS (Apple silicon) and Linux (x64 and arm64). Download it from
-> [Releases](https://github.com/isacssw/skiller/releases). The Mac app is not signed with a Developer ID or notarized
-> yet ([opening it](#install)). On Linux, evals don't run trials yet ([docs/linux.md](docs/linux.md)).
+```text
+$ skiller week
 
-- [What it does](#what-it-does) · [Requirements](#requirements) · [Install](#install) · [Build from source](#build-from-source)
-- [Command line](#command-line) · [Team server](#team-server) · [Development](#development) · [Docs](#docs) · [License](#license)
+4 of your 7 sessions used a skill in the last 7 days.
+Your agents started 4 more by themselves.
 
-## What it does
+Loaded, in how many sessions  yours   your agents'
+  tdd                             3              2
+  bald-mode                       1              -
+  grill-me                        1              -
+  architect                       -              2
 
-A skill is a folder with a `SKILL.md` that an agent loads. Skiller reads the places Claude Code, Codex, Cursor and
-others look for them (`~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`, plugins and more) and shows:
+You asked for it by name, and it never loaded
+  deslop                  the agent was not shown it
+  "now run the deslop skill on the diff before you commit"
+  architect               shown to the agent, not loaded
+  "use the architect skill to plan the store split"
 
-- **Skills:** every skill of yours, ranked by how often Claude Code and Codex loaded it in the last 30 days (read from
-  their session logs on your computer), with the quiet ones counted. Add from GitHub, create, edit, sync across agents,
-  resolve drift (one skill, several versions) and clashes (one name, different skills), delete with Undo. One copy
-  lives in `~/.skiller/sources` and is linked into each agent.
-- **Skill** shows the files, calls to other skills and edit history. **Agents** shows where each copy is installed.
-- **Test** asks two questions. Does your agent use it? Six prompts check when the skill loads. Does it do the job?
-  Read the three tasks and what counts as done. Run approves the spend shown on the button. You can also run
-  without the skill. Review the proposed fix before applying it. Skiller repeats the quick check after a fix.
-- **Tests** lists drafts, runs and spend. Open a result to inspect the tasks and compare runs.
-- **Team:** `skiller server` hosts a team on a machine you run. Pair a Mac, share skills, suggest changes and review
-  them in the Inbox, and run team evals on the server.
+3 skills of yours could load by themselves and didn't
+  handoff, orphan, principle-laziness-protocol
 
-Skiller itself only reaches GitHub (adding a skill, checking for updates) and a team server you pair with. The agents it
-runs for evals use their own sign-in and providers.
+Each session lists 7 skills: about 78 tokens, about 59 of them yours.
+
+Next  skiller session aa000001  where deslop was asked for
+```
+
+<sub>Real output, on the made-up home folder the tests use.</sub>
+
+Skiller is a desktop app and a command line, in **alpha**: [install](#install) · [command line](#command-line) ·
+[what it reads and sends](#what-it-reads-and-what-leaves) · [docs](#docs)
+
+## From a miss to a fix
+
+1. **Receipt.** For each session: the skills your agent was shown, the ones it loaded and how, and the ones you asked
+   for by name and never got, with why. It comes from the logs, so it costs nothing and needs no agent.
+   `skiller week`, `skiller session --last`
+2. **Followed?** Loading a skill isn't following it. Your agent reads the session against the skill and marks each
+   instruction done, skipped or unclear, quoting the session word for word. `skiller followed tdd`
+3. **Review.** Your agent reads the prompts you typed and finds the ones that should have loaded a skill, and the
+   requests you keep repeating that no skill covers. Skiller drops a finding whose quote isn't in the log, and one you mark
+   wrong never comes back. `skiller review`
+4. **Fix.** In the app, a missed prompt goes into the skill's own test. Your agent proposes an edit, you review it, and
+   the test runs again: before → after.
+
+To ask inside your agent instead ("did you follow tdd?"), give it
+[`skills/skill-receipts`](skills/skill-receipts/SKILL.md).
+
+## What it reads, and what leaves
+
+- **It reads** your skill folders and the logs in `~/.claude/projects` and `~/.codex/sessions`. It writes only under
+  `~/.skiller`, and to your skills when you ask it to in the app.
+- **Receipts never leave your computer.** The history Skiller keeps holds skill names, times and counts, never a prompt.
+  A review's findings keep the prompts they quote, on your computer.
+- **`followed` and `review` ask your own agent,** under your own sign-in. They say which agent will read what, and send
+  nothing until you say yes. Tests run your agent too, when you press Run, under a spending cap.
+- **Skiller itself reaches** only GitHub (adding a skill, checking for updates) and a team server you pair with.
+- **`skiller card`** makes a picture to share with numbers only. `--names` adds the names of skills, never a prompt, a
+  project or a path.
+
+## How it differs
+
+Claude Code's `/skill-doctor` reports how often its skills are used and what they cost in context. Skill managers
+install skills and keep them in sync. Skiller does some of both, and starts from another question: what happened in
+your own sessions, in Claude Code and Codex together. What you asked for and didn't get, whether the skill was followed,
+and whether an edit fixed it.
+
+Two things it is careful about: sessions your agents start are counted, but never as yours, and a skill that loads only when you name it (`disable-model-invocation: true`) is never called unused.
 
 ## Requirements
 
 | What | Why |
 |---|---|
-| A Mac with Apple silicon, or Linux on x64 or arm64 | The Mac app is built for `arm64` (Intel: see [CONTRIBUTING.md](CONTRIBUTING.md#build-the-app)); Linux gets an AppImage per architecture. Trials use macOS's `sandbox-exec`, so they run only on a Mac. |
-| Node.js 24+ and pnpm | To build it. `corepack enable pnpm` if `pnpm -v` fails. |
-| A coding agent, signed in (optional) | For drafting and running evals: T3 Code, Claude Code, Codex, Gemini CLI, OpenCode or another ACP agent. Mapping skills needs none. |
+| A Mac with Apple silicon, or Linux on x64 or arm64 | The Mac app is built for `arm64` (Intel: see [CONTRIBUTING.md](CONTRIBUTING.md#build-the-app)); Linux gets an AppImage per architecture. Tests, and reviews by any agent but T3 Code, run in macOS's `sandbox-exec`, so only on a Mac. Receipts work on both. |
+| Node.js 24+ and pnpm | To build it, or to run the command line from a checkout. `corepack enable pnpm` if `pnpm -v` fails. |
+| A coding agent, signed in (optional) | For the reviews and tests: T3 Code, Claude Code, Codex, Gemini CLI, OpenCode or another ACP agent. Receipts need none. |
 
 ## Install
 
 Each release on [GitHub Releases](https://github.com/isacssw/skiller/releases) has these downloads, and one
-`SHA256SUMS` to check them against. Alphas are marked pre-release.
+`SHA256SUMS` to check them against. Alphas are marked pre-release. Receipts and the reviews came after 0.1.0-alpha.1:
+until the next release, [build from source](#build-from-source) to get them.
 
 | Download | For |
 |---|---|
@@ -88,14 +132,34 @@ pnpm app:package:linux  # Linux: release/Skiller-<version>-x86_64.AppImage (or -
 
 ## Command line
 
-The same engine the app uses, from the checkout:
+From a checkout, with Node.js 24 or newer. There is no package to install yet
+([docs/releasing.md](docs/releasing.md#publishing-the-command-line)).
 
 ```bash
-pnpm skiller scan                                   # every skill, install and copy
-pnpm skiller overview --json                        # the Overview as JSON
-pnpm skiller workflow bald-mode/playbooks/bug-fix.md   # a workflow's map, by its entry file
-pnpm skiller server --help                          # the team server
+pnpm skiller                          # the last 7 days
+pnpm skiller sessions --days 30       # your sessions
+pnpm skiller session --last           # one session: prompts, skills loaded, skills missed
+pnpm skiller followed <skill>         # did it follow the skill? asks your agent, after a yes
+pnpm skiller review                   # what should have loaded a skill? asks your agent, after a yes
+pnpm skiller agent                    # which agent those two ask
+pnpm skiller card                     # a picture to share
+pnpm skiller scan                     # every skill, copy and install
 ```
+
+Every command takes `--json`: [docs/cli.md](docs/cli.md).
+
+## The app
+
+- **Sessions:** the receipts, and the two reviews, to read and judge.
+- **Skills:** every skill of yours, by how often your agents loaded it. Add from GitHub, create, edit, sync across agents, resolve
+  drift (one skill, several versions) and clashes (one name, different skills), delete with Undo.
+- **Test:** does your agent use it? Six prompts check when the skill loads. Does it do the job? Three tasks, run with
+  and without the skill, under a spending cap you approve.
+- **Tests:** drafts, results by skill and date, and what you spent.
+- **Team:** share skills, review suggested changes and run team evals on a machine you own.
+
+It reads the skills of Claude Code, Codex, Cursor, Antigravity and `~/.agents/skills`. Receipts come from Claude Code
+and Codex, the two whose logs it can read.
 
 ## Team server
 
@@ -118,6 +182,7 @@ rules it follows: [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 
 ## Docs
 
+- [docs/cli.md](docs/cli.md): the command line and its JSON
 - [docs/server.md](docs/server.md): the team server
 - [docs/releasing.md](docs/releasing.md): building, versions, in-app updates and releases
 - [docs/linux.md](docs/linux.md): Skiller on Linux, and what differs from the Mac

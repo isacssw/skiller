@@ -4,9 +4,11 @@ import type { ActionView, OnboardingView, Overview, TeamView, ToolSkillKind } fr
 import { bridge } from './bridge.ts';
 import type { TourExit } from './screens/onboarding/Onboarding.tsx';
 import type { SettingsTab } from './screens/settings/SettingsScreen.tsx';
+import { SessionsLoading, SessionsScreen } from './screens/sessions/SessionsScreen.tsx';
 import { SkillsLoading, SkillsScreen } from './screens/skills/SkillsScreen.tsx';
 import { missingLinks } from './screens/skills/skills.logic.ts';
 import { VIEW_LABEL, placeForKey, type EvalOpen, type Screen, type SkillSelect, type SkillsFocus, type Target } from './shell/nav.logic.ts';
+import type { NewSkillStart } from './shell/AddSheet.tsx';
 import { QuickJump } from './shell/QuickJump.tsx';
 import { inboxBadge } from './shell/inbox.logic.ts';
 import { jumpItems } from './shell/quickjump.logic.ts';
@@ -35,7 +37,10 @@ const ConnectDialog = lazy(() => import('./shell/ConnectDialog.tsx').then((m) =>
 const EMPTY_INBOX = { count: 0, words: '' };
 
 export function App() {
-  const [destination, setDestination] = useState<Screen>('skills');
+  // Undefined until it is known whether this computer keeps session logs: with some the app opens on Sessions, the
+  // daily question; with none, on Skills. Going anywhere first settles it.
+  const [destination, setDestination] = useState<Screen>();
+  const [logs, setLogs] = useState<boolean>();
   const [back, setBack] = useState<string>();
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [focus, setFocus] = useState<SkillsFocus>();
@@ -49,7 +54,8 @@ export function App() {
   const [jumping, setJumping] = useState(false);
   // ⌘K opens it at once; a click on Jump to… lets it pop in.
   const [jumpByKey, setJumpByKey] = useState(false);
-  const [adding, setAdding] = useState(false);
+  // The Add sheet: closed, open, or open on New skill with a name and line filled in.
+  const [adding, setAdding] = useState<boolean | NewSkillStart>(false);
   const [request, setRequest] = useState<PlanRequest>();
   const [toast, setToast] = useState<{ text: string; undo?: string }>();
   // The last toast stays a moment after it goes, so it can sink away instead of vanishing.
@@ -89,7 +95,7 @@ export function App() {
   const inbox = useMemo(() => inboxBadge(team), [team]);
   const inboxProp = inbox ?? EMPTY_INBOX;
   const paired = inbox !== undefined;
-  const screen = destination === 'inbox' && !paired ? 'skills' : destination;
+  const screen = destination === 'inbox' && !paired ? 'skills' : destination ?? 'sessions';
   // The main process follows the team server's events and says when anything changed.
   useEffect(() => bridge().team.subscribe(() => loadTeam(false, true)), [loadTeam]);
 
@@ -103,6 +109,12 @@ export function App() {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false));
   }, [loadTeam]);
+  useEffect(() => {
+    void bridge().api.usage().then((u) => u.sources.length > 0, () => false).then((some) => {
+      setLogs(some);
+      setDestination((d) => d ?? (some ? 'sessions' : 'skills'));
+    });
+  }, [scan]);
   // Startup: teamView in parallel with scan; the overview again once a paired team has loaded, so its counts are current.
   useEffect(() => rescan(true), [rescan]);
   // Warm secondary navigation screens after startup settles so switching never hits a Suspense delay.
@@ -151,7 +163,7 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  // ⌘1, ⌘2 (⌘3 Inbox with a team) and ⌘, open the places in the sidebar, as its tooltips say. Not over the tour or a
+  // ⌘1, ⌘2, ⌘3 (⌘4 Inbox with a team) and ⌘, open the places in the sidebar, as its tooltips say. Not over the tour or a
   // dialog: a dialog owns the keys while it is open.
   const toPlace = useRef<(s: Screen) => void>(undefined);
   // A screen reached by its key shows at once; from the sidebar it rises in (styles.css, .screen-in).
@@ -194,13 +206,15 @@ export function App() {
     [go],
   );
   const openAgentSettings = useCallback(() => { setSettingsTab('agent'); go({ screen: 'settings' }); }, [go]);
+  const openSkill = useCallback((select: SkillSelect) => go({ screen: 'skills', select }), [go]);
+  const say = useCallback((text: string) => setToast({ text }), []);
   const openInbox = useCallback(() => go({ screen: 'inbox' }), [go]);
   const missing = useMemo(() => (overview ? missingLinks(overview.reach.agents) : 0), [overview]);
 
   if (visit.current.screen !== screen) visit.current = { screen, instant: byKey.current };
   const body = () => {
     if (error) return <div role="alert" className="p-10 text-sm text-blood-hot">Something went wrong: {error}</div>;
-    if (!scan || !overview) return screen === 'skills' ? <SkillsLoading /> : <div className="p-10 text-sm text-grave">Reading your skills…</div>;
+    if (!scan || !overview) return screen === 'sessions' ? <SessionsLoading /> : screen === 'skills' ? <SkillsLoading /> : <div className="p-10 text-sm text-grave">Reading your skills…</div>;
     return (
       <>
         <div
@@ -233,6 +247,7 @@ export function App() {
         {screen === 'skills' ? null : (
         <div key={screen} className="screen-in h-full" data-instant={visit.current.instant || undefined}>
         <Suspense fallback={null}>
+          {screen === 'sessions' ? <SessionsScreen scan={scan} logs={logs} onSkill={openSkill} onNewSkill={setAdding} onAgentSettings={openAgentSettings} onSay={say} /> : null}
           {screen === 'evals' ? (
             <EvalsScreen key={evalsVisit} {...(evalOpen ? { open: evalOpen } : {})} team={team} onTeam={refreshTeam}
               onSkill={(name: string, options?: Pick<SkillSelect, 'suiteId' | 'fixRun'>) => go({ screen: 'skills', select: { name, tab: 'check', ...options } })} onPlace={setEvalsPlace} />
@@ -314,7 +329,7 @@ export function App() {
       </main>
       <Suspense fallback={null}>
         {connecting ? <ConnectDialog onClose={() => setConnecting(false)} onPaired={() => { refreshTeam(); setToast({ text: `Connected. Nothing on ${WORDS.here} was shared.` }); }} /> : null}
-        {adding && scan ? <AddSheet home={scan.home} onApplied={applied} onClose={() => setAdding(false)} onDone={(s) => go({ screen: 'skills', select: s })} /> : null}
+        {adding && scan ? <AddSheet {...(typeof adding === 'object' ? { start: adding } : {})} home={scan.home} onApplied={applied} onClose={() => setAdding(false)} onDone={(s) => go({ screen: 'skills', select: s })} /> : null}
       </Suspense>
       {jumping ? <QuickJump instant={jumpByKey} items={items} onGo={go} onClose={() => setJumping(false)} /> : null}
       {request && scan ? (

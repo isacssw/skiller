@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fixture, reseedDemo } from './demo-home.mjs';
-import { flow } from './lib.mjs';
+import { flow, nav } from './lib.mjs';
 import { openCheck } from '../journeys/nav.mjs';
 
 // One line of an error, short enough for the caption band.
@@ -14,7 +14,7 @@ export const useCase = {
   goal: 'See that each error says what happened and what to do, and that a partial failure can be retried.',
   preconditions: 'The sample home, with no network. github.com/example/skills is served from a local mirror; github.com/example/missing is not reachable.',
   steps: [
-    'Click + Add skill, paste github.com/example/missing and click Fetch.',
+    'In Skills, click + Add skill, paste github.com/example/missing and click Fetch.',
     'Fetch github.com/example/skills instead and pick write-a-prd for Claude Code and Codex only.',
     'With Codex\'s skills folder made read-only outside Skiller, click Install: Codex fails, Claude Code succeeds.',
     'Make the folder writable again and click Retry failed: the sheet closes into a toast.',
@@ -47,6 +47,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run }) => {
   const card = page.getByRole('region', { name: 'Built-in agent' });
 
   await step();
+  await nav(page, 'Skills').click();
   await assert.visible(page.getByTestId('skill-summary'), 'Skills is ready', 30000);
   await page.getByRole('button', { name: 'Add skill' }).first().click();
   await add.getByLabel('Repository URL').fill('github.com/example/missing');

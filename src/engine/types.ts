@@ -120,8 +120,8 @@ export type SkillerApi = {
   cancelCheck(skill: string): Promise<CheckView>;
   /** Every skill with a check: its last score and the one before, for the Skills list. */
   checks(): Promise<CheckSummary[]>;
-  /** Which skills your agents loaded in the last 30 days, from the session logs on this computer. Read-only. */
-  usage(): Promise<UsageView>;
+  /** Which skills your agents loaded in the last `days` (30), from the session logs on this computer. Read-only. */
+  usage(options?: { days?: number }): Promise<UsageView>;
 
   // --- Sessions: what happened with your skills in each session (receipts.ts), and what an agent finds reading them
   // (session-review.ts). The receipts are free and exact: they come from the logs. The two reviews ask your agent.
@@ -1234,8 +1234,8 @@ export type ReceiptsView = {
   };
 };
 
-/** One instruction of a skill, and whether the session did it. `evidence` is a verbatim line of the session. */
-export type FollowedStep = { instruction: string; result: 'done' | 'skipped' | 'unclear'; evidence: string | null };
+/** One instruction of a skill, and whether the session did it. `evidence` is a verbatim line of the session; `why` is the judge's reason for a skip or an unclear. */
+export type FollowedStep = { instruction: string; result: 'done' | 'skipped' | 'unclear'; evidence: string | null; why?: string };
 export type FollowedView = {
   skill: string;
   status: 'running' | 'done' | 'failed' | 'cancelled';

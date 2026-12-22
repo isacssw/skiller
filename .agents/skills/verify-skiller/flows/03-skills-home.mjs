@@ -8,7 +8,7 @@ export const useCase = {
   goal: 'See all their skills in one place, which ones get used, and which agent loads which.',
   preconditions: 'The sample home: 14 skills across four agents, and a month of Claude Code and Codex sessions.',
   steps: [
-    'Open Skiller: Skills counts yours, with a strip: Used, Quiet, Checked.',
+    'Open Skills: it counts yours, with a strip: Used, Quiet, Checked.',
     'Rows rank by use: the Used column says how many sessions loaded each skill.',
     'Click Quiet: the skills no agent loaded in 30 days.',
     'Pick an agent in the Agent filter: the skills that agent loads.',
@@ -36,6 +36,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const text = async (id) => (await page.getByTestId(id).innerText()).trim();
 
   await step();
+  await nav(page, 'Skills').click();
   await assert.visible(page.getByTestId('skill-summary').getByText(/^14 of yours$/), 'Skills: 14 of yours', 30000);
   assert.equal(await text('strip-used-number'), '4', 'Used: 4');
   assert.equal(await text('strip-quiet-number'), '10', 'Quiet: 10');

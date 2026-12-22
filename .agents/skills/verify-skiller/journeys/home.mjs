@@ -1,4 +1,4 @@
-// Skills as home, and the shell, on three homes: the fixture (with a month of session logs), a 400-skill library with
+// Skills and the shell, on three homes: the fixture (with a month of session logs), a 400-skill library with
 // no logs, and an empty home. Between homes the journey rewrites the scratch home (never a real one) and clicks Rescan.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,9 +24,11 @@ export default async ({ page, assert, shot, run }) => {
     await page.getByRole('button', { name: 'Rescan' }).click();
   };
 
-  // --- The fixture home: Skills is the first screen, ranked by use.
-  await assert.visible(page.getByTestId('skills-strip'), 'Skills is the first screen, with the strip over it');
-  assert.equal(await places.getByRole('button').count(), 2, 'Skills and Tests in Places');
+  // --- The fixture home has session logs: Sessions is the first screen. Then Skills, ranked by use.
+  await assert.visible(places.getByRole('button', { name: 'Sessions' }).and(page.locator('[aria-current="page"]')), 'with session logs, the app opens on Sessions');
+  assert.equal(JSON.stringify((await places.getByRole('button').allInnerTexts()).map((t) => t.trim())), JSON.stringify(['Sessions', 'Skills', 'Tests']), 'Sessions, Skills and Tests in Places');
+  await page.keyboard.press('Meta+2');
+  await assert.visible(page.getByTestId('skills-strip'), '⌘2 opens Skills, with the strip over it');
   const tests = places.getByRole('button', { name: 'Tests' });
   await assert.visible(tests, 'Tests has a sidebar button');
   await assert.visible(places.getByRole('button', { name: 'Skills' }).and(page.locator('[aria-current="page"]')), 'and marks it');
@@ -68,7 +70,7 @@ export default async ({ page, assert, shot, run }) => {
   const jump = page.getByRole('dialog', { name: 'Quick jump' });
   await assert.visible(jump, '⌘K opens quick jump');
   const screens = await jump.getByRole('option').allInnerTexts().catch(() => []);
-  assert.ok(screens.length === 3 && ['Skills', 'Tests', 'Settings'].every((name, i) => screens[i].includes(name)), 'quick jump matches the sidebar');
+  assert.ok(screens.length === 4 && ['Sessions', 'Skills', 'Tests', 'Settings'].every((name, i) => screens[i].includes(name)), 'quick jump matches the sidebar');
   await jump.getByLabel('Jump to').fill('Inbox');
   assert.equal(await jump.getByRole('option').count(), 0, 'solo Quick jump has no Inbox');
   await jump.getByLabel('Jump to').fill('archi');

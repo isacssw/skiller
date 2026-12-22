@@ -137,7 +137,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
 
   // --- Done stays done; Settings starts it over; Esc skips.
   page = await relaunch();
-  await assert.visible(page.getByTestId('skills-strip'), 'a restart after the tour opens Skills');
+  await assert.visible(page.getByTestId('sessions-answer'), 'a restart after the tour opens Sessions: this home has session logs');
   assert.equal(await tour().count(), 0, 'not the tour');
   await page.getByRole('button', { name: 'Settings' }).click();
   await assert.visible(page.getByRole('region', { name: 'Tour' }), 'Settings › General has the tour');

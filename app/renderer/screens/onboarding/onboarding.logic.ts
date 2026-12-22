@@ -2,6 +2,7 @@
 // skills ranked by use, and which to offer for the first check. No React, no Electron.
 import type { Agent, ScanResult } from '../../../../src/core/types.ts';
 import type { AgentCoverage, AgentSettingsView, OnboardingStep, UsageView } from '../../../../src/engine/types.ts';
+import { isQuiet } from '../../ui/check.logic.ts';
 import { MAC, type PlatformWords } from '../../ui/platform.logic.ts';
 
 export type TourStep = Exclude<OnboardingStep, 'welcome'>;
@@ -77,16 +78,20 @@ export const REVEAL_MAX = 24;
 /** How many of the most used the skills step lists. */
 export const USED_MAX = 6;
 
-/** Your skills your agents loaded, most first, and how many stayed quiet. */
-export function rankByUse(yours: string[], usage: Pick<UsageView, 'skills'>): { used: { name: string; uses: number }[]; quiet: number } {
+/** Your skills your agents loaded, most first, and how many stayed quiet. One that loads only when asked is neither. */
+export function rankByUse(yours: string[], usage: Pick<UsageView, 'skills'>, asked: ReadonlySet<string> = new Set()): { used: { name: string; uses: number }[]; quiet: number } {
   const used = yours.map((name) => ({ name, uses: usage.skills[name]?.uses ?? 0 })).filter((u) => u.uses > 0).sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name));
-  return { used, quiet: yours.length - used.length };
+  return { used, quiet: yours.filter((n) => isQuiet(usage.skills[n]?.uses ?? 0, asked.has(n))).length };
 }
 
-/** Up to `max` skills to offer for the first check: the most used first (a check of one you use is worth the most), then by name. */
-export function checkPicks(yours: string[], usage: Pick<UsageView, 'skills'> | undefined, max = 6): string[] {
+/**
+ * Up to `max` skills to offer for the first check: the most used first (a check of one you use is worth the most), then
+ * by name. The check asks whether the agent picks the skill, so one it may not pick is offered only when there is no other.
+ */
+export function checkPicks(yours: string[], usage: Pick<UsageView, 'skills'> | undefined, max = 6, asked: ReadonlySet<string> = new Set()): string[] {
   const uses = (n: string) => usage?.skills[n]?.uses ?? 0;
-  return [...yours].sort((a, b) => uses(b) - uses(a) || a.localeCompare(b)).slice(0, max);
+  const free = yours.filter((n) => !asked.has(n));
+  return [...(free.length ? free : yours)].sort((a, b) => uses(b) - uses(a) || a.localeCompare(b)).slice(0, max);
 }
 
 /** Whether Enter on this element should move the tour on (not when it would press a button or type in a field). */

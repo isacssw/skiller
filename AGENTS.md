@@ -10,15 +10,18 @@ Skiller maps your agent skills and workflows and proves them with evals (docs/pr
 - `pnpm test`: `node --test tests/*.test.ts`, against a fake home; no network beyond loopback.
 - `pnpm app:dev` runs the app from source; `pnpm app:renderer` serves the UI alone in Vite.
 - `pnpm app:package` builds `release/Skiller-<version>-arm64.dmg`; `pnpm app:smoke` smoke-tests the packaged app.
-- `pnpm skiller scan | overview | workflow <entry>`, and `pnpm skiller server …` for the team server (docs/server.md).
+- `pnpm skiller` (the week), `sessions`, `session`, `followed`, `review`, `card`, `scan`, `overview`, `workflow <entry>` (docs/cli.md), and `pnpm skiller server …` for the team server (docs/server.md).
+- `pnpm cli:build` bundles the command line as an npm package in `dist/npm/`; it is not published (docs/releasing.md).
 - `pnpm brand:icons` renders `assets/brand/icon.png` and `icon.icns` from the chosen logo.
-- Proof in the real app: the `verify-skiller` skill (`.agents/skills/verify-skiller/SKILL.md`), one journey per area in `journeys/` (home, skills, check, work-test, tests, calls, scores, team, team-evals, …); `--app release/mac-arm64/Skiller.app` drives the packaged app.
+- Proof in the real app: the `verify-skiller` skill (`.agents/skills/verify-skiller/SKILL.md`), one journey per area in `journeys/` (sessions, home, skills, check, work-test, tests, calls, scores, team, team-evals, …); `--app release/mac-arm64/Skiller.app` drives the packaged app.
 
 ## Layers
 
 - `src/` runs in plain Node and never imports `app/`, Electron or React (`.oxlintrc.json`). `src/core/` scans and parses; it is read-only.
 - `src/engine/`: `createEngine({ home })` returns `SkillerApi` (`types.ts`), the one API the app, the CLI and the team server call. The data model is `model.ts`. Evals (`evals/`, trials in `sandbox-exec`), the built-in agent (`agent/`) and the team client (`team/`) live here; its data is under `<home>/.skiller/`, written atomically.
+- `src/cli.ts` reads the arguments; `src/cli/*.ts` builds each report and renders it as text (pure: a view in, text out).
 - `src/server/`: `skiller server`, the headless team server on the same engine: the gateway (TLS, pairing), the team store, and `access.ts`, where every team write is checked. It serves only team-scope records.
+- `skills/skill-receipts/`: a skill for people to install, so an agent can answer from its own receipt.
 - `fixtures/`: `bug-fix-eval/` is the repository eval trials run on (packaged with the app, its hidden `.eval/` included); `fake-acp-agent/` is the scripted agent tests and drives use instead of a real one.
 - `app/main/` is the Electron main process: the engine behind one IPC channel (`router.ts`), and the updater (`app-updater.ts`).
 - `app/bridge.ts` types `window.skiller`; `app/preload.ts` implements it.

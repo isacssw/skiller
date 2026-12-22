@@ -19,6 +19,10 @@ One name per concept, everywhere it shows. `pnpm lint:repo` fails a renderer str
 
 | Say | Not | Means |
 | --- | --- | --- |
+| Session | run, chat, thread | one conversation you started with an agent; the ones your agents start are only counted |
+| Did it follow the skill? done / skipped / unclear | compliance, adherence, score | each instruction of a skill, as your agent reads the session: `skipped` is blood, `unclear` stays quiet |
+| Asked for, not loaded | missed, failed to trigger | you named the skill and it never got in, with why |
+| When asked | manual, disabled, unused | a skill that loads only when you name it: never quiet, and it has no pick to test |
 | Test, Does your agent use it? | trigger test, eval, Does it fire? (for this) | six prompts sent to your agent: does it load the skill when it should, and only then |
 | Does it do the job? | Deep check, Eval Studio | three tasks and what counts as done |
 | Calls | Map | the skills this skill calls, with missing ones marked |
@@ -69,7 +73,7 @@ Fast, calm and physical, with one signature moment. What moves is `transform` an
 
 - **The cut** (`.cut` in `styles.css`): when a test you watched run lands its score (`useLanded`), a blade of light swipes across the result, the score follows it in and counts up, a pass rings once in bone, and a miss takes a thin blood nick under its number. Never for an old result reopened. In the quick test, a work test's verdict and the tour's first score.
 - **Counts** (`Count`): a number counts to its value in CSS (a registered `--count` integer); its own text is always the true number, so a screen reader or a drive never reads a half-counted one. The strip counts up once per launch.
-- **Arrivals**: the first rows of Skills one after another once per launch (22 ms apart, the first 12); a screen from the sidebar rises in (200 ms), from ⌘1/⌘2 it is there at once; the skill drawer glides in on a spring and slips out in 140 ms, and another skill picked while it is open only crossfades its content; a dialog pops on a spring; ⌘K from the keyboard opens at once, from the sidebar it pops; a menu opens from its corner.
+- **Arrivals**: the first rows of Skills one after another once per launch (22 ms apart, the first 12); a screen from the sidebar rises in (200 ms), from ⌘1–⌘4 it is there at once; the skill drawer glides in on a spring and slips out in 140 ms, and another skill picked while it is open only crossfades its content; a dialog pops on a spring; ⌘K from the keyboard opens at once, from the sidebar it pops; a menu opens from its corner.
 - **Controls**: the sidebar's bone mark, a tab's underline and a segmented pill slide to the choice on `--spring-snap` (by transform, or a clip for the pill); a switch's knob slides and gives under the finger; a button gives (scale .98).
 - **Toast**: lands on a spring, sinks away when it goes; with Undo a hairline drains along its foot over the time left.
 - **Loading** is a skeleton the size of what comes, crossed by a slow band of the theme's light (by transform), never "Loading…".
@@ -93,4 +97,4 @@ The meanings never change with the theme: blood is what needs you, spirit an age
 
 ## Keys
 
-⌘K jumps to a skill or a screen. ⌘1 Skills, ⌘2 Tests (⌘3 Inbox with a team) and ⌘, Settings; the sidebar's tooltips say so. Escape closes the top dialog, popover or drawer. A primary action whose key is bound shows it in the button (`Button keys="⌘↵"`). Focus always shows: a 2 px bone ring, offset 2; a field brightens its edge instead.
+⌘K jumps to a skill or a screen. ⌘1 Sessions, ⌘2 Skills, ⌘3 Tests (⌘4 Inbox with a team) and ⌘, Settings; the sidebar's tooltips say so. Escape closes the top dialog, popover or drawer. A primary action whose key is bound shows it in the button (`Button keys="⌘↵"`). Focus always shows: a 2 px bone ring, offset 2; a field brightens its edge instead.

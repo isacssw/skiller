@@ -52,7 +52,8 @@ export default async ({ page, assert, shot, run, log }) => {
 
   try {
     // --- Ana, the owner.
-    await assert.visible(page.getByTestId('skills-strip'), 'the app starts on Skills');
+    await nav('Skills').click();
+    await assert.visible(page.getByTestId('skills-strip'), 'Skills shows');
     await connectApp({ page, assert, server, member: 'ana', shot });
     await nav('Skills').click();
     await page.getByRole('table', { name: 'Skills' }).locator('tbody tr').filter({ hasText: 'grill-me' }).first().click();

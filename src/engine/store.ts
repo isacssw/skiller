@@ -4,7 +4,6 @@
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isBoolean, isRecord, isString, isStringOrNull, readJsonOrNull } from '../lib/guards.ts';
-import type { UsageCache, UsageCacheEntry } from '../core/usage.ts';
 import { isDestination, type Destination } from './agents.ts';
 import type { Provenance } from './model.ts';
 import { TOOL_SKILL_KINDS, type Settings } from './types.ts';
@@ -78,44 +77,4 @@ export function readMirrors(home: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(file ?? {})) if (isString(v)) out[k.replace(/\/+$/, '').replace(/\.git$/, '')] = v;
   return out;
-}
-
-// --- Usage log cache
-
-const usageCachePath = (home: string): string => join(skillerDir(home), 'usage-cache.json');
-
-const isUsageCacheEntry = (v: unknown): v is { mtimeMs: number; size: number; skills: string[]; first: string | null; last: string | null } =>
-  isRecord(v)
-  && typeof v.mtimeMs === 'number' && Number.isFinite(v.mtimeMs)
-  && typeof v.size === 'number' && Number.isFinite(v.size) && v.size >= 0
-  && Array.isArray(v.skills) && v.skills.every(isString)
-  && isStringOrNull(v.first) && isStringOrNull(v.last);
-
-// Version 2 keeps each log's first counted use, so a use that left the window is never counted from the cache.
-const isUsageCacheFile = (v: unknown): v is { version: 2; files: Record<string, unknown> } =>
-  isRecord(v) && v.version === 2 && isRecord(v.files);
-
-/** Persisted per-file session-log cache under `<home>/.skiller/usage-cache.json`. Malformed files or entries are ignored. */
-export function readUsageCache(home: string): UsageCache {
-  const out: UsageCache = new Map();
-  const file = readJsonOrNull(usageCachePath(home), isUsageCacheFile);
-  if (!file) return out;
-  for (const [path, raw] of Object.entries(file.files)) {
-    if (!isUsageCacheEntry(raw)) continue;
-    const entry: UsageCacheEntry = { mtimeMs: raw.mtimeMs, size: raw.size, uses: { skills: raw.skills, first: raw.first, last: raw.last } };
-    out.set(path, entry);
-  }
-  return out;
-}
-
-export function writeUsageCache(home: string, cache: UsageCache): void {
-  const files: Record<string, { mtimeMs: number; size: number; skills: string[]; first: string | null; last: string | null }> = {};
-  for (const [path, entry] of cache) {
-    files[path] = { mtimeMs: entry.mtimeMs, size: entry.size, skills: entry.uses.skills, first: entry.uses.first, last: entry.uses.last };
-  }
-  try {
-    writeJsonAtomic(usageCachePath(home), { version: 2, files });
-  } catch {
-    // Best-effort cache: a read-only home still reads usage cleanly.
-  }
 }

@@ -7,13 +7,16 @@ import { ADD_DESTS, addPicks, defaultTicks, isSkillName, type Pick } from './add
 import type { SkillSelect } from './nav.logic.ts';
 
 type Tab = 'github' | 'new';
+export type NewSkillStart = { name: string; description: string };
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** + Add skill: From GitHub (fetch, pick, preview, install, result per agent) or New skill (then the editor). */
-export function AddSheet({ home, onApplied, onClose, onDone }: {
+export function AddSheet({ home, start, onApplied, onClose, onDone }: {
+  /** Opens on New skill with these filled in (a request you repeat, from Sessions). */
+  start?: NewSkillStart | undefined;
   home: string; onApplied: (action: ActionView) => void; onClose: () => void; onDone: (select: SkillSelect) => void;
 }) {
-  const [tab, setTab] = useState<Tab>('github');
+  const [tab, setTab] = useState<Tab>(start ? 'new' : 'github');
   return (
     <Dialog label="Add skill" onClose={onClose} wide>
       <div className="mb-5 flex items-center justify-between gap-4">
@@ -25,7 +28,7 @@ export function AddSheet({ home, onApplied, onClose, onDone }: {
       </div>
       {tab === 'github'
         ? <FromGitHub home={home} onApplied={onApplied} onClose={onClose} onDone={onDone} />
-        : <NewSkill home={home} onApplied={onApplied} onClose={onClose} onDone={onDone} />}
+        : <NewSkill start={start} home={home} onApplied={onApplied} onClose={onClose} onDone={onDone} />}
     </Dialog>
   );
 }
@@ -193,10 +196,10 @@ function FromGitHub({ home, onApplied, onClose, onDone }: { home: string; onAppl
   );
 }
 
-function NewSkill({ home, onApplied, onClose, onDone }: { home: string; onApplied: (a: ActionView) => void; onClose: () => void; onDone: (s: SkillSelect) => void }) {
+function NewSkill({ home, start, onApplied, onClose, onDone }: { home: string; start?: NewSkillStart | undefined; onApplied: (a: ActionView) => void; onClose: () => void; onDone: (s: SkillSelect) => void }) {
   const [settings, setSettings] = useState<Settings>();
-  const [name, setName] = useState('');
-  const [line, setLine] = useState('');
+  const [name, setName] = useState(start?.name ?? '');
+  const [line, setLine] = useState(start?.description ?? '');
   const [where, setWhere] = useState<'skiller' | 'other'>('skiller');
   const [folder, setFolder] = useState('');
   const [dests, setDests] = useState<Destination[]>(ADD_DESTS.map((d) => d.dest));

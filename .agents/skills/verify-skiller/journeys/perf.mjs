@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { openSkills } from './nav.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const { makeLargeLibrary } = await import(pathToFileURL(path.join(REPO, 'tests/fixture-home.ts')).href);
@@ -38,6 +39,7 @@ export default async ({ page, assert, shot, run, outDir }) => {
   if (!home.startsWith(run.dir) || !home.includes('skiller')) throw new Error(`refusing to touch ${home}`);
   const table = page.getByRole('table', { name: 'Skills' });
   const rows = table.locator('tbody tr[data-skill]');
+  await openSkills(page);
   await assert.visible(page.getByTestId('skills-strip'), 'Skills is open');
   for (const entry of fs.readdirSync(home)) if (entry !== '.skiller') fs.rmSync(path.join(home, entry), { recursive: true, force: true });
   makeLargeLibrary(home, COUNT);

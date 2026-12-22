@@ -170,7 +170,7 @@ describe('add from a repository', () => {
     ]);
     assert.equal(detail.imported, true);
     const lib = await api.library();
-    assert.deepEqual(lib.find((s) => s.name === 'write-a-prd'), { name: 'write-a-prd', sourceLabel: 'example/skills', managed: true, owned: true, imported: true, keptClash: false });
+    assert.deepEqual(lib.find((s) => s.name === 'write-a-prd'), { name: 'write-a-prd', sourceLabel: 'example/skills', managed: true, owned: true, imported: true, keptClash: false, loading: 'automatic' });
   });
 
   test('a clash is refused under its own name and installs under a new one', async () => {

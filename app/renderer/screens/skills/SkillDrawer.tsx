@@ -23,6 +23,8 @@ type Props = {
   layout: DrawerLayout;
   name: string; skill: Skill | undefined; scan: ScanResult; initialTab?: Tab; initialEdit?: boolean;
   suiteId?: string | undefined; fixRun?: string | undefined;
+  /** It loads only when you name it: its test has no pick to check. */
+  asked?: boolean;
   onClose: () => void; onPlan: (request: PlanRequest) => void; onChanged: () => void; onEvals: (open: EvalOpen) => void;
   /** Settings › Agent, when no agent can run a check. */
   onAgentSettings: () => void;
@@ -34,7 +36,7 @@ type Props = {
   onOpenSkill?: ((name: string) => void) | undefined;
 };
 
-export function SkillDrawer({ swap = false, layout, name, skill, scan, initialTab, initialEdit, suiteId, fixRun, onClose, onPlan, onChanged, onEvals, onAgentSettings, onApplied, onUndo, evidence, team, onTeam, onOpenSkill }: Props) {
+export function SkillDrawer({ swap = false, layout, name, skill, scan, initialTab, initialEdit, suiteId, fixRun, asked = false, onClose, onPlan, onChanged, onEvals, onAgentSettings, onApplied, onUndo, evidence, team, onTeam, onOpenSkill }: Props) {
   const drawer = useDrawerFocus();
   // How this drawer arrived, decided once: a later render of the list (where `swap` goes false) must not replay the glide.
   const [swapped] = useState(swap);
@@ -156,8 +158,8 @@ export function SkillDrawer({ swap = false, layout, name, skill, scan, initialTa
           {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} initialEdit={initialEdit ?? false} evidence={evidence} onOpenSkill={onOpenSkill} onTest={() => chooseTab('check')} onPlan={onPlan} onChanged={onChanged} /> : null}
           {testOpened && !builtIn ? (
             <div className="space-y-6" hidden={tab !== 'check'}>
-              <CheckTab name={name} editable={editable} quiet={workFocus} fixRun={fixAsk} onLive={setCheckLive} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
-              <WorkTest name={name} onLive={setWorkLive} onFocus={setWorkFocus} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} onFix={editable && !proposalOpen ? (runId) => setFixAsk({ runId }) : undefined} calm={proposalOpen} revision={skill?.copies[0]?.hash ?? ''} />
+              <CheckTab name={name} asked={asked} editable={editable} quiet={workFocus} fixRun={fixAsk} onLive={setCheckLive} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
+              <WorkTest name={name} lead={asked} onLive={setWorkLive} onFocus={setWorkFocus} {...(suiteId ? { suiteId } : {})} onRun={(id) => onEvals({ kind: 'run', id })} onFix={editable && !proposalOpen ? (runId) => setFixAsk({ runId }) : undefined} calm={proposalOpen} revision={skill?.copies[0]?.hash ?? ''} />
             </div>
           ) : null}
           {tab === 'installs' ? <InstallsTab detail={detail} skill={skill} home={home} onPlan={onPlan} onApplied={(a) => onApplied(a)} onResolve={setDialog} onChanged={onChanged} /> : null}

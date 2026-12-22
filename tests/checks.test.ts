@@ -1,17 +1,15 @@
 // "Does it fire?" on a fake home with the scripted agent: the agent drafts six prompts, one Run checks each in an
 // empty folder with only the skill installed, the score reads right of total, an Improve from the check's misses
 // raises it, and the next run shows before → after. Nothing is written to the skill until you approve the edit.
-// Also: the session-log reader that ranks skills by use.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
-import { claudeLineSkills, codexLineSkills, readUsage } from '../src/core/usage.ts';
 import { loadsSkill, parseCheckDraft } from '../src/engine/checks.ts';
 import { createEngine, type Engine } from '../src/engine/index.ts';
 import type { CheckView, EditProposalView } from '../src/engine/types.ts';
-import { makeFixtureHome, NEEDS_SANDBOX, SESSION_USES, withFakeAgent, withSessionLogs } from './fixture-home.ts';
+import { makeFixtureHome, NEEDS_SANDBOX, withFakeAgent } from './fixture-home.ts';
 
 const homes: string[] = [];
 const engines: Engine[] = [];
@@ -338,82 +336,3 @@ describe('parsing', () => {
   });
 });
 
-describe('usage from session logs', () => {
-  test('counts sessions per skill over 30 days, from Claude Code and Codex tool calls only', async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), 'skiller-usage-')));
-    homes.push(home);
-    withSessionLogs(home);
-    const u = await readUsage(home);
-    assert.deepEqual(Object.fromEntries(Object.entries(u.skills).map(([k, v]) => [k, v.uses])), { ...SESSION_USES, compact: 4 });
-    assert.equal(u.skills.deslop, undefined, '40 days ago is outside the window');
-    assert.deepEqual(u.sources.map((s) => s.source), ['claude-code', 'codex']);
-  });
-  test('line readers ignore instructions that list skills', () => {
-    assert.deepEqual(codexLineSkills(JSON.stringify({ type: 'session_meta', payload: { text: 'see skills/x/SKILL.md (a function_call)' } })), []);
-    assert.deepEqual(claudeLineSkills(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'skills/x/SKILL.md "tool_use"' }] } })), []);
-    assert.deepEqual(claudeLineSkills(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'ls' } }] } })), []);
-    assert.deepEqual(claudeLineSkills(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Skill', input: { skill: 'plugin:architect' } }] } })), ['architect']);
-    assert.deepEqual(claudeLineSkills(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: '/h/.agents/skills/tdd/SKILL.md' } }] } })), ['tdd']);
-    assert.deepEqual(claudeLineSkills(JSON.stringify({ type: 'user', message: { content: '<command-name>/bald-mode</command-name>' } })), ['bald-mode']);
-  });
-  test('persisted usage cache survives a relaunch, ignores malformed cache files, and re-reads modified logs', async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), 'skiller-usage-cache-')));
-    homes.push(home);
-    makeFixtureHome(home);
-    withSessionLogs(home);
-    const cacheFile = join(home, '.skiller', 'usage-cache.json');
-
-    const first = await createEngine({ home }).usage();
-    assert.equal(existsSync(cacheFile), true, 'cache file written under ~/.skiller');
-    assert.equal(first.skills.architect?.uses, SESSION_USES.architect);
-
-    // A fresh engine reads identical usage from the persisted cache.
-    const second = await createEngine({ home }).usage();
-    assert.deepEqual(second, first);
-
-    // Malformed cache file is ignored without failing and rebuilt cleanly.
-    writeFileSync(cacheFile, '{not valid json');
-    const recovered = await createEngine({ home }).usage();
-    assert.deepEqual(recovered, first);
-
-    // Wrong version / malformed entries are ignored cleanly.
-    writeFileSync(cacheFile, JSON.stringify({ version: 2, files: { '/bad': { mtimeMs: 'nope' } } }));
-    const cleaned = await createEngine({ home }).usage();
-    assert.deepEqual(cleaned, first);
-
-    // Adding a new log file is picked up on the next relaunch.
-    const extra = join(home, '.claude/projects/-Users-you-src-lib/extra.jsonl');
-    writeFileSync(extra, `${JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'Skill', input: { skill: 'architect' } }] } })}\n`);
-    const updated = await createEngine({ home }).usage();
-    assert.equal(updated.skills.architect?.uses, SESSION_USES.architect + 1);
-  });
-  test('a resumed Codex session in an old date folder still counts: the session file, not its folder, has the time', async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), 'skiller-codex-resume-')));
-    homes.push(home);
-    const oldDir = join(home, '.codex/sessions/2020/01/02');
-    mkdirSync(oldDir, { recursive: true });
-    const file = join(oldDir, 'resumed.jsonl');
-    const now = new Date('2026-12-15T12:00:00Z');
-    writeFileSync(file, `${JSON.stringify({ timestamp: now.toISOString(), type: 'response_item', payload: { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd: 'cat skills/deslop/SKILL.md' }) } })}\n`);
-    const ancient = new Date('2020-01-02T12:00:00Z');
-    for (const p of [oldDir, join(home, '.codex/sessions/2020/01'), join(home, '.codex/sessions/2020')]) utimesSync(p, ancient, ancient);
-    utimesSync(file, now, now);
-    const u = await readUsage(home, { now, days: 30 });
-    assert.equal(u.skills.deslop?.uses, 1);
-  });
-  test('a cached log never counts a use that has since left the window', async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), 'skiller-usage-window-')));
-    homes.push(home);
-    const file = join(home, '.claude/projects/-Users-you-src-app/s.jsonl');
-    mkdirSync(join(file, '..'), { recursive: true });
-    const use = (skill: string, at: string) => JSON.stringify({ type: 'assistant', timestamp: at, message: { role: 'assistant', content: [{ type: 'tool_use', id: skill, name: 'Skill', input: { skill } }] } });
-    writeFileSync(file, `${use('old-one', '2026-11-01T12:00:00Z')}\n${use('recent', '2026-11-20T12:00:00Z')}\n`);
-    const written = new Date('2026-11-20T12:00:00Z');
-    utimesSync(file, written, written);
-    const cache = new Map();
-    const early = await readUsage(home, { now: new Date('2026-11-25T12:00:00Z'), cache });
-    assert.deepEqual(Object.keys(early.skills).sort(), ['old-one', 'recent']);
-    const later = await readUsage(home, { now: new Date('2026-12-15T12:00:00Z'), cache });
-    assert.deepEqual(Object.keys(later.skills), ['recent'], 'the 1 Nov use is out of the window, cache or not');
-  });
-});
