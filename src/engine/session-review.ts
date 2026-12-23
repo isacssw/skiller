@@ -21,7 +21,7 @@ import { findT3 } from './agent/agents.ts';
 import { askAgent, askBlocked } from './agent/ask.ts';
 import { chooseAgent, type AgentChoice } from './agent/select.ts';
 import { trialFolder } from './evals/trial.ts';
-import { fitSteps, FOLLOWED_LIMITS, followedBrief, loadStep, parseFollowed, printedSkill, readyForJudge, sameSkill } from './followed.logic.ts';
+import { fitSteps, FOLLOWED_LIMITS, followedBrief, loadStep, parseFollowed, printedSkill, readStep, readyForJudge, sameSkill } from './followed.logic.ts';
 import type { Receipts } from './receipts.ts';
 import { redact } from './redact.ts';
 import { isYourCopy, isYours, loadingOf } from './records.ts';
@@ -232,12 +232,13 @@ export function createSessionReviews(ctx: SessionReviewContext): SessionReviews 
   // --- Followed?
 
   /** The folder of the skill the session loaded: only the project's or the plugin's when the log says so, else the copy its agent loads from your folders. */
-  const skillFolder = ({ agent, cwd }: SessionFacts, { skill: name, from }: SkillLoad): string | null => {
+  const skillFolder = ({ agent, cwd }: SessionFacts, { skill: name, from, plugin: of }: SkillLoad): string | null => {
     const project = projectSkill(cwd, name, home);
     if (from === 'project') return project;
     const skills = ctx.scan().skills.filter((s) => s.name === name).toSorted((a, b) => Number(isYours(b)) - Number(isYours(a)));
     const copies = skills.flatMap((s) => s.copies);
-    const loaded = (plugin: boolean) => copies.find((c) => c.installs.some((i) => i.agent === agent && i.kind !== 'catalog' && (!plugin || i.kind === 'plugin')))?.realPath;
+    // Two plugins may each have a skill of that name: only the one the log names will do.
+    const loaded = (plugin: boolean) => copies.find((c) => c.installs.some((i) => i.agent === agent && i.kind !== 'catalog' && (!plugin || (i.kind === 'plugin' && (!of || i.path.split('/').includes(of))))))?.realPath;
     if (from === 'plugin') return loaded(true) ?? null;
     return loaded(false) ?? skills.find((s) => loadsHere(s, agent))?.copies.find(isYourCopy)?.realPath ?? project ?? copies[0]?.realPath ?? null;
   };
@@ -279,14 +280,18 @@ export function createSessionReviews(ctx: SessionReviewContext): SessionReviews 
   };
 
   type Answer = Pick<FollowedRecord, 'steps' | 'changed' | 'judgedOn'>;
-  const follow = async (facts: SessionFacts, { skill, at }: SkillLoad, dir: string | null, choice: AgentChoice, signal: AbortSignal, spend: (usd: number) => void): Promise<Answer> => {
+  const follow = async (facts: SessionFacts, load: SkillLoad, dir: string | null, choice: AgentChoice, signal: AbortSignal, spend: (usd: number) => void): Promise<Answer> => {
+    const { skill, at } = load;
     const file = dir ? join(dir, 'SKILL.md') : null;
     const today = file ? readFileSync(file, 'utf8') : null;
     const read = await readTranscript(facts.path, facts.agent, { maxChars: FOLLOWED_LIMITS.readChars });
     if (read.length === 0) throw new Error('That session\'s log has no steps to read.');
-    // The text the session loaded: sent with the load, or printed by it. Calls made at once stand side by side.
-    const at0 = loadStep(read, skill, at);
-    const loaded = await skillInLog(facts.path, facts.agent, skill, at) ?? read.slice(at0, at0 + 4).map((s) => printedSkill(s, skill, today)).find((t) => t !== null) ?? null;
+    // The text this very load gave the agent: sent with a command or the Skill tool, or printed by the read that was it.
+    const near = loadStep(read, skill, at);
+    const its = load.via === 'file' ? readStep(read, load, near, { cwd: facts.cwd, home }) : null;
+    const at0 = its ?? near;
+    const step = its === null ? undefined : read[its];
+    const loaded = load.via === 'file' ? (step ? printedSkill(step, skill, today) : null) : await skillInLog(facts.path, facts.agent, load);
     const text = loaded ?? today;
     if (text === null) throw new Error(`${skill} is no longer here, so there is nothing to check the session against.`);
     const changed = loaded !== null && today !== null && !sameSkill(loaded, today);
@@ -302,7 +307,6 @@ export function createSessionReviews(ctx: SessionReviewContext): SessionReviews 
     const { kept, cuts } = fitSteps(steps, at0);
     const reply = await ask(choice, `Followed ${skill}?`, followedBrief({ skill, skillMd: redact(text), mayBeNewer, steps: kept, cuts, loadedAt }), signal, 'Check again.', spend);
     const found = parseFollowed(reply, kept, { loadedAt, cuts });
-    if (found.length === 0) throw new Error(`The agent found no instruction of ${skill} it could check in this session.`);
     return { steps: found, ...(changed ? { changed } : {}), ...(mayBeNewer ? { judgedOn: 'today' } : {}) };
   };
 

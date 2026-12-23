@@ -36,16 +36,16 @@ export default async ({ page, assert, shot, run }) => {
   assert.equal(await page.getByTestId('team-tile').count(), 0, 'no Team tile until a team is connected');
   assert.equal(await text('skill-summary'), '8 of yours', 'one line: how many (the Used tile\'s ⓘ names the logs)');
   assert.equal(await text('strip-used-number'), '4', 'Used: 4 skills loaded in the last 30 days');
-  assert.equal(await text('strip-quiet-number'), '4', 'Quiet: 4 none of your agents loaded');
-  assert.equal(await text('strip-checked-number'), '0', 'Checked: none yet');
+  assert.equal(await text('strip-quiet-number'), '4', 'Not used: 4 none of your agents loaded');
+  assert.equal(await text('strip-checked-number'), '0', 'Tested: none yet');
   assert.equal(JSON.stringify(await rows.evaluateAll((r) => r.slice(0, 4).map((x) => x.getAttribute('aria-label')))), JSON.stringify(['bald-mode', 'architect', 'tdd', 'grill-me']), 'rows rank by use: 4×, 3×, 2×, 1×');
-  await assert.visible(table.getByRole('row', { name: 'deslop' }).getByTestId('used-cell').getByText('quiet'), 'deslop: quiet (its one use was 40 days ago)');
+  await assert.visible(table.getByRole('row', { name: 'deslop' }).getByTestId('used-cell').getByText('not used'), 'deslop: not used (its one use was 40 days ago)');
   assert.equal(await page.getByTestId('inbox-strip').count(), 0, 'no Inbox button with nothing in it');
   assert.equal(await page.getByText(/no evals? yet/i).count(), 0, 'no "no eval yet" anywhere');
   await shot('home-fixture');
 
   await page.getByTestId('strip-quiet').click();
-  assert.equal(await rows.count(), 4, 'Quiet filters to the 4 quiet skills');
+  assert.equal(await rows.count(), 4, 'Not used filters to those 4');
   await assert.visible(table.getByRole('row', { name: 'orphan' }), 'orphan among them');
   await page.getByTestId('strip-quiet').click();
   assert.equal(await rows.count(), 8, 'clicking it again shows all 8');
@@ -86,12 +86,12 @@ export default async ({ page, assert, shot, run }) => {
   await shot('settings');
   await places.getByRole('button', { name: 'Skills' }).click();
 
-  // --- A large library with no session logs: no Used or Quiet, never zeros.
+  // --- A large library with no session logs: no Used or Not used, never zeros.
   await reseed(() => makeLargeLibrary(home, 400));
   await page.waitForFunction(() => /^400 of yours/.test(document.querySelector('[data-testid="skill-summary"]')?.textContent ?? ''), null, { timeout: 30000 });
   assert.equal(await text('skill-summary'), '400 of yours · 16 drifted', 'large library: 400 of yours, 16 drifted');
   assert.equal(await page.getByTestId('strip-used').count(), 0, 'no logs to read: no Used tile, not "0 used"');
-  assert.equal(await page.getByTestId('strip-quiet').count(), 0, 'nor Quiet');
+  assert.equal(await page.getByTestId('strip-quiet').count(), 0, 'nor Not used');
   await shot('home-large');
 
   // --- An empty home.

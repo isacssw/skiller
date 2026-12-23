@@ -1,11 +1,13 @@
 // The built-in agent: the ACP backend against the scripted agent (fixtures/fake-acp-agent), the agent choice in
 // Settings, and the T3 backend against a fake `t3` CLI. Nothing here calls a model or the network.
 import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { createAcpBackend } from '../src/engine/agent/acp.ts';
+import { askAgent } from '../src/engine/agent/ask.ts';
 import { launchFor, readAgentSettings, searchPath, writeAgentSettings, type AcpAgent } from '../src/engine/agent/agents.ts';
 import { claudeAccessArgs } from '../src/engine/agent/claude-cli.ts';
 import { programDirs, sandboxAvailable, sandboxEnv } from '../src/engine/evals/sandbox.ts';
@@ -13,7 +15,7 @@ import type { AgentBackend, SessionState } from '../src/engine/agent/backend.ts'
 import { backendFor, chooseTrialAgent, NO_TRIAL_AGENT } from '../src/engine/agent/select.ts';
 import { createT3Backend } from '../src/engine/agent/t3.ts';
 import { createEngine } from '../src/engine/index.ts';
-import { FAKE_AGENT, FAKE_CLAUDE_CLI, withFakeAgent } from './fixture-home.ts';
+import { FAKE_AGENT, FAKE_CLAUDE_CLI, NEEDS_SANDBOX, withFakeAgent } from './fixture-home.ts';
 
 const dirs: string[] = [];
 const backends: AgentBackend[] = [];
@@ -105,6 +107,33 @@ describe('ACP backend', () => {
     const done = await b.wait(id, 10_000);
     assert.equal(done.status, 'failed');
     assert.equal(done.error, 'Stopped.');
+  });
+
+  test('an agent that never finishes starting: a close ends it at once, and its process with it', async () => {
+    let child: ChildProcess | undefined;
+    const agent = fake(['--hang']);
+    const b = createAcpBackend({ agent, launch: { command: agent.command, args: agent.args, env: { PATH: process.env.PATH ?? '', HOME: newDir() } }, spawn: (l, cwd) => (child = spawn(l.command, l.args, { cwd, env: l.env, stdio: ['pipe', 'pipe', 'pipe'], detached: true })) });
+    const started = assert.rejects(b.start({ cwd: newDir(), title: 'x', brief: 'x', access: 'read-only' }), /Skiller closed the session|stopped/);
+    await new Promise((r) => { setTimeout(r, 200); });
+    const from = Date.now();
+    await b.close();
+    await started;
+    assert.ok(Date.now() - from < 2500, `${Date.now() - from} ms`);
+    assert.ok(child && (child.exitCode !== null || child.signalCode !== null), 'the process is gone');
+  });
+
+  test('a stop, or the time limit, ends a question to an agent that never starts', NEEDS_SANDBOX, async () => {
+    const ask = (minutes: number, signal: AbortSignal) => {
+      const workdir = newDir();
+      for (const d of ['home', 'tmp']) mkdirSync(join(workdir, d));
+      return askAgent({ home: newDir(), choice: { backend: 'acp', agent: fake(['--hang']), model: null, key: 'acp:fake', label: 'Scripted agent' }, workdir, title: 'x', brief: 'x', signal, minutes, next: 'Ask again.', log: () => {} });
+    };
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 300);
+    const from = Date.now();
+    await assert.rejects(ask(10, stop.signal), /^Error: Stopped\.$/);
+    await assert.rejects(ask(0.005, new AbortController().signal), /The agent took over .* minutes\. Ask again\./);
+    assert.ok(Date.now() - from < 8000, `${Date.now() - from} ms`);
   });
 
   test('an agent that is not installed says so in a sentence', async () => {

@@ -28,7 +28,7 @@ export function SyncDialog({ home, onApplied, onClose }: { home: string; onAppli
       .finally(() => setBusy(false));
   };
   return (
-    <Dialog label="Link to all agents" onClose={onClose}>
+    <Dialog label="Let every agent load your skills" onClose={onClose}>
       <h2 className="text-lg font-semibold">Let every agent load your skills</h2>
       <p className="mt-1 text-sm text-fog">Some agents can't see some of your skills. Skiller adds a link in their skills folder to the copy you have. Nothing is copied or deleted.</p>
       {!plan && !error ? <p className="mt-4 text-sm text-grave">Looking…</p> : null}

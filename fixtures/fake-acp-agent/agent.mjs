@@ -41,6 +41,9 @@
 // `--say <tag>=<text>` answers one kind of brief with that text and nothing else ("\n" is a new line), and
 // `--die <tag>` stops the agent on it: a malformed reply and a failure, for any tag above.
 //
+// `--hang` never answers the first request: an agent that never finishes starting. `--no-cost` reports no cost, as some
+// agents do.
+//
 // Options: `--delay-ms <n>` waits between steps (so a run can be cancelled mid-trial); `--probe-read <path>`,
 // `--probe-write <path>`, `--probe-connect <host:port>` and `--probe-fetch <host:port>` make a trial first try to
 // reach outside its sandbox, and report each attempt as a tool call with what happened.
@@ -59,6 +62,8 @@ const { values: opts } = parseArgs({
     'bad-draft': { type: 'boolean', default: false },
     'bad-edit': { type: 'boolean', default: false },
     'skill-tool': { type: 'boolean', default: false },
+    hang: { type: 'boolean', default: false },
+    'no-cost': { type: 'boolean', default: false },
     review: { type: 'string' },
     refute: { type: 'string', multiple: true, default: [] },
     unsure: { type: 'string', multiple: true, default: [] },
@@ -118,6 +123,7 @@ function turnOf(session) {
     /** Adds to the session's cost and reports the total so far, as ACP's usage_update does. */
     charge: (usd) => {
       session.cost += usd;
+      if (opts['no-cost']) return;
       update({ sessionUpdate: 'usage_update', used: Math.round(session.cost * 100_000), size: 200_000, cost: { amount: Math.round(session.cost * 10_000) / 10_000, currency: 'USD' } });
     },
     /** Runs `work` as one tool call: reported as started, then completed (its text) or failed (the error). */
@@ -657,6 +663,7 @@ async function handle(message) {
   const { method, params } = message;
   switch (method) {
     case 'initialize':
+      if (opts.hang) return new Promise(() => {});
       clientCaps = params?.clientCapabilities ?? {};
       return { protocolVersion: 1, agentCapabilities: { loadSession: false, promptCapabilities: { image: false } }, agentInfo: { name: 'skiller-fake-agent', version: '1.0.0' }, authMethods: [] };
     case 'session/new': {

@@ -89,18 +89,18 @@ export function outcome(r: Pick<CheckResultView, 'state' | 'right' | 'should'>):
 export const progress = (r: Pick<CheckRunView, 'results'>): string =>
   `${r.results.filter((x) => x.state !== 'queued' && x.state !== 'running').length} of ${r.results.length}`;
 
-/** The Skills list's Check cell: the last score, its change, or that it runs; "" with no check. */
+/** The Skills list's Test cell: the last score, its change, or that it runs; "" with no check. */
 export function checkCell(c: CheckSummary | undefined, deep: 'untested' | 'pass' | 'fail' | 'stale' = 'untested', tasks: { done: number; of: number } | null = null): { text: string; delta: ReturnType<typeof delta>; label: string } {
-  // No quick test score but a work test result: the cell says it the way the result does, "3/3 done", so Checked
+  // No quick test score but a work test result: the cell says it the way the result does, "3/3 done", so Tested
   // never counts a blank row. One phrase per outcome everywhere: a work test "3/3 done", a quick test "4/6 right".
   const deepCell = deep === 'untested' ? null : {
     text: tasks ? `${tasks.done}/${tasks.of} done` : deep === 'pass' ? 'done' : 'not done',
     delta: null,
     label: `${tasks ? `${tasks.done}/${tasks.of} done` : deep === 'pass' ? 'done' : 'not done'}${deep === 'stale' ? ', edited since' : ''}`,
   };
-  if (!c) return deepCell ?? { text: '', delta: null, label: 'not checked' };
-  if (c.running && !c.last) return { text: 'checking…', delta: null, label: 'checking' };
-  if (!c.last) return deepCell ?? { text: '', delta: null, label: 'not checked' };
+  if (!c) return deepCell ?? { text: '', delta: null, label: 'not tested' };
+  if (c.running && !c.last) return { text: 'testing…', delta: null, label: 'testing' };
+  if (!c.last) return deepCell ?? { text: '', delta: null, label: 'not tested' };
   // A run with errors has no score to show: some prompts never got an answer.
   if (c.last.errors > 0) return { text: 'incomplete', delta: null, label: `incomplete: ${c.last.errors} error${c.last.errors === 1 ? '' : 's'}` };
   const d = delta(c.before, c.last);
@@ -111,16 +111,16 @@ export function checkCell(c: CheckSummary | undefined, deep: 'untested' | 'pass'
 export const evidenceTasks = (e: { state: string; suites: { state: string; tasks: { done: number; of: number } | null }[] } | undefined): { done: number; of: number } | null =>
   (e?.suites.find((s) => s.state === e.state && s.tasks) ?? e?.suites.find((s) => s.tasks))?.tasks ?? null;
 
-/** Uses in the window, "30×"; "" for none (the row says quiet instead). */
+/** Uses in the window, "30×"; "" for none (the row says not used instead). */
 export const usesText = (n: number | undefined): string => (n ? `${n}×` : '');
 
-/** The strip over Skills: used and quiet (only with logs to read), and checked. */
-/** A check that counts as Checked: a finished run with at least one prompt answered. One where every prompt errored proves nothing. */
+/** A check that counts as Tested: a finished run with at least one prompt answered. One where every prompt errored proves nothing. */
 export const hasScore = (c: CheckSummary | undefined): boolean => !!c?.last && c.last.errors < c.last.total;
 
+/** The strip over Skills: used and not used (only with logs to read), and tested. */
 export function stripCounts(names: string[], usage: UsageView | undefined, checks: CheckSummary[], deep: Iterable<string> = [], asked: ReadonlySet<string> = new Set()): { used: number | null; quiet: number | null; checked: number } {
   const unique = [...new Set(names)];
-  // Checked: a "Does it fire?" score, or a deep check with a verdict. Either is proof the row can show.
+  // Tested: a quick test's score, or a work test with a verdict. Either is proof the row can show.
   const checked = new Set([...checks.filter(hasScore).map((c) => c.skill), ...deep]);
   if (!usage || usage.sources.length === 0) return { used: null, quiet: null, checked: unique.filter((n) => checked.has(n)).length };
   const used = unique.filter((n) => (usage.skills[n]?.uses ?? 0) > 0).length;
@@ -130,17 +130,20 @@ export function stripCounts(names: string[], usage: UsageView | undefined, check
 /** The skills an agent loads only when you name them (`loading: 'asked'`). */
 export const askedNames = (library: readonly Pick<LibrarySkill, 'name' | 'loading'>[]): Set<string> => new Set(library.filter((l) => l.loading === 'asked').map((l) => l.name));
 
-/** Quiet: no use, and an agent was free to load it. One that loads only when asked is waiting for you, not unused. */
+/** Not used: no use, and an agent was free to load it. One that loads only when asked is waiting for you, not unused. */
 export const isQuiet = (uses: number, asked: boolean): boolean => uses === 0 && !asked;
 
 /** Whose sessions loaded a skill, for the Used cell's hover: "4 yours · 8 your agents'". */
 const usesSplit = (u: UsageView['skills'][string] | undefined): string | undefined =>
   u ? [u.byYou ? `${u.byYou} in your sessions` : null, u.uses > u.byYou ? `${u.uses - u.byYou} in sessions your agents started` : null].filter(Boolean).join(' · ') || undefined : undefined;
 
-/** The Used cell's hover: whose sessions, or for a skill nothing loaded in the window, when something last did. */
-export const usesTip = (usage: Pick<UsageView, 'skills' | 'older'> | undefined, name: string): string | undefined => {
+/** Tokens a skill's line takes in every session that may load it, about: its name and description, four characters a token, as `skiller week` counts. */
+export const listingCost = (s: { name: string; description: string }): number => Math.max(1, Math.round((s.name.length + s.description.length + 5) / 40)) * 10;
+
+/** The Used cell's hover: whose sessions, or for a skill nothing loaded in the window, when something last did and what its line costs all the same. */
+export const usesTip = (usage: Pick<UsageView, 'skills' | 'older'> | undefined, name: string, cost: number | null = null): string | undefined => {
   const last = usage?.older[name];
-  return usesSplit(usage?.skills[name]) ?? (last ? `Last used ${day(last)}` : undefined);
+  return usesSplit(usage?.skills[name]) ?? ([last ? `Last used ${day(last)}` : null, cost === null ? null : `Its description takes about ${cost} tokens in every session`].filter(Boolean).join(' · ') || undefined);
 };
 
 /** Where the uses come from, for the strip's ⓘ: "Claude Code (312 sessions), Codex (40)". */

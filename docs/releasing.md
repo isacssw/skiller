@@ -5,6 +5,9 @@ published by `.github/workflows/release.yml`; alphas (`0.1.0-alpha.N`) are GitHu
 
 ## Build the `.dmg` (macOS)
 
+From a checkout, with Node.js 24 or newer and pnpm (`corepack enable pnpm`). For an Intel Mac:
+[CONTRIBUTING.md](../CONTRIBUTING.md#build-the-app).
+
 ```bash
 pnpm install --frozen-lockfile
 pnpm app:package        # app:build, then electron-builder: release/Skiller-<version>-arm64.dmg
@@ -85,7 +88,7 @@ Once the maintainer has chosen the name:
    `npm publish --access public` for a stable one. A version can't be published twice.
 5. Check it from an empty folder: `npx -y <name>@<version> week`. A plain `npx <name>` runs whatever the `latest` tag
    points at: look with `npm dist-tag ls <name>`, and set it with `npm dist-tag add <name>@<version> latest`.
-6. Only now put `npx <name>` in the README's install and command line sections.
+6. Only now put `npx <name>` in the README, in place of the clone in "Try it on your own sessions".
 
 ## Repository setup
 

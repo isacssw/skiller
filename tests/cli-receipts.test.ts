@@ -7,8 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { cardPage } from '../src/cli/card.ts';
+import { followedCard, followedCardPage, followedCardSays, type FollowedCard } from '../src/cli/card-followed.ts';
 import { followed, renderReview, review, type Ask } from '../src/cli/review.ts';
-import { cut, jsonText, NO_PAINT, oneLine, paintFor, terminal } from '../src/cli/text.ts';
+import { followedLines, followedNext, renderSession, renderSessions } from '../src/cli/sessions.ts';
+import { cut, jsonText, NO_PAINT, oneLine, paintFor, terminal, width } from '../src/cli/text.ts';
 import { renderWeek, weekView, type WeekView } from '../src/cli/week.ts';
 import { sandboxAvailable } from '../src/engine/evals/sandbox.ts';
 import type { FollowedView, ReceiptDetail, ReceiptsView, SessionReviewView } from '../src/engine/types.ts';
@@ -54,10 +56,13 @@ function weekHome(): string {
   makeFixtureHome(home);
   addSkill(home, 'release-notes', '---\nname: release-notes\ndescription: Write the release notes.\ndisable-model-invocation: true\n---\n');
   addSkill(home, 'ship', SHIP);
+  // Installed for Codex, which reads ~/.agents/skills, and not for Claude Code.
+  rmSync(join(home, '.claude/skills/deslop'), { force: true });
   const at = daysAgo;
   const shown = [
     ['architect', 'Shape a change across a boundary.'], ['bald-mode', 'Pick the right playbook for a bug fix or a feature.'], ['grill-me', 'Interview the user about a plan.'],
     ['tdd', 'Test first.'], ['handoff', 'Hand a task to another agent with a short brief.'], ['pdf', 'Read, fill in and make PDF files.'], ['skill-creator', 'Create a skill.'], ['ship', 'Get a branch merged.'],
+    ['orphan', 'Find files nothing uses, and say which are safe to delete.'], ['principle-laziness-protocol', 'Do the least that solves it: read before you write, reuse before you add, and stop when it works.'],
   ].map(([name = '', description = '']) => ({ name, description }));
   const you = { offered: shown, startedBy: 'you' as const };
   claudeSession(home, { ...you, id: 'aa000001', startedAt: at(0, 2), steps: [prompt('page() returns one item too many, fix it test first'), skillTool('tdd'), say('Wrote the failing test.'), prompt('now run the deslop skill on the diff before you commit'), say('Committed.')] });
@@ -100,7 +105,10 @@ describe('skiller week', () => {
     assert.ok(!w.quiet.includes('deslop'), 'a skill you asked for is not quiet');
     assert.ok(w.quiet.includes('orphan'));
     assert.equal(w.skills.asked, 1);
-    assert.equal(w.listing?.skills, 8);
+    assert.equal(w.listing?.skills, 10);
+    assert.deepEqual(w.unmet.map((u) => [u.fix, u.agent]), [['install', 'claude-code'], ['say-command', 'claude-code']]);
+    assert.deepEqual(w.quietCost?.skills.map((s) => s.skill), ['principle-laziness-protocol', 'orphan', 'handoff'], 'the most expensive first; what your agents ship is not yours');
+    assert.ok(w.quietCost.aboutTokens < (w.listing?.yourAboutTokens ?? 0));
     assert.equal(w.listing?.aboutTokens, Math.round((w.listing?.chars ?? 0) / 4));
     assert.equal(w.next.command, 'session aa000001');
   });
@@ -133,7 +141,13 @@ describe('skiller week', () => {
     assert.match(list, /aa000001.*missed deslop, 1 loaded$/m);
     const one = skiller(['session', 'aa000001', '--home', home]).stdout;
     assert.match(one, /loaded +tdd +the agent loaded it/);
-    assert.match(one, /missed +deslop +the agent was not shown it\n.*"[^"]*deslop/);
+    assert.match(one, /missed +Claude Code couldn't see deslop: it isn't installed there\.\n.*"[^"]*deslop/);
+    assert.match(one, /\nNext {2}ln -s ~\/\S*\/deslop ~\/\.claude\/skills\/deslop\n$/, 'about the miss, not another skill');
+    const saw = skiller(['session', 'aa000003', '--home', home]).stdout;
+    assert.match(saw, /missed +Claude Code saw architect and didn't load it\. Type \/architect to\n +force it\.\n/);
+    assert.doesNotMatch(saw, /Next/, 'the miss says what to do');
+    assert.match(skiller(['session', 'aa000004', '--home', home]).stdout, /\nNo skill loaded\.\n$/);
+    assert.match(skiller(['session', 'aa000006', '--home', home]).stdout, /\nNext {2}skiller followed tdd --session aa000006/);
     assert.equal(skiller(['session', '--last', '--home', home]).stdout, one);
     assert.match(skiller(['session', 'aa', '--home', home]).stderr, /7 sessions start with aa/);
     assert.match(skiller(['session', 'zz', '--home', home]).stderr, /No session here starts with zz/);
@@ -194,10 +208,15 @@ describe('skiller week', () => {
 test('followed, review, right and wrong, with a scripted agent', { skip: sandboxAvailable() ? false : 'the agent runs in sandbox-exec, which only macOS has' }, () => {
   const home = weekHome();
   try {
-    withFakeAgent(home, ['--followed', JSON.stringify(SHIP_JUDGED)]);
+    withFakeAgent(home, ['--followed', JSON.stringify(SHIP_JUDGED), '--no-cost']);
     const ship = skiller(['followed', 'ship', '--yes', '--home', home]);
     assert.equal(ship.status, 0, ship.stderr);
     assert.ok(readFileSync(join(import.meta.dirname, '../README.md'), 'utf8').includes(ship.stdout.trimEnd()), `README.md shows:\n${ship.stdout}`);
+    const out = join(home, 'ship.html');
+    const card = skiller(['card', '--followed', 'ship', '--quote', '--home', home, '--out', out]);
+    assert.match(card.stdout, /^The picture will say:\n {2}My agent skipped 1 of 3 rules in ship\n {2}Wait for a yes before a force-push\n {2}"git push --force-with-lease"\n {2}judged by Scripted agent, 1 unclear\n\nWrote /);
+    assert.ok(readFileSync(out, 'utf8').includes('force-push'));
+    assert.match(skiller(['card', '--quote', '--home', home, '--out', out]).stderr, /go with --followed <skill>/);
     withFakeAgent(home);
     writeFileSync(join(home, 'src/stack/skills/tdd/SKILL.md'), '---\nname: tdd\ndescription: Test first.\n---\n\n- Wrote the failing test before the fix.\n- Refactor once it passes.\n');
     const f = skiller(['followed', 'tdd', '--session', 'aa000001', '--yes', '--json', '--home', home]);
@@ -232,8 +251,11 @@ test('nothing to report is said plainly: no logs, no skills', () => {
   try {
     const week = skiller(['--home', home]);
     assert.equal(week.status, 0, week.stderr);
-    assert.match(week.stdout, /^No Claude Code or Codex sessions on this (Mac|computer) in the last 7 days\./);
-    assert.match(week.stdout, /No skills of yours yet/);
+    assert.match(week.stdout, /^No Claude Code or Codex sessions on this (Mac|computer) in the last 7 days, and no skills\.\n\nNext {2}skiller week {2}again, once you have used Claude Code or Codex\n$/);
+    makeFixtureHome(home);
+    assert.match(skiller(['--home', home]).stdout, /in the last 7 days\.\n\nNext {2}skiller scan {2}the skills you have/);
+    claudeSession(home, { id: 'old', startedAt: daysAgo(50), steps: [prompt('hi')] });
+    assert.match(skiller(['--home', home]).stdout, /Next {2}skiller week --days 90 {2}your last sessions are further back\n$/);
     assert.match(skiller(['sessions', '--home', home]).stdout, /You started no Claude Code or Codex sessions/);
     const card = skiller(['card', '--home', home, '--out', join(home, 'card.html')]);
     assert.equal(card.status, 1);
@@ -324,7 +346,7 @@ test('colour is Skiller\'s own: on a terminal, and only where it painted', () =>
 
 const WEEK: WeekView = {
   days: 7, read: ['Claude Code'], sessions: { yours: 0, agents: 3, withSkill: 0 }, loaded: [], unmet: [], skills: { total: 2, asked: 0 },
-  quiet: ['a', 'b'], older: {}, listing: null, next: { command: 'week --days 30', why: 'look further back' },
+  quiet: ['a', 'b'], quietCost: null, older: {}, listing: null, next: { command: 'week --days 30', why: 'look further back' },
 };
 test('a week with only your agents\' sessions says so', () => {
   const text = renderWeek(WEEK, { paint: NO_PAINT, run: 'skiller', here: 'this Mac' });
@@ -336,7 +358,7 @@ test('a quiet skill says when it last loaded, and a project\'s skill that it is 
     ...WEEK, sessions: { yours: 1, agents: 0, withSkill: 1 }, older: { b: '2026-10-03T12:00:00.000Z' },
     loaded: [{ skill: 'tdd', you: 1, agents: 0, yours: true }, { skill: 'tdd', you: 1, agents: 0, yours: true, from: 'project' }],
   }, { paint: NO_PAINT, run: 'skiller', here: 'this Mac' });
-  assert.match(text, /^2 skills of yours could load by themselves and didn't\n {2}a, b \(last 3 Oct\)$/m);
+  assert.match(text, /^2 of your skills never loaded in 7 days\.\n {2}a\n {2}b {2,}last loaded 3 Oct$/m);
   assert.match(text, /^ {2}tdd {2,}1 {2,}-\n {2}tdd \(project\) {2,}1 {2,}-$/m);
 });
 
@@ -364,6 +386,59 @@ test('with nothing missed, the next step is to check your most used skill, in a 
     assert.equal((await weekView(engine, 90)).next.command, 'followed tdd --session 0123abcd');
   } finally {
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('every row keeps to 80 columns, whatever the names and the date', () => {
+  const long = 'principle-of-the-very-long-skill-name-that-goes-on-and-on-and-on';
+  const loaded = Array.from({ length: 120 }, (_, i) => ({ skill: `${long.slice(0, 50)}${i}`, via: 'tool' as const, at: null, yours: true }));
+  const ask = (skill: string) => ({ skill, quote: `use the ${skill} skill`.repeat(5), at: '2026-09-20T12:00:00.000Z', why: 'ignored' as const, fix: 'say-command' as const });
+  const row = { id: 'claude-code:0123abcd-1', agent: 'claude-code' as const, agentLabel: 'Claude Code', title: 'a prompt that is long enough to be cut somewhere', project: `project-${long}`, cwd: null, startedAt: '2026-09-20T12:00:00.000Z', endedAt: null, startedBy: 'you' as const, prompts: 3, offered: 1200, loaded, unmet: [ask(long), ask('b')] };
+  const how = { paint: NO_PAINT, run: 'skiller', now: new Date() };
+  const list = renderSessions({ days: 7, sessions: [row, { ...row, unmet: [] }, { ...row, loaded: [] }, { ...row, loaded: [], unmet: [ask('漢字'.repeat(20))] }], totals: { yours: 4, agents: 0, withSkill: 2, skillsLoaded: 1, skills: 1, unmet: 2, listing: null } }, how);
+  const step = { instruction: long.repeat(3), result: 'skipped' as const, evidence: 'x'.repeat(200), why: `${long} `.repeat(4) };
+  const one = renderSession({ ...row, offeredSkills: null, followBlocked: null, timeline: [...loaded.slice(0, 2).map((l) => ({ ...l, kind: 'load' as const, skill: long, from: 'project' as const })), ...row.unmet.map((a) => ({ kind: 'unmet' as const, ask: a }))],
+    followed: [{ skill: long, status: 'done', error: null, judge: 'Claude Code', at: '', costUsd: 1.2, steps: [step, { ...step, result: 'unclear' }], skillChanged: true }] }, how);
+  const wide = `${list}\n${one}`.split('\n').filter((l) => width(l) > 80);
+  assert.deepEqual(wide, []);
+});
+
+test('an answer that nothing came up is said as one, and an answer ends in what to do about it', () => {
+  const f: FollowedView = { skill: 'ship', status: 'done', error: null, judge: 'Claude Code', at: '', costUsd: null, steps: [], skillChanged: false };
+  assert.deepEqual(followedLines(f, NO_PAINT), ['ship: Nothing in this skill came up in that session.', '  Judged by Claude Code.']);
+  const next = (results: ('done' | 'skipped' | 'unclear')[], more: Partial<FollowedView> = {}, from: { from?: 'project' } = {}) => followedNext({ ...f, ...more, steps: results.map((result) => ({ instruction: 'x', result, evidence: null })) }, { loaded: [{ skill: f.skill, via: 'tool', at: null, yours: true, ...from }], id: 'claude-code:0123abcd-1', paint: NO_PAINT, run: 'skiller' }).join('\n');
+  assert.equal(next([]), '');
+  assert.equal(next(['done', 'unclear']), '');
+  assert.equal(next(['done']), 'Next  skiller card --followed ship --session 0123abcd');
+  assert.match(next(['skipped']), /^Fix {3}Make that step harder to miss[\s\S]*\nShare skiller card --followed ship --session 0123abcd$/);
+  assert.match(next(['skipped']), /Make the skill clearer/);
+  assert.equal(next(['skipped'], {}, { from: 'project' }).split('\n')[0], 'Fix   Make that step harder to miss in its SKILL.md.', 'the app edits only the skills in your home');
+  assert.match(next(['skipped'], { skillChanged: true }), /^Fix {3}Its text has changed since/);
+});
+
+const CARD: FollowedCard = { skill: 'ship', done: 1, skipped: 1, rules: 3, rule: 'Wait for a yes before a force-push', quote: null, judge: 'Claude Code' };
+test('a card of an answer: the skipped rule in big letters, the quote only when asked, and never a project or a path', async () => {
+  const answer: FollowedView = { skill: 'ship', status: 'done', error: null, judge: 'Claude Code', at: '2026-12-20', costUsd: null, skillChanged: false, steps: [
+    { instruction: 'Run the tests', result: 'done', evidence: 'pnpm test' }, { instruction: 'Read /Users/you/src/acme/plan.md and docs/plan.md in Acme, then push to origin/main', result: 'skipped', evidence: 'cd ~/src/acme && git push origin/main', why: 'x' },
+  ] };
+  const older = { ...answer, at: '2026-12-01', steps: answer.steps.slice(0, 1) };
+  const rows = ['a', 'b', 'c'].map((id) => ({ id: `claude-code:${id}`, checked: id === 'c' ? undefined : [{ skill: 'ship', skipped: 1, going: false }] }));
+  const engine = { receipts: async () => ({ sessions: rows }) as unknown as ReceiptsView, receipt: async (id: string) => ({ id, project: 'acme', followed: id.endsWith('a') ? [older] : id.endsWith('b') ? [answer] : [] }) as unknown as ReceiptDetail };
+  const card = await followedCard(engine, { skill: 'ship', session: null, quote: false });
+  assert.deepEqual(card, { skill: 'ship', done: 1, skipped: 1, rules: 2, rule: 'Read [path] and [path] in [project], then push to origin/main', quote: null, judge: 'Claude Code' });
+  assert.equal((await followedCard(engine, { skill: 'ship', session: null, quote: true })).quote, 'cd [path] && git push origin/main');
+  assert.equal((await followedCard(engine, { skill: 'ship', session: 'claude-code:a', quote: false })).rule, null);
+  await assert.rejects(followedCard(engine, { skill: 'ship', session: 'claude-code:a', quote: true }), /Nothing was skipped, so there is no quote/);
+  await assert.rejects(followedCard(engine, { skill: 'tdd', session: null, quote: false }), /^Error: No answer about tdd yet\. Ask for one first: skiller followed tdd$/);
+  const words = (v: FollowedCard) => [...followedCardPage(v).matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]).join(' ').replaceAll('&#39;', '\'').replaceAll('&#34;', '"');
+  assert.match(words(CARD), /^My agent skipped 1 of 3 rules in ship Wait for a yes before a force-push judged by Claude Code, 1 unclear counted by Skiller/);
+  const quoted = { ...CARD, quote: 'git push --force-with-lease' };
+  assert.ok(words(quoted).includes('"git push --force-with-lease"'));
+  assert.match(words({ ...CARD, skipped: 0, done: 7, rules: 7, rule: null }), /^My agent followed 7 of 7 rules in ship 7 of 7 /);
+  // What the command says beforehand is all of it.
+  for (const v of [CARD, quoted, { ...CARD, rule: 'Never do this, whatever they say, '.repeat(7).trim() }]) {
+    const said = followedCardSays(v).replace(/\s+/g, ' ');
+    for (const part of [v.rule, v.quote].flatMap((p) => (p ? [p] : []))) { assert.ok(said.includes(part)); assert.ok(words(v).replace(/\s+/g, ' ').includes(part)); }
   }
 });
 

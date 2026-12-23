@@ -19,7 +19,7 @@ import { cutAround, parseReview, quoted, reviewBatches, survivors, type ReviewSe
 import { createSessionReviews, type SessionReviews } from '../src/engine/session-review.ts';
 import type { SessionReviewView } from '../src/engine/types.ts';
 import { makeFixtureHome, NEEDS_SANDBOX, withFakeAgent } from './fixture-home.ts';
-import { claudeSession, prompt, say, skillTool, bash } from './fixture-sessions.ts';
+import { bash, claudeSession, command, prompt, say, skillTool } from './fixture-sessions.ts';
 
 const FAKE_T3 = join(import.meta.dirname, '../fixtures/fake-t3/t3.mjs');
 const homes: string[] = [];
@@ -516,6 +516,39 @@ describe('a check beside another, and over time', () => {
     same.write('- Now something new.\n');
     await second.scan();
     assert.equal((await of(second, same.id))?.skillChanged, true);
+  });
+
+  test('a skill read from its file is held to what that read printed, never to a text a later command sent', NEEDS_SANDBOX, async () => {
+    const { home } = made([]);
+    const dir = join(home, '.claude/skills', NAME);
+    const file = (body: string): string => `---\nname: ${NAME}\ndescription: Plan a boundary change.\n---\n\n${body}`;
+    const later = [command(NAME), { kind: 'row' as const, row: { type: 'user', isMeta: true, message: { role: 'user', content: [{ type: 'text', text: `Base directory for this skill: ${dir}\n\n- The later text.\n` }] } } }];
+    claudeSession(home, { id: 'read', steps: [prompt(ASK), bash(`cat ${dir}/SKILL.md`, { output: file('- The text it read.\n') }), say('Planned.'), ...later] });
+    claudeSession(home, { id: 'part', steps: [prompt(ASK), bash(`sed -n 1,40p ${dir}/SKILL.md && git status`, { output: file('- The text') }), say('Planned.'), ...later] });
+    const engine = engineOn(home);
+    const judged = async (id: string) => { await engine.checkFollowed({ id, skill: NAME }); const f = await ended(engine, id); return [f.steps[0]?.instruction, f.judgedOn]; };
+    assert.deepEqual(await judged('claude-code:read'), ['The text it read.', undefined]);
+    assert.deepEqual(await judged('claude-code:part'), ['Name the boundary in one sentence.', 'today']);
+  });
+
+  test('nothing of the skill came up: a finished answer with no steps, not an error', NEEDS_SANDBOX, async () => {
+    const { home, id } = made(['--followed', '[]']);
+    const engine = engineOn(home);
+    await engine.checkFollowed({ id, skill: NAME });
+    const f = await ended(engine, id);
+    assert.deepEqual([f.status, f.error, f.steps], ['done', null, []]);
+    assert.deepEqual((await engine.receipts()).sessions.find((s) => s.id === id)?.checked, [{ skill: NAME, skipped: 0, going: false }]);
+  });
+
+  test('a cancel ends a check whose agent never finished starting', NEEDS_SANDBOX, async () => {
+    const { home, id } = made(['--hang']);
+    const engine = engineOn(home);
+    await engine.checkFollowed({ id, skill: NAME });
+    await new Promise((r) => { setTimeout(r, 500); });
+    const from = Date.now();
+    await engine.cancelSessionReview({ id, skill: NAME });
+    assert.ok(Date.now() - from < 5000);
+    assert.equal((await of(engine, id))?.status, 'cancelled');
   });
 
   test('no copy in the log and a file edited since: it says it used today\'s text; an untouched file is the text it loaded', NEEDS_SANDBOX, async () => {

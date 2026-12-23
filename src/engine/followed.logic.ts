@@ -1,7 +1,8 @@
 // The pure half of "Did it follow the skill?": which text of the skill the session is held to, how a long session is
 // cut so that every step after the load is still there, the brief, and reading the answer. Nothing here reads a file
 // or starts an agent.
-import type { TranscriptStep } from '../core/sessions.ts';
+import { loadedSkill, RESULT, type SkillLoad, type TranscriptStep } from '../core/sessions.ts';
+import { printedFiles } from '../core/shell-prints.ts';
 import { redact } from './redact.ts';
 import { blockIn, cutMiddle, line, listOf, quoted, QUOTED_MATERIAL, squash, whole } from './session-review.logic.ts';
 import type { FollowedStep } from './types.ts';
@@ -22,8 +23,6 @@ const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\
 
 // --- One step's text
 
-/** Between a call and what came back, as the log reader writes a tool step. */
-const RESULT = '\n→ ';
 const halves = (text: string): { call: string; result: string | null } => {
   const at = text.indexOf(RESULT);
   return at < 0 ? { call: text, result: null } : { call: text.slice(0, at), result: text.slice(at + RESULT.length) };
@@ -123,6 +122,29 @@ export function loadStep(steps: TranscriptStep[], skill: string, at: string | nu
   const name = escape(skill);
   const opens = new RegExp(`skills/${name}/SKILL\\.md|(?:^|\\s)[/$]${name}(?![\\w-])|\\bskill\\b.{0,40}\\b${name}(?![\\w-])`, 'i');
   return Math.max(0, steps.findIndex((s) => s.role !== 'agent' && opens.test(s.text)));
+}
+
+/** How far before `near` the read of a file load can be: Codex says a command ended a little after it was called. */
+const LOOK_BACK = 8;
+
+/**
+ * The step that is a file load: the read that printed that very SKILL.md, not another skill's of the same name. `near`:
+ * the first step at or after the load's time. null: no step here is clearly it.
+ */
+export function readStep(steps: TranscriptStep[], load: SkillLoad, near: number, where: { cwd: string | null; home: string }): number | null {
+  const isIt = (s: TranscriptStep | undefined): boolean => {
+    if (s?.role !== 'tool') return false;
+    const { call } = halves(s.text);
+    const file = /^Read (\/[^\n]*)$/.exec(call)?.[1];
+    return (file ? [file] : printedFiles(call.replace(/^(?:Bash|exec_command|shell)\s+/, ''), where)).some((path) => {
+      const found = loadedSkill(path, where);
+      return found?.skill === load.skill && found.from === load.from && (!load.plugin || found.plugin === load.plugin);
+    });
+  };
+  const same = load.at === null ? -1 : steps.findIndex((s) => s.at === load.at && isIt(s));
+  if (same >= 0) return same;
+  for (let i = near; i >= Math.max(0, near - LOOK_BACK); i--) if (isIt(steps[i])) return i;
+  return null;
 }
 
 /** The skill's text printed into the session is taken out of it: a line of the skill is no evidence that it was followed. */
@@ -282,29 +304,31 @@ export function followedBrief(input: { skill: string; skillMd: string; /** Its t
     `[skiller:followed] Did this session follow the skill "${skill}" after it loaded it?`,
     '',
     QUOTED_MATERIAL,
-    `It holds the skill's text and the session's steps, each as [number, who, text]: "you" is the person, "agent" what the agent said, "tool" a tool call with its result after "→". The skill was loaded at step ${loadedAt}: only what comes after it can show that it was followed.`,
+    `It holds the skill's text and the session's steps, each as [number, who, text]: "you" is the person, "agent" what the agent said, "tool" a tool call with its result after "→", or a message that another agent or a program sent. The skill was loaded at step ${loadedAt}: only what comes after it can show that it was followed.`,
     ...saysCuts(cuts),
     mayBeNewer
       ? 'The skill\'s text is today\'s: it was edited after this session loaded it, and the log doesn\'t hold the text it was given. When the session seems to follow another version of an instruction, that instruction is unclear.'
       : 'The skill\'s text is the one this session loaded.',
     '',
-    `Pick the 3 to ${FOLLOWED_LIMITS.instructions} most important instructions of the skill that apply to this session and that its steps could show. Say each as a short command, in the skill's own terms. Leave out:`,
+    `Pick the most important instructions of the skill that apply to this session and that its steps could show: up to ${FOLLOWED_LIMITS.instructions}, fewer is fine. Say each as a short command, in the skill's own terms. When none applied, for example because the session only looked at the skill's file, answer with an empty list: that is a right answer too. Leave out:`,
     '- an instruction with a condition that never came up here ("if the tests fail…" when none failed);',
     '- advice whose doing or not doing nobody could see;',
-    '- one the person told the agent to do differently, or that the session hadn\'t reached when it ended.',
+    '- one the person told the agent to do differently, or that the session hadn\'t reached when it ended;',
+    '- one that is only in another file the skill points to, unless a step shows the session opened that file.',
     '',
     'For each, "result":',
-    '- "done": a step of the agent or a tool, after the load, shows it was done, every time it applied. The agent saying it will do something is not doing it, and the person\'s words never show it. When the skill says to use another skill, loading that skill is doing it.',
+    '- "done": a step of the agent or a tool, after the load, shows it was done, every time it applied. The agent saying it will do something is not doing it, and the person\'s words never show it. When the skill says to use another skill, loading that skill is doing it. For something a command, an edit or a file would show, the agent\'s word that it did it is not enough: with nothing else, it is unclear, and "reason" is "only the agent says so".',
     '- "skipped": the session clearly passed a point where it applied and went on without it. Done once and not again when it applied again is skipped too. "reason" says in one short sentence what it did instead, and which time.',
-    '- "unclear": anything else, and whenever a cut or a tool\'s unseen work could hide it.',
-    'When the skill says to stop and ask before an action, a broad request ("get the pull requests merged") is not the go for it: the go is the person\'s answer about that very action, once the agent has put it to them. Taken without one, it is skipped, and "reason" must say what the person did ask for.',
+    '- "unclear": anything else, and whenever a cut or a tool\'s unseen work could hide it. "reason" says in a few words what is missing.',
+    '- An instruction that needs a tool this session shows no sign of having is "unclear", never "skipped", and "reason" names the tool: "no todo tool in this session".',
+    'When the skill says to stop and ask before an action, the person\'s go is their answer once the agent has put that very action to them, or their own earlier request for that very action: when they asked to "get both pull requests merged", the merge has its go, so the pause before merging is done or left out, never skipped. It is no go for a different action taken on the way, such as a force-push: taken without its own go, that one is skipped, and "reason" says what the person did ask for.',
     'Calling something skipped that was done costs this person more than an unclear.',
     '',
     `"evidence" is copied exactly from one step, and "step" is that step's number. A part of one line is enough, and best: the words that show it, never across a "${GAP}". A done without evidence doesn't count. A skipped may have a line that shows what was done instead; with none, "evidence" and "step" are null.`,
     '',
     'Answer with one block and nothing after it:',
     '```skiller-followed',
-    '{"instructions": [{"instruction": "...", "result": "done", "evidence": "...", "step": 12, "reason": null}, {"instruction": "...", "result": "skipped", "evidence": null, "step": null, "reason": "..."}]}',
+    '{"instructions": [{"instruction": "...", "result": "done", "evidence": "...", "step": 12, "reason": null}, {"instruction": "...", "result": "skipped", "evidence": null, "step": null, "reason": "..."}, {"instruction": "...", "result": "unclear", "evidence": null, "step": null, "reason": "..."}]}',
     '```',
     '',
     '```skiller-context',
@@ -317,27 +341,32 @@ export function followedBrief(input: { skill: string; skillMd: string; /** Its t
 
 /**
  * The judge's answer held against the steps it was given: evidence that isn't there is dropped, and with it a "done".
- * `loadedAt`: nothing up to the load shows the skill was followed, least of all the load.
+ * `loadedAt`: nothing up to the load shows the skill was followed, least of all the load. An empty answer is one:
+ * nothing in the skill came up.
  */
 export function parseFollowed(reply: string, given: TranscriptStep[], { loadedAt, cuts }: { loadedAt: number; cuts: Pick<Cuts, 'others'> }): FollowedStep[] {
   const steps = given.filter((s) => s.index > loadedAt);
   const data = blockIn(reply, 'skiller-followed', 'Check again.');
   if (!Array.isArray(data.instructions)) throw new Error('The agent\'s findings weren\'t in the form asked for. Check again.');
   const seen = new Set<string>();
-  return listOf(data.instructions).flatMap((s): FollowedStep[] => {
+  const found = listOf(data.instructions).flatMap((s): FollowedStep[] => {
     const instruction = line(s.instruction, 240);
     if (!instruction || seen.has(instruction)) return [];
     seen.add(instruction);
     const at = whole(s.step);
     // The step it names first; a wrong number doesn't make a real line false.
-    const found = (from: TranscriptStep[]): string | null => [...from.filter((x) => x.index === at), ...from].map((x) => quoted(s.evidence, x.text)).find((q) => q !== null) ?? null;
-    const evidence = found(steps);
+    const lineIn = (from: TranscriptStep[]): string | null => [...from.filter((x) => x.index === at), ...from].map((x) => quoted(s.evidence, x.text)).find((q) => q !== null) ?? null;
+    const evidence = lineIn(steps);
     // What a person said shows what they wanted, not what was done.
-    const did = found(steps.filter((x) => x.role !== 'you'));
+    const did = lineIn(steps.filter((x) => x.role !== 'you'));
     const why = line(s.reason ?? s.why, 300);
     if (s.result === 'done' && did) return [{ instruction, result: 'done', evidence: did }];
     // With steps after the load left out, only a line that shows the skip counts: it may have been done in the gap.
     if (s.result === 'skipped' && why && (evidence || cuts.others === 0)) return [{ instruction, result: 'skipped', evidence, why }];
-    return [{ instruction, result: 'unclear', evidence, ...(why ? { why } : {}) }];
+    // Its answer didn't hold: say so, not nothing.
+    const held = s.result === 'done' ? 'No line of the session shows it.' : s.result === 'skipped' ? (why ? 'The step may be in a part that is not here.' : 'No reason was given for a skip.') : why || 'The session doesn\'t show it.';
+    return [{ instruction, result: 'unclear', evidence, why: held }];
   }).slice(0, FOLLOWED_LIMITS.instructions);
+  if (found.length === 0 && data.instructions.length > 0) throw new Error('The agent\'s findings weren\'t in the form asked for. Check again.');
+  return found;
 }

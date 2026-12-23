@@ -13,7 +13,7 @@ const isAgent = (v: unknown): v is SessionAgent => v === 'claude-code' || v === 
 const isStartedBy = (v: unknown): v is StartedBy => v === 'you' || v === 'agent';
 const isVia = (v: unknown): v is LoadVia => v === 'command' || v === 'tool' || v === 'file';
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every(isString);
-const isLoad = (v: unknown): v is SkillLoad => isRecord(v) && isString(v.skill) && isVia(v.via) && isStringOrNull(v.at) && (v.from === undefined || v.from === 'project' || v.from === 'plugin');
+const isLoad = (v: unknown): v is SkillLoad => isRecord(v) && isString(v.skill) && isVia(v.via) && isStringOrNull(v.at) && (v.from === undefined || v.from === 'project' || v.from === 'plugin') && (v.plugin === undefined || isString(v.plugin));
 const isSpot = (v: unknown): v is [number, number] => Array.isArray(v) && v.length === 2 && v.every((n) => isNumber(n) && n >= 0);
 
 // --- Cache
@@ -33,7 +33,7 @@ const isCacheRow = (v: unknown): v is CacheRow =>
   && isBoolean(v.sdk) && isStringOrNull(v.opening) && Array.isArray(v.spots) && v.spots.every(isSpot) && (v.offered === null || isNumber(v.offered));
 
 /** A new number when a parser change makes an old reading wrong. */
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const isCacheFile = (v: unknown): v is { skills: unknown[]; listings: unknown[]; files: Record<string, unknown> } =>
   isRecord(v) && v.version === CACHE_VERSION && Array.isArray(v.skills) && Array.isArray(v.listings) && isRecord(v.files);
 
@@ -97,7 +97,9 @@ export function rememberLoads(home: string, loads: Record<string, string>, now: 
   const past = readJsonOrNull(lastLoadsPath(home), isLastLoads)?.skills ?? {};
   const since = new Date(now.getTime() - KEPT_DAYS * DAY_MS).toISOString();
   const all: Record<string, string> = {};
-  for (const [skill, at] of [...Object.entries(past), ...Object.entries(loads)]) if (isString(at) && at >= since && at > (all[skill] ?? '')) all[skill] = at;
+  // A log written while the clock was wrong can hold a date to come. Kept, it would hide every real load until then.
+  const latest = now.toISOString();
+  for (const [skill, at] of [...Object.entries(past), ...Object.entries(loads)]) if (isString(at) && at >= since && at <= latest && at > (all[skill] ?? '')) all[skill] = at;
   const names = Object.keys(all);
   if (names.length !== Object.keys(past).length || names.some((n) => all[n] !== past[n])) {
     try { writePrivateJson(lastLoadsPath(home), { version: 1, skills: all }); } catch { /* read-only home */ }

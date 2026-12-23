@@ -7,7 +7,8 @@ sessions, across agents, and a way from a miss to a proven fix.
 ## The loop
 
 1. **Receipt** (free, from the logs): for a session, the skills the agent was shown, the ones it loaded and how, and the
-   ones you asked for but never got, with why (hidden: not shown; ignored: shown, not loaded).
+   ones you asked for but never got, with why (hidden: not shown; ignored: shown, not loaded) and what gets it loaded
+   next time.
 2. **Followed?** (asks your agent): the skill's instructions, each done, skipped or unclear, with a verbatim quote.
 3. **Review** (asks your agent): prompts you typed that should have loaded a skill, and requests you repeat that no
    skill covers.
@@ -20,8 +21,12 @@ sessions, across agents, and a way from a miss to a proven fix.
 - **You are not your agents.** Sessions another agent started are counted, never listed as yours or read by the review.
 - **"Asked" skills are not unused.** A skill with `disable-model-invocation: true` loads only when you name it. It is
   never called quiet, never a miss, and its test does not ask whether the agent picks it.
-- **Private.** Receipts never leave the computer. What outlives the logs is each skill's name and its last load. The
-  reviews send prompts only to the agent you picked, after you press the button that says so.
+- **Private.** Receipts never leave the computer. The reviews send prompts only to the agent you picked, after you
+  press the button that says so.
+- **What outlives the logs.** `last-loaded.json`: each skill's name and when it last loaded, for a year. And
+  `session-review.json`: the last review's findings, with the prompts they quote, your verdicts, and the last 200
+  "followed" answers, with the lines they quote. `session-cache.json` holds no prompt. All three are in `~/.skiller`,
+  readable only by you ([what is in each](../cli.md#what-skiller-keeps)).
 
 ## Who owns what
 

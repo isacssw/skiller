@@ -37,7 +37,6 @@ export { DEFAULT_THEME, THEMES, themeVars, type Theme, type ThemeId } from './th
 export { actionLine, tilde } from './plan.logic.ts';
 export { errorText } from './error.ts';
 export { usePoll } from './usePoll.ts';
-export { loadedBy } from './agents.logic.ts';
 export { diffLines, type DiffLine } from './diff.logic.ts';
 export { reviewLine, sentText, versionBy } from './proposal.logic.ts';
 export { day, when } from './when.ts';
@@ -45,7 +44,7 @@ export { Markdown } from './Markdown.tsx';
 export { MarkdownDocument, SkillMarkdown } from './SkillMarkdown.tsx';
 export { StateMark, SkillsTouch } from './StateMark.tsx';
 export { KIND_WORDS, TOOL_KINDS, shownSkill, toolKindsOf } from './tool-skills.logic.ts';
-export { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, checkCell, compareSetup, evidenceTasks, askedNames, groupScore, hasScore, headline, isQuiet, delta, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText, usesTip } from './check.logic.ts';
+export { CHECK_NAME, PROMPT_KIND, answerMeta, blankPrompts, canImprove, capLine, checkCell, compareSetup, evidenceTasks, askedNames, groupScore, hasScore, headline, isQuiet, listingCost, delta, outcome, pickWord, progress, runMeta, score, splitLine, stripCounts, usageSources, usesText, usesTip } from './check.logic.ts';
 export { ChatLog } from './chat/ChatLog.tsx';
 export { ToolRow, WorkingLine } from './chat/WorkLog.tsx';
 export { ChatIcon } from './chat/ChatIcon.tsx';

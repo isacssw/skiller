@@ -8,23 +8,23 @@ export const useCase = {
   goal: 'See all their skills in one place, which ones get used, and which agent loads which.',
   preconditions: 'The sample home: 14 skills across four agents, and a month of Claude Code and Codex sessions.',
   steps: [
-    'Open Skills: it counts yours, with a strip: Used, Quiet, Checked.',
+    'Open Skills: it counts yours, with a strip: Used, Not used, Tested.',
     'Rows rank by use: the Used column says how many sessions loaded each skill.',
-    'Click Quiet: the skills no agent loaded in 30 days.',
+    'Click Not used: the skills no agent loaded in 30 days.',
     'Pick an agent in the Agent filter: the skills that agent loads.',
     'Open Settings › Folders: the agent folders Skiller reads.',
     'Press ⌘K, type "archi" and press Enter.',
   ],
   expected: [
-    'The strip says 4 used and 10 quiet; bald-mode leads at 4×.',
-    'Quiet lists the 10 quiet skills; clicking it again shows all 14.',
+    'The strip says 4 used and 10 not used; bald-mode leads at 4×.',
+    'Not used lists those 10 skills; clicking it again shows all 14.',
     'The Agent filter lists Antigravity\'s two skills.',
     '⌘K opens architect in Skills.',
   ],
   checks: [
     'The ⓘ on Used says the numbers come from session logs on this Mac, read-only.',
     'Settings lists each folder with ~ for the home folder.',
-    'Quiet is the only number in red.',
+    'Not used is the only number in red.',
   ],
 };
 
@@ -39,8 +39,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await nav(page, 'Skills').click();
   await assert.visible(page.getByTestId('skill-summary').getByText(/^14 of yours$/), 'Skills: 14 of yours', 30000);
   assert.equal(await text('strip-used-number'), '4', 'Used: 4');
-  assert.equal(await text('strip-quiet-number'), '10', 'Quiet: 10');
-  assert.equal(await text('strip-checked-number'), '0', 'Checked: none yet');
+  assert.equal(await text('strip-quiet-number'), '10', 'Not used: 10');
+  assert.equal(await text('strip-checked-number'), '0', 'Tested: none yet');
   await shot('skills-home');
 
   await step();
@@ -51,8 +51,8 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
 
   await step();
   await page.getByTestId('strip-quiet').click();
-  assert.equal(await rows.count(), 10, 'the 10 quiet skills');
-  await shot('quiet');
+  assert.equal(await rows.count(), 10, 'the 10 not used');
+  await shot('not-used');
   await page.getByTestId('strip-quiet').click();
   assert.equal(await rows.count(), 14, 'again: all 14');
 

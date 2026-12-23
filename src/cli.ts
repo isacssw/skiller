@@ -2,16 +2,17 @@
 // The `skiller` command: `skiller --help` lists it (src/cli/usage.ts), docs/cli.md documents the JSON. This file reads
 // the arguments, asks the engine the app runs (src/engine) and prints; the words are in src/cli/*.ts.
 import './cli/node-version.ts';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { cardPage, cardView } from './cli/card.ts';
+import { followedCard, followedCardPage, followedCardSays } from './cli/card-followed.ts';
 import { currentSessions } from './cli/current.ts';
 import { invocation, version } from './cli/name.ts';
 import { followed, renderAgents, renderReview, review, type Ask } from './cli/review.ts';
 import { printOverview, printScan, printWorkflow } from './cli/scan.ts';
-import { findSession, followedLines, lastSession, renderSession, renderSessions } from './cli/sessions.ts';
+import { findSession, followedLines, followedNext, lastSession, renderSession, renderSessions } from './cli/sessions.ts';
 import { jsonText, lastDays, NO_PAINT, paintFor, terminal } from './cli/text.ts';
 import { USAGE } from './cli/usage.ts';
 import { renderWeek, weekView } from './cli/week.ts';
@@ -25,6 +26,7 @@ const OPTIONS = {
   json: { type: 'boolean', default: false }, home: { type: 'string' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
   days: { type: 'string' }, last: { type: 'boolean', default: false }, current: { type: 'boolean', default: false }, session: { type: 'string' },
   yes: { type: 'boolean', short: 'y', default: false }, out: { type: 'string' }, names: { type: 'boolean', default: false },
+  followed: { type: 'string' }, quote: { type: 'boolean', default: false },
 } as const;
 
 const MAX_DAYS = 365;
@@ -87,13 +89,17 @@ async function main(): Promise<number> {
     case 'session': {
       if (!target && !values.last && !values.current) throw new Error(`Which session? skiller session <id>, --last or --current. skiller sessions lists them.`);
       const receipt = values.current ? await currentReceipt(engine, home) : await engine.receipt(target ? await findSession(engine, home, target) : await lastSession(engine));
-      return print(receipt, (r) => renderSession(r, { paint, run, now }));
+      const { skills } = values.json || !receipt.unmet.some((u) => u.fix === 'install') ? { skills: [] } : await engine.scan();
+      const folderOf = (name: string): string | undefined => skills.find((s) => s.name === name && !s.builtIn)?.copies[0]?.realPath.replace(realpathSync(home), '~');
+      return print(receipt, (r) => renderSession(r, { paint, run, now, folderOf }));
     }
     case 'followed': {
       if (!target) throw new Error('Followed which skill? skiller followed <skill>');
       const id = values.session ? await findSession(engine, home, values.session) : await lastSession(engine, target);
       const answer = await asking((ask) => followed(engine, { id, skill: target }, ask));
-      return answer ? print({ session: id, ...answer }, (f) => followedLines(f, paint).join('\n')) : 1;
+      if (!answer) return 1;
+      const { loaded } = await engine.receipt(id);
+      return print({ session: id, ...answer }, (f) => { const next = followedNext(f, { loaded, id, paint, run }); return [...followedLines(f, paint), ...(next.length ? ['', ...next] : [])].join('\n'); });
     }
     case 'review': {
       const view = values.last ? await engine.sessionReview() : await asking((ask) => review(engine, daysOf(values.days, 30), ask));
@@ -113,15 +119,26 @@ async function main(): Promise<number> {
       return print(await engine.agentSettings(), (s) => renderAgents(s, { paint, run }));
     }
     case 'card': {
+      const save = (page: string, holds: string): number => {
+        const file = resolve(values.out ?? 'skiller-card.html');
+        if (existsSync(file) && !readFileSync(file, 'utf8').includes('<!-- skiller-card -->')) throw new Error(`${file} is already there and is not a Skiller card. Pick another name with --out.`);
+        writeFileSync(file, page);
+        console.log(`Wrote ${file}\nOpen it in a browser and press Save PNG. ${holds}`);
+        return 0;
+      };
+      if (values.followed !== undefined) {
+        const card = await followedCard(engine, { skill: values.followed, session: values.session ? await findSession(engine, home, values.session) : null, quote: values.quote });
+        if (values.json) return print(card, () => '');
+        // It names a skill and one of its rules, so what it shows is said before there is a file.
+        console.log(followedCardSays(card));
+        return save(followedCardPage(card), 'Look before you share it.');
+      }
+      if (values.quote || values.session) throw new Error('--quote and --session go with --followed <skill>.');
       const days = daysOf(values.days, 30);
       const view = await cardView(engine, days, values.names);
       if (!values.json && (!view.sessions || !view.skills)) throw new Error(view.skills ? `No sessions in ${lastDays(days)}, so there is no number to show yet.` : 'No skills of yours yet, so there is no number to show.');
       if (values.json) return print(view, () => '');
-      const file = resolve(values.out ?? 'skiller-card.html');
-      if (existsSync(file) && !readFileSync(file, 'utf8').includes('<!-- skiller-card -->')) throw new Error(`${file} is already there and is not a Skiller card. Pick another name with --out.`);
-      writeFileSync(file, cardPage(view));
-      console.log(`Wrote ${file}\nOpen it in a browser and press Save PNG. It holds ${view.names.length ? 'numbers and skill names' : 'numbers only'}.`);
-      return 0;
+      return save(cardPage(view), `It holds ${view.names.length ? 'numbers and skill names' : 'numbers only'}.`);
     }
     case 'scan': return print(await engine.scan(), printScan);
     case 'overview': return print(await engine.overview(), printOverview);

@@ -46,26 +46,29 @@ export async function askAgent({ home, choice, workdir, cwd = workdir, title, br
   const env = sandboxEnv(join(workdir, 'home'), join(workdir, 'tmp'), { HTTPS_PROXY: proxy.url, HTTP_PROXY: proxy.url, https_proxy: proxy.url, http_proxy: proxy.url });
   let backend: AgentBackend | undefined;
   let state: SessionState | undefined;
+  // An agent can hang anywhere, also before it has started: a stop and the time limit end the wait, whatever it waits on.
+  let end = (_why: Error): void => {};
+  const ended = new Promise<never>((_resolve, reject) => { end = reject; });
+  ended.catch(() => {});
+  const onAbort = (): void => end(new Error('Stopped.'));
+  signal.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(() => end(new Error(`The agent took over ${minutes} minutes. ${next}`)), minutes * 60_000);
   try {
     if (signal.aborted) throw new Error('Stopped.');
     backend = backendFor(choice, {
       env, log, ...(t3Bin ? { t3Bin } : {}),
       spawn: (launch, at) => spawnSandboxed(launch, { workdir, protect: [home], readable: programDirs(launch, [home]), ports: [port] }, at),
     });
-    const id = await backend.start({ cwd, title, brief, access: 'read-only' });
-    const deadline = Date.now() + minutes * 60_000;
-    for (;;) {
-      state = await backend.wait(id, 500);
-      if (state.status !== 'running') break;
-      if (signal.aborted) throw new Error('Stopped.');
-      if (Date.now() > deadline) throw new Error(`The agent took over ${minutes} minutes. ${next}`);
-    }
+    const id = await Promise.race([backend.start({ cwd, title, brief, access: 'read-only' }), ended]);
+    do state = await Promise.race([backend.wait(id, 500), ended]); while (state.status === 'running');
     if (state.status === 'waiting') throw new Error(`The agent asked a question instead. ${next}`);
     const reply = state.entries.filter((e) => e.role === 'assistant').at(-1)?.text ?? state.answer ?? '';
     // A turn that failed after a whole block was sent still answered; one cut off mid-reply says why it stopped.
     if (state.error && !/\n```\s*$/.test(reply)) throw new Error(`The agent stopped: ${state.error}`);
     return reply;
   } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', onAbort);
     if (state?.cost) onCost?.(state.cost.amount);
     await backend?.close().catch(() => {});
     await proxy.close();

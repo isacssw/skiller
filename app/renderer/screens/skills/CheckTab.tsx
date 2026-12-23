@@ -12,7 +12,7 @@ const starting = new Map<string, AbortController>();
 
 export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgentSettings, revision, fixRun, onRun, onLive, quiet = false, asked = false }: {
   name: string;
-  /** The agent never picks it, you name it: there is no pick to test, so one sentence stands in for the prompts. A fix to review still shows here. */
+  /** The agent never picks it, you name it: whether it does is no question, so one sentence stands in for the prompts. A fix to review still shows here. */
   asked?: boolean;
   /** The work test below is the job in front of you: an idle quick test folds to its heading and score, one click to open. */
   quiet?: boolean;
@@ -171,7 +171,7 @@ export function CheckTab({ name, editable, onApplied, onUndo, onProposal, onAgen
   if (asked) {
     return (
       <div className="space-y-4" data-testid="check-asked" role="region" aria-label="Quick test">
-        <p className="text-[13px] leading-5 text-fog">It loads only when you ask for it by name, so there is no pick to test.</p>
+        <p className="text-[13px] leading-5 text-fog">It loads only when you type its name. Here you can test the work it does.</p>
         {fixDialog}
         {proposalPanel}
       </div>

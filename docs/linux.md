@@ -1,8 +1,21 @@
 # Skiller on Linux
 
 Skiller runs on Linux as an AppImage, one per architecture: `Skiller-<version>-x86_64.AppImage` for x64 and
-`Skiller-<version>-arm64.AppImage` for arm64. Install it as the [README](../README.md#install) says. This page is what
-differs from the Mac, and why.
+`Skiller-<version>-arm64.AppImage` for arm64. This page is how to install it, and what differs from the Mac.
+
+## Install
+
+Keep the AppImage in a folder you own, so an update can replace it. Download it and `SHA256SUMS` from
+[GitHub Releases](https://github.com/isacssw/skiller/releases), then check it and run it:
+
+```bash
+mkdir -p ~/Applications && cd ~/Applications
+# put Skiller-<version>-x86_64.AppImage (or -arm64; `uname -m` says which) and SHA256SUMS here
+sha256sum -c --ignore-missing SHA256SUMS
+chmod +x Skiller-*.AppImage && ./Skiller-<version>-x86_64.AppImage
+```
+
+It needs FUSE 3 (`fusermount3`, the `fuse3` package), which Ubuntu desktops have.
 
 ## What works
 

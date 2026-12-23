@@ -21,9 +21,9 @@ type Props = {
   swap?: boolean;
   /** How the drawer sits beside the list (skills.logic.ts DRAWER_LAYOUT). */
   layout: DrawerLayout;
-  name: string; skill: Skill | undefined; scan: ScanResult; initialTab?: Tab; initialEdit?: boolean;
+  name: string; skill: Skill | undefined; scan: ScanResult; initialTab?: Tab; initialEdit?: boolean; /** Editing starts at the line that opens with this. */ editAt?: string | undefined;
   suiteId?: string | undefined; fixRun?: string | undefined;
-  /** It loads only when you name it: its test has no pick to check. */
+  /** It loads only when you name it: whether the agent picks it is no question. */
   asked?: boolean;
   onClose: () => void; onPlan: (request: PlanRequest) => void; onChanged: () => void; onEvals: (open: EvalOpen) => void;
   /** Settings › Agent, when no agent can run a check. */
@@ -36,7 +36,7 @@ type Props = {
   onOpenSkill?: ((name: string) => void) | undefined;
 };
 
-export function SkillDrawer({ swap = false, layout, name, skill, scan, initialTab, initialEdit, suiteId, fixRun, asked = false, onClose, onPlan, onChanged, onEvals, onAgentSettings, onApplied, onUndo, evidence, team, onTeam, onOpenSkill }: Props) {
+export function SkillDrawer({ swap = false, layout, name, skill, scan, initialTab, initialEdit, editAt, suiteId, fixRun, asked = false, onClose, onPlan, onChanged, onEvals, onAgentSettings, onApplied, onUndo, evidence, team, onTeam, onOpenSkill }: Props) {
   const drawer = useDrawerFocus();
   // How this drawer arrived, decided once: a later render of the list (where `swap` goes false) must not replay the glide.
   const [swapped] = useState(swap);
@@ -155,7 +155,7 @@ export function SkillDrawer({ swap = false, layout, name, skill, scan, initialTa
         <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
           {tab === 'content' && !detail && !error ? <div role="status" aria-label="Reading SKILL.md" data-testid="content-loading" className="space-y-4"><Skeleton className="w-28" /><Skeleton lines={6} /></div> : null}
           {tab === 'content' && unreadable ? <p className="text-xs text-fog" data-testid="content-unreadable">{unreadable}</p> : null}
-          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} initialEdit={initialEdit ?? false} evidence={evidence} onOpenSkill={onOpenSkill} onTest={() => chooseTab('check')} onPlan={onPlan} onChanged={onChanged} /> : null}
+          {tab === 'content' && detail && !unreadable ? <ContentTab detail={detail} initialEdit={initialEdit ?? false} editAt={editAt} evidence={evidence} onOpenSkill={onOpenSkill} onTest={() => chooseTab('check')} onPlan={onPlan} onChanged={onChanged} /> : null}
           {testOpened && !builtIn ? (
             <div className="space-y-6" hidden={tab !== 'check'}>
               <CheckTab name={name} asked={asked} editable={editable} quiet={workFocus} fixRun={fixAsk} onLive={setCheckLive} onRun={(id) => onEvals({ kind: 'run', id })} revision={skill?.copies[0]?.hash ?? ''} onApplied={onApplied} onUndo={onUndo} onProposal={onProposal} onAgentSettings={onAgentSettings} />
@@ -511,8 +511,8 @@ function DeleteDialog({ detail, home, preset, onClose, onApplied }: { detail: Sk
 
 // --- Content
 
-function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged, onOpenSkill }: {
-  detail: SkillDetail; initialEdit: boolean; evidence: SkillEvidence | undefined; onTest: () => void; onOpenSkill: ((name: string) => void) | undefined;
+function ContentTab({ detail, initialEdit, editAt, evidence, onTest, onPlan, onChanged, onOpenSkill }: {
+  detail: SkillDetail; initialEdit: boolean; editAt: string | undefined; evidence: SkillEvidence | undefined; onTest: () => void; onOpenSkill: ((name: string) => void) | undefined;
   onPlan: (r: PlanRequest) => void; onChanged: () => void;
 }) {
   const [editing, setEditing] = useState(initialEdit && !detail.readOnly);
@@ -525,6 +525,17 @@ function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged, 
   const api = bridge().api;
   const checks = useMemo(() => (editing ? skillChecks(text, detail.name) : []), [editing, text, detail.name]);
   const calls = useMemo(() => skillCalls(detail.calls, detail.missingCalls), [detail.calls, detail.missingCalls]);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  // Opened at a line (what keeps an agent from loading it): the line is selected and in view.
+  useEffect(() => {
+    const el = editor.current;
+    const lines = el?.value.split('\n') ?? [];
+    const n = editAt ? lines.findIndex((l) => l.startsWith(editAt)) : -1;
+    if (!el || n < 0) return;
+    const from = lines.slice(0, n).join('\n').length + (n ? 1 : 0);
+    el.focus();
+    el.setSelectionRange(from, from + (lines[n]?.length ?? 0));
+  }, [editAt]);
   const stale = evidence?.suites.filter((s) => s.state === 'stale') ?? [];
   const valid = editing && checks.every((c) => c.ok);
   const dirty = text !== (detail.draft ?? detail.content);
@@ -599,7 +610,7 @@ function ContentTab({ detail, initialEdit, evidence, onTest, onPlan, onChanged, 
             <button type="button" onClick={() => setPreview(!preview)} className="no-drag ml-auto text-xs font-medium text-fog hover:text-bone" aria-pressed={preview}>{preview ? 'Edit' : 'Preview'}</button>
           </div>
           {preview ? <SkillPreview text={text} /> : (
-            <textarea aria-label="SKILL.md editor" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false}
+            <textarea ref={editor} aria-label="SKILL.md editor" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false}
               className="selectable h-80 w-full rounded-xl border border-line bg-void p-3 font-mono text-[11px] leading-5 text-bone focus:border-fog focus:outline-none" />
           )}
           {evidence?.suites.some((s) => s.state === 'pass' || s.state === 'fail') ? (

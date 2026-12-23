@@ -1,15 +1,19 @@
 // `skiller sessions` and `skiller session`: the receipts, as a list and one in full.
 import { sessionIdsFrom } from '../core/sessions.ts';
-import type { ReceiptDetail, ReceiptsView, SkillerApi } from '../engine/types.ts';
-import { clock, COLUMNS, count, cut, dayOf, lastDays, nameOf, padEnd, plural, shortId, VIA, when, WHY, wrap, type Paint } from './text.ts';
+import { DEST_FOLDER } from '../engine/agents.ts';
+import type { FollowedView, ReceiptDetail, ReceiptsView, SkillerApi } from '../engine/types.ts';
+import { clock, COLUMNS, count, cut, dayOf, lastDays, nameOf, padEnd, plural, shortId, VIA, when, whyNot, width, wrap, type Paint } from './text.ts';
 
 const LIST_SHOWN = 30;
+/** A row: the id and the time (25 columns), the title and its gap, then the skills. */
+const TITLE = 27;
+const RIGHT = COLUMNS - 25 - TITLE - 2;
 
 const plusMore = (names: string[], max: number): string => {
   for (let shown = names.length; shown > 1; shown--) {
     const more = names.length - shown;
     const text = `${names.slice(0, shown).join(', ')}${more ? ` +${more}` : ''}`;
-    if (text.length <= max) return text;
+    if (width(text) <= max) return text;
   }
   const more = names.length > 1 ? ` +${names.length - 1}` : '';
   return `${cut(names[0] ?? '', max - more.length)}${more}`;
@@ -23,9 +27,10 @@ export function renderSessions(view: ReceiptsView, { paint, run, now }: { paint:
   for (const s of rows) {
     // What needs you wins the room: the skills that never came, with a count of those that did.
     const missed = [...new Set(s.unmet.map((u) => u.skill))];
-    const right = missed.length ? `${paint.needs(`missed ${plusMore(missed, 13)}`)}${s.loaded.length ? `, ${s.loaded.length} loaded` : ''}`
-      : s.loaded.length ? plusMore(s.loaded.map((l) => l.skill), 24) : paint.quiet('no skill');
-    out.push(`${paint.quiet(`${shortId(s.id)}  ${padEnd(when(s.startedAt, now), 12)}  `)}${padEnd(cut(s.title, 30), 32)}${right}`);
+    const also = s.loaded.length ? `, ${s.loaded.length} loaded` : '';
+    const right = missed.length ? `${paint.needs(`missed ${plusMore(missed, RIGHT - 'missed '.length - also.length)}`)}${also}`
+      : s.loaded.length ? plusMore(s.loaded.map((l) => l.skill), RIGHT) : paint.quiet('no skill');
+    out.push(`${paint.quiet(`${shortId(s.id)}  ${padEnd(when(s.startedAt, now), 13)}  `)}${padEnd(cut(s.title, TITLE), TITLE + 2)}${right}`);
   }
   if (sessions.length > rows.length) out.push(paint.quiet(`and ${count(sessions.length - rows.length)} more (--json has them all)`));
   return [...out, '', `One in full  ${paint.strong(`${run} session ${shortId(rows[0]?.id ?? '')}`)}`].join('\n');
@@ -59,10 +64,12 @@ function timeline(s: ReceiptDetail, paint: Paint): string[] {
     // An agent often opens the same skill again straight away: once is enough here, --json has every load.
     const loads = new Set<string>();
     for (const t of run) {
-      if (t.kind === 'load' && !loads.has(nameOf(t))) row(t.at, 'loaded', `${paint.strong(nameOf(t))}  ${paint.quiet(VIA[t.via])}`);
+      if (t.kind === 'load' && !loads.has(nameOf(t))) row(t.at, 'loaded', `${paint.strong(cut(nameOf(t), COLUMNS - GUTTER - 2 - VIA[t.via].length))}  ${paint.quiet(VIA[t.via])}`);
       if (t.kind === 'load') loads.add(nameOf(t));
       if (t.kind === 'unmet') {
-        row(t.ask.at, 'missed', `${paint.strong(t.ask.skill)}  ${WHY[t.ask.why]}`, paint.needs);
+        const [first = '', ...rest] = wrap(whyNot(t.ask, s), 0, COLUMNS - GUTTER);
+        row(t.ask.at, 'missed', first, paint.needs);
+        for (const l of rest) out.push(`${' '.repeat(GUTTER)}${l}`);
         out.push(`${' '.repeat(GUTTER)}${quote(`"${cut(t.ask.quote, COLUMNS - GUTTER - 2)}"`)}`);
       }
     }
@@ -70,23 +77,64 @@ function timeline(s: ReceiptDetail, paint: Paint): string[] {
   return out;
 }
 
-export function renderSession(s: ReceiptDetail, { paint, run, now }: { paint: Paint; run: string; now: Date }): string {
+/** Links a skill where the session's agent looks: only for a path and a name a shell reads as they are. */
+function linkCommand(skill: string, agent: ReceiptDetail['agent'], source: string | undefined): string | null {
+  const command = `ln -s ${source ?? ''} ~/${DEST_FOLDER[agent]}/${skill}`;
+  return source && /^~?\/[\w./@-]+$/.test(source) && /^[\w.-]+$/.test(skill) && command.length <= COLUMNS - 6 ? command : null;
+}
+
+/** The one thing to do about what this session shows, or nothing: a miss first, then a skipped step, then a skill nobody checked. */
+function nextOf(s: ReceiptDetail, { paint, run, folderOf }: { paint: Paint; run: string; folderOf: (skill: string) => string | undefined }): string[] {
+  if (s.unmet.length) {
+    const ask = s.unmet.find((u) => u.fix === 'install');
+    // The others say it beside the miss: type its command.
+    if (!ask) return [];
+    const link = linkCommand(ask.skill, s.agent, folderOf(ask.skill));
+    return link ? [`Next  ${paint.strong(link)}`] : wrap(`Next  In the app: Skills, ${ask.skill}, Installs, ${s.agentLabel}.`);
+  }
+  const skipped = s.followed.find((f) => f.steps.some((x) => x.result === 'skipped'));
+  if (skipped) return followedNext(skipped, { loaded: s.loaded, id: s.id, paint, run });
+  const unchecked = s.loaded.find((l) => l.yours && !s.followed.some((f) => f.skill === l.skill && answered(f)));
+  return unchecked ? [`Next  ${paint.strong(`${run} followed ${unchecked.skill} --session ${shortId(s.id)}`)}  ${paint.quiet('(asks your agent)')}`] : [];
+}
+
+/** `folderOf`: where a skill of yours is, with `~` for home. */
+export function renderSession(s: ReceiptDetail, { paint, run, now, folderOf = () => undefined }: { paint: Paint; run: string; now: Date; folderOf?: (skill: string) => string | undefined }): string {
   const out = [paint.strong(cut(s.title, COLUMNS))];
-  out.push(paint.quiet([s.agentLabel, s.project, when(s.startedAt, now), plural(s.prompts, 'prompt'),
-    s.startedBy === 'agent' ? 'started by an agent' : '', s.offered === null ? '' : `shown ${plural(s.offered, 'skill')}`].filter(Boolean).join(' · ')));
+  out.push(paint.quiet(cut([s.agentLabel, s.project, when(s.startedAt, now), plural(s.prompts, 'prompt'),
+    s.startedBy === 'agent' ? 'started by an agent' : '', s.offered === null ? '' : `shown ${plural(s.offered, 'skill')}`].filter(Boolean).join(' · '), COLUMNS)));
   out.push('', ...timeline(s, paint));
-  if (!s.loaded.length && !s.unmet.length) out.push('', 'No skill loaded, and you asked for none by name.');
-  for (const f of s.followed) if (f.steps.length) out.push('', ...followedLines(f, paint));
-  const unchecked = s.loaded.find((l) => l.yours && !s.followed.some((f) => f.skill === l.skill));
-  if (unchecked) out.push('', `Next  ${paint.strong(`${run} followed ${unchecked.skill} --session ${shortId(s.id)}`)}  ${paint.quiet('(asks your agent)')}`);
+  if (!s.loaded.length && !s.unmet.length) out.push('', 'No skill loaded.');
+  for (const f of s.followed) if (answered(f)) out.push('', ...followedLines(f, paint));
+  const next = nextOf(s, { paint, run, folderOf });
+  if (next.length) out.push('', ...next);
   return out.join('\n');
 }
 
+/** There is an answer, also one that nothing in the skill came up. */
+const answered = (f: FollowedView): boolean => f.status === 'done' || f.steps.length > 0;
+
+/** What to do with an answer: how to fix what was skipped, and the picture of it. Nothing for one with nothing in it. */
+export function followedNext(f: FollowedView, { loaded, paint, run, id }: { loaded: ReceiptDetail['loaded']; id: string; paint: Paint; run: string }): string[] {
+  const skipped = f.steps.filter((s) => s.result === 'skipped').length;
+  if (!skipped && !f.steps.every((s) => s.result === 'done')) return [];
+  if (!f.steps.length) return [];
+  // The app edits the skills in your home: a project's, a plugin's or one an agent ships is changed where it lives.
+  const home = loaded.some((l) => l.skill === f.skill && l.yours && !l.from);
+  const fix = f.skillChanged ? 'Its text has changed since: your next session shows if that helped.'
+    : `Make ${skipped === 1 ? 'that step' : 'those steps'} harder to miss in its SKILL.md.${home ? ' In the app, this session has "Make the skill clearer": your agent proposes the edit.' : ''}`;
+  return [
+    ...(skipped ? wrap(`Fix   ${fix}`, 6) : []),
+    `${skipped ? 'Share' : 'Next '} ${paint.strong(`${run} card --followed ${f.skill} --session ${shortId(id)}`)}`,
+  ];
+}
+
 /** What an agent said about one skill: the score, then each instruction, the skipped ones first. */
-export function followedLines(f: ReceiptDetail['followed'][number], paint: Paint): string[] {
+export function followedLines(f: FollowedView, paint: Paint): string[] {
   const of = (result: string): typeof f.steps => f.steps.filter((s) => s.result === result);
   const [done, skipped, unclear] = [of('done'), of('skipped'), of('unclear')];
-  const out = [`${paint.strong(`${f.skill}: ${done.length} of ${plural(f.steps.length, 'instruction')} done`)}${skipped.length ? paint.needs(`, ${skipped.length} skipped`) : ''}${unclear.length ? `, ${unclear.length} unclear` : ''}`];
+  const out = !f.steps.length ? [`${paint.strong(cut(f.skill, 30))}: Nothing in this skill came up in that session.`]
+    : [`${paint.strong(`${cut(f.skill, 30)}: ${done.length} of ${plural(f.steps.length, 'instruction')} done`)}${skipped.length ? paint.needs(`, ${skipped.length} skipped`) : ''}${unclear.length ? `, ${unclear.length} unclear` : ''}`];
   for (const s of [...skipped, ...unclear, ...done]) {
     const mark = padEnd(s.result, 9);
     out.push(`  ${s.result === 'skipped' ? paint.needs(mark) : mark}${cut(s.instruction, COLUMNS - 11)}`);

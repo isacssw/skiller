@@ -6,9 +6,7 @@ import type { TourExit } from './screens/onboarding/Onboarding.tsx';
 import type { SettingsTab } from './screens/settings/SettingsScreen.tsx';
 import { SessionsLoading, SessionsScreen } from './screens/sessions/SessionsScreen.tsx';
 import { SkillsLoading, SkillsScreen } from './screens/skills/SkillsScreen.tsx';
-import { missingLinks } from './screens/skills/skills.logic.ts';
-import { VIEW_LABEL, placeForKey, type EvalOpen, type Screen, type SkillSelect, type SkillsFocus, type Target } from './shell/nav.logic.ts';
-import type { NewSkillStart } from './shell/AddSheet.tsx';
+import { VIEW_LABEL, placeForKey, type EvalOpen, type NewSkillStart, type Screen, type SkillSelect, type SkillsFocus, type Target } from './shell/nav.logic.ts';
 import { QuickJump } from './shell/QuickJump.tsx';
 import { inboxBadge } from './shell/inbox.logic.ts';
 import { jumpItems } from './shell/quickjump.logic.ts';
@@ -57,7 +55,9 @@ export function App() {
   // The Add sheet: closed, open, or open on New skill with a name and line filled in.
   const [adding, setAdding] = useState<boolean | NewSkillStart>(false);
   const [request, setRequest] = useState<PlanRequest>();
-  const [toast, setToast] = useState<{ text: string; undo?: string }>();
+  // `on`: the screen a note is about. It goes when you leave it, so it never reads as said of the next one. One with Undo
+  // is about your files and may be the only way back, so it stays its time wherever you go. `stay`: Undo doesn't open Skills.
+  const [toast, setToast] = useState<{ text: string; undo?: string; stay?: boolean; on?: Screen }>();
   // The last toast stays a moment after it goes, so it can sink away instead of vanishing.
   const toastShow = usePresence(!!toast, 140);
   const lastToast = useRef(toast);
@@ -96,6 +96,9 @@ export function App() {
   const inboxProp = inbox ?? EMPTY_INBOX;
   const paired = inbox !== undefined;
   const screen = destination === 'inbox' && !paired ? 'skills' : destination ?? 'sessions';
+  const screenNow = useRef(screen);
+  screenNow.current = screen;
+  useEffect(() => { setToast((t) => (t?.on && t.on !== screen ? undefined : t)); }, [screen]);
   // The main process follows the team server's events and says when anything changed.
   useEffect(() => bridge().team.subscribe(() => loadTeam(false, true)), [loadTeam]);
 
@@ -141,18 +144,18 @@ export function App() {
   /** After any write: scan again, and say what happened, with Undo when it can be undone. */
   const [afterSelect, setAfterSelect] = useState<string>();
   // `undoHere`: the screen says what changed in place, with its own Undo, so no toast repeats it.
-  const announce = useCallback((a: ActionView, undoHere = false) => {
+  const announce = useCallback((a: ActionView, undoHere = false, stay = false) => {
     rescan(true);
     if (undoHere) return;
-    setToast({ text: actionLine(a), ...(a.canUndo ? { undo: a.id } : {}) });
+    setToast({ text: actionLine(a), ...(a.canUndo ? { undo: a.id, stay } : {}) });
   }, [rescan]);
   // From a dialog: once it closes, Skills selects what it changed.
   const applied = useCallback((a: ActionView) => { announce(a); setAfterSelect(a.select ?? undefined); }, [announce]);
-  const undo = useCallback((id: string) => {
+  const undo = useCallback((id: string, stay = false) => {
     setToast({ text: 'Undoing…' });
     bridge().api.undo(id)
-      .then((a) => { rescan(true); setToast({ text: actionLine(a) }); if (a.select) go({ screen: 'skills', select: { name: a.select } }); })
-      .catch((e: unknown) => setToast({ text: e instanceof Error ? e.message : String(e) }));
+      .then((a) => { rescan(true); const leave = a.select && !stay; setToast({ text: actionLine(a), on: leave ? 'skills' : screenNow.current }); if (leave && a.select) go({ screen: 'skills', select: { name: a.select } }); })
+      .catch((e: unknown) => setToast({ text: e instanceof Error ? e.message : String(e), on: screenNow.current }));
   }, [rescan, go]);
 
   useEffect(() => {
@@ -207,9 +210,10 @@ export function App() {
   );
   const openAgentSettings = useCallback(() => { setSettingsTab('agent'); go({ screen: 'settings' }); }, [go]);
   const openSkill = useCallback((select: SkillSelect) => go({ screen: 'skills', select }), [go]);
-  const say = useCallback((text: string) => setToast({ text }), []);
+  const openSkills = useCallback(() => go({ screen: 'skills' }), [go]);
+  const say = useCallback((text: string, on: Screen = screenNow.current) => setToast({ text, on }), []);
   const openInbox = useCallback(() => go({ screen: 'inbox' }), [go]);
-  const missing = useMemo(() => (overview ? missingLinks(overview.reach.agents) : 0), [overview]);
+  const missing = overview?.reach.agents;
 
   if (visit.current.screen !== screen) visit.current = { screen, instant: byKey.current };
   const body = () => {
@@ -247,7 +251,7 @@ export function App() {
         {screen === 'skills' ? null : (
         <div key={screen} className="screen-in h-full" data-instant={visit.current.instant || undefined}>
         <Suspense fallback={null}>
-          {screen === 'sessions' ? <SessionsScreen scan={scan} logs={logs} onSkill={openSkill} onNewSkill={setAdding} onAgentSettings={openAgentSettings} onSay={say} /> : null}
+          {screen === 'sessions' ? <SessionsScreen scan={scan} logs={logs} onSkill={openSkill} onSkills={openSkills} onNewSkill={setAdding} onPlan={setRequest} onAgentSettings={openAgentSettings} onSay={say} /> : null}
           {screen === 'evals' ? (
             <EvalsScreen key={evalsVisit} {...(evalOpen ? { open: evalOpen } : {})} team={team} onTeam={refreshTeam}
               onSkill={(name: string, options?: Pick<SkillSelect, 'suiteId' | 'fixRun'>) => go({ screen: 'skills', select: { name, tab: 'check', ...options } })} onPlace={setEvalsPlace} />
@@ -266,7 +270,7 @@ export function App() {
   const endTour = (state: 'done' | 'skipped', exit: TourExit = { to: 'skills' }) => {
     setTour((t) => (t ? { ...t, state, show: false } : t));
     void bridge().api.setOnboarding({ state }).catch(() => {});
-    if (state === 'skipped') setToast({ text: 'Tour skipped · Settings › General' });
+    if (state === 'skipped') setToast({ text: 'Tour skipped · Settings › General', on: 'skills' });
     if (exit.to === 'agent-settings') { setSettingsTab('agent'); go({ screen: 'settings' }); }
     else go({ screen: 'skills', ...(exit.to === 'skills' && exit.select ? { select: exit.select } : {}) });
     if (exit.to === 'add') setAdding(true);
@@ -328,7 +332,7 @@ export function App() {
         <div className="min-h-0 flex-1">{body()}</div>
       </main>
       <Suspense fallback={null}>
-        {connecting ? <ConnectDialog onClose={() => setConnecting(false)} onPaired={() => { refreshTeam(); setToast({ text: `Connected. Nothing on ${WORDS.here} was shared.` }); }} /> : null}
+        {connecting ? <ConnectDialog onClose={() => setConnecting(false)} onPaired={() => { refreshTeam(); say(`Connected. Nothing on ${WORDS.here} was shared.`); }} /> : null}
         {adding && scan ? <AddSheet {...(typeof adding === 'object' ? { start: adding } : {})} home={scan.home} onApplied={applied} onClose={() => setAdding(false)} onDone={(s) => go({ screen: 'skills', select: s })} /> : null}
       </Suspense>
       {jumping ? <QuickJump instant={jumpByKey} items={items} onGo={go} onClose={() => setJumping(false)} /> : null}
@@ -338,13 +342,13 @@ export function App() {
           verb={request.verb}
           intro={request.intro}
           home={scan.home}
-          onApplied={applied}
+          onApplied={request.stay ? (a) => announce(a, false, true) : applied}
           onClose={() => { setRequest(undefined); if (afterSelect) go({ screen: 'skills', select: { name: afterSelect } }); setAfterSelect(undefined); }}
         />
       ) : null}
       {shownToast && toastShow.shown ? (
         <Toast key={shownToast.text} leaving={toastShow.leaving} life={shownToast.undo ? 12_000 : undefined} onClose={() => setToast(undefined)}
-          {...(shownToast.undo ? { action: { label: 'Undo', run: () => { if (shownToast.undo) undo(shownToast.undo); } } } : {})}>{shownToast.text}</Toast>
+          {...(shownToast.undo ? { action: { label: 'Undo', run: () => { if (shownToast.undo) undo(shownToast.undo, shownToast.stay); } } } : {})}>{shownToast.text}</Toast>
       ) : null}
     </div>
   );

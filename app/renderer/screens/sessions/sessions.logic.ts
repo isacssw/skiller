@@ -1,6 +1,6 @@
 // Sessions' pure half: the answer at the top, sessions by day, what needs a look and the one thing that fixes it, a
 // session's timeline, and what an agent said a session followed. No React.
-import type { AgentSettingsView, CheckView, FollowedStep, FollowedView, MissFinding, ReceiptDetail, ReceiptRow, ReceiptsView, RepeatFinding, SessionReviewView, SkillLoading, UnmetAsk } from '../../../../src/engine/types.ts';
+import type { AgentSettingsView, CheckView, FollowedStep, FollowedView, MissFinding, ReceiptDetail, ReceiptRow, ReceiptsView, RepeatFinding, SessionReviewView, UnmetAsk } from '../../../../src/engine/types.ts';
 import type { SkillSelect } from '../../shell/nav.logic.ts';
 
 export type Days = 7 | 30;
@@ -60,14 +60,14 @@ type Via = ReceiptRow['loaded'][number]['via'];
 export const viaWords = (via: Via): string => (via === 'command' ? 'you typed it' : via === 'tool' ? 'the agent picked it' : 'it opened the file');
 
 /** Whose skill it was, when not the one of that name in your home. */
-export const whose = (l: Pick<ReceiptRow['loaded'][number], 'from'>): string | null => (l.from === 'project' ? 'this project’s own' : l.from === 'plugin' ? 'from a plugin' : null);
+export const whose = (l: Pick<ReceiptRow['loaded'][number], 'from'>): string | null => (l.from === 'project' ? 'from this project’s folder' : l.from === 'plugin' ? 'from a plugin' : null);
 
-/** How it got in, and whose it was: "The agent picked it · this project's own". */
+/** How it got in, and whose it was: "The agent picked it · from this project's folder". */
 export const loadLine = (l: Pick<ReceiptRow['loaded'][number], 'via' | 'from'>): string =>
   [viaWords(l.via).replace(/^./, (c) => c.toUpperCase()), whose(l)].filter(Boolean).join(' · ');
 
-/** Whether the skill a session loaded is the one of that name in Skills: only then may its name and "Fix the skill" lead there. */
-export const isHomeSkill = (l: Pick<ReceiptRow['loaded'][number], 'skill' | 'from'>, skills: ReadonlyMap<string, unknown>): boolean => !l.from && skills.has(l.skill);
+/** Whether the skill a session loaded is the one of that name in Skills: only then may its name and "Make the skill clearer" lead there. */
+export const isHomeSkill = (l: Pick<ReceiptRow['loaded'][number], 'skill' | 'from'>, skills: ReadonlySet<string>): boolean => !l.from && skills.has(l.skill);
 
 /** What a row says of its checks: one going, or how many steps the session skipped. Null when nothing needs you. */
 export function rowCheck(r: Pick<ReceiptRow, 'checked'>): { going: true } | { going: false; text: string; title: string } | null {
@@ -90,28 +90,47 @@ export function newestOnly(): () => () => boolean {
 
 // --- Needs a look
 
-/** What the screen knows of a skill now: whether an agent may load it by itself, and which agents have it. */
-export type SkillNow = { loading: SkillLoading; agents: readonly string[] };
-
 export type Look = {
   key: string; skill: string;
   /** What happened, then why, each a short sentence. `why` is null when nobody knows. */
   what: string; why: string | null;
   /** The newest session it happened in, and what you typed there. */
   session: string; quote: string;
-  fix: { label: string; select: SkillSelect };
+  fix: AskFix;
 };
+
+/** The place that fixes an ask. `letLoad`: a change Skiller can offer at once (`withoutSwitch`); `select` is where to go when it can't. */
+export type AskFix = { label: string; select: SkillSelect; letLoad?: true };
 
 /** How you name a skill so the agent loads it: `/name` in Claude Code, `$name` in Codex. */
 const typed = (agent: ReceiptRow['agent'], skill: string): string => `${agent === 'codex' ? '$' : '/'}${skill}`;
 
-/** Why the ask went nowhere, as the skill is now, and the place that fixes it. */
-export function askFix(ask: Pick<UnmetAsk, 'skill' | 'why'>, row: Pick<ReceiptRow, 'agent' | 'agentLabel'>, now: SkillNow): Pick<Look, 'why' | 'fix'> {
+/** The line that keeps an agent from loading a skill by itself. */
+const SWITCH = /^disable-model-invocation[ \t]*:/;
+
+/** A SKILL.md without that line in its frontmatter; null when it has none there, so there is nothing to take out. */
+export function withoutSwitch(text: string): string | null {
+  const lines = text.split('\n');
+  if (lines[0]?.trim() !== '---') return null;
+  const end = lines.findIndex((l, i) => i > 0 && l.trim() === '---');
+  const at = lines.findIndex((l, i) => i > 0 && i < end && SWITCH.test(l));
+  return at < 0 ? null : lines.toSpliced(at, 1).join('\n');
+}
+
+/** Why the ask went nowhere, as the skill is installed now, and the place that fixes it. */
+export function askFix(ask: Pick<UnmetAsk, 'skill' | 'fix'>, row: Pick<ReceiptRow, 'agent' | 'agentLabel'>): { why: string | null; fix: AskFix } {
   const name = ask.skill;
-  if (ask.why !== 'ignored' && !now.agents.includes(row.agentLabel)) return { why: `It isn't installed for ${row.agentLabel}.`, fix: { label: `Add to ${row.agentLabel}`, select: { name, tab: 'installs' } } };
-  if (now.loading === 'asked') return { why: `It loads only when you type ${typed(row.agent, name)}.`, fix: { label: 'Edit skill', select: { name, tab: 'content', edit: true } } };
-  // It has it and may load it: whether it does is what the skill's test answers.
-  return { why: null, fix: { label: 'Test it', select: { name, tab: 'check' } } };
+  const call = typed(row.agent, name);
+  switch (ask.fix) {
+    case 'install': return { why: `It isn't installed for ${row.agentLabel}.`, fix: { label: `Add to ${row.agentLabel}`, select: { name, tab: 'installs' } } };
+    case 'asked-only':
+      // Codex keeps its switch in another file, which the editor here doesn't open.
+      return row.agent === 'codex' ? { why: `It loads only when you type ${call}, as its agents/openai.yaml says.`, fix: { label: 'Open skill', select: { name, tab: 'content' } } }
+        : { why: `It loads only when you type ${call}.`, fix: { label: 'Let the agent load it by itself', select: { name, tab: 'content', edit: true, at: 'disable-model-invocation' }, letLoad: true } };
+    // It had it and may load it: whether it does is what the skill's test answers.
+    case 'say-command': return { why: `Type ${call} to make it load.`, fix: { label: 'Test it', select: { name, tab: 'check' } } };
+    case 'none': return { why: null, fix: { label: 'Test it', select: { name, tab: 'check' } } };
+  }
 }
 
 const askWhat = (ask: Pick<UnmetAsk, 'skill' | 'why'>, agent: string, sessions: number): string => {
@@ -119,11 +138,14 @@ const askWhat = (ask: Pick<UnmetAsk, 'skill' | 'why'>, agent: string, sessions: 
   return ask.why === 'hidden' ? `${asked} ${agent} couldn't see it.` : ask.why === 'ignored' ? `${asked} ${agent} saw it and didn't load it.` : `${asked} It never loaded.`;
 };
 
+/** It couldn't see the skill then, and nothing keeps it from seeing it now: you installed it or let it load since. */
+const isOver = (ask: Pick<UnmetAsk, 'why' | 'fix'>): boolean => ask.why === 'hidden' && ask.fix === 'none';
+
 /**
- * Skills you asked for and never got, once per skill and agent, newest first. One the same agent has loaded in a later
- * session is over, and one for a skill you no longer have has nothing to fix: neither is listed.
+ * Skills you asked for and never got, once per skill and agent, newest first. Not one the same agent has loaded in a
+ * later session, one that is over, or one for a skill you no longer have: there is nothing to fix.
  */
-export function unmetLooks(rows: readonly ReceiptRow[], skills: ReadonlyMap<string, SkillNow>): Look[] {
+export function unmetLooks(rows: readonly ReceiptRow[], skills: ReadonlySet<string>): Look[] {
   const time = (at: string | null): number => dateOf(at)?.getTime() ?? 0;
   const loadedAt = new Map<string, number>();
   for (const r of rows) for (const l of r.loaded) {
@@ -132,7 +154,7 @@ export function unmetLooks(rows: readonly ReceiptRow[], skills: ReadonlyMap<stri
   }
   const groups = new Map<string, { row: ReceiptRow; ask: UnmetAsk; at: number; sessions: Set<string> }>();
   for (const row of rows) for (const ask of row.unmet) {
-    if (!skills.has(ask.skill)) continue;
+    if (!skills.has(ask.skill) || isOver(ask)) continue;
     const key = `${row.agent}:${ask.skill}`;
     const at = time(ask.at ?? row.startedAt);
     if ((loadedAt.get(key) ?? 0) > at) continue;
@@ -141,18 +163,20 @@ export function unmetLooks(rows: readonly ReceiptRow[], skills: ReadonlyMap<stri
     g.sessions.add(row.id);
     if (at > g.at) Object.assign(g, { row, ask, at });
   }
-  return [...groups].sort(([, a], [, b]) => b.at - a.at).flatMap(([key, { row, ask, sessions }]) => {
-    const now = skills.get(ask.skill);
-    return now ? [{ key: `ask:${key}`, skill: ask.skill, what: askWhat(ask, row.agentLabel, sessions.size), session: row.id, quote: ask.quote, ...askFix(ask, row, now) }] : [];
-  });
+  return [...groups].sort(([, a], [, b]) => b.at - a.at).map(([key, { row, ask, sessions }]) =>
+    ({ key: `ask:${key}`, skill: ask.skill, what: askWhat(ask, row.agentLabel, sessions.size), session: row.id, quote: ask.quote, ...askFix(ask, row) }));
 }
 
 // --- The review
 
 /** The findings still open: not marked wrong, not in a test yet, and no skill made for them since. */
 export const openMisses = (v: Pick<SessionReviewView, 'misses'>): MissFinding[] => v.misses.filter((m) => m.right !== false && !m.inTest);
-export const openRepeats = (v: Pick<SessionReviewView, 'repeats'>, skills: ReadonlyMap<string, SkillNow>): RepeatFinding[] =>
+export const openRepeats = (v: Pick<SessionReviewView, 'repeats'>, skills: ReadonlySet<string>): RepeatFinding[] =>
   v.repeats.filter((r) => r.right !== false && !skills.has(r.suggested.name));
+
+/** A request you repeat, as a new skill to start from: its line, and what you typed each time under one heading, for you to turn into steps. */
+export const skillFrom = (r: Pick<RepeatFinding, 'suggested' | 'sessions'>): { name: string; description: string; body: string } =>
+  ({ ...r.suggested, body: `## What you asked for\n\n${[...new Set(r.sessions.map((s) => s.quote.replace(/\s+/g, ' ').trim()))].map((q) => `- “${q}”`).join('\n')}` });
 
 /** A miss was the first prompt of its skill's test, which needs more beside it: the agent drafts them, or you write them. Null when there are others. */
 export const restOfTest = (v: Pick<CheckView, 'prompts' | 'draftBlocked' | 'drafting'>): 'draft' | 'write' | null =>
@@ -185,25 +209,34 @@ export function lasted(from: string | null, to: string | null): string | null {
 }
 
 export type TimelineItem = ReceiptDetail['timeline'][number];
-export type TimelineRow = { kind: 'item'; item: TimelineItem; index: number } | { kind: 'more'; items: { item: TimelineItem; index: number }[] };
+type ShownItem = Exclude<TimelineItem, { kind: 'unmet' }>;
+/** `unmet`: the skills this prompt asked for and never got. The card over the timeline says why, so the prompt is only marked. */
+export type TimelineRow = { kind: 'item'; item: ShownItem; index: number; unmet?: string[] } | { kind: 'more'; items: { item: ShownItem; index: number }[] };
 
 /**
- * The timeline with its long runs of prompts folded: the first prompt, every load and unmet ask, and the prompt right
- * before each stay; three or more others in a row become one "N more prompts" row.
+ * The timeline with its long runs of prompts folded: the first prompt, every load, the prompt right before each, and
+ * one that asked for a skill it never got all stay; three or more others in a row become one "N more prompts" row.
  */
 export function foldTimeline(items: readonly TimelineItem[]): TimelineRow[] {
+  const asked = new Map<number, string[]>();
+  let prompt = -1;
+  items.forEach((item, index) => {
+    if (item.kind === 'prompt') prompt = index;
+    else if (item.kind === 'unmet' && prompt >= 0) asked.set(prompt, [...asked.get(prompt) ?? [], item.ask.skill]);
+  });
   const rows: TimelineRow[] = [];
-  let run: { item: TimelineItem; index: number }[] = [];
+  let run: { item: ShownItem; index: number }[] = [];
   const flush = () => {
     if (run.length > 2) rows.push({ kind: 'more', items: run });
     else rows.push(...run.map((r) => ({ kind: 'item' as const, ...r })));
     run = [];
   };
   items.forEach((item, index) => {
-    const next = items[index + 1];
-    if (item.kind === 'prompt' && index > 0 && !(next && next.kind !== 'prompt')) { run.push({ item, index }); return; }
+    if (item.kind === 'unmet') return;
+    const unmet = asked.get(index);
+    if (item.kind === 'prompt' && index > 0 && !unmet && items[index + 1]?.kind !== 'load') { run.push({ item, index }); return; }
     flush();
-    rows.push({ kind: 'item', item, index });
+    rows.push({ kind: 'item', item, index, ...(unmet ? { unmet } : {}) });
   });
   flush();
   return rows;
@@ -212,6 +245,9 @@ export function foldTimeline(items: readonly TimelineItem[]): TimelineRow[] {
 /** The latest answer about one skill in a session. */
 export const followedOf = (d: Pick<ReceiptDetail, 'followed'>, skill: string): FollowedView | undefined =>
   d.followed.filter((f) => f.skill === skill).toSorted((a, b) => b.at.localeCompare(a.at))[0];
+
+/** Whether a check has given an answer: steps, or that nothing in the skill came up. */
+export const isAnswered = (f: FollowedView | undefined): boolean => f !== undefined && (f.steps.length > 0 || f.status === 'done');
 
 /** One loaded skill's card. `answered`: there is an answer to show, also under a later check that runs or failed. */
 export type FollowCard = {
@@ -226,7 +262,7 @@ export type FollowCard = {
   note: string | null;
 };
 export function followCard(f: FollowedView | undefined, { home, blocked }: { /** It is the skill in your home, so it can be fixed there. */ home: boolean; blocked: boolean }): FollowCard {
-  const answered = (f?.steps.length ?? 0) > 0;
+  const answered = isAnswered(f);
   const running = f?.status === 'running';
   const skipped = f?.steps.some((s) => s.result === 'skipped') ?? false;
   return {
@@ -239,9 +275,11 @@ export function followCard(f: FollowedView | undefined, { home, blocked }: { /**
   };
 }
 
-/** What needs you first: skipped, then unclear, then done. */
-const ORDER = { skipped: 0, unclear: 1, done: 2 } as const;
-export const orderSteps = (steps: readonly FollowedStep[]): FollowedStep[] => steps.toSorted((a, b) => ORDER[a.result] - ORDER[b.result]);
+/** What needs you, skipped then unclear, and apart from it what was done, which folds away. */
+export const splitSteps = (steps: readonly FollowedStep[]): { look: FollowedStep[]; done: FollowedStep[] } => {
+  const of = (result: FollowedStep['result']) => steps.filter((s) => s.result === result);
+  return { look: [...of('skipped'), ...of('unclear')], done: of('done') };
+};
 
 /** "5 done · 1 skipped · 1 unclear", leaving out what there is none of. */
 export const followedCounts = (steps: readonly FollowedStep[]): { result: FollowedStep['result']; text: string }[] =>

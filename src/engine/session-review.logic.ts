@@ -33,12 +33,18 @@ export function cutAround(text: string, quote: string, max: number): string {
 const MIN_QUOTE = 6;
 const MAX_QUOTE = 400;
 
+/** What Skiller itself puts in a text where something was taken out: never the session's words. */
+const LEFT_OUT = /\[…\]|\[… \d+ characters cut …\]|\[the skill's own text\]/;
+const STANDS_IN = /\[redacted\]|→(?: failed:)?|\(no output\)/g;
+
 /** The quote on one line if `source` really holds it word for word (spaces aside), else null. */
 export function quoted(quote: unknown, source: string): string | null {
   if (!isString(quote)) return null;
   const q = squash(quote.trim().replace(/^(?:…|\.{3})|(?:…|\.{3})$/g, ''));
   const text = squash(source);
-  if (!q || (q.length < MIN_QUOTE && q !== text)) return null;
+  // Around a placeholder there must be words of the session; across a cut there are none.
+  const said = squash(q.replace(STANDS_IN, ' '));
+  if (!said || LEFT_OUT.test(q) || (said.length < MIN_QUOTE && q !== text)) return null;
   return text.includes(q) ? q.slice(0, MAX_QUOTE).trim() : null;
 }
 

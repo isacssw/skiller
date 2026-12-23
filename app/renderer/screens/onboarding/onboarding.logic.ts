@@ -78,7 +78,7 @@ export const REVEAL_MAX = 24;
 /** How many of the most used the skills step lists. */
 export const USED_MAX = 6;
 
-/** Your skills your agents loaded, most first, and how many stayed quiet. One that loads only when asked is neither. */
+/** Your skills your agents loaded, most first, and how many none did. One that loads only when asked is neither. */
 export function rankByUse(yours: string[], usage: Pick<UsageView, 'skills'>, asked: ReadonlySet<string> = new Set()): { used: { name: string; uses: number }[]; quiet: number } {
   const used = yours.map((name) => ({ name, uses: usage.skills[name]?.uses ?? 0 })).filter((u) => u.uses > 0).sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name));
   return { used, quiet: yours.filter((n) => isQuiet(usage.skills[n]?.uses ?? 0, asked.has(n))).length };

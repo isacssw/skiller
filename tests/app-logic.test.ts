@@ -185,7 +185,7 @@ test('the editor checks the frontmatter as you type, and Save waits for every ch
   const good = '---\nname: qa\ndescription: "Prove it works."\n---\n\n# qa\n';
   assert.ok(skillChecks(good, 'qa').every((c) => c.ok));
   assert.deepEqual(skillChecks(good.replace('name: qa', 'name: QA'), 'qa').filter((c) => !c.ok).map((c) => c.label), ['name is qa']);
-  assert.deepEqual(skillChecks('# no frontmatter', 'qa').filter((c) => !c.ok).map((c) => c.label), ['Frontmatter between two --- lines', 'name is qa', 'description says when to use it']);
+  assert.deepEqual(skillChecks('# no frontmatter', 'qa').filter((c) => !c.ok).map((c) => c.label), ['Frontmatter between two --- lines', 'name is qa', 'has a description']);
   assert.equal(skillChecks('---\nname: qa\ndescription: >\n  Folded\n  text.\n---\n', 'qa').every((c) => c.ok), true, 'a folded description counts');
 });
 

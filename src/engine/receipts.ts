@@ -4,6 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ScanResult } from '../core/types.ts';
 import { bareSkill, mapConcurrent, projectSkillFolders, readPrompts, readSessions, type OfferedSkill, type SessionCache, type SessionFacts, type SessionLog, type SkillLoad } from '../core/sessions.ts';
+import { AGENTS } from './agents.ts';
 import { askMatchers, findAsks } from './asks.ts';
 import { isYours, loadingOf } from './records.ts';
 import { readSessionCache, rememberLoads, writeSessionCache } from './session-store.ts';
@@ -28,7 +29,7 @@ const MONTH = 30;
 const TITLE_CHARS = 90;
 const LABELS = { 'claude-code': 'Claude Code', codex: 'Codex' } as const;
 
-type Known = { yours: boolean; loading: Record<SessionFacts['agent'], SkillLoading>; builtIn: string | undefined; /** When its folder was made, as far as the disk says. */ madeAt: number | null };
+type Known = { yours: boolean; loading: Record<SessionFacts['agent'], SkillLoading>; /** The agents that load it from where it is installed. */ agents: ReadonlySet<string>; builtIn: string | undefined; /** When its folder was made, as far as the disk says. */ madeAt: number | null };
 /** Everything one read found, with what the scan knows of the skills. */
 type Snapshot = { logs: SessionLog[]; known: Map<string, Known>; yours: ReadonlySet<string> };
 
@@ -109,7 +110,7 @@ export function createReceipts({ home, scan, now = () => new Date() }: ReceiptsC
     const known = new Map<string, Known>();
     for (const s of scan().skills) {
       if (known.get(s.name)?.yours) continue;
-      known.set(s.name, { yours: isYours(s), loading: { 'claude-code': loadingOf(s, 'claude-code'), codex: loadingOf(s, 'codex') }, builtIn: s.builtIn, madeAt: madeAt(s.copies.map((c) => c.realPath)) });
+      known.set(s.name, { yours: isYours(s), loading: { 'claude-code': loadingOf(s, 'claude-code'), codex: loadingOf(s, 'codex') }, agents: new Set(AGENTS.filter((a) => s.copies.some((c) => c.installs.some(a.loads))).map((a) => a.agent)), builtIn: s.builtIn, madeAt: madeAt(s.copies.map((c) => c.realPath)) });
     }
     return { logs, known, yours: new Set([...known].filter(([, k]) => k.yours).map(([n]) => n)) };
   };
@@ -175,12 +176,17 @@ export function createReceipts({ home, scan, now = () => new Date() }: ReceiptsC
           const seen = firstSeen.get(skill);
           if (p.at && !shown?.has(skill) && k.madeAt !== null && k.madeAt > Date.parse(p.at) && seen !== undefined && seen > p.at) continue;
           // A skill only you can start is never in a listing, so the agent could not know it exists.
-          out.set(skill, { skill, quote, at: p.at, why: shown?.has(skill) ? 'ignored' : k.loading[facts.agent] === 'asked' ? 'hidden' : shown === null ? 'unknown' : 'hidden' });
+          const why = shown?.has(skill) ? 'ignored' : k.loading[facts.agent] === 'asked' ? 'hidden' : shown === null ? 'unknown' : 'hidden';
+          out.set(skill, { skill, quote, at: p.at, why, fix: fixFor(why, k, facts) });
         }
       }
       return [...out.values()];
     };
   };
+
+  /** What would get it loaded next time. */
+  const fixFor = (why: UnmetAsk['why'], k: Known, { agent }: SessionFacts): UnmetAsk['fix'] =>
+    why === 'ignored' ? 'say-command' : !k.agents.has(agent) ? 'install' : k.loading[agent] === 'asked' ? 'asked-only' : 'none';
 
   /** Skills this agent could have loaded: yours, and the ones it ships. */
   const askable = ({ known }: Snapshot, agent: SessionFacts['agent']): string[] => [...known].filter(([, k]) => k.yours || k.builtIn === agent).map(([n]) => n);
@@ -229,7 +235,7 @@ export function createReceipts({ home, scan, now = () => new Date() }: ReceiptsC
           withSkill: sessions.filter((s) => s.loaded.length > 0).length,
           skillsLoaded: loaded.size, skills: snap.yours.size,
           unmet: sessions.reduce((sum, s) => sum + s.unmet.length, 0),
-          listing: listed?.offered && mine ? { skills: listed.offered.length, chars: chars(listed.offered), yours: mine.length, yourChars: chars(mine) } : null,
+          listing: listed?.offered && mine ? { skills: listed.offered.length, chars: chars(listed.offered), yours: mine.length, yourChars: chars(mine), each: mine.map((s) => ({ name: s.name, chars: chars([s]) })).toSorted((a, b) => b.chars - a.chars) } : null,
         },
       };
     },

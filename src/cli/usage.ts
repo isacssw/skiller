@@ -11,6 +11,9 @@ usage:
                                          (--current: the one this command runs inside)
   skiller card [--days <n>] [--out <file>] [--names]
                                          a picture to share: numbers only; --names adds skill names
+  skiller card --followed <skill> [--session <id>] [--quote]
+                                         a picture of the last answer to "did it follow the skill?":
+                                         the first rule it skipped; --quote adds the line that shows it
 
 these ask your own agent; each says first what it will read, and waits for a yes (or --yes):
   skiller followed <skill> [--session <id> | --last]

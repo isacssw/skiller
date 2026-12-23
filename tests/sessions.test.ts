@@ -64,7 +64,7 @@ describe('which SKILL.md is a skill an agent loads', () => {
     for (const agent of ['.claude', '.agents', '.codex', '.cursor']) assert.deepEqual(at(`/Users/you/${agent}/skills/tdd/SKILL.md`), { skill: 'tdd' });
     assert.deepEqual(at('/Users/you/.codex/skills/.system/imagegen/SKILL.md'), { skill: 'imagegen' });
     assert.deepEqual(at('/Users/you/src/app/.agents/skills/verify-app/SKILL.md'), { skill: 'verify-app', from: 'project' });
-    assert.deepEqual(at('/Users/you/.claude/plugins/cache/official/figma/1.0.0/skills/figma-use/SKILL.md'), { skill: 'figma-use', from: 'plugin' });
+    assert.deepEqual(at('/Users/you/.claude/plugins/cache/official/figma/1.0.0/skills/figma-use/SKILL.md'), { skill: 'figma-use', from: 'plugin', plugin: 'figma' });
   });
   test('your home when its folder is a link: opened by its own path or by the real one', () => {
     const [home, dotfiles] = [newHome(), newHome()];
@@ -253,6 +253,23 @@ describe('the transcript', () => {
       assert.ok(steps.every((s) => s.text.length <= 200));
     });
   }
+  test('what another agent or a program sends is a tool step, not your words', async () => {
+    const home = newHome();
+    const user = (content: string, more: Record<string, unknown> = {}) => ({ kind: 'row' as const, row: { type: 'user', message: { role: 'user', content }, ...more } });
+    const reports = [
+      'Delegated task node: 12 tests pass.', '<task-notification>\nThe tests passed.\n</task-notification>', '[T3 Code: the agent in T3 thread "3f0c" sent this message, not the user.]\n\nMerged it.',
+      '[T3 Code: scheduled task "x" sent this prompt, not the user typing in this chat.]\n\nLook again.', 'Update on pull request #4 (open): checks passed.',
+    ];
+    const steps = await readTranscript(claudeSession(home, { id: 'a', steps: [
+      prompt('Ship it.'), ...reports.map((r) => user(r)), user('It is done.', { isMeta: true, origin: { kind: 'peer' } }),
+      { kind: 'row', row: { type: 'attachment', attachment: { type: 'queued_command', commandMode: 'task-notification', origin: { kind: 'task-notification' }, prompt: 'Build finished.' } } }, prompt('Thanks.'),
+    ] }), 'claude-code');
+    assert.deepEqual(steps.map((s) => s.role), ['you', ...Array.from({ length: 7 }, () => 'tool'), 'you']);
+    assert.match(steps[1]?.text ?? '', /^Message from another agent or a tool, not the person\n→ Delegated task node: 12 tests pass\.$/);
+    assert.match(steps[7]?.text ?? '', /Build finished\.$/);
+    const codex = await readTranscript(codexSession(home, { id: 'c', steps: [prompt('Ship it.'), prompt(reports[0] ?? '')] }), 'codex');
+    assert.deepEqual(codex.map((s) => s.role), ['you', 'tool']);
+  });
   test('an agent\'s brief is in it, because it is what the session was asked to do', async () => {
     const home = newHome();
     const [first] = await readTranscript(claudeSession(home, { id: 'a', startedBy: 'agent', steps: [prompt('Review the diff.')] }), 'claude-code');

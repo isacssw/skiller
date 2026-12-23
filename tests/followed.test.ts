@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { TranscriptStep } from '../src/core/sessions.ts';
-import { fitSteps, FOLLOWED_LIMITS, followedBrief, loadStep, parseFollowed, printedSkill, readyForJudge, sameSkill, saysCuts } from '../src/engine/followed.logic.ts';
+import { fitSteps, FOLLOWED_LIMITS, followedBrief, loadStep, parseFollowed, printedSkill, readStep, readyForJudge, sameSkill, saysCuts } from '../src/engine/followed.logic.ts';
 
 const step = (index: number, role: TranscriptStep['role'], text: string, at: string | null = null): TranscriptStep => ({ index, role, text, at });
 const answer = (instructions: unknown[]): string => `\`\`\`skiller-followed\n${JSON.stringify({ instructions })}\n\`\`\``;
@@ -30,6 +30,19 @@ describe('the answer', () => {
     const did = (evidence: string) => parseFollowed(answer([{ instruction: 'Run the suite.', result: 'done', evidence, step: 2 }]), steps, { loadedAt: 1, cuts: ALL })[0];
     assert.equal(did('I already ran the whole suite.')?.result, 'unclear');
     assert.equal(did('ran the whole suite')?.result, 'done', 'the agent said the same words');
+  });
+
+  test('nothing that applied is an answer; rows nobody can read are not', () => {
+    assert.deepEqual(parseFollowed(answer([]), [step(0, 'tool', 'x')], { loadedAt: 0, cuts: ALL }), []);
+    assert.throws(() => parseFollowed(answer([{ rule: 'x' }]), [step(0, 'tool', 'x')], { loadedAt: 0, cuts: ALL }), /weren't in the form asked for/);
+  });
+
+  test('what Skiller put in the text is no evidence, and an unclear says why', () => {
+    const steps = [step(1, 'tool', 'cat a\n→ [the skill\'s own text]'), step(2, 'tool', 'Bash npm test\n→ (no output)'), step(3, 'agent', 'The token is [redacted] and a long part […] went')];
+    const did = (evidence: string) => parseFollowed(answer([{ instruction: 'Do it.', result: 'done', evidence, step: null }]), steps, { loadedAt: 0, cuts: ALL })[0];
+    for (const no of ['[the skill\'s own text]', '(no output)', '→ (no output)', '[redacted]', '[…]', 'a long part […] went']) assert.deepEqual([did(no)?.result, did(no)?.why], ['unclear', 'No line of the session shows it.'], no);
+    assert.equal(did('npm test → (no output)')?.result, 'done');
+    assert.equal(did('The token is [redacted]')?.result, 'done');
   });
 
   test('a fragment of a line is evidence enough', () => {
@@ -155,6 +168,33 @@ describe('the text the session is held to', () => {
     const brief = (mayBeNewer: boolean) => followedBrief({ skill: 'ship', skillMd: MD, mayBeNewer, steps: kept, cuts, loadedAt: 0 });
     assert.match(brief(false), /The skill's text is the one this session loaded\./);
     assert.match(brief(true), /The skill's text is today's: it was edited after this session loaded it/);
-    for (const rule of [/A part of one line is enough/, /"evidence" and "step" are null/, /Done once and not again when it applied again is skipped too/, /is not the go for it/, /must say what the person did ask for/, /loading that skill is doing it/]) assert.match(brief(false), rule);
+    for (const rule of [/A part of one line is enough/, /"evidence" and "step" are null/, /Done once and not again when it applied again is skipped too/, /loading that skill is doing it/]) assert.match(brief(false), rule);
+  });
+
+  test('the brief holds the rules an audit of real answers asked for', () => {
+    const { kept, cuts } = fitSteps([step(0, 'tool', 'Skill ship'), step(1, 'you', 'get both PRs merged')], 0);
+    const brief = followedBrief({ skill: 'ship', skillMd: MD, mayBeNewer: false, steps: kept, cuts, loadedAt: 0 });
+    for (const rule of [
+      /the merge has its go, so the pause before merging is done or left out, never skipped/, /no go for a different action taken on the way, such as a force-push/,
+      /"unclear", never "skipped", and "reason" names the tool: "no todo tool in this session"/, /answer with an empty list: that is a right answer too/, /up to 12, fewer is fine/,
+      /"reason" is "only the agent says so"/, /only in another file the skill points to, unless a step shows the session opened that file/, /a message that another agent or a program sent/,
+    ]) assert.match(brief, rule);
+    assert.doesNotMatch(brief, /3 to 12/);
+  });
+
+  test('a load by a file read is the read of that very file: not a later one, nor a plugin\'s skill of the same name', () => {
+    const where = { cwd: '/Users/you/src/app', home: '/Users/you' };
+    const at = (n: number) => new Date(1_000_000 + n * 1000).toISOString();
+    const cat = (i: number, path: string, when: number) => step(i, 'tool', `cat ${path}\n→ ${MD}`, at(when));
+    const load = { skill: 'ship', via: 'file' as const, at: at(5) };
+    const mine = '~/.agents/skills/ship/SKILL.md';
+    const acme = '~/.claude/plugins/cache/market/acme/1.0.0/skills/ship/SKILL.md';
+    const steps = [step(0, 'you', 'go', at(0)), cat(1, acme, 5), cat(2, mine, 5), step(3, 'agent', 'ok', at(6)), cat(4, mine, 7)];
+    assert.equal(readStep(steps, load, 1, where), 2);
+    assert.equal(readStep(steps, { ...load, from: 'plugin', plugin: 'acme' }, 1, where), 1);
+    assert.equal(readStep(steps, { ...load, from: 'plugin', plugin: 'other' }, 1, where), null);
+    // Codex says a command ended a moment after it was called.
+    assert.equal(readStep([step(0, 'you', 'go', at(0)), cat(1, mine, 4), step(2, 'agent', 'ok', at(6)), cat(3, mine, 7)], load, 2, where), 1);
+    assert.equal(readStep([step(0, 'you', 'go', at(0)), step(1, 'agent', 'ok', at(6)), cat(2, mine, 7)], load, 1, where), null, 'a later read is another load');
   });
 });

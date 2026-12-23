@@ -1,18 +1,18 @@
 import { useState, type ReactNode } from 'react';
 import type { MissFinding, RepeatFinding, SessionReviewView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import type { SkillSelect } from '../../shell/nav.logic.ts';
-import { Button, cx, day, errorText } from '../../ui/index.ts';
-import { restOfTest, type Look } from './sessions.logic.ts';
+import type { NewSkillStart, SkillSelect } from '../../shell/nav.logic.ts';
+import { Button, cx, errorText } from '../../ui/index.ts';
+import { dayLabel, restOfTest, skillFrom, type AskFix, type Look } from './sessions.logic.ts';
 
 /** Rows shown before "Show N more": the newest few are the ones to act on. */
 const MAX = 4;
 
 /** What went wrong with your skills, each with the one thing that fixes it. Drawn only when there is something. */
-export function NeedsALook({ looks, misses, repeats, onOpen, onSkill, onNewSkill, onReview, onSay }: {
+export function NeedsALook({ looks, misses, repeats, onOpen, onFix, onSkill, onNewSkill, onReview, onSay }: {
   looks: readonly Look[]; misses: readonly MissFinding[]; repeats: readonly RepeatFinding[];
-  onOpen: (session: string) => void; onSkill: (select: SkillSelect) => void; onNewSkill: (start: { name: string; description: string }) => void;
-  onReview: (v: SessionReviewView) => void; onSay: (text: string) => void;
+  onOpen: (session: string) => void; onFix: (fix: AskFix) => void; onSkill: (select: SkillSelect) => void; onNewSkill: (start: NewSkillStart) => void;
+  onReview: (v: SessionReviewView) => void; /** A note, on the screen it is about: this one, unless it says Skills. */ onSay: (text: string, on?: 'skills') => void;
 }) {
   const api = bridge().api;
   const [all, setAll] = useState(false);
@@ -26,8 +26,8 @@ export function NeedsALook({ looks, misses, repeats, onOpen, onSkill, onNewSkill
     api.addMissToTest(m.id).then(async (v) => {
       const rest = restOfTest(v);
       // One prompt alone tests little: the agent writes the others beside it, as it does for a new test.
-      if (rest === 'draft') await api.draftCheck(m.skill, { fresh: true }).catch((e: unknown) => onSay(errorText(e)));
-      else if (rest === 'write') onSay('Added. Write a few more prompts beside it.');
+      if (rest === 'draft') await api.draftCheck(m.skill, { fresh: true }).catch((e: unknown) => onSay(errorText(e), 'skills'));
+      else if (rest === 'write') onSay('Added. Write a few more prompts beside it.', 'skills');
       onSkill({ name: m.skill, tab: 'check' });
     }, (e: unknown) => { onSay(errorText(e)); setBusy(undefined); });
   };
@@ -35,7 +35,7 @@ export function NeedsALook({ looks, misses, repeats, onOpen, onSkill, onNewSkill
   const rows = [
     ...looks.map((l) => (
       <Item key={l.key} testid="look-ask" needs onOpen={() => onOpen(l.session)} title={`“${l.quote}”`}
-        actions={<Button size="sm" onClick={() => onSkill(l.fix.select)}>{l.fix.label}</Button>} detail={l.why}>{l.what}</Item>
+        actions={<Button size="sm" onClick={() => onFix(l.fix)}>{l.fix.label}</Button>} detail={l.why}>{l.what}</Item>
     )),
     ...misses.map((m) => (
       <Item key={m.id} testid="look-miss" needs onOpen={() => onOpen(m.session)} title={m.prompt}
@@ -44,12 +44,12 @@ export function NeedsALook({ looks, misses, repeats, onOpen, onSkill, onNewSkill
     )),
     ...repeats.map((r) => (
       <Item key={r.id} testid="look-repeat" title={r.why}
-        actions={<><Button size="sm" onClick={() => onNewSkill(r.suggested)}>Make a skill</Button>{notRight(r.id)}</>}
+        actions={<><Button size="sm" onClick={() => onNewSkill(skillFrom(r))}>Make a skill</Button>{notRight(r.id)}</>}
         detail={(
           <details>
             <summary className="disclose no-drag inline-flex min-h-6 cursor-pointer items-center hover:text-fog">What you typed</summary>
             <ul className="mt-1 mb-1 border-l border-line pl-3">
-              {r.sessions.map((s) => <li key={s.id}><button type="button" className="no-drag min-h-6 text-left text-fog hover:text-bone" onClick={() => onOpen(s.id)}>“{s.quote}”{s.at ? <span className="text-grave"> · {day(s.at)}</span> : null}</button></li>)}
+              {r.sessions.map((s) => <li key={s.id}><button type="button" className="no-drag min-h-6 text-left text-fog hover:text-bone" onClick={() => onOpen(s.id)}>“{s.quote}”{s.at ? <span className="text-grave"> · {dayLabel(s.at, new Date())}</span> : null}</button></li>)}
             </ul>
           </details>
         )}>You asked for this in {r.sessions.length} sessions: {r.title}</Item>

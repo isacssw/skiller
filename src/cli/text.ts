@@ -1,5 +1,6 @@
 // How the command line writes: colour, columns and cut lines. Pure: a render function takes a view and a Paint, and
 // returns text; src/cli.ts decides whether there is colour and prints it.
+import type { ReceiptRow, UnmetAsk } from '../engine/types.ts';
 
 /** Colour, or none. `needs` is the blood accent: only for what needs you (docs/design/style.md). */
 export type Paint = { strong(s: string): string; quiet(s: string): string; needs(s: string): string };
@@ -41,7 +42,7 @@ const WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f
 const letters = new Intl.Segmenter();
 const chars = (s: string): string[] => Array.from(letters.segment(s), (c) => c.segment);
 /** Columns a string takes in a terminal: two for a CJK character or an emoji. */
-const width = (s: string): number => chars(s).reduce((n, c) => n + (WIDE.test(c) ? 2 : 1), 0);
+export const width = (s: string): number => chars(s).reduce((n, c) => n + (WIDE.test(c) ? 2 : 1), 0);
 
 /** A prompt or a quote on one line, with a space for each run of anything that isn't text, so its width is what it shows. */
 export const oneLine = (s: string): string => s.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
@@ -63,11 +64,19 @@ export function cut(s: string, max: number): string {
 
 export const padEnd = (s: string, to: number): string => s + ' '.repeat(Math.max(0, to - width(s)));
 
+/** A word in pieces of at most `max` columns: a path or a link has no space to break at. */
+function pieces(word: string, max: number): string[] {
+  if (width(word) <= max) return [word];
+  const out = [''];
+  for (const c of chars(word)) { if (width(`${out.at(-1) ?? ''}${c}`) > max) out.push(''); out[out.length - 1] += c; }
+  return out;
+}
+
 /** Words wrapped to `max` columns, each line after the first indented by `indent`. */
 export function wrap(s: string, indent = 0, max = COLUMNS): string[] {
   const lines: string[] = [];
   let line = '';
-  for (const word of s.split(' ')) {
+  for (const word of s.split(' ').flatMap((w) => pieces(w, max - indent))) {
     const room = lines.length ? max - indent : max;
     if (line && width(line) + 1 + width(word) > room) { lines.push(line); line = word; }
     else line = line ? `${line} ${word}` : word;
@@ -81,17 +90,6 @@ export const count = (n: number): string => n.toLocaleString('en-US');
 export const plural = (n: number, one: string, many = `${one}s`): string => `${count(n)} ${n === 1 ? one : many}`;
 /** `the last 7 days`, `the last day`. */
 export const lastDays = (days: number): string => (days === 1 ? 'the last day' : `the last ${days} days`);
-
-/** Names on as few lines as `lines`, then how many more: `a, b, c and 12 more`. */
-export function nameList(names: string[], lines: number, indent = 2): string[] {
-  for (let shown = names.length; shown > 0; shown--) {
-    const more = names.length - shown;
-    const text = `${names.slice(0, shown).join(', ')}${more ? ` and ${count(more)} more` : ''}`;
-    const out = wrap(text, 0, COLUMNS - indent);
-    if (out.length <= lines || shown === 1) return out.map((l) => ' '.repeat(indent) + l);
-  }
-  return [];
-}
 
 const pad2 = (n: number): string => String(n).padStart(2, '0');
 /** The time on this computer's clock: `14:02`. Blank when the log has no time. */
@@ -109,12 +107,15 @@ export function when(at: string | null, now: Date): string {
   return `${day} ${clock(at)}`;
 }
 
-/** What the agent was shown, and why an ask was not met, in a few words. */
-export const WHY = {
-  hidden: 'the agent was not shown it',
-  ignored: 'shown to the agent, not loaded',
-  unknown: 'not loaded; the log has no skill list',
-} as const;
+/** How you name a skill so that agent loads it: `/name`, and `$name` in Codex. */
+const typed = (skill: string, agent: string): string => `${agent === 'codex' ? '$' : '/'}${skill}`;
+/** Why a skill you asked for never came, and what gets it next time: one or two short sentences. */
+export function whyNot({ skill, why, fix }: Pick<UnmetAsk, 'skill' | 'why' | 'fix'>, { agent, agentLabel }: Pick<ReceiptRow, 'agent' | 'agentLabel'>): string {
+  if (fix === 'install') return `${agentLabel} couldn't see ${skill}: it isn't installed there.`;
+  if (fix === 'asked-only') return `${agentLabel} couldn't see ${skill}. It loads only when you type ${typed(skill, agent)}.`;
+  if (fix === 'say-command') return `${agentLabel} saw ${skill} and didn't load it. Type ${typed(skill, agent)} to force it.`;
+  return why === 'hidden' ? `${agentLabel} wasn't shown ${skill}, though it is installed there now.` : `${agentLabel} didn't load ${skill}. The log doesn't say if it was shown.`;
+}
 
 /** A project's or a plugin's skill says so: it can have the name of one of yours. */
 export const nameOf = ({ skill, from }: { skill: string; from?: 'project' | 'plugin' | undefined }): string => (from ? `${skill} (${from})` : skill);

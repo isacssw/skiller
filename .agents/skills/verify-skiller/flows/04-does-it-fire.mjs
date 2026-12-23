@@ -18,7 +18,7 @@ export const useCase = {
   expected: [
     'The first run reads 4/6 right: used it 1 of 3 times it should, left it alone 3 of 3 times it shouldn\'t.',
     'Each prompt says used it, missed it or left it alone, with its transcript.',
-    'After the edit the score reads 4/6 → 6/6 vs last run ▲ +2, and the row\'s Check cell says 6/6.',
+    'After the edit the score reads 4/6 → 6/6 vs last run ▲ +2, and the row\'s Test cell says 6/6.',
   ],
   checks: [
     'One click drafts and runs: no test repository and no Approve step.',
@@ -85,7 +85,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   assert.ok(/4\/6 → 6\/6 .*vs last run ▲ \+2/.test(moved), '4/6 → 6/6 vs last run ▲ +2, with no click to re-test', moved);
   await assert.visible(check.getByTestId('edit-proposal').getByRole('button', { name: 'Undo' }), 'the edit still offers Undo');
   await shot('six-of-six');
-  // The drawer stays wide after the agent's edit, so the list drops its Check column: close it to read the row.
+  // The drawer stays wide after the agent's edit, so the list drops its Test column: close it to read the row.
   await detail.getByRole('button', { name: 'Close detail' }).click();
   await assert.visible(table.getByRole('row', { name: 'architect' }).getByTestId('check-cell').getByText(/6\/6/), 'the row says 6/6');
   await say('The row\'s Check now reads 6/6.', 2200);

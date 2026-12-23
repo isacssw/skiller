@@ -26,14 +26,15 @@ skiller session --current --json
 ```
 
 It reads the log on this computer and sends nothing. What matters in it: `loaded` (skill, and how it came in),
-`unmet` (skills the user named that never loaded, and `why`), `offered` (how many skills you were shown), `timeline`.
+`unmet` (skills the user named that never loaded, with `why` and `fix`), `offered` (how many skills you were shown), `timeline`.
 
 If it finds no session, or its first prompts aren't the ones in this conversation, say so and stop. The log may lack
 the last few seconds.
 
 **"Which skills did you use?"** List `loaded` in order with how each came in, leaving out this skill, then each `unmet`
 with its reason: `hidden` is "I was never shown it", `ignored` is "I was shown it and didn't load it", `unknown` is
-"the log doesn't say". Then stop.
+"the log doesn't say". Say what helps, from `fix`: `install` is "it isn't installed for me", `asked-only` is "it loads
+only when you type its command", `say-command` is "type its command to force it"; for `none` say nothing. Then stop.
 
 ## 3. Did you follow it?
 

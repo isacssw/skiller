@@ -1,7 +1,7 @@
 // The Skills screen's words and checks. Pure: live frontmatter checks for the editor, install states in words, the
 // scope filter, and which target failed in the latest action.
 import type { Agent, ScanResult, Skill } from '../../../../src/core/types.ts';
-import type { ActionView, AgentCoverage, InstallRow, Plan } from '../../../../src/engine/types.ts';
+import type { ActionView, InstallRow, Plan } from '../../../../src/engine/types.ts';
 import { agentsHere, LOADERS, loadedByActive } from '../../ui/agents.logic.ts';
 
 /** Each agent's name as the Skills list and drawer show it. */
@@ -52,7 +52,7 @@ export function skillChecks(text: string, name: string): Check[] {
   return [
     { label: 'Frontmatter between two --- lines', ok: fm !== null },
     { label: `name is ${name}`, ok: fm?.name?.trim() === name },
-    { label: 'description says when to use it', ok: description.length > 0 },
+    { label: 'has a description', ok: description.length > 0 },
     { label: 'description is under 1024 characters', ok: description.length <= 1024 },
   ];
 }
@@ -129,9 +129,6 @@ export const quietColumns = (rows: { agents: string; source: string | null }[]):
   agents: rows.some((r) => r.agents !== ALL_AGENTS),
   source: rows.some((r) => r.source !== null && r.source !== ''),
 });
-
-/** The links Sync missing makes: each agent's gaps, counted once per agent. Clashes are explained in its preview. */
-export const missingLinks = (agents: readonly AgentCoverage[]): number => agents.reduce((n, a) => n + a.missing.length, 0);
 
 /** The skills a skill calls, as chips: installed ones first (each opens), then each one not installed here. */
 export const skillCalls = (installed: readonly string[], missing: readonly string[]): { name: string; missing: boolean }[] =>

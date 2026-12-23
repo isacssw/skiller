@@ -15,13 +15,14 @@ const shape = (body: string): RegExp => new RegExp(`${START}${body}`, 'g');
 const TO = String.raw`\\{0,3}["']?\s{0,4}(?:[=:]>?|:=)\s{0,4}`;
 /** A quoted value, its closing quote cut off or not, or one word. */
 const VALUE = String.raw`\\{1,3}["'][^"'\n]*["']?|"(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?|[^\s"',;]+`;
-/** What code and prose put where a password would go. */
-const NO_SECRET = String.raw`(?!["']?(?:string|str|null|none|undefined|true|false|yes|no|number|boolean|\d{1,3})\b)`;
+/** What code and prose put where a password would go: `password: string`, `password: must be 8 characters`, `password == null`. */
+const NO_SECRET = String.raw`(?!=|["']?(?:(?:string|str|null|none|undefined|true|false|yes|no|number|boolean|required|optional|missing|invalid|incorrect|\d{1,3})(?![\w!@#$%^&*+~-])|(?:must|should|cannot|may|needs|has|is|was)\s{1,4}[a-z]))`;
 
 const SHAPES: RegExp[] = [
   // A private key's end may be cut off by the log: everything after its first line goes.
   /-----BEGIN [A-Z0-9 ]{0,40}KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]{0,40}KEY(?: BLOCK)?-----|$)/g,
-  shape(String.raw`(?:sk|rk|pk)[-_][A-Za-z0-9_-]{16,}`),
+  // Not `pk_user_organization_id` or `sk-learn-pipeline`: words, where a key has a long run of letters or digits.
+  shape(String.raw`(?!(?:sk|rk|pk)(?:[-_](?:[A-Z]?[a-z]{1,14}|\d{1,2})){1,20}(?![A-Za-z0-9_-]))(?:sk|rk|pk)[-_][A-Za-z0-9_-]{16,}`),
   shape(String.raw`(?:gh[pousr]|npm|hf|gsk|whsec|shp(?:at|ca|pa|ss)|sbp|lin_api|do[opr]_v1)_[A-Za-z0-9+/=]{16,}`),
   shape(String.raw`github_pat_[A-Za-z0-9_]{16,}`),
   shape(String.raw`(?:glpat|pypi)-[A-Za-z0-9_-]{16,}`),
@@ -59,6 +60,8 @@ const NAMED: [RegExp, string | ((all: string, before: string, value: string) => 
   [/(\bcurl\b[^\n|;]{0,2000}?\s(?:-u|--user|--proxy-user)(?:=|\s{0,4})["']?[^\s:"']{1,200}:)([^\s"']+)/g, `$1${HIDDEN}`],
   // password=…, DB_PASSWORD: "…", {\"password\": \"…\"}
   [new RegExp(`((?:password|passwd|passphrase)${TO})${NO_SECRET}(${VALUE})`, 'gi'), `$1${HIDDEN}`],
+  // password == "…": what it is compared with, when that is written out
+  [/((?:password|passwd|passphrase)["']?\s{0,4}[!=]={1,2}\s{0,4})("(?:[^"\\\n]|\\.)+"?|'(?:[^'\\\n]|\\.)+'?)/gi, `$1${HIDDEN}`],
   // DB_PASS=…, MYSQL_PWD=…; PWD= alone is a folder, and "pass: 12" a count.
   [new RegExp(`((?:[_-]pass|[_-]pwd|(?<![\\w-])pass)(?:\\\\{0,3}["']\\s{0,4}[=:]\\s{0,4}|=))${NO_SECRET}(${VALUE})`, 'gi'), `$1${HIDDEN}`],
   // --password …, --token …

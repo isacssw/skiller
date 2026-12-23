@@ -137,7 +137,7 @@ describe('receipts', () => {
     claudeSession(home, { id: 'older', startedAt: daysAgo(4), offered: [{ name: 'tdd' }], steps: [prompt('hi')] });
     claudeSession(home, { id: 'trial', startedAt: daysAgo(1), startedBy: 'agent', offered: [{ name: 'why' }], steps: [prompt('go')] });
     const { listing } = (await createEngine({ home }).receipts()).totals;
-    assert.deepEqual(listing, { skills: 3, chars: '- tdd: Test first.\n- org:pdf: Read PDFs.\n- loop\n'.length, yours: 1, yourChars: '- tdd: Test first.\n'.length });
+    assert.deepEqual(listing, { skills: 3, chars: '- tdd: Test first.\n- org:pdf: Read PDFs.\n- loop\n'.length, yours: 1, yourChars: '- tdd: Test first.\n'.length, each: [{ name: 'tdd', chars: '- tdd: Test first.\n'.length }] });
   });
 
   test('one session in full: what it was shown, and prompts, loads and misses in order', async () => {
@@ -178,6 +178,24 @@ describe('asked for by name, never loaded', () => {
     codexSession(home, { id: 'silent', startedAt: daysAgo(1), steps: [prompt('run the end-of-day skill')] });
     assert.deepEqual(unmet(await createEngine({ home }).receipts()).map(([name, why]) => [name, why]), [['end-of-day', 'unknown'], ['send-mail', 'hidden'], ['end-of-day', 'ignored']]);
   });
+  test('each comes with what would get it loaded: install it there, type its command, or nothing Skiller can tell', async () => {
+    const home = newHome();
+    skill(join(home, '.agents/skills'), 'only-shared');
+    skill(join(home, '.claude/skills'), 'only-claude');
+    skill(join(home, '.claude/skills'), 'end-of-day', 'disable-model-invocation: true\n');
+    skill(join(home, '.claude/skills'), 'plain-one');
+    const ask = (name: string) => [prompt(`Use the ${name} skill.`)];
+    claudeSession(home, { id: 'a', startedAt: daysAgo(1), offered: [{ name: 'tdd' }], steps: ask('only-shared') });
+    codexSession(home, { id: 'b', startedAt: daysAgo(2), offered: [{ name: 'tdd' }], steps: ask('only-claude') });
+    claudeSession(home, { id: 'c', startedAt: daysAgo(3), steps: ask('end-of-day') });
+    claudeSession(home, { id: 'd', startedAt: daysAgo(5), offered: [{ name: 'plain-one' }], steps: ask('plain-one') });
+    claudeSession(home, { id: 'e', startedAt: daysAgo(4), offered: [{ name: 'tdd' }], steps: ask('plain-one') });
+    codexSession(home, { id: 'f', startedAt: daysAgo(6), steps: ask('only-shared') });
+    const v = await createEngine({ home }).receipts();
+    assert.deepEqual(v.sessions.map((s) => s.unmet.map((u) => [u.why, u.fix])[0]), [
+      ['hidden', 'install'], ['hidden', 'install'], ['hidden', 'asked-only'], ['hidden', 'none'], ['ignored', 'say-command'], ['unknown', 'none'],
+    ]);
+  });
   test('not when it loaded, a subagent loaded it, its folder was opened, or an agent asked', async () => {
     const home = newHome();
     const ask = prompt('use the tdd skill');
@@ -205,7 +223,7 @@ describe('which words ask for a skill', () => {
     for (const [text, skills] of [
       ['Can you use show visually and explain the queue?', ['show-visually']], ['please run show-visually', ['show-visually']], ['fix the tests, then use the council skill to judge it', ['council']],
       ['Review this with the council skill', ['council']], ['draw it using my show-visually skill.', ['show-visually']], ['$grill-me', ['grill-me']], ['/show-visually the queue', ['show-visually']],
-      ['Merge both.\nUse `grill-me` first', ['grill-me']], ['I want you to use show-visually and grill-me skill', ['show-visually']], ['Make the plan, then use /grill-me', ['grill-me']], ['Run "/tdd" on it, please', ['tdd']], ['review it with /council', ['council']],
+      ['Merge both.\nUse `grill-me` first', ['grill-me']], ['I want you to use show-visually and grill-me skill', ['show-visually', 'grill-me']], ['Make the plan, then use /grill-me', ['grill-me']], ['Run "/tdd" on it, please', ['tdd']], ['review it with /council', ['council']],
       ['Look at the plan: it is long. Use the council skill on it.', ['council']], ['Do these:\n1. fix the pager\n2. use the tdd skill for the test', ['tdd']], ['Would you use the council skill here?', ['council']],
     ] satisfies [string, string[]][]) assert.deepEqual(asks(text), skills, text);
   });
@@ -342,6 +360,16 @@ describe('what is kept in ~/.skiller', () => {
     unlinkSync(join(home, '.claude/projects/-Users-you-src-secret-client-app/a.jsonl'));
     const after = await createEngine({ home }).usage();
     assert.deepEqual([after.skills['grill-me'], after.older['grill-me']], [undefined, kept]);
+  });
+  test('a date to come, from a wrong clock, is forgotten and never hides a real load', async () => {
+    const home = seeded();
+    const toCome = daysAgo(-300);
+    mkdirSync(join(home, '.skiller'));
+    writePrivateJson(loadsFile(home), { version: 1, skills: { 'grill-me': toCome, deslop: toCome } });
+    const { older } = await createEngine({ home }).usage();
+    assert.equal(older.deslop, undefined, 'nothing knows when it loaded');
+    assert.deepEqual(Object.keys(lastLoads(home)).toSorted((a, b) => a.localeCompare(b)), ['architect', 'grill-me']);
+    assert.ok((lastLoads(home)['grill-me'] ?? toCome) < new Date().toISOString(), 'the load in the log is the one kept');
   });
   test('nothing new writes nothing, and a broken file is started again', async () => {
     const home = seeded();

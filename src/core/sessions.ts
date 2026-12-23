@@ -29,8 +29,8 @@ export type StartedBy = 'you' | 'agent';
  */
 export type LoadVia = 'command' | 'tool' | 'file';
 
-/** `from`: the log shows it came from a project's own skills folder, or from a plugin. Absent: your home, or not said. */
-export type SkillLoad = { skill: string; via: LoadVia; at: string | null; from?: 'project' | 'plugin' };
+/** `from`: the log shows it came from a project's own skills folder, or from a plugin (`plugin`: which one). Absent: your home, or not said. */
+export type SkillLoad = { skill: string; via: LoadVia; at: string | null; from?: 'project' | 'plugin'; plugin?: string };
 
 /** One prompt a person typed, whole, as it is in the log. Never written to Skiller's history. */
 export type SessionPrompt = { turn: number; text: string; at: string | null; /** The log marks it as a command, not words that start with a slash. */ command?: true };
@@ -81,6 +81,8 @@ const parse = (line: string): Record<string, unknown> => {
 const SKILL_NAME = /^[A-Za-z0-9._-]+$/;
 /** The name without its plugin (`anthropic-skills:pdf` is `pdf`). */
 export const bareSkill = (name: string): string => name.replace(/^.*:/, '');
+/** Where a skill named `acme:pdf` came from: the plugin `acme`. */
+const pluginOf = (name: string): Pick<SkillLoad, 'from' | 'plugin'> => (name.includes(':') ? { from: 'plugin', plugin: name.replace(/:[^:]*$/, '') } : {});
 
 // --- What a person typed
 
@@ -112,6 +114,11 @@ const INJECTED = [
 ];
 /** The line that says another agent or a schedule wrote the message, not the person whose session it is. */
 const FROM_AGENT = /^\s*\[T3 Code: [^\]]*\bnot (?:from )?the user\b[^\]]*\]/;
+/**
+ * A whole message another agent, a schedule or a program put in the user's turn: a delegated task's report, a finished
+ * command, a pull request that changed. Not the person's words, and it can show that something was done.
+ */
+const REPORT = /^\s*(?:\[T3 Code: [^\]]*\bnot (?:from )?the user\b[^\]]*\]|Delegated task node:|Background command completed \(exit |Update on pull request #\d+ \(|Pull request #\d+ \([^)]*\) was |The thread you launched, \[|<(?:task-notification|subagent_notification|cross-session-message|teammate-message|agent-message)\b)/;
 /** A handoff opens a thread's next session; the thread's own id says who opened the thread. */
 const HANDED_ON_BY_AGENT = /^\s*Context handoff \([^\n]*\n[^\n]*Thread: (?:mcp|thread):/;
 
@@ -162,18 +169,18 @@ function homeFolders(home: string): ReadonlySet<string> {
   return all;
 }
 
-const LOADED_FROM = /^(.*)\/\.(?:claude|agents|codex|cursor)\/(?:skills\/(?:\.system\/|synced\/[^/]+\/)?|(plugins)\/(?:cache|synced)\/.*?\/skills\/(?:\.[^/]+\/)?)([^/]+)\/SKILL\.md$/;
+const LOADED_FROM = /^(.*)\/\.(?:claude|agents|codex|cursor)\/(?:skills\/(?:\.system\/|synced\/[^/]+\/)?|(plugins)\/(?:cache\/[^/]+\/([^/]+)|synced)\/.*?\/skills\/(?:\.[^/]+\/)?)([^/]+)\/SKILL\.md$/;
 
 /**
  * The skill a SKILL.md is, when it sits where an agent loads skills from: your home, a project, a plugin. A skill's
  * source in some checkout, or a copy in a temporary folder the session doesn't run in, is work on it, not use of it.
  */
-export function loadedSkill(path: string, { cwd, home }: { cwd: string | null; home: string }): Pick<SkillLoad, 'skill' | 'from'> | null {
+export function loadedSkill(path: string, { cwd, home }: { cwd: string | null; home: string }): Pick<SkillLoad, 'skill' | 'from' | 'plugin'> | null {
   const m = LOADED_FROM.exec(untemp(path));
-  const skill = m?.[3] ?? '';
+  const skill = m?.[4] ?? '';
   if (!m || !SKILL_NAME.test(skill)) return null;
   const base = m[1] ?? '';
-  if (homeFolders(home).has(base)) return m[2] ? { skill, from: 'plugin' } : { skill };
+  if (homeFolders(home).has(base)) return m[2] ? { skill, from: 'plugin', ...(m[3] ? { plugin: m[3] } : {}) } : { skill };
   if (m[2]) return null;
   const here = cwd === null ? null : untemp(cwd);
   if (isTemp(path) && !(here && (within(here, base) || within(base, here)))) return null;
@@ -351,6 +358,7 @@ function claudeRow(read: Reading, row: Row): void {
       const prompt = read.prompts.at(-1);
       if (last && (typeof d.sourceToolUseID === 'string' || last.at === null || prompt?.at === null || last.at >= (prompt?.at ?? ''))) {
         if (skill.from) last.from = skill.from;
+        if (skill.plugin) last.plugin ??= skill.plugin;
       } else read.loads.push({ ...skill, via: typeof d.sourceToolUseID === 'string' ? 'tool' : 'command', at });
       const typed = texts.filter((t) => !t.trimStart().startsWith('Base directory for this skill:')).map(typedText).filter(Boolean).join('\n');
       if (typed && prompt && prompt.text === `/${skill.skill}`) { prompt.text = `${prompt.text} ${typed}`; read.spots.push(row.spot); }
@@ -366,7 +374,7 @@ function claudeRow(read: Reading, row: Row): void {
     const command = /^\s*<command-/.test(text) ? COMMAND.exec(text)?.[1] : undefined;
     // Several blocks are one message, except the pasted files and pictures, which hold no text.
     read.message(text, at, row.spot, command !== undefined);
-    if (command) read.loads.push({ skill: bareSkill(command), via: 'command', at, ...(command.includes(':') ? { from: 'plugin' as const } : {}) });
+    if (command) read.loads.push({ skill: bareSkill(command), via: 'command', at, ...pluginOf(command) });
     return;
   }
   if (d.type !== 'assistant') return;
@@ -377,7 +385,7 @@ function claudeRow(read: Reading, row: Row): void {
     const id = str(b.id);
     if (b.name === 'Skill') {
       const name = str(input.skill) || str(input.name);
-      if (name) read.call(id, [{ skill: bareSkill(name.replace(/^\//, '')), via: 'tool', at, ...(name.includes(':') ? { from: 'plugin' as const } : {}) }]);
+      if (name) read.call(id, [{ skill: bareSkill(name.replace(/^\//, '')), via: 'tool', at, ...pluginOf(name) }]);
     } else if (b.name === 'Bash') read.call(id, read.shell(str(input.command), cwd, at), { command: str(input.command) });
     else {
       const path = str(input.file_path);
@@ -468,8 +476,8 @@ function codexRow(read: Reading, row: Row): void {
   const sent = /^\s*<skill>\s*<name>([^<]+)<\/name>(?:\s*<path>([^<]+)<\/path>)?/.exec(text);
   const name = sent?.[1]?.trim();
   if (name) {
-    const from = loadedSkill(sent?.[2]?.trim() ?? '', { cwd: read.cwd, home: read.home })?.from ?? (name.includes(':') ? 'plugin' : undefined);
-    read.loads.push({ skill: bareSkill(name), via: 'command', at, ...(from ? { from } : {}) });
+    const { from, plugin } = { ...pluginOf(name), ...loadedSkill(sent?.[2]?.trim() ?? '', { cwd: read.cwd, home: read.home }) };
+    read.loads.push({ skill: bareSkill(name), via: 'command', at, ...(from ? { from } : {}), ...(plugin ? { plugin } : {}) });
     return;
   }
   read.message(text, at, row.spot);
@@ -546,7 +554,7 @@ export async function readSessionLog(path: string, agent: SessionAgent, home: st
   });
   // A script that works in a scratch folder is an agent's; a person opens a project.
   if (read.cwd !== null && (isSkillers(read.cwd) || (read.sdk && isScratch(read.cwd)))) read.startedBy = 'agent';
-  const loads = read.loads.filter((l) => !read.sawItems || l.tag !== 'call').map(({ skill, via, at, from }): SkillLoad => ({ skill: own(skill), via, at, ...(from ? { from } : {}) }));
+  const loads = read.loads.filter((l) => !read.sawItems || l.tag !== 'call').map(({ skill, via, at, from, plugin }): SkillLoad => ({ skill: own(skill), via, at, ...(from ? { from } : {}), ...(plugin ? { plugin: own(plugin) } : {}) }));
   const inSubagents = /^(.*)\/([^/]+)\/subagents\//.exec(path);
   return {
     facts: {
@@ -713,6 +721,11 @@ function withScripts(logs: SessionLog[]): SessionLog[] {
 export type TranscriptStep = { index: number; role: 'you' | 'agent' | 'tool'; text: string; at: string | null };
 
 const STEP_CHARS = 2000;
+/** In a tool step, between the call and what came back. */
+export const RESULT = '\n→ ';
+/** Who the log says sent a message, when no person did. */
+const SENT_BY = new Set(['peer', 'coordinator', 'task-notification']);
+const sentByOther = (origin: unknown): boolean => SENT_BY.has(str(rec(origin).kind));
 
 /** The session's steps, each text cut to `maxChars`, in order. Reads the log again. */
 export async function readTranscript(path: string, agent: SessionAgent, { maxChars = STEP_CHARS }: { maxChars?: number } = {}): Promise<TranscriptStep[]> {
@@ -735,10 +748,17 @@ export async function readTranscript(path: string, agent: SessionAgent, { maxCha
     if (!made) return;
     calls.delete(id);
     const said = cut(made.call, Math.max(1, Math.floor(maxChars / 2)));
-    made.step.text = cut(`${said}\n→ ${failed ? 'failed: ' : ''}${output.trim() || '(no output)'}`);
+    made.step.text = cut(`${said}${RESULT}${failed ? 'failed: ' : ''}${output.trim() || '(no output)'}`);
   };
-  /** Said by a person, or by the agent that started the session: its brief is what the session was asked to do. */
-  const said = (text: string, at: string | null): void => { add('you', typedText(text) || (FROM_AGENT.test(text) ? text : ''), at); };
+  /**
+   * A message in the user's turn. `you` is a person, or the agent that opened the session: its brief is what the session
+   * was asked to do. What another agent or a program sends later is a tool step: `sent` says the log marks it as such.
+   */
+  const said = (text: string, at: string | null, sent = false): void => {
+    const opens = !steps.some((s) => s.role !== 'tool');
+    if ((sent || REPORT.test(text)) && !(opens && FROM_AGENT.test(text))) { add('tool', `Message from another agent or a tool, not the person${RESULT}${text.trim()}`, at); return; }
+    add('you', typedText(text) || (FROM_AGENT.test(text) ? text : ''), at);
+  };
 
   await eachLine(path, (buffer, start, end) => {
     const head = buffer.toString('latin1', start, Math.min(end, start + HEAD_BYTES));
@@ -748,13 +768,14 @@ export async function readTranscript(path: string, agent: SessionAgent, { maxCha
     const at = str(d.timestamp) || null;
     if (agent === 'claude-code') {
       const content = rec(d.message).content;
-      if (d.type === 'attachment') { const a = rec(d.attachment); if (a.commandMode === 'prompt' && a.isMeta !== true && !isRecord(a.origin)) said(blocks(a.prompt)[0] ?? '', at); return; }
+      if (d.type === 'attachment') { const a = rec(d.attachment); if (sentByOther(a.origin)) said(blocks(a.prompt).join('\n'), at, true); else if (a.commandMode === 'prompt' && a.isMeta !== true && !isRecord(a.origin)) said(blocks(a.prompt)[0] ?? '', at); return; }
       if (d.type === 'user') {
         if (d.isCompactSummary === true) return;
         for (const c of list(content)) { const b = rec(c); if (b.type === 'tool_result') result(str(b.tool_use_id), typeof b.content === 'string' ? b.content : blocks(b.content).join('\n'), b.is_error === true); }
         const text = blocks(content).join('\n');
         const from = d.isMeta === true ? /(?:^|\n)Base directory for this skill: ([^\n]+)/.exec(text)?.[1] : undefined;
         if (from) add('tool', `The skill ${basename(from.trim())} was loaded.`, at);
+        else if (sentByOther(d.origin)) said(text, at, true);
         else if (d.isMeta !== true) said(text, at);
         return;
       }

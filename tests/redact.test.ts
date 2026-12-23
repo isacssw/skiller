@@ -23,12 +23,15 @@ describe('credentials are taken out by shape', () => {
     ['a connection string', `AccountName=files;AccountKey=${LONG}==;EndpointSuffix=x`],
     ['a value whose quote was cut off', `password="${PW}`],
     ['a private key, whole or with one end cut off', `${'-----BEGIN'} OPENSSH PRIVATE KEY-----\n${LONG}\n${LONG}`],
+    ['a password a line of code compares with', `if (password === "${PW}") ok; [ "$password" != '${PW}' ]`],
+    ['a password that starts like a word of code', `password: no-${PW} password: must${PW}`],
+    ['a key with words in it', `${key('sk_live_', LONG)} ${key('sk-ant-api03-', LONG)} ${key('pk_', 'abcdefghijklmnopqrstuvwx')}`],
     ['the tail of a private key', `${LONG}${LONG}\n${LONG}\n${'-----END'} RSA PRIVATE KEY-----`],
   ];
   for (const [what, text] of hidden) {
     test(what, () => {
       const out = redact(`before ${text}`);
-      assert.doesNotMatch(out, new RegExp(`${PW}|${LONG.slice(0, 12)}|${Buffer.from(`me:${PW}`).toString('base64').slice(0, 10)}`, 'i'), out);
+      assert.doesNotMatch(out, new RegExp(`${PW}|${LONG.slice(0, 12)}|abcdefghijkl|${Buffer.from(`me:${PW}`).toString('base64').slice(0, 10)}`, 'i'), out);
       assert.match(out, /^before /);
       assert.match(out, /\[redacted\]/);
     });
@@ -37,13 +40,16 @@ describe('credentials are taken out by shape', () => {
   test('what only sounds like one stays', () => {
     for (const plain of [
       'Basic functionality works, and Bearer authentication is used.', 'maxTokens=200000', 'tokenCount = 1234567890', 'tokens: 48,120', 'PWD=/Users/you/src OLDPWD=/Users/you',
-      'pass=12 fail=0', 'password: string;', 'bypass=enabled', 'git push -u origin feat/x:main', 'http://localhost:3000/@me',
+      'pass=12 fail=0', 'password: string;', 'bypass=enabled',
+      'pk_user_organization_id', 'order by pk_invoice_line_item_2', 'sk-learn-pipeline-with-steps', 'sk_buff_head_init_class',
+      'password: must be at least 8 characters', 'password: required', '{"password": "must be longer"}', 'password: is too short',
+      'if (password == null) return', 'password === undefined', 'password == confirmPassword', 'password: string | null', 'git push -u origin feat/x:main', 'http://localhost:3000/@me',
       'The token count is 1200; ask the risk-assessment skill about https://example.com/a:b and task-1234567890123456789.',
     ]) assert.equal(redact(plain), plain);
   });
 
   test('a very long word costs milliseconds, not seconds', () => {
-    for (const word of ['x', 'token', 'password', 'secret_', 'eyJ-', 'SG.a', '//a:', 'curl ', 'Bearer ', 'password=\\"', 'QUJDQUJDQUJDQUJDQUJD\n', ' ']) {
+    for (const word of ['x', 'sk-a', 'token', 'password', 'secret_', 'eyJ-', 'SG.a', '//a:', 'curl ', 'Bearer ', 'password=\\"', 'QUJDQUJDQUJDQUJDQUJD\n', ' ']) {
       const text = word.repeat(Math.ceil(60_000 / word.length));
       const from = performance.now();
       redact(text);

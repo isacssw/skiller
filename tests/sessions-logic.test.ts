@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  agentsLine, answer, askFix, byDay, chips, dayLabel, firstToCheck, fixGoal, foldTimeline, followCard, followedCounts, followedOf, isHomeSkill, lasted, loadLine, newestOnly, openMisses, openRepeats, orderSteps, readerName, restOfTest, reviewLine, reviewSays,
-  rowCheck, rowMeta, timeOf, unmetLooks, viaWords, type SkillNow, type TimelineItem,
+  agentsLine, answer, askFix, byDay, chips, dayLabel, firstToCheck, fixGoal, foldTimeline, followCard, followedCounts, followedOf, isHomeSkill, lasted, loadLine, newestOnly, openMisses, openRepeats, readerName, restOfTest, reviewLine, reviewSays,
+  rowCheck, rowMeta, skillFrom, splitSteps, timeOf, unmetLooks, viaWords, withoutSwitch, type TimelineItem,
 } from '../app/renderer/screens/sessions/sessions.logic.ts';
 import type { FollowedStep, FollowedView, MissFinding, ReceiptRow, RepeatFinding, SessionReviewView, UnmetAsk } from '../src/engine/types.ts';
 
@@ -14,9 +14,9 @@ const row = (id: string, extra: Partial<ReceiptRow> = {}): ReceiptRow => ({
   id, agent: 'claude-code', agentLabel: 'Claude Code', title: `Session ${id}`, project: 'web', cwd: '/Users/you/src/web', startedAt: at(22), endedAt: at(22, 10), startedBy: 'you',
   prompts: 1, offered: 3, loaded: [], unmet: [], ...extra,
 });
-const ask = (skill: string, why: UnmetAsk['why'], when: string | null = at(22)): UnmetAsk => ({ skill, why, at: when, quote: `use ${skill} for this` });
+const ask = (skill: string, why: UnmetAsk['why'], when: string | null = at(22), fix: UnmetAsk['fix'] = why === 'ignored' ? 'say-command' : 'install'): UnmetAsk => ({ skill, why, fix, at: when, quote: `use ${skill} for this` });
 const load = (skill: string, extra: Partial<ReceiptRow['loaded'][number]> = {}): ReceiptRow['loaded'][number] => ({ skill, via: 'tool', at: null, yours: true, ...extra });
-const skills = (...list: [string, Partial<SkillNow>?][]): Map<string, SkillNow> => new Map(list.map(([name, now]) => [name, { loading: 'automatic', agents: ['Claude Code', 'Codex'], ...now }]));
+const skills = (...names: string[]): Set<string> => new Set(names);
 
 test('the answer is one sentence about your sessions, and your agents\' sessions are one count under it', () => {
   assert.deepEqual(answer({ yours: 14, withSkill: 8 }), { strong: '8', rest: 'of 14 sessions used a skill' });
@@ -54,14 +54,22 @@ test('a row says where it ran, shows your skills first, and counts the rest', ()
 test('an ask that went nowhere names the real reason and goes to the place that fixes it', () => {
   const claude = row('a');
   const codex = row('b', { agent: 'codex', agentLabel: 'Codex' });
-  assert.deepEqual(askFix(ask('why', 'hidden'), codex, { loading: 'automatic', agents: ['Claude Code'] }),
-    { why: "It isn't installed for Codex.", fix: { label: 'Add to Codex', select: { name: 'why', tab: 'installs' } } });
-  assert.deepEqual(askFix(ask('orphan', 'hidden'), claude, { loading: 'asked', agents: ['Claude Code'] }),
-    { why: 'It loads only when you type /orphan.', fix: { label: 'Edit skill', select: { name: 'orphan', tab: 'content', edit: true } } });
-  assert.equal(askFix(ask('orphan', 'hidden'), codex, { loading: 'asked', agents: ['Codex'] }).why, 'It loads only when you type $orphan.', 'Codex names skills with $');
-  assert.equal(askFix(ask('orphan', 'hidden'), codex, { loading: 'asked', agents: ['Claude Code'] }).fix.label, 'Add to Codex', 'not installed comes first: naming it would not help');
-  assert.deepEqual(askFix(ask('tdd', 'ignored'), claude, { loading: 'automatic', agents: ['Claude Code'] }), { why: null, fix: { label: 'Test it', select: { name: 'tdd', tab: 'check' } } }, 'shown and not loaded: its test answers why');
-  assert.equal(askFix(ask('tdd', 'ignored'), claude, { loading: 'automatic', agents: [] }).fix.label, 'Test it', 'the log shows the agent had it');
+  assert.deepEqual(askFix({ skill: 'why', fix: 'install' }, codex), { why: "It isn't installed for Codex.", fix: { label: 'Add to Codex', select: { name: 'why', tab: 'installs' } } });
+  assert.deepEqual(askFix({ skill: 'orphan', fix: 'asked-only' }, claude),
+    { why: 'It loads only when you type /orphan.', fix: { label: 'Let the agent load it by itself', select: { name: 'orphan', tab: 'content', edit: true, at: 'disable-model-invocation' }, letLoad: true } });
+  const inCodex = askFix({ skill: 'orphan', fix: 'asked-only' }, codex);
+  assert.match(inCodex.why ?? '', /\$orphan, as its agents\/openai\.yaml says/, 'Codex names skills with $, and keeps the switch in another file');
+  assert.equal(inCodex.fix.letLoad, undefined, 'which Skiller does not edit');
+  assert.deepEqual(askFix({ skill: 'tdd', fix: 'say-command' }, claude), { why: 'Type /tdd to make it load.', fix: { label: 'Test it', select: { name: 'tdd', tab: 'check' } } }, 'shown and not loaded: its test says how often it is picked');
+  assert.equal(askFix({ skill: 'tdd', fix: 'none' }, claude).why, null, 'nobody knows, so nothing is said');
+});
+
+test('letting an agent load a skill by itself takes out one line, and only from the frontmatter', () => {
+  const text = '---\nname: why\ndisable-model-invocation: true\ndescription: "Ask why."\n---\n\n# why\n\ndisable-model-invocation: true\n';
+  assert.equal(withoutSwitch(text), '---\nname: why\ndescription: "Ask why."\n---\n\n# why\n\ndisable-model-invocation: true\n');
+  assert.equal(withoutSwitch(text.replaceAll('\n', '\r\n')), '---\r\nname: why\r\ndescription: "Ask why."\r\n---\r\n\r\n# why\r\n\r\ndisable-model-invocation: true\r\n', 'the file keeps its line ends');
+  assert.equal(withoutSwitch('---\nname: why\n---\ndisable-model-invocation: true\n'), null, 'one in the text is not the switch');
+  assert.equal(withoutSwitch('# why\n'), null);
 });
 
 test('needs a look: once per skill and agent, newest first, and never one that is over or gone', () => {
@@ -70,19 +78,21 @@ test('needs a look: once per skill and agent, newest first, and never one that i
     row('mid', { unmet: [ask('orphan', 'hidden', at(21))], startedAt: at(21) }),
     row('old', { unmet: [ask('tdd', 'hidden', at(20)), ask('deleted-skill', 'hidden', at(20))], startedAt: at(20) }),
     row('codex', { agent: 'codex', agentLabel: 'Codex', unmet: [ask('tdd', 'unknown', at(19))], startedAt: at(19) }),
-  ], skills(['tdd'], ['orphan', { loading: 'asked' }]));
+  ], skills('tdd', 'orphan'));
   assert.deepEqual(looks.map((l) => [l.skill, l.session, l.what]), [
     ['tdd', 'new', "You asked for tdd in 2 sessions. Claude Code saw it and didn't load it."],
     ['orphan', 'mid', "You asked for orphan. Claude Code couldn't see it."],
     ['tdd', 'codex', 'You asked for tdd. It never loaded.'],
   ]);
   const later = [row('fixed', { loaded: [load('tdd', { at: at(22) })] }), row('asked', { startedAt: at(20), unmet: [ask('tdd', 'hidden', at(20))] })];
-  assert.deepEqual(unmetLooks(later, skills(['tdd'])), [], 'it has loaded since: nothing to do');
+  assert.deepEqual(unmetLooks(later, skills('tdd')), [], 'it has loaded since: nothing to do');
   const before = [row('asked', { unmet: [ask('tdd', 'hidden', at(22))] }), row('worked', { startedAt: at(20), loaded: [load('tdd', { at: at(20) })] })];
-  assert.equal(unmetLooks(before, skills(['tdd'])).length, 1, 'an older load does not hide a newer miss');
+  assert.equal(unmetLooks(before, skills('tdd')).length, 1, 'an older load does not hide a newer miss');
   const other = [row('codex', { agent: 'codex', agentLabel: 'Codex', loaded: [load('tdd', { at: at(22) })] }), row('asked', { startedAt: at(20), unmet: [ask('tdd', 'hidden', at(20))] })];
-  assert.equal(unmetLooks(other, skills(['tdd'])).length, 1, 'nor does another agent loading it');
+  assert.equal(unmetLooks(other, skills('tdd')).length, 1, 'nor does another agent loading it');
   assert.deepEqual(unmetLooks([], skills()), []);
+  assert.deepEqual(unmetLooks([row('asked', { unmet: [ask('tdd', 'hidden', at(22), 'none')] })], skills('tdd')), [], 'you fixed it since: nothing hides it now');
+  assert.equal(unmetLooks([row('asked', { unmet: [ask('tdd', 'unknown', at(22), 'none')] })], skills('tdd')).length, 1, 'the log never said what was shown: still open');
 });
 
 const miss = (id: string, extra: Partial<MissFinding> = {}): MissFinding => ({ id, kind: 'miss', session: 'a', at: null, project: null, skill: 'deslop', prompt: 'clean this up', quote: 'clean this up', why: '', right: null, inTest: false, ...extra });
@@ -93,7 +103,12 @@ const review = (extra: Partial<SessionReviewView> = {}): SessionReviewView => ({
 
 test('a finding leaves once you marked it wrong, put it in the test, or made the skill', () => {
   assert.deepEqual(openMisses({ misses: [miss('1'), miss('2', { right: false }), miss('3', { inTest: true }), miss('4', { right: true })] }).map((m) => m.id), ['1', '4']);
-  assert.deepEqual(openRepeats({ repeats: [repeat('1', 'release-notes'), repeat('2', 'tdd'), repeat('3', 'other', { right: false })] }, skills(['tdd'])).map((r) => r.id), ['1']);
+  assert.deepEqual(openRepeats({ repeats: [repeat('1', 'release-notes'), repeat('2', 'tdd'), repeat('3', 'other', { right: false })] }, skills('tdd')).map((r) => r.id), ['1']);
+});
+
+test('a request you repeat starts a skill with its line and what you typed, once each', () => {
+  const sessions = ['Write the release notes', 'Write the  release\nnotes', 'Draft notes for 2.4'].map((quote, i) => ({ id: `${i}`, quote, at: null }));
+  assert.deepEqual(skillFrom({ ...repeat('1', 'release-notes'), sessions }), { name: 'release-notes', description: 'Write them.', body: '## What you asked for\n\n- “Write the release notes”\n- “Draft notes for 2.4”' });
 });
 
 test('the review says what it read, and says so plainly when it found nothing', () => {
@@ -124,12 +139,13 @@ test('how long a session went, and nothing when the log does not say', () => {
   assert.equal(lasted(null, at(22, 9)), null);
 });
 
-test('a long run of prompts folds; loads, unmet asks and the prompt before each stay', () => {
+test('a long run of prompts folds; loads, the prompt before each, and one whose skill never came stay', () => {
   const p = (text: string): TimelineItem => ({ kind: 'prompt', text, at: null });
   const l: TimelineItem = { kind: 'load', skill: 'tdd', via: 'tool', at: null };
   const u: TimelineItem = { kind: 'unmet', ask: ask('orphan', 'hidden') };
-  const shape = (items: TimelineItem[]) => foldTimeline(items).map((r) => (r.kind === 'more' ? `${r.items.length} more` : r.item.kind === 'prompt' ? r.item.text : r.item.kind));
-  assert.deepEqual(shape([p('first'), p('a'), p('b'), p('c'), p('before'), l, p('d'), p('e'), p('asks'), u]), ['first', '3 more', 'before', 'load', 'd', 'e', 'asks', 'unmet'], 'two prompts are not worth a fold');
+  const shape = (items: TimelineItem[]) => foldTimeline(items).map((r) => (r.kind === 'more' ? `${r.items.length} more` : r.item.kind === 'prompt' ? `${r.item.text}${r.unmet ? ` (no ${r.unmet.join()})` : ''}` : r.item.kind));
+  assert.deepEqual(shape([p('first'), p('a'), p('b'), p('c'), p('before'), l, p('d'), p('e'), p('asks'), u]), ['first', '3 more', 'before', 'load', 'd', 'e', 'asks (no orphan)'], 'two prompts are not worth a fold, and the ask is marked on its prompt');
+  assert.deepEqual(shape([p('asks two'), l, u, { kind: 'unmet', ask: ask('why', 'hidden') }]), ['asks two (no orphan,why)', 'load'], 'also when that prompt loaded another');
   assert.deepEqual(shape([p('only')]), ['only']);
   assert.deepEqual(foldTimeline([]), []);
 });
@@ -141,7 +157,7 @@ test('did it follow the skill: the newest answer, skips first, and a fix that na
   assert.equal(followedOf({ followed: [followed('tdd', at(20)), followed('tdd', at(22), 'running'), followed('deslop', at(22))] }, 'tdd')?.status, 'running');
   assert.equal(followedOf({ followed: [] }, 'tdd'), undefined);
   const steps = [step('Run the suite', 'done'), step('Refactor', 'unclear'), step('Write a failing test.', 'skipped'), step('Keep it small', 'done')];
-  assert.deepEqual(orderSteps(steps).map((s) => s.instruction), ['Write a failing test.', 'Refactor', 'Run the suite', 'Keep it small']);
+  assert.deepEqual(Object.values(splitSteps(steps)).map((list) => list.map((s) => s.instruction)), [['Write a failing test.', 'Refactor'], ['Run the suite', 'Keep it small']], 'what was done is apart, to fold');
   assert.deepEqual(followedCounts(steps).map((c) => c.text), ['2 done', '1 skipped', '1 unclear']);
   assert.deepEqual(followedCounts([step('Run the suite', 'done')]).map((c) => c.text), ['1 done'], 'nothing skipped is not said');
   assert.equal(fixGoal(steps), 'A session skipped “Write a failing test”. Make that harder to miss.');
@@ -160,6 +176,7 @@ test('a card shows the last answer under a later check that runs, failed or was 
   assert.deepEqual([card({ status: 'cancelled' }).action, card({ status: 'cancelled' }).trouble], ['check', { text: 'Cancelled.', failed: false }]);
   assert.deepEqual(card({ steps, status: 'cancelled', error: 'T3 Code may go on.' }).trouble, { text: 'T3 Code may go on.', failed: false });
   assert.equal(card({ steps: [step('Run the suite', 'done')] }).action, null, 'nothing to fix');
+  assert.deepEqual([card({}).answered, card({}).action, card({}).again], [true, null, true], 'nothing in the skill came up: an answer too, never a second first check');
 });
 
 test('a skill that changed is not fixed twice, and a project\'s or a plugin\'s skill never leads to yours of that name', () => {
@@ -168,10 +185,10 @@ test('a skill that changed is not fixed twice, and a project\'s or a plugin\'s s
   assert.deepEqual([followCard({ ...f, skillChanged: true }, { home: true, blocked: false }).action, followCard({ ...f, skillChanged: true }, { home: true, blocked: false }).note], [null, 'The skill has changed since. A new session shows if that helped.']);
   assert.match(followCard({ ...f, judgedOn: 'today' }, { home: true, blocked: false }).note ?? '', /today’s skill/);
   assert.equal(followCard(f, { home: false, blocked: false }).action, null);
-  const mine = skills(['tdd']);
+  const mine = skills('tdd');
   assert.deepEqual([isHomeSkill(load('tdd'), mine), isHomeSkill(load('tdd', { from: 'project' }), mine), isHomeSkill(load('tdd', { from: 'plugin' }), mine), isHomeSkill(load('gone'), mine)], [true, false, false, false]);
   assert.equal(loadLine(load('tdd')), 'The agent picked it');
-  assert.equal(loadLine(load('tdd', { via: 'command', from: 'project' })), 'You typed it · this project’s own');
+  assert.equal(loadLine(load('tdd', { via: 'command', from: 'project' })), 'You typed it · from this project’s folder');
 });
 
 test('a row says a check is going, then what it skipped; until the first one, the newest session with a skill of yours leads there', () => {

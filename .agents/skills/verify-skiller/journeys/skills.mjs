@@ -67,15 +67,15 @@ export default async ({ page, assert, shot, run }) => {
   // --- Every agent (Cursor too: ~/.cursor/skills is supported) loads all 8 of yours, so there is nothing to sync.
   await nav('Skills').click();
   await assert.visible(page.getByTestId('skills-strip'), 'Skills is open');
-  assert.equal(await sync.count(), 0, 'every agent loads all 8: no Link to all agents button');
+  assert.equal(await sync.count(), 0, 'every agent loads all 8: no button to add them');
 
-  // --- Link to all agents, from Skills: a skill only Claude Code loads is a gap in Codex. Pick agents, see paths, link.
+  // --- Add to an agent, from Skills: a skill only Claude Code loads is a gap in Codex. Pick agents, see paths, link.
   fs.mkdirSync(at('.claude/skills/notes'), { recursive: true });
   fs.writeFileSync(at('.claude/skills/notes/SKILL.md'), '---\nname: notes\ndescription: Keep notes as you go.\n---\n\nWrite it down.\n');
   await rescan();
-  await assert.visible(sync.getByText('Link to all agents · 1'), 'a skill in ~/.claude/skills alone: one link missing (Codex); Cursor reads ~/.claude/skills');
+  await assert.visible(sync.getByText('Add 1 skill to Codex'), 'a skill in ~/.claude/skills alone: one link missing (Codex); Cursor reads ~/.claude/skills');
   await sync.click();
-  const linkAll = page.getByRole('dialog', { name: 'Link to all agents' });
+  const linkAll = page.getByRole('dialog', { name: 'Let every agent load your skills' });
   const codexAgent = linkAll.locator('[data-testid="sync-agent"]').filter({ hasText: 'Codex' });
   await assert.visible(codexAgent.getByRole('switch', { checked: true }), 'the dialog names Codex, switched on');
   await assert.visible(codexAgent.getByText(/1 skill · into ~\/\.(codex|agents)\/skills/), 'one skill, and the folder it links into');

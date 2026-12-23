@@ -23,14 +23,14 @@ export async function cardView(engine: Pick<SkillerApi, 'receipts' | 'usage' | '
   return { days, used: totals.skillsLoaded, skills: totals.skills, sessions: totals.yours + totals.agents, names: names ? used.slice(0, 5).map(([name]) => name) : [] };
 }
 
-const W = 1200;
+export const W = 1200;
 const H = 630;
-const EDGE = 72;
+export const EDGE = 72;
 const SANS = `-apple-system, BlinkMacSystemFont, 'SF Pro Display', Inter, 'Segoe UI', system-ui, sans-serif`;
 /** Slasher's colours (docs/design/style.md), and the logo's bone and steel. */
-const C = { void: '#09090b', bone: '#ececef', fog: '#aeaeb6', grave: '#92929c', notch: '#33333b', blood: '#e01e37', blade: '#e8e4dc', handle: '#4a4845', edge: '#000000' };
+export const C = { void: '#09090b', bone: '#ececef', fog: '#aeaeb6', grave: '#92929c', notch: '#33333b', blood: '#e01e37', blade: '#e8e4dc', handle: '#4a4845', edge: '#000000' };
 
-const escape = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const escape = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The knife from assets/brand/logo-chosen/skiller-bold-grave-nodrop.svg, without its tile, in its own coordinates. */
 const HANDLE = 'M -322 -14 C -322 -52 -294 -72 -252 -70 L -86 -64 L -86 28 L -250 36 C -294 38 -322 18 -322 -14 Z';
@@ -66,27 +66,34 @@ function notches(view: CardView, top: number, bottom: number): string {
   return `<path d="${range(view.used, view.skills)}" fill="${C.notch}"/><path d="${range(0, view.used)}" fill="${C.blood}"/>`;
 }
 
+/** The picture's ground, its knife and who counted. `knifeAt`: where the knife lies. */
+export const frame = (inside: string, knifeAt: string): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${escape(SANS)}">
+<rect width="${W}" height="${H}" fill="${C.void}"/>
+${knife(knifeAt)}
+${inside}
+<text x="${W - EDGE}" y="600" font-size="20" fill="${C.grave}" text-anchor="end">counted by Skiller · github.com/${REPOSITORY}</text>
+</svg>`;
+
 function cardSvg(view: CardView): string {
   const number = count(view.used);
   const size = number.length > 4 ? 200 : 300;
   const period = view.days === 1 ? 'one day' : `${view.days} days`;
   const names = view.names.join('  ');
   const line = (y: number, px: number, fill: string, text: string, extra = ''): string => `<text x="${EDGE}" y="${y}" font-size="${px}" fill="${fill}" ${extra}>${escape(text)}</text>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${escape(SANS)}">
-<rect width="${W}" height="${H}" fill="${C.void}"/>
-${knife('translate(930 214) rotate(34) scale(.62)')}
-<text x="${EDGE - 14}" y="${EDGE + 212}" font-size="${size}" font-weight="700" letter-spacing="-12" fill="${C.bone}">${number}</text>
+  return frame(`<text x="${EDGE - 14}" y="${EDGE + 212}" font-size="${size}" font-weight="700" letter-spacing="-12" fill="${C.bone}">${number}</text>
 ${line(364, 56, C.bone, `of my ${plural(view.skills, 'skill')} got used`, 'font-weight="600" letter-spacing="-1"')}
 ${line(408, 26, C.grave, `in ${plural(view.sessions, 'coding agent session')} over ${period}`)}
 ${names ? line(456, 24, C.fog, names.length > 80 ? `${names.slice(0, 79)}…` : names, `font-family="ui-monospace, 'SF Mono', Menlo, monospace" xml:space="preserve"`) : ''}
-${notches(view, names ? 480 : 440, 560)}
-<text x="${W - EDGE}" y="600" font-size="20" fill="${C.grave}" text-anchor="end">counted by Skiller · github.com/${REPOSITORY}</text>
-</svg>`;
+${notches(view, names ? 480 : 440, 560)}`, 'translate(930 214) rotate(34) scale(.62)');
 }
 
-/** The page: the picture, a button that saves it, and what is not in it. */
-export function cardPage(view: CardView): string {
-  const what = view.names.length ? 'numbers and skill names' : 'numbers only';
+export const cardPage = (view: CardView): string => page({
+  svg: cardSvg(view), label: `${view.used} of my ${plural(view.skills, 'skill')} got used`,
+  note: `The picture has ${view.names.length ? 'numbers and skill names' : 'numbers only'}: no prompts, projects or paths. This page sends nothing.`,
+});
+
+/** The page: the picture, a button that saves it, and what is in it. */
+export function page({ svg, label, note }: { svg: string; label: string; note: string }): string {
   return `<!doctype html>
 <html lang="en">
 <!-- skiller-card -->
@@ -106,9 +113,9 @@ p { margin: 0; color: ${C.grave}; text-align: center; }
 </style>
 </head>
 <body>
-<div id="card" role="img" aria-label="${escape(`${view.used} of my ${plural(view.skills, 'skill')} got used`)}">${cardSvg(view)}</div>
+<div id="card" role="img" aria-label="${escape(label)}">${svg}</div>
 <button id="save" type="button">Save PNG</button>
-<p id="note" role="status">The picture has ${what}: no prompts, projects or paths. This page sends nothing.</p>
+<p id="note" role="status">${escape(note)}</p>
 <script>
 document.getElementById('save').addEventListener('click', async () => {
   const note = document.getElementById('note');

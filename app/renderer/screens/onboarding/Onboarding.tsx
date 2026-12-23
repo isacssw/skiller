@@ -365,7 +365,7 @@ function Skills({ scan, overview, error, loading, onRescan, onNext, onDone }: {
       </H>
       {ranked && ranked.used.length > 0 ? (
         <p className="mt-3 text-[14px] text-fog" data-testid="tour-used-line">
-          <span className="text-bone">{ranked.used.length}</span> used in the last {usage?.days ?? 30} days · <span className="text-bone">{ranked.quiet}</span> quiet
+          <span className="text-bone">{ranked.used.length}</span> used in the last {usage?.days ?? 30} days · <span className="text-bone">{ranked.quiet}</span> not used
         </p>
       ) : !usageRead ? <Looking text={READING} /> : where.length > 0 ? <p className="mt-3 text-[14px] text-fog">Loaded by {listWords(where)}.</p> : null}
       {ranked && ranked.used.length > 0 ? (

@@ -77,6 +77,11 @@ const checks: [string, () => void][] = [
       [/\b(Eval Studio|Draft eval|Run eval)\b/, 'Does it do the job? (WORK_NAME)'],
       [/(label=|>|['"`])Overview\b/, 'Skills (its strip)'],
       [/>\s*Does it fire\?/, 'CHECK_NAME (ui/check.logic.ts)'],
+      [/label="Quiet"|>\s*quiet\s*<|: 'quiet'\}/, 'Not used'],
+      [/label="Checked"|>\s*Check\s*<\/th>/, 'Tested, Test'],
+      [/\bsource differs\b/, 'source changed'],
+      [/\bLink to all agents\b/, 'Add 2 skills to Codex (syncButton)'],
+      [/\bFix the skill\b/, 'Make the skill clearer'],
     ];
     for (const file of filesUnder('app/renderer', (f) => /\.tsx?$/.test(f))) {
       const code = read(file).split('\n').filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).map((line) => line.replace(/\s\/\/ .*$/, ''));

@@ -6,7 +6,10 @@ export type Screen = 'sessions' | 'skills' | 'evals' | 'inbox' | 'settings';
 export type SkillsFocus = { label: string; names: string[]; select?: string };
 
 /** A skill to select once Skills shows, and the tab to open (Skill in edit mode right after a create). */
-export type SkillSelect = { name: string; tab?: 'content' | 'check' | 'installs'; suiteId?: string; fixRun?: string; edit?: boolean };
+export type SkillSelect = { name: string; tab?: 'content' | 'check' | 'installs'; suiteId?: string; fixRun?: string; edit?: boolean; /** Editing starts at the line that opens with this. */ at?: string };
+
+/** What New skill opens with: a request you repeat, from Sessions. */
+export type NewSkillStart = { name: string; description: string; body: string };
 
 export type EvalOpen =
   /** `tasks`: how many seed tasks to draft (a quick draft is 3); left out, the agent picks 6 to 8. */

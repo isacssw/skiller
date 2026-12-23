@@ -49,7 +49,7 @@ export type SkillerApi = {
   /** Installing skills from a fetch: one copy in `~/.skiller/sources/<name>`, linked into each destination. */
   planAdd(input: { fetchId: string; picks: { name: string; as?: string }[]; dests: Destination[] }): Promise<Plan>;
   /** A new skill: `<folder>/<name>/SKILL.md`, linked into each destination. */
-  planCreate(input: { name: string; description: string; folder?: string; dests: Destination[] }): Promise<Plan>;
+  planCreate(input: { name: string; description: string; folder?: string; dests: Destination[]; /** What SKILL.md says under its title; a line to fill in when left out or blank. */ body?: string }): Promise<Plan>;
   /** Saving SKILL.md in the copy your agents load. Refused for imported skills: they use a draft. */
   planSave(input: { name: string; content: string }): Promise<Plan>;
   /** Keeps an edit of an imported skill as a draft in `~/.skiller/drafts/`, without touching the skill. */
@@ -1200,7 +1200,18 @@ export type UsageView = {
 export type SkillLoading = 'automatic' | 'asked';
 
 /** You asked for a skill by name and the session never loaded it. hidden: the agent was not shown it. ignored: it was shown, and didn't load. unknown: the log doesn't say what was shown. */
-export type UnmetAsk = { skill: string; quote: string; at: string | null; why: 'hidden' | 'ignored' | 'unknown' };
+export type UnmetAsk = {
+  skill: string; quote: string; at: string | null; why: 'hidden' | 'ignored' | 'unknown';
+  /**
+   * What would get it loaded next time, from how the skill is installed now.
+   * - `install`: that session's agent doesn't have the skill. Install it there.
+   * - `asked-only`: the agent has it and was not shown it, because it loads only when you type its command
+   *   (`/name`; `$name` in Codex). Type that, or let the agent load it by itself.
+   * - `say-command`: the agent was shown it and didn't load it. Type its command to force it.
+   * - `none`: Skiller can't tell.
+   */
+  fix: 'install' | 'asked-only' | 'say-command' | 'none';
+};
 
 export type ReceiptRow = {
   id: string;
@@ -1244,7 +1255,7 @@ export type ReceiptsView = {
     skillsLoaded: number; skills: number;
     unmet: number;
     /** What the newest listing costs every session, in characters: every skill shown, and the part that is yours. null: no log says. */
-    listing: { skills: number; chars: number; yours: number; yourChars: number } | null;
+    listing: { skills: number; chars: number; yours: number; yourChars: number; /** Each of yours in it, most expensive first. */ each: { name: string; chars: number }[] } | null;
   };
 };
 
@@ -1260,7 +1271,7 @@ export type FollowedView = {
   judge: string;
   at: string;
   costUsd: number | null;
-  /** The last answer; empty when there is none yet. */
+  /** The last answer. Empty with `done`: nothing in the skill came up in that session. Empty otherwise: no answer yet. */
   steps: FollowedStep[];
   /** The skill today is not the one it was judged on. */
   skillChanged: boolean;
