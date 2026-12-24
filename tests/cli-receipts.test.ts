@@ -251,7 +251,8 @@ test('nothing to report is said plainly: no logs, no skills', () => {
   try {
     const week = skiller(['--home', home]);
     assert.equal(week.status, 0, week.stderr);
-    assert.match(week.stdout, /^No Claude Code or Codex sessions on this (Mac|computer) in the last 7 days, and no skills\.\n\nNext {2}skiller week {2}again, once you have used Claude Code or Codex\n$/);
+    // "this computer" (Linux) is long enough to wrap the sentence at 80 columns; "this Mac" is not.
+    assert.match(week.stdout, /^No Claude Code or Codex sessions on this (Mac in the last 7 days, and no |computer in the last 7 days, and no\n)skills\.\n\nNext {2}skiller week {2}again, once you have used Claude Code or Codex\n$/);
     makeFixtureHome(home);
     assert.match(skiller(['--home', home]).stdout, /in the last 7 days\.\n\nNext {2}skiller scan {2}the skills you have/);
     claudeSession(home, { id: 'old', startedAt: daysAgo(50), steps: [prompt('hi')] });
