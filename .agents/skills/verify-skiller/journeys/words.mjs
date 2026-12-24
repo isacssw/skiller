@@ -66,6 +66,14 @@ export default async ({ page, assert, shot, run, log }) => {
   await server.start();
   try {
     await page.getByRole('button', { name: 'Rescan' }).click();
+    await screen('sessions', async () => {
+      await nav('Sessions').click();
+      await page.getByTestId('sessions-answer').waitFor(); await snap('sessions');
+      await page.locator('[data-session]').first().click();
+      await page.getByRole('complementary', { name: 'Session detail' }).getByRole('region', { name: 'Timeline' }).waitFor(); await snap('session-detail');
+      await page.keyboard.press('Escape');
+    });
+    await nav('Skills').click();
     await assert.visible(page.getByTestId('skills-strip'), 'Skills shows');
     await snap('skills');
     await screen('skills-more', async () => { await page.locator('summary', { hasText: 'Filters' }).click(); await snap('skills-more'); await page.locator('summary', { hasText: 'Filters' }).click(); });

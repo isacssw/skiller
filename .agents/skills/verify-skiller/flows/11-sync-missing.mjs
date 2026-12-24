@@ -1,14 +1,14 @@
 import { reseedDemo } from './demo-home.mjs';
-import { flow } from './lib.mjs';
+import { flow, nav } from './lib.mjs';
 
 export const useCase = {
   id: '11',
-  title: 'Make every agent load your skills (Link to all agents)',
+  title: 'Make every agent load your skills (Add N skills to an agent)',
   who: 'A developer whose skills are spread across agents, so each agent loads only some of them.',
   goal: 'Link the missing skills into each agent\'s folder in one go, after seeing exactly what will change.',
   preconditions: 'The sample home: Claude Code and Codex load 9 of 14 skills, Cursor 12, Antigravity 2.',
   steps: [
-    'On Skills, click Link to all agents · N in the header.',
+    'On Skills, click Add N skills to … in the header.',
     'Read the agents it would link into, each with a switch, how many skills and which folder; open Paths for Antigravity.',
     'Click Add N links: the dialog closes and a toast says what was linked, with Undo.',
     'The button is gone, or shows fewer missing links.',
@@ -28,13 +28,14 @@ export const useCase = {
 export const seed = ({ home }) => { reseedDemo(home); };
 
 export default flow(useCase, async ({ page, assert, shot, step, say }) => {
-  const dialog = page.getByRole('dialog', { name: 'Link to all agents' });
+  const dialog = page.getByRole('dialog', { name: 'Let every agent load your skills' });
   const toast = page.getByRole('status', { name: 'Toast' });
   const sync = page.getByTestId('sync-open');
   const missing = async () => ((await sync.count()) ? Number((await sync.innerText()).match(/· (\d+)/)[1]) : 0);
 
   await step();
-  await assert.visible(sync.getByText(/^Link to all agents · \d+$/), 'Skills offers Link to all agents · N', 30000);
+  await nav(page, 'Skills').click();
+  await assert.visible(sync.getByText(/^Add \d+ skills? to /), 'Skills offers to add the missing ones', 30000);
   const before = await missing();
   await shot('sync-button');
   await sync.click();

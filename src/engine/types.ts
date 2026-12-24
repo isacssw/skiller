@@ -49,7 +49,7 @@ export type SkillerApi = {
   /** Installing skills from a fetch: one copy in `~/.skiller/sources/<name>`, linked into each destination. */
   planAdd(input: { fetchId: string; picks: { name: string; as?: string }[]; dests: Destination[] }): Promise<Plan>;
   /** A new skill: `<folder>/<name>/SKILL.md`, linked into each destination. */
-  planCreate(input: { name: string; description: string; folder?: string; dests: Destination[] }): Promise<Plan>;
+  planCreate(input: { name: string; description: string; folder?: string; dests: Destination[]; /** What SKILL.md says under its title; a line to fill in when left out or blank. */ body?: string }): Promise<Plan>;
   /** Saving SKILL.md in the copy your agents load. Refused for imported skills: they use a draft. */
   planSave(input: { name: string; content: string }): Promise<Plan>;
   /** Keeps an edit of an imported skill as a draft in `~/.skiller/drafts/`, without touching the skill. */
@@ -120,8 +120,28 @@ export type SkillerApi = {
   cancelCheck(skill: string): Promise<CheckView>;
   /** Every skill with a check: its last score and the one before, for the Skills list. */
   checks(): Promise<CheckSummary[]>;
-  /** Which skills your agents loaded in the last 30 days, from the session logs on this computer. Read-only, rough. */
-  usage(): Promise<UsageView>;
+  /** Which skills your agents loaded in the last `days` (30), from the session logs on this computer. Read-only. */
+  usage(options?: { days?: number }): Promise<UsageView>;
+
+  // --- Sessions: what happened with your skills in each session (receipts.ts), and what an agent finds reading them
+  // (session-review.ts). The receipts are free and exact: they come from the logs. The two reviews ask your agent.
+
+  /** Your sessions of the last `days` (7), newest first, with the skills each was shown, loaded, and asked for but never got. */
+  receipts(options?: { days?: number }): Promise<ReceiptsView>;
+  /** One session in full. Throws a sentence when its log is gone. */
+  receipt(id: string): Promise<ReceiptDetail>;
+  /** Asks your agent whether the session followed a skill it loaded, step by step. Runs in the background; `receipt` follows it. */
+  checkFollowed(input: { id: string; skill: string }): Promise<ReceiptDetail>;
+  /** The last review of your sessions: skills that should have loaded, and requests you repeat that no skill covers. */
+  sessionReview(): Promise<SessionReviewView>;
+  /** Asks your agent to read the prompts you typed in the last `days` (30). Runs in the background; `sessionReview` follows it. */
+  startSessionReview(options?: { days?: number }): Promise<SessionReviewView>;
+  /** Stops the review that is going, or with `input` that one followed check, also when another Skiller on this computer started it. */
+  cancelSessionReview(input?: { id: string; skill: string }): Promise<SessionReviewView>;
+  /** Says whether a finding was right. A wrong one is hidden, and never found again. */
+  judgeFinding(input: { id: string; right: boolean }): Promise<SessionReviewView>;
+  /** Adds a missed prompt to the skill's own test as one that should load it, and returns that test. */
+  addMissToTest(findingId: string): Promise<CheckView>;
 
   // --- "Does it do the job?": the work test on one skill (evals/work.ts), level 2 after the quick check. Three tasks
   // in plain words with "done when …", run on your agent in the sandbox. A work test is an eval suite with a done-when
@@ -263,6 +283,7 @@ const METHODS: Record<ApiMethod, true> = {
   planResolveDrift: true, planResolveClash: true, planDelete: true, applyPlan: true, retryFailed: true, undo: true, history: true,
   proposeEdit: true, proposal: true, skillProposals: true, askProposal: true, discardProposal: true, planProposal: true,
   check: true, draftCheck: true, saveCheckPrompts: true, runCheck: true, compareAnswers: true, pickAnswer: true, cancelCheck: true, checks: true, usage: true,
+  receipts: true, receipt: true, checkFollowed: true, sessionReview: true, startSessionReview: true, cancelSessionReview: true, judgeFinding: true, addMissToTest: true,
   workTest: true, draftWorkTest: true, saveWorkTasks: true, runWorkTest: true,
   agentSettings: true, updateAgentSettings: true, evals: true, draftEval: true, studio: true, answerAgent: true, askAgent: true, editSuite: true,
   discardDraft: true, endDraft: true, testPlan: true, startTest: true, approvalSummary: true, approveSuite: true, startRun: true, run: true, trial: true,
@@ -380,6 +401,8 @@ export type LibrarySkill = {
   owned: boolean;
   imported: boolean;
   keptClash: boolean;
+  /** Whether an agent may load it by itself, or only when you name it. */
+  loading: SkillLoading;
 };
 
 /**
@@ -1161,5 +1184,130 @@ export type UsageView = {
   days: number;
   /** The agents whose logs were read, with how many sessions. None: nothing to rank by. */
   sources: { source: 'claude-code' | 'codex'; label: string; sessions: number }[];
-  skills: Record<string, { uses: number; last: string }>;
+  /** `uses`: sessions that loaded it. `byYou`: how many of those a person started; the rest were started by another agent. */
+  skills: Record<string, { uses: number; byYou: number; last: string }>;
+  /** Skills nothing loaded in those days, with the last time something did, as far back as Skiller has seen (a year at most). */
+  older: Record<string, string>;
+};
+
+// --- Sessions (receipts.ts, session-review.ts)
+
+/**
+ * automatic: an agent may load it by itself. asked: only when you name it (`disable-model-invocation: true`, or, for a skill
+ * only Codex has, `allow_implicit_invocation: false` in its agents/openai.yaml). Codex doesn't read the first line, so
+ * there it can still load an `asked` skill by itself: `loadingOf(skill, agent)` in records.ts answers for one agent.
+ */
+export type SkillLoading = 'automatic' | 'asked';
+
+/** You asked for a skill by name and the session never loaded it. hidden: the agent was not shown it. ignored: it was shown, and didn't load. unknown: the log doesn't say what was shown. */
+export type UnmetAsk = {
+  skill: string; quote: string; at: string | null; why: 'hidden' | 'ignored' | 'unknown';
+  /**
+   * What would get it loaded next time, from how the skill is installed now.
+   * - `install`: that session's agent doesn't have the skill. Install it there.
+   * - `asked-only`: the agent has it and was not shown it, because it loads only when you type its command
+   *   (`/name`; `$name` in Codex). Type that, or let the agent load it by itself.
+   * - `say-command`: the agent was shown it and didn't load it. Type its command to force it.
+   * - `none`: Skiller can't tell.
+   */
+  fix: 'install' | 'asked-only' | 'say-command' | 'none';
+};
+
+export type ReceiptRow = {
+  id: string;
+  agent: 'claude-code' | 'codex';
+  agentLabel: string;
+  /** The first prompt, on one line, cut short. */
+  title: string;
+  /** The folder's name, and its path. */
+  project: string | null;
+  cwd: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  startedBy: 'you' | 'agent';
+  /** Prompts typed. */
+  prompts: number;
+  /** How many skills the agent was shown; null when the log doesn't say. */
+  offered: number | null;
+  /** Skills loaded, each once, in order, with how the first load came in. In `receipts`, only what loaded in its days; so is `unmet`. */
+  loaded: {
+    skill: string; via: 'command' | 'tool' | 'file'; at: string | null;
+    /** A skill of yours, not one that ships with an agent. */
+    yours: boolean;
+    /** It came from the project's own skills, or a plugin: not the skill of that name in your home. Absent: your home, or an agent's own. */
+    from?: 'project' | 'plugin';
+  }[];
+  unmet: UnmetAsk[];
+  /** In `receipts()`: the loaded skills with a "Did it follow the skill?" check here: how many instructions the last answer says it skipped (null: no answer yet), and whether a check is going. */
+  checked?: { skill: string; skipped: number | null; going: boolean }[];
+};
+
+export type ReceiptsView = {
+  days: number;
+  /** Sessions you started, newest first. */
+  sessions: ReceiptRow[];
+  totals: {
+    /** Sessions you started / that other agents started (counted, not listed). */
+    yours: number; agents: number;
+    /** Sessions of yours that loaded at least one skill. */
+    withSkill: number;
+    /** Your skills loaded at least once in any session, out of `skills`. */
+    skillsLoaded: number; skills: number;
+    unmet: number;
+    /** What the newest listing costs every session, in characters: every skill shown, and the part that is yours. null: no log says. */
+    listing: { skills: number; chars: number; yours: number; yourChars: number; /** Each of yours in it, most expensive first. */ each: { name: string; chars: number }[] } | null;
+  };
+};
+
+/** One instruction of a skill, and whether the session did it. `evidence` is a verbatim line of the session; `why` is the judge's reason for a skip or an unclear. */
+export type FollowedStep = { instruction: string; result: 'done' | 'skipped' | 'unclear'; evidence: string | null; why?: string };
+export type FollowedView = {
+  skill: string;
+  /** The latest check. One that is running, failed or was cancelled leaves the answer before it in `steps`. */
+  status: 'running' | 'done' | 'failed' | 'cancelled';
+  /** Why it failed; for a cancelled one, what Skiller could not stop. */
+  error: string | null;
+  /** The agent that judged it. */
+  judge: string;
+  at: string;
+  costUsd: number | null;
+  /** The last answer. Empty with `done`: nothing in the skill came up in that session. Empty otherwise: no answer yet. */
+  steps: FollowedStep[];
+  /** The skill today is not the one it was judged on. */
+  skillChanged: boolean;
+  /** Set when the log holds no copy of the skill and its file changed after the load: it was judged on that newer text. Absent: on the text the session loaded. */
+  judgedOn?: 'today';
+};
+
+export type ReceiptDetail = ReceiptRow & {
+  /** What the agent was shown; null when the log doesn't say. */
+  offeredSkills: { name: string; yours: boolean }[] | null;
+  /** Prompts, loads and unmet asks in the order they happened. */
+  timeline: ({ kind: 'prompt'; text: string; at: string | null } | { kind: 'load'; skill: string; via: 'command' | 'tool' | 'file'; at: string | null; from?: 'project' | 'plugin' } | { kind: 'unmet'; ask: UnmetAsk })[];
+  followed: FollowedView[];
+  /** Why `checkFollowed` can't run here; null when it can. */
+  followBlocked: string | null;
+};
+
+/** A prompt that should have loaded a skill and didn't. `quote` is verbatim from the prompt. */
+export type MissFinding = { id: string; kind: 'miss'; session: string; at: string | null; project: string | null; skill: string; prompt: string; quote: string; why: string; right: boolean | null; inTest: boolean };
+/** A request you make again and again that no skill covers. At least three sessions. */
+export type RepeatFinding = { id: string; kind: 'repeat'; title: string; why: string; sessions: { id: string; quote: string; at: string | null }[]; suggested: { name: string; description: string }; right: boolean | null };
+
+export type SessionReviewView = {
+  status: 'none' | 'running' | 'done' | 'failed' | 'cancelled';
+  error: string | null;
+  judge: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  costUsd: number | null;
+  days: number;
+  /** Prompts read, and sessions they came from. */
+  read: { prompts: number; sessions: number };
+  misses: MissFinding[];
+  repeats: RepeatFinding[];
+  /** Your verdicts on every finding so far. */
+  verdicts: { right: number; wrong: number };
+  /** Why a review can't start here; null when it can. */
+  blocked: string | null;
 };

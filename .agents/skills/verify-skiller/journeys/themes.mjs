@@ -3,6 +3,7 @@
 // test and the chat run once on the scripted agent; later themes show the same state in their colours.
 const THEMES = (process.env.VERIFY_THEMES ?? 'slasher,final-girl,creature,midnight').split(',');
 import { fadedText } from './contrast.mjs';
+import { openSkills } from './nav.mjs';
 
 const VOID = { slasher: '#09090b', 'final-girl': '#0d0707', creature: '#060a07', midnight: '#06090f' };
 
@@ -11,6 +12,7 @@ export default async ({ page, assert, shot, relaunch }) => {
   const table = () => page.getByRole('table', { name: 'Skills' });
   const detail = () => page.getByRole('complementary', { name: 'Skill detail' });
   const voidNow = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-void').trim());
+  await openSkills(page);
   await assert.visible(page.getByTestId('skills-strip'), 'Skills is open');
   assert.equal(await voidNow(), VOID.slasher, 'a new install wears Slasher, the default');
 
@@ -32,6 +34,14 @@ export default async ({ page, assert, shot, relaunch }) => {
     await settle();
     await shot(`${theme}-settings`);
     await readable(`${theme} settings`);
+
+    await places().getByRole('button', { name: 'Sessions' }).click();
+    await assert.visible(page.getByTestId('sessions-answer'), `${theme}: Sessions`);
+    await page.locator('[data-session]').first().click();
+    await assert.visible(page.getByRole('complementary', { name: 'Session detail' }).getByRole('region', { name: 'Timeline' }), `${theme}: a session`);
+    await settle();
+    await shot(`${theme}-sessions`);
+    await readable(`${theme} sessions`);
 
     await places().getByRole('button', { name: 'Skills' }).click();
     await assert.visible(table(), `${theme}: Skills`);
@@ -77,6 +87,7 @@ export default async ({ page, assert, shot, relaunch }) => {
   // Kept across a relaunch: the last pick is what the app opens in.
   const last = THEMES.at(-1);
   page = await relaunch();
+  await openSkills(page);
   await assert.visible(page.getByTestId('skills-strip'), 'after a relaunch, Skills opens');
   assert.equal(await voidNow(), VOID[last], `and still wears ${last}`);
 };

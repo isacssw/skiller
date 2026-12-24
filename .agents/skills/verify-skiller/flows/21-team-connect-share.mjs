@@ -56,6 +56,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say, run, atEnd 
   peer('share', 'review-guide');
 
   await step();
+  await nav(page, 'Skills').click();
   await assert.visible(page.getByTestId('skills-strip'), 'Skills is ready', 30000);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Team' }).click();

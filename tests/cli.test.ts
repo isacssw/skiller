@@ -284,15 +284,13 @@ describe('skiller server', () => {
   });
 });
 
-test('--help prints the usage and exits 0; no command prints it and exits 1', () => {
+test('--help prints the usage and exits 0; `server` with no command prints it and exits 1', () => {
   for (const args of [['--help'], ['server', '--help']]) {
     const help = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
     assert.equal(help.status, 0, args.join(' '));
     assert.match(help.stdout, /usage:/);
   }
-  for (const args of [[], ['server']]) {
-    const bare = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
-    assert.equal(bare.status, 1, args.join(' ') || '(nothing)');
-    assert.match(bare.stdout, /usage:/);
-  }
+  const bare = spawnSync(process.execPath, [cli, 'server'], { encoding: 'utf8' });
+  assert.equal(bare.status, 1);
+  assert.match(bare.stdout, /usage:/);
 });

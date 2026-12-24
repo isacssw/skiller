@@ -42,7 +42,9 @@ test('Sync groups its links per agent, with what it leaves alone apart', () => {
     ['Cursor', '/Users/you/.cursor/skills', ['notes']],
   ]);
   assert.deepEqual(left, [skip]);
-  assert.equal(syncButton(3), 'Link to all agents · 3');
+  assert.equal(syncButton([{ label: 'Claude Code', missing: [] }, { label: 'Codex', missing: ['notes'] }]), 'Add 1 skill to Codex');
+  assert.equal(syncButton([{ label: 'Cursor', missing: ['notes', 'pdf'] }, { label: 'Codex', missing: ['notes'] }]), 'Add 2 skills to 2 agents', 'a skill two agents miss is one skill');
+  assert.equal(syncButton([{ label: 'Codex', missing: [] }]), null, 'nothing missing, no button');
   assert.equal(syncConfirm(0), 'Pick an agent');
   assert.equal(syncConfirm(1), 'Add 1 link');
   assert.equal(syncConfirm(4), 'Add 4 links');

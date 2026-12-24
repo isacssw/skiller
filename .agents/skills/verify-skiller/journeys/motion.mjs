@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { openSkills } from './nav.mjs';
 
 export default async ({ page, assert, outDir }) => {
   const clipsDir = path.join(outDir, 'clips');
@@ -76,6 +77,7 @@ export default async ({ page, assert, outDir }) => {
   const table = page.getByRole('table', { name: 'Skills' });
   const detail = page.getByRole('complementary', { name: 'Skill detail' });
   const places = page.getByRole('navigation', { name: 'Places' });
+  await openSkills(page);
   await assert.visible(page.getByTestId('skills-strip'), 'Skills is open');
 
   const theme = process.env.VERIFY_THEME;
@@ -85,12 +87,13 @@ export default async ({ page, assert, outDir }) => {
     await places.getByRole('button', { name: 'Skills' }).click();
   }
 
-  // 1. A launch: the first rows arrive one after another and the strip counts up (a reload is a fresh launch).
+  // 1. A launch, then Skills: its first rows arrive one after another and the strip counts up (a reload is a fresh launch).
   await clip('01-launch', async ({ fresh, restart, stop }) => {
     await stop();
     await page.reload({ waitUntil: 'commit' });
     fresh(); // frames of the old page, still arriving, would show it twice
     await restart();
+    await places.getByRole('button', { name: 'Skills' }).click();
     await page.waitForFunction(() => document.querySelectorAll('table[aria-label="Skills"] tbody tr').length > 0, null, { timeout: 20000 });
     await page.waitForTimeout(900);
   });

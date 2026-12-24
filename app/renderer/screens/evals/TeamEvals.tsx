@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { EvalsView, RunView, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Badge, Button, Eyebrow, Tile, cx, errorText, sentText, when } from '../../ui/index.ts';
+import { Badge, Button, Eyebrow, Tile, cx, errorText, sentText, when, usePoll } from '../../ui/index.ts';
 import { runCounts, runGoing, runStatusWord } from './evals.logic.ts';
 import { agentLine, proposable, teamRunOff } from './team-evals.logic.ts';
-import { usePoll } from './usePoll.ts';
 
 /** The team's suites and runs, on the server: Run on <team> (or why not), results everyone reads, and Propose to team. */
 export function TeamEvals({ team, local, onTeam }: { team: TeamView; local: EvalsView | undefined; onTeam: () => void }) {

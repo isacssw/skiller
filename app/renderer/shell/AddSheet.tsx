@@ -2,18 +2,20 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Destination } from '../../../src/engine/agents.ts';
 import type { ActionView, FetchResult, Plan, Settings } from '../../../src/engine/types.ts';
 import { bridge } from '../bridge.ts';
-import { Badge, Button, Dialog, Eyebrow, Icon, Input, PlanOps, Segmented, SkillMarkdown, Toggle, cx, diffLines } from '../ui/index.ts';
+import { Badge, Button, Dialog, Eyebrow, Icon, Input, PlanOps, Segmented, SkillMarkdown, TextArea, Toggle, cx, diffLines } from '../ui/index.ts';
 import { ADD_DESTS, addPicks, defaultTicks, isSkillName, type Pick } from './add.logic.ts';
-import type { SkillSelect } from './nav.logic.ts';
+import type { NewSkillStart, SkillSelect } from './nav.logic.ts';
 
 type Tab = 'github' | 'new';
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** + Add skill: From GitHub (fetch, pick, preview, install, result per agent) or New skill (then the editor). */
-export function AddSheet({ home, onApplied, onClose, onDone }: {
+export function AddSheet({ home, start, onApplied, onClose, onDone }: {
+  /** Opens on New skill with these filled in (a request you repeat, from Sessions). */
+  start?: NewSkillStart | undefined;
   home: string; onApplied: (action: ActionView) => void; onClose: () => void; onDone: (select: SkillSelect) => void;
 }) {
-  const [tab, setTab] = useState<Tab>('github');
+  const [tab, setTab] = useState<Tab>(start ? 'new' : 'github');
   return (
     <Dialog label="Add skill" onClose={onClose} wide>
       <div className="mb-5 flex items-center justify-between gap-4">
@@ -25,7 +27,7 @@ export function AddSheet({ home, onApplied, onClose, onDone }: {
       </div>
       {tab === 'github'
         ? <FromGitHub home={home} onApplied={onApplied} onClose={onClose} onDone={onDone} />
-        : <NewSkill home={home} onApplied={onApplied} onClose={onClose} onDone={onDone} />}
+        : <NewSkill start={start} home={home} onApplied={onApplied} onClose={onClose} onDone={onDone} />}
     </Dialog>
   );
 }
@@ -193,10 +195,12 @@ function FromGitHub({ home, onApplied, onClose, onDone }: { home: string; onAppl
   );
 }
 
-function NewSkill({ home, onApplied, onClose, onDone }: { home: string; onApplied: (a: ActionView) => void; onClose: () => void; onDone: (s: SkillSelect) => void }) {
+function NewSkill({ home, start, onApplied, onClose, onDone }: { home: string; start?: NewSkillStart | undefined; onApplied: (a: ActionView) => void; onClose: () => void; onDone: (s: SkillSelect) => void }) {
   const [settings, setSettings] = useState<Settings>();
-  const [name, setName] = useState('');
-  const [line, setLine] = useState('');
+  const [name, setName] = useState(start?.name ?? '');
+  const [line, setLine] = useState(start?.description ?? '');
+  // Only a start brings a text: a skill made from nothing is written in the editor that opens next.
+  const [body, setBody] = useState(start?.body ?? '');
   const [where, setWhere] = useState<'skiller' | 'other'>('skiller');
   const [folder, setFolder] = useState('');
   const [dests, setDests] = useState<Destination[]>(ADD_DESTS.map((d) => d.dest));
@@ -209,8 +213,8 @@ function NewSkill({ home, onApplied, onClose, onDone }: { home: string; onApplie
   const chosenFolder = asking ? (where === 'skiller' ? '~/.skiller/sources' : folder.trim()) : settings?.newSkillFolder ?? '';
   const ready = settings && isSkillName(name.trim()) && line.trim() && chosenFolder && dests.length > 0;
   const load = useMemo(
-    () => (ready ? () => bridge().api.planCreate({ name: name.trim(), description: line.trim(), folder: chosenFolder, dests }) : null),
-    [ready, name, line, chosenFolder, dests],
+    () => (ready ? () => bridge().api.planCreate({ name: name.trim(), description: line.trim(), folder: chosenFolder, dests, ...(body.trim() ? { body: body.trim() } : {}) }) : null),
+    [ready, name, line, body, chosenFolder, dests],
   );
   const { plan, error } = useLivePlan(action ? null : load, 250);
 
@@ -240,6 +244,11 @@ function NewSkill({ home, onApplied, onClose, onDone }: { home: string; onApplie
       <label className="block text-xs font-medium text-grave">One line: when to use it
         <Input aria-label="One line" placeholder="Agents pick skills by this line." value={line} onChange={(e) => setLine(e.target.value)} className="mt-1 block w-full normal-case" />
       </label>
+      {start ? (
+        <label className="block text-xs font-medium text-grave">What it says
+          <TextArea aria-label="What it says" value={body} onChange={(e) => setBody(e.target.value)} rows={6} className="mt-1 block w-full font-mono text-xs normal-case" />
+        </label>
+      ) : null}
       <div>
         <Eyebrow>Where it lives</Eyebrow>
         {asking ? (
@@ -247,7 +256,7 @@ function NewSkill({ home, onApplied, onClose, onDone }: { home: string; onApplie
             <label className="flex items-center gap-2 text-fog"><input type="radio" className="accent-bone" checked={where === 'skiller'} onChange={() => setWhere('skiller')} /> Skiller's folder, ~/.skiller/sources</label>
             <label className="flex items-center gap-2 text-fog"><input type="radio" className="accent-bone" checked={where === 'other'} onChange={() => setWhere('other')} /> A folder of yours (a repo you own)</label>
             {where === 'other' ? <Input aria-label="Folder for new skills" placeholder="~/Documents/git/my-skills/skills" value={folder} onChange={(e) => setFolder(e.target.value)} className="w-full" /> : null}
-            <p className="text-xs text-grave">Asked once.</p>
+            <p className="text-xs text-grave">Every new skill goes here. Change it in Settings.</p>
           </div>
         ) : <p className="text-sm text-fog" data-testid="new-skill-folder">In {settings?.newSkillFolder}. Change it in Settings.</p>}
       </div>

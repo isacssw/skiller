@@ -3,14 +3,14 @@
 ## Sub-features
 
 - **+ Add skill** (Skills header): From GitHub (fetch at a pinned commit, skills found with a SKILL.md preview, a clash unticked with Compare and a new name, Install for ~/.agents · Claude Code · Codex · Cursor, each agent a switch, every operation under What it writes, skips under Left alone; a clean install closes into the toast with Undo and selects the new skill, a failure stays open with `N failed` and Retry failed) and New skill (name, one line, where it lives: asked once, then a Settings value; opens the in-app editor).
-- **Link to all agents · N** (Skills header, while an agent misses some): one switch per agent with how many skills and its folder, Paths for each link, a clash it skips with the reason; `Add N links` closes into the toast with Undo.
+- **Add N skills to Codex** (or `to 2 agents`) (Skills header, while an agent misses some): one switch per agent with how many skills and its folder, Paths for each link, a clash it skips with the reason; `Add N links` closes into the toast with Undo.
 - **Detail drawer**: Skill with calls and history (SKILL.md, Edit with live frontmatter checks and Preview, Save… with changed files and workflows; Save draft and Apply locally for an imported skill; Open in with ▾ for the app, then the changed files once one changes), Agents (state per agent: linked, copied, source here, via another folder, missing with Install, drifted with Resolve; Remove on a link or copy, run at once with Undo in the toast; a hint where there is neither; copies; drift diff and Resolve drift; Name clash and Resolve clash), Test (Does your agent use it? and Does it do the job?).
 - **Delete**: one dialog, Delete everywhere (every agent stops loading it; its files, any skill's, go to the Trash) versus Remove from agents (its files stay), every path, a source in a git repo and the skills that break, then it closes into a toast with Undo.
 - **Settings**: New skills (the folder).
 
 ## How to get to it (user POV)
 
-Skills › **+ Add skill** or **Link to all agents**; Skills › a row › the drawer's tabs and buttons. Undo is on the toast after an action (12 s).
+Skills › **+ Add skill** or that button; Skills › a row › the drawer's tabs and buttons. Undo is on the toast after an action (12 s).
 
 ## Driving it with control-skiller
 

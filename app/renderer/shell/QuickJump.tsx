@@ -10,7 +10,7 @@ function Label({ text, query }: { text: string; query: string }) {
   return <>{text.slice(0, m[0])}<span className="match">{text.slice(m[0], m[1])}</span>{text.slice(m[1])}</>;
 }
 
-const ICON = (item: JumpItem): IconName => (item.kind === 'skill' ? 'skills' : item.target.screen === 'settings' ? 'settings' : item.target.screen === 'evals' ? 'evals' : item.target.screen === 'inbox' ? 'inbox' : 'skills');
+const ICON = (item: JumpItem): IconName => (item.kind === 'skill' ? 'skills' : item.target.screen);
 
 /** ⌘K: a command palette. Type, arrow to a result, Enter to go, Escape to close. Places first, then skills. */
 export function QuickJump({ items, onGo, onClose, instant = false }: { items: JumpItem[]; onGo: (target: Target) => void; onClose: () => void; /** Opened by ⌘K: no pop, it is just there. */ instant?: boolean }) {

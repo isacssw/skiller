@@ -1,11 +1,13 @@
 // Run the quick test and its automatic re-test against the scripted agent and fixture home.
 import fs from 'node:fs';
 import path from 'node:path';
+import { openSkills } from './nav.mjs';
 
 export default async ({ page, assert, shot, run, log }) => {
   const table = page.getByRole('table', { name: 'Skills' });
-  await assert.visible(page.getByTestId('skills-strip'), 'Skills is the first screen, with its strip');
   await assert.visible(page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Skills', exact: true }), 'Skills is in the sidebar');
+  await openSkills(page);
+  await assert.visible(page.getByTestId('skills-strip'), 'and opens the list, with its strip');
   await assert.visible(page.getByTestId('strip-used-number'), 'the strip counts skills your agents used');
   const used = Number(await page.getByTestId('strip-used-number').innerText());
   assert.ok(used >= 4, `skills used in the last 30 days: ${used} (bald-mode, architect, tdd, grill-me at least)`);
@@ -53,7 +55,7 @@ export default async ({ page, assert, shot, run, log }) => {
   assert.equal(await check.locator('li[data-outcome="fired"]').count(), 1, 'one prompt loaded the skill');
   await check.locator('li[data-outcome="fired"] button').first().click();
   await assert.visible(check.getByTestId('check-transcript').getByText('Loaded architect'), 'its transcript shows the load');
-  await assert.visible(table.getByRole('row', { name: 'architect' }).getByTestId('check-cell').getByText('4/6'), 'the row\'s Check cell: 4/6');
+  await assert.visible(table.getByRole('row', { name: 'architect' }).getByTestId('check-cell').getByText('4/6'), 'the row\'s Test cell: 4/6');
   assert.equal(fs.readFileSync(skillFile, 'utf8'), skillMd, 'the check wrote nothing to the skill');
   await detail.getByRole('tab', { name: 'Skill' }).click();
   await detail.getByRole('tab', { name: 'Test' }).click();
@@ -75,9 +77,9 @@ export default async ({ page, assert, shot, run, log }) => {
   assert.ok(/4\/6 →\s*6\/6\s*right\s*vs last run ▲ \+2/.test(await check.getByTestId('check-result').innerText()), 'Apply re-tests automatically and the score shows its change');
   await assert.visible(panel.getByRole('button', { name: 'Undo' }), 'the edit still offers Undo');
   assert.equal(await check.getByRole('button', { name: 'Re-check' }).count(), 1, 'the score offers one Re-check');
-  // The drawer stays wide after the agent's edit, so the list beside it drops its Check column: close it to read the row.
+  // The drawer stays wide after the agent's edit, so the list beside it drops its Test column: close it to read the row.
   await detail.getByRole('button', { name: 'Close detail' }).click();
-  await assert.visible(table.getByRole('row', { name: 'architect' }).getByTestId('check-cell').getByText(/6\/6/), 'the row\'s Check cell: 6/6');
+  await assert.visible(table.getByRole('row', { name: 'architect' }).getByTestId('check-cell').getByText(/6\/6/), 'the row\'s Test cell: 6/6');
   await table.getByRole('row', { name: 'architect' }).click();
   await detail.getByRole('tab', { name: 'Test' }).click();
   await assert.visible(check.getByTestId('check-score').getByText('6/6'), 'reopened, the Test tab keeps the score');
@@ -145,6 +147,6 @@ export default async ({ page, assert, shot, run, log }) => {
   const home = path.join(run.dir, 'home');
   assert.ok(fs.existsSync(path.join(home, '.skiller/checks/architect.json')), 'the check is stored in .skiller/checks');
   await page.getByTestId('strip-checked').click();
-  await assert.visible(table.getByRole('row', { name: 'architect' }), 'Checked filters to the skills you checked');
+  await assert.visible(table.getByRole('row', { name: 'architect' }), 'Tested filters to the skills you tested');
   assert.equal(await table.locator('tbody tr[data-skill]').count(), 1, 'only architect');
 };

@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { RunView, ScoreView, TrialView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { Button, Count, useLanded, InfoTip, Icon, LiveDot, PageHeader, Skeleton, Working, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus, ChatIcon, ChatLog, ToolRow, WorkingLine, timeline } from '../../ui/index.ts';
+import { Button, Count, useLanded, InfoTip, Icon, LiveDot, PageHeader, Skeleton, Working, behindDrawer, cx, day, drawerClass, errorText, escapeClosesDrawer, useDrawerFocus, ChatIcon, ChatLog, ToolRow, WorkingLine, timeline, usePoll } from '../../ui/index.ts';
 import { CELL, CHECK_LABEL, WITHOUT_WORD, duration, failuresFirst, fixOff, fixWanted, gradeLine, labelSide, setupWords, tryTitle, liveSteps, money, resultSubtitle, rowTrial, runGoing, runStatusWord, scoreChips, taskDone, taskLine, taskMeta, taskWhyLine, tasksDone, testSkill, vsLastRun, type ScoreChip } from './evals.logic.ts';
-import { usePoll } from './usePoll.ts';
 
 const TONE = { bone: 'text-bone', blood: 'text-blood-hot', fog: 'text-fog', grave: 'text-grave' } as const;
 const DOT = { bone: 'bg-bone', blood: 'bg-blood-hot', fog: 'bg-fog', grave: 'border border-line-strong' } as const;

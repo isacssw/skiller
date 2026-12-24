@@ -9,7 +9,8 @@ import { approveBlock, canApprove, latestStep, proposalBusy, proposalLine, worki
 import { inboxBadge, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
-import { agentsCell, blurb, loadedBy, quietColumns, failedTargets, skillCalls, skillChecks } from '../app/renderer/screens/skills/skills.logic.ts';
+import { loadedBy } from '../app/renderer/ui/agents.logic.ts';
+import { agentsCell, blurb, quietColumns, failedTargets, skillCalls, skillChecks } from '../app/renderer/screens/skills/skills.logic.ts';
 import { addPicks, defaultTicks, isSkillName } from '../app/renderer/shell/add.logic.ts';
 import { JUMP_MAX, jumpGroups, jumpItems, jumpMatch, rankJump } from '../app/renderer/shell/quickjump.logic.ts';
 import { placeForKey } from '../app/renderer/shell/nav.logic.ts';
@@ -106,12 +107,13 @@ test('⌘K: the letters you typed are marked where the ranking found them, and r
   assert.deepEqual(groups.map((g) => [g.title, g.items.map((x) => [x.item.label, x.index])]), [['Go to', [['Settings', 0]]], ['Skills', [['settle', 1]]]]);
 });
 
-test('⌘1, ⌘2, ⌘, open the places; ⌘3 the Inbox only with a team', () => {
-  assert.equal(placeForKey('1', false), 'skills');
-  assert.equal(placeForKey('2', false), 'evals');
+test('⌘1, ⌘2, ⌘3, ⌘, open the places; ⌘4 the Inbox only with a team', () => {
+  assert.equal(placeForKey('1', false), 'sessions');
+  assert.equal(placeForKey('2', false), 'skills');
+  assert.equal(placeForKey('3', false), 'evals');
   assert.equal(placeForKey(',', false), 'settings');
-  assert.equal(placeForKey('3', false), undefined);
-  assert.equal(placeForKey('3', true), 'inbox');
+  assert.equal(placeForKey('4', false), undefined);
+  assert.equal(placeForKey('4', true), 'inbox');
   assert.equal(placeForKey('k', true), undefined);
 });
 
@@ -128,7 +130,7 @@ test('⌘K: screens with no query; then exact, prefix, word start, anywhere; cap
     copies: [{ realPath: `/h/${name}`, hash: 'x', modifiedAt: '', frontmatter: {}, lineage: 'user', installs: [{ path: `/h/${name}`, agent: 'shared' as const, kind: 'user' as const, via: 'folder' as const }] }],
   })) };
   const items = jumpItems(scan);
-  assert.deepEqual(rankJump(items, '').map((i) => i.label), ['Skills', 'Tests', 'Settings']);
+  assert.deepEqual(rankJump(items, '').map((i) => i.label), ['Sessions', 'Skills', 'Tests', 'Settings']);
   assert.deepEqual(rankJump(items, 'tdd').map((i) => i.id), ['skill:tdd', 'skill:tdd-helper', 'skill:make-tdd']);
   assert.deepEqual(rankJump(items, 'sett').map((i) => i.target), [{ screen: 'settings' }]);
   assert.deepEqual(rankJump(items, 'grill')[0]?.target, { screen: 'skills', focus: { label: 'grill-me', names: ['grill-me'], select: 'grill-me' } });
@@ -183,7 +185,7 @@ test('the editor checks the frontmatter as you type, and Save waits for every ch
   const good = '---\nname: qa\ndescription: "Prove it works."\n---\n\n# qa\n';
   assert.ok(skillChecks(good, 'qa').every((c) => c.ok));
   assert.deepEqual(skillChecks(good.replace('name: qa', 'name: QA'), 'qa').filter((c) => !c.ok).map((c) => c.label), ['name is qa']);
-  assert.deepEqual(skillChecks('# no frontmatter', 'qa').filter((c) => !c.ok).map((c) => c.label), ['Frontmatter between two --- lines', 'name is qa', 'description says when to use it']);
+  assert.deepEqual(skillChecks('# no frontmatter', 'qa').filter((c) => !c.ok).map((c) => c.label), ['Frontmatter between two --- lines', 'name is qa', 'has a description']);
   assert.equal(skillChecks('---\nname: qa\ndescription: >\n  Folded\n  text.\n---\n', 'qa').every((c) => c.ok), true, 'a folded description counts');
 });
 

@@ -15,7 +15,7 @@ import { fetchRepo, parseRepoAddress, SKILL_NAME, type Fetched } from './fetch.t
 import type { Provenance } from './model.ts';
 import { chooseApp } from './editors.logic.ts';
 import { inverse, lstatOrNull, runOp, type Host, type Trace } from './ops.ts';
-import { isYourCopy, isYours } from './records.ts';
+import { isYourCopy, isYours, loadingOf } from './records.ts';
 import { readLock, readSettings, skillerDir, sourcesDir, writeJsonAtomic, writeLock, writeSettings, writeTextAtomic, type Lock, type LockEntry } from './store.ts';
 import {
   TOOL_SKILL_KINDS,
@@ -372,7 +372,7 @@ export function createLifecycle(ctx: LifecycleContext) {
     return plan('add', `Install ${names.length === 1 ? names[0] : `${names.length} skills`} from ${f.address.display}`, names, ops, { notes, select: names[0] ?? null });
   };
 
-  const planCreate = async ({ name, description, folder, dests }: { name: string; description: string; folder?: string; dests: Destination[] }): Promise<Plan> => {
+  const planCreate = async ({ name, description, folder, dests, body }: { name: string; description: string; folder?: string; dests: Destination[]; body?: string }): Promise<Plan> => {
     const n = typeof name === 'string' ? name.trim() : '';
     if (!SKILL_NAME.test(n)) throw new Error('A skill name is lowercase letters, digits and dashes, up to 64 characters.');
     const line = typeof description === 'string' ? description.trim() : '';
@@ -386,7 +386,8 @@ export function createLifecycle(ctx: LifecycleContext) {
     const source = join(expand(where), n);
     if (lstatOrNull(source)) throw new Error(`${tilde(source)} already exists.`);
     const provenance: Provenance = { kind: 'local', path: source };
-    const content = `---\nname: ${n}\ndescription: ${JSON.stringify(line)}\n---\n\n# ${n}\n\nWhen to use it, and what to do, step by step.\n`;
+    const says = (typeof body === 'string' && body.trim()) || 'When to use it, and what to do, step by step.';
+    const content = `---\nname: ${n}\ndescription: ${JSON.stringify(line)}\n---\n\n# ${n}\n\n${says}\n`;
     const ops: PlannedOp[] = [
       { kind: 'write-file', path: join(source, 'SKILL.md'), content, skill: n, target: 'Source', blocking: true, effect: { type: 'source', source, owned: true, provenance } },
       ...linkOps(n, source, to, provenance),
@@ -915,7 +916,7 @@ export function createLifecycle(ctx: LifecycleContext) {
       const settings = readSettings(home);
       const row = (name: string, skill: Skill | undefined, entry: LockEntry | undefined): LibrarySkill => ({
         name, sourceLabel: sourceLabel(skill, entry), managed: (entry?.installs.length ?? 0) > 0, owned: entry?.owned ?? false,
-        imported: entry?.provenance.kind === 'github', keptClash: settings.keptClashes.includes(name),
+        imported: entry?.provenance.kind === 'github', keptClash: settings.keptClashes.includes(name), loading: skill ? loadingOf(skill) : 'automatic',
       });
       return [
         ...scan.skills.filter(isYours).map((s) => row(s.name, s, lock[s.name])),

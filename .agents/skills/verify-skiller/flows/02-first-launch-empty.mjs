@@ -10,8 +10,8 @@ export const useCase = {
   goal: 'See an honest empty state, and a first skill appear after installing one.',
   preconditions: 'An empty home folder: no ~/.claude, ~/.agents, ~/.codex, ~/.cursor or ~/.gemini skills folders.',
   steps: [
-    'Open Skiller: Skills is the first screen, and it is empty.',
-    'The one action is + Add skill. Press ⌘K: Skills, Tests and Settings are the only places.',
+    'Open Skiller: with no session logs yet, Skills is the first screen, and it is empty.',
+    'The one action is + Add skill. Press ⌘K: Sessions, Skills, Tests and Settings are the only places.',
     'Install a skill in Claude Code\'s folder (~/.claude/skills), then click Rescan in the sidebar.',
     'Skills lists it: 1 of yours.',
   ],
@@ -20,7 +20,7 @@ export const useCase = {
     'After Rescan, Skills counts 1 of yours and lists code-review.',
   ],
   checks: [
-    'The sidebar has Skills and Tests, with Settings at the foot, and marks Skills; no Team or Inbox until you connect.',
+    'The sidebar has Sessions, Skills and Tests, with Settings at the foot, and marks Skills; no Team or Inbox until you connect.',
     'While Skills is empty, no health score or count shows as 0.',
     'Rescan updates the "last scanned" time and finds the new skill without a restart.',
   ],
@@ -42,7 +42,7 @@ export default flow(useCase, async ({ page, assert, shot, step, run }) => {
   const jump = page.getByRole('dialog', { name: 'Quick jump' });
   await assert.visible(jump, '⌘K opens quick jump');
   const options = await jump.getByRole('option').allInnerTexts();
-  assert.ok(options.length === 3 && ['Skills', 'Tests', 'Settings'].every((p) => options.some((o) => o.includes(p))), `three places: ${options.join(' / ').replace(/\s+/g, ' ')}`);
+  assert.ok(options.length === 4 && ['Sessions', 'Skills', 'Tests', 'Settings'].every((p) => options.some((o) => o.includes(p))), `four places: ${options.join(' / ').replace(/\s+/g, ' ')}`);
   await shot('quick-jump');
   await page.keyboard.press('Escape');
 

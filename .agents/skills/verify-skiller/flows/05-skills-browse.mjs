@@ -8,7 +8,7 @@ export const useCase = {
   goal: 'Find a skill quickly and read its source, its SKILL.md, what it calls, which agents load it and its history.',
   preconditions: 'The sample home.',
   steps: [
-    'Open Skills: one row per skill, with flags like "source differs" or "duplicate name".',
+    'Open Skills: one row per skill, with flags like "source changed" or "duplicate name".',
     'Type "sql" in Search.',
     'Clear Search and pick Agent: Antigravity.',
     'Reset Agent to All agents and open Filters › No source.',
@@ -41,7 +41,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   await step();
   await nav(page, 'Skills').click();
   await assert.visible(row('architect'), 'architect is listed', 30000);
-  await assert.visible(row('tdd').getByText('source differs'), 'tdd is flagged source differs');
+  await assert.visible(row('tdd').getByText('source changed'), 'tdd is flagged source changed');
   await assert.visible(row('handoff').getByText('duplicate name'), 'handoff is flagged duplicate name');
   await shot('skills');
 

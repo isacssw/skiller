@@ -154,14 +154,18 @@ describe('what the steps show', () => {
   });
 
   test('skills ranked by use: the most used first, and how many stayed quiet', () => {
-    const usage = { skills: { tdd: { uses: 2, last: '' }, 'bald-mode': { uses: 9, last: '' }, compact: { uses: 4, last: '' } } };
+    const usage = { skills: { tdd: { uses: 2, byYou: 2, last: '' }, 'bald-mode': { uses: 9, byYou: 9, last: '' }, compact: { uses: 4, byYou: 4, last: '' } } };
     assert.deepEqual(rankByUse(['architect', 'bald-mode', 'tdd', 'why'], usage), { used: [{ name: 'bald-mode', uses: 9 }, { name: 'tdd', uses: 2 }], quiet: 2 });
   });
 
   test('the first check offers your most used skills first, then by name, six at most', () => {
-    const usage = { skills: { tdd: { uses: 2, last: '' }, why: { uses: 5, last: '' } } };
+    const usage = { skills: { tdd: { uses: 2, byYou: 2, last: '' }, why: { uses: 5, byYou: 5, last: '' } } };
     assert.deepEqual(checkPicks(['architect', 'deslop', 'bald-mode', 'tdd', 'why'], usage, 4), ['why', 'tdd', 'architect', 'bald-mode']);
     assert.deepEqual(checkPicks(['b', 'a'], undefined), ['a', 'b'], 'no logs: by name');
+    const asked = new Set(['why', 'orphan']);
+    assert.equal(rankByUse(['why', 'orphan', 'deslop'], { skills: {} }, asked).quiet, 1, 'one that loads only when asked is not quiet');
+    assert.deepEqual(checkPicks(['why', 'orphan', 'deslop'], undefined, 6, asked), ['deslop'], 'nor offered for a test of what the agent picks');
+    assert.deepEqual(checkPicks(['why', 'orphan'], undefined, 6, asked), ['orphan', 'why'], 'unless there is no other');
   });
 
   test('Enter moves on from the page or a picked radio, never from a button or a field', () => {

@@ -91,11 +91,12 @@ smoke-tests it without a display ([docs/linux.md](docs/linux.md)). Releases: [do
 | `src/core/` | Scans and parses skills, installs and workflows. Read-only, plain Node. |
 | `src/engine/` | `createEngine({ home })`, the one API the app, the CLI and the team server call; evals, the built-in agent and the team client. |
 | `src/server/` | `skiller server`, the headless team server ([docs/server.md](docs/server.md)). |
-| `src/cli.ts` | The `skiller` command (`pnpm skiller …`). |
+| `src/cli.ts`, `src/cli/` | The `skiller` command (`pnpm skiller …`, [docs/cli.md](docs/cli.md)). |
 | `app/` | The Electron app: `main/` (the engine behind one IPC channel), `preload.ts`, `renderer/` (React). |
 | `fixtures/` | The repository eval trials run on, and scripted stand-ins for agents and the `t3` and `claude` commands. |
 | `tests/` | `node --test` suites, against a fake home. |
-| `scripts/` | Repository rules, the personal-information scan, icon rendering and release helpers. |
+| `scripts/` | Repository rules, the personal-information scan, icon rendering, the npm bundle and release helpers. |
+| `skills/skill-receipts/` | A skill to install: an agent answers "did you follow it?" from its own receipt. |
 | `docs/` | Design, product plan, the team server and releasing. |
 | `.agents/skills/verify-skiller/` | The skill that drives the app to prove a change ([AGENTS.md](AGENTS.md) explains the layers). |
 

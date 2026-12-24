@@ -2,6 +2,7 @@
  * control around an icon carries its name. */
 const PATHS = {
   back: 'M13.5 8h-11M6.5 4l-4 4 4 4',
+  sessions: 'M2.5 3h11v7.5H8L4.75 13.25V10.5H2.5zM5.25 5.75h5.5M5.25 8h3.25',
   skills: 'M8 2 14 5 8 8 2 5zM2 8l6 3 6-3M2 11l6 3 6-3',
   evals: 'M6 2h4M7 2v4L3.5 12.5A1 1 0 0 0 4.4 14h7.2a1 1 0 0 0 .9-1.5L9 6V2M5 10h6',
   inbox: 'M2 9h3.5l1 2h3l1-2H14M2 9l2-6h8l2 6v4H2z',

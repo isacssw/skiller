@@ -3,7 +3,7 @@
   // Lint gate (pnpm lint), copied from Serra.
   "plugins": ["typescript", "import", "react", "promise", "unicorn", "oxc"],
   "categories": { "correctness": "error" },
-  "ignorePatterns": ["**/out/**", "release/**", ".agents/**", ".claude/**"],
+  "ignorePatterns": ["**/out/**", "release/**", "dist/**", ".agents/**", ".claude/**"],
   "rules": {
     // node:test's test() and describe() return promises the runner awaits itself.
     "typescript/no-floating-promises": ["error", { "allowForKnownSafeCalls": [{ "from": "package", "package": "node:test", "name": ["test", "describe", "it", "suite", "before", "after", "beforeEach", "afterEach"] }] }],

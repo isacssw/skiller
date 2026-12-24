@@ -1,12 +1,15 @@
 import type { EvalTarget } from '../../../src/engine/types.ts';
 
-export type Screen = 'skills' | 'evals' | 'inbox' | 'settings';
+export type Screen = 'sessions' | 'skills' | 'evals' | 'inbox' | 'settings';
 
 /** Skills narrowed to a few names (from ⌘K), with a label that says why. */
 export type SkillsFocus = { label: string; names: string[]; select?: string };
 
 /** A skill to select once Skills shows, and the tab to open (Skill in edit mode right after a create). */
-export type SkillSelect = { name: string; tab?: 'content' | 'check' | 'installs'; suiteId?: string; fixRun?: string; edit?: boolean };
+export type SkillSelect = { name: string; tab?: 'content' | 'check' | 'installs'; suiteId?: string; fixRun?: string; edit?: boolean; /** Editing starts at the line that opens with this. */ at?: string };
+
+/** What New skill opens with: a request you repeat, from Sessions. */
+export type NewSkillStart = { name: string; description: string; body: string };
 
 export type EvalOpen =
   /** `tasks`: how many seed tasks to draft (a quick draft is 3); left out, the agent picks 6 to 8. */
@@ -21,13 +24,14 @@ export type Target =
 
 /** The places in the sidebar. */
 export const SCREENS: { id: Screen; label: string }[] = [
+  { id: 'sessions', label: 'Sessions' },
   { id: 'skills', label: 'Skills' },
   { id: 'evals', label: 'Tests' },
   { id: 'settings', label: 'Settings' },
 ];
 
 /** What a view opened in context is called on its way-back bar. */
-export const VIEW_LABEL: Record<Exclude<Screen, 'skills' | 'settings'>, string> = { evals: 'Tests', inbox: 'Inbox' };
+export const VIEW_LABEL: Record<Exclude<Screen, 'sessions' | 'skills' | 'settings'>, string> = { evals: 'Tests', inbox: 'Inbox' };
 
 /** When the skills were last read, as people say it: "Skills checked just now", "… 2 min ago", "… 3 h ago". */
 export function checkedAgo(at: string, now: number): string {
@@ -44,7 +48,7 @@ export function rescanTip(folders: { path: string; exists: boolean; kind: string
 }
 
 /** The key that opens each place with ⌘ (Ctrl on Linux): the order of the sidebar, and ⌘, for Settings as on a Mac. */
-export const PLACE_KEY: Record<Screen, string> = { skills: '1', evals: '2', inbox: '3', settings: ',' };
+export const PLACE_KEY: Record<Screen, string> = { sessions: '1', skills: '2', evals: '3', inbox: '4', settings: ',' };
 
 /** The place a ⌘-key opens, if any; Inbox only with a team. */
 export function placeForKey(key: string, paired: boolean): Screen | undefined {

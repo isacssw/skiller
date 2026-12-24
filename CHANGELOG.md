@@ -10,6 +10,26 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 - Team: "team tests" replaces "deep checks", and the offline note is shorter.
 - Settings and the live views recover from a failed read instead of staying blank, and a link inside the app opens in your browser instead of replacing the window.
 - Skiller moves like it means it: a blade-swipe reveal when a test you watched lands its score, numbers that count up, a drawer that glides in on a spring, and a list that arrives row by row. Four themes in Settings › General (Slasher, Final Girl, Creature, Midnight), each WCAG AA. Reduce motion turns the motion off.
+- Sessions is the first screen: how many of your sessions used a skill, which ones asked for a skill that never loaded and why, and each session's receipt. Your agent can check whether a session followed a skill, step by step with quotes, and find prompts that should have loaded one. The keys are now ⌘1 Sessions, ⌘2 Skills, ⌘3 Tests and ⌘4 Inbox.
+- "Did it follow the skill?" judges a session against the skill's text as that session loaded it, reads long sessions almost whole, keeps the earlier answer when you check again, and marks the session's row with how many steps were skipped. Cancel stops only the check you cancel.
+- When a skill you asked for never loaded, Sessions offers the fix beside it: add it to that agent, or, for a skill that loads only when you type its command, "Let the agent load it by itself", which shows the change first and has Undo.
+- Skills counts Used, Not used and Tested, and says "source changed" when a copy no longer comes from where it was installed.
+- Counts are true: a skill an agent opens with a shell command (`cat …/SKILL.md`) now counts, and your sessions are told apart from the ones your agents start.
+- A skill that loads only when you name it (`disable-model-invocation: true`) reads "when asked", not unused (an unused one says when it was last used), and is tested on whether it does its job. So does a skill only Codex has, with `allow_implicit_invocation: false` in its `agents/openai.yaml`.
+- `skiller` on its own now answers a question: did your agent use your skills this week? It shows how many sessions used one, which skills loaded (in your sessions and your agents'), what you asked for by name and never got, why and what to do about it ("Codex couldn't see deslop: it isn't installed there."), and the skills nothing loaded, with what their descriptions cost each session. It fits a screen, and ends in one step worth doing.
+- `skiller sessions` and `skiller session <id | --last | --current>` show the receipt of a session: its prompts, the skills that loaded and how, and the ones you asked for that didn't. For a skill its agent doesn't have, it prints the command that links it.
+- `skiller followed <skill>` and `skiller review` ask your own agent whether a session followed a skill, and which prompts should have loaded one. Each says first what it will read and waits for a yes. `skiller right` and `skiller wrong` judge what it found.
+- A session opens by its id for as long as its log is on disk, and a skill nothing loaded lately says when it last did, up to a year back.
+- A project's or a plugin's skill with the name of one of yours is counted apart from it, and Skiller's own agent turns never count as sessions of yours.
+- Ctrl-C on `followed` or `review` says what still runs and where, and nothing in a log, a file name or an answer can act on your terminal.
+- `skiller card` makes a picture to share: how many of your skills got used. Numbers only, unless you add `--names`.
+- `skiller card --followed <skill>` makes one of the last "did it follow the skill?" answer: how many rules your agent skipped, and the first of them. `--quote` adds the line that shows it. It says every word of the picture before it writes the file, and leaves out paths and your project's name.
+- Skiller hears more ways to ask for a skill ("run deslop on this", "use the tdd and unslop skills"), and no longer takes "run the pdf skill tests" or a report from another agent for one.
+- "Did it follow the skill?" judges only the text that session was shown, or says that it read today's. An instruction whose moment never came isn't counted, and an answer where nothing in the skill came up says so.
+- Cancel and Ctrl-C stop an agent that hangs while it starts.
+- Passwords and keys taken out of what your agent reads: `password: must be 8 characters`, `password == null` and names such as `pk_user_id` now stay, and a password that code compares with goes.
+- Every command takes `--json`, documented in docs/cli.md, and an unknown command says so in one sentence.
+- The `skill-receipts` skill (`skills/skill-receipts`) lets you ask inside your agent "did you follow this skill?" and get an answer from the log, with quotes.
 - Line numbers in a diff and the key hint on the tour's button are easier to read: they were faded below WCAG AA.
 
 ## 0.1.0-alpha.1 (2026-12-14)

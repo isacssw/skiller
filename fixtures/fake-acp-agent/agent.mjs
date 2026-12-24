@@ -23,10 +23,26 @@
 //   [skiller:check-draft] drafts six check prompts for a skill: one that shares words with its description and two
 //                     that don't (should fire), and three unrelated ones (shouldn't); six others when the context has
 //                     an "avoid" list (Add fresh prompts)
+//   [skiller:review]  reads prompts from sessions: a miss for each prompt that shares a word of six letters or more with
+//                     the description of a skill its session was shown and didn't load, and a repeat for each prompt
+//                     that comes back word for word in three sessions; `--review <json>` scripts them instead
+//                     ({"misses": [{"match", "skill", "quote", "why"}], "repeats": [{"match", "title", "why", "name",
+//                     "description"}]}, where `match` is text in the prompts it means)
+//   [skiller:refute]  the second look: every finding holds, but one whose skill, title or name holds `--refute <text>`
+//                     (refuted) or `--unsure <text>` (unsure)
+//   [skiller:followed] judges the bullets and numbered lines of a skill: done when a step of the agent or a tool shares
+//                     a word of five letters or more with it (that step's first line is the evidence), else skipped;
+//                     `--followed <json>` scripts the answer
 //   (no tag, with SKILLER_CHECK=1 in its environment) a check trial: it loads an installed skill when the prompt
 //                     shares a word of four letters or more with that skill's description and answers by it, else
 //                     gives a short answer (so Compare answers shows two different answers)
 //   `--skill-tool`    a trial loads skills with a "Load skill: <name>" tool call, as Claude Code does
+//
+// `--say <tag>=<text>` answers one kind of brief with that text and nothing else ("\n" is a new line), and
+// `--die <tag>` stops the agent on it: a malformed reply and a failure, for any tag above.
+//
+// `--hang` never answers the first request: an agent that never finishes starting. `--no-cost` reports no cost, as some
+// agents do.
 //
 // Options: `--delay-ms <n>` waits between steps (so a run can be cancelled mid-trial); `--probe-read <path>`,
 // `--probe-write <path>`, `--probe-connect <host:port>` and `--probe-fetch <host:port>` make a trial first try to
@@ -46,6 +62,14 @@ const { values: opts } = parseArgs({
     'bad-draft': { type: 'boolean', default: false },
     'bad-edit': { type: 'boolean', default: false },
     'skill-tool': { type: 'boolean', default: false },
+    hang: { type: 'boolean', default: false },
+    'no-cost': { type: 'boolean', default: false },
+    review: { type: 'string' },
+    refute: { type: 'string', multiple: true, default: [] },
+    unsure: { type: 'string', multiple: true, default: [] },
+    followed: { type: 'string' },
+    say: { type: 'string', multiple: true, default: [] },
+    die: { type: 'string', multiple: true, default: [] },
     'probe-read': { type: 'string' },
     'probe-write': { type: 'string' },
     'probe-connect': { type: 'string' },
@@ -99,6 +123,7 @@ function turnOf(session) {
     /** Adds to the session's cost and reports the total so far, as ACP's usage_update does. */
     charge: (usd) => {
       session.cost += usd;
+      if (opts['no-cost']) return;
       update({ sessionUpdate: 'usage_update', used: Math.round(session.cost * 100_000), size: 200_000, cost: { amount: Math.round(session.cost * 10_000) / 10_000, currency: 'USD' } });
     },
     /** Runs `work` as one tool call: reported as started, then completed (its text) or failed (the error). */
@@ -330,6 +355,58 @@ async function checkTrial(text, t) {
   t.say('Here is a short answer, no skill needed.');
 }
 
+// --- Reading your sessions
+
+const sharedWord = (a, b, length) => { const of = wordsOf(a); return [...wordsOf(b)].some((w) => w.length >= length && of.has(w)); };
+/** A turn of thinking, so a review can be seen going and cancelled. */
+const think = (t, about) => t.tool(about, 'read', () => 'read');
+
+async function review(text, t) {
+  const c = contextOf(text);
+  await think(t, `Read ${c.sessions.length} sessions`);
+  t.charge(0.03);
+  const prompts = c.sessions.flatMap((s) => s.prompts.map((p) => ({ ...p, s })));
+  const script = opts.review ? JSON.parse(opts.review) : null;
+  const having = (match) => prompts.filter((p) => p.text.includes(match)).map((p) => p.n);
+  const misses = script
+    ? (script.misses ?? []).flatMap((m) => having(m.match).map((n) => ({ prompt: n, skill: m.skill, quote: m.quote, why: m.why ?? 'It asks for that job.' })))
+    : prompts.flatMap((p) => (c.lists[p.s.shown] ?? []).filter((name) => !p.s.loaded.includes(name) && sharedWord(c.skills[name], p.text, 6))
+      .map((name) => ({ prompt: p.n, skill: name, quote: p.text.split('\n')[0].slice(0, 160), why: `It asks for what ${name} does.` })));
+  const same = new Map();
+  for (const p of prompts) { const k = p.text.toLowerCase().trim(); same.set(k, [...(same.get(k) ?? []), p]); }
+  const repeats = script
+    ? (script.repeats ?? []).map((r) => ({ title: r.title, why: r.why ?? 'You ask for it again and again.', prompts: having(r.match), name: r.name, description: r.description ?? `Do ${r.title}.` }))
+    : [...same.values()].filter((ps) => new Set(ps.map((p) => p.s.session)).size >= 3).map((ps) => {
+      const title = ps[0].text.split('\n')[0].replace(/[.?!]+$/, '').slice(0, 60);
+      return { title, why: `You asked for it in ${ps.length} sessions.`, prompts: ps.map((p) => p.n), name: title.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).slice(0, 4).join('-'), description: `${title}. Use when asked to do it again.` };
+    });
+  t.say(`\`\`\`skiller-review\n${JSON.stringify({ misses, repeats })}\n\`\`\`\n`);
+}
+
+async function refute(text, t) {
+  const c = contextOf(text);
+  await think(t, `Look again at ${c.findings.length} findings`);
+  t.charge(0.02);
+  const named = (f, list) => list.some((x) => `${f.skill ?? ''} ${f.title ?? ''} ${f.name ?? ''}`.includes(x));
+  const verdicts = c.findings.map((f) => ({ id: f.id, against: 'Another reading of the request.', verdict: named(f, opts.refute) ? 'refuted' : named(f, opts.unsure) ? 'unsure' : 'holds' }));
+  t.say(`\`\`\`skiller-refute\n${JSON.stringify({ verdicts })}\n\`\`\`\n`);
+}
+
+async function followed(text, t) {
+  const c = contextOf(text);
+  const steps = c.steps.map(([step, who, text]) => ({ step, who, text }));
+  await think(t, `Read ${steps.length} steps`);
+  t.charge(0.02);
+  const lines = c.text.split('\n').map((l) => /^\s*(?:[-*]|\d+\.)\s+(.+)$/.exec(l)?.[1]).filter(Boolean).slice(0, 6);
+  const instructions = opts.followed ? JSON.parse(opts.followed) : lines.map((instruction) => {
+    const step = steps.find((s) => s.step > c.loadedAt && s.who !== 'you' && sharedWord(instruction, s.text, 5));
+    return step
+      ? { instruction, result: 'done', evidence: step.text.split('\n')[0].slice(0, 160), step: step.step, reason: null }
+      : { instruction, result: 'skipped', evidence: null, step: null, reason: 'It went on without it.' };
+  });
+  t.say(`\`\`\`skiller-followed\n${JSON.stringify({ instructions })}\n\`\`\`\n`);
+}
+
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Fake agent', '-c', 'user.email=fake@localhost', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 async function api(base, method, path, body) {
@@ -556,14 +633,20 @@ async function prompt(params) {
   const text = (params.prompt ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
   const kind = /^\[skiller:([\w-]+)\]/.exec(text.trimStart())?.[1];
   const t = turnOf(session);
+  const scripted = opts.say.find((x) => x.startsWith(`${kind}=`));
+  if (kind && opts.die.includes(kind)) process.exit(1);
   try {
-    if (kind === 'draft') await draft(session, text, t);
+    if (scripted) t.say(scripted.slice(scripted.indexOf('=') + 1).replaceAll('\\n', '\n'));
+    else if (kind === 'draft') await draft(session, text, t);
     else if (kind === 'revise') await revise(text, t);
     else if (kind === 'retry') retry(session, t);
     else if (kind === 'trial') await trial(session, text, t);
     else if (kind === 'grade') await grade(text, t);
     else if (kind === 'edit') await edit(session, text, t);
     else if (kind === 'check-draft') await checkDraft(text, t);
+    else if (kind === 'review') await review(text, t);
+    else if (kind === 'refute') await refute(text, t);
+    else if (kind === 'followed') await followed(text, t);
     else if (kind === 'work-draft') workDraft(text, t);
     else if (kind === 'work-revise') await workRevise(text, t);
     else if (process.env.SKILLER_CHECK === '1') await checkTrial(text, t);
@@ -580,6 +663,7 @@ async function handle(message) {
   const { method, params } = message;
   switch (method) {
     case 'initialize':
+      if (opts.hang) return new Promise(() => {});
       clientCaps = params?.clientCapabilities ?? {};
       return { protocolVersion: 1, agentCapabilities: { loadSession: false, promptCapabilities: { image: false } }, agentInfo: { name: 'skiller-fake-agent', version: '1.0.0' }, authMethods: [] };
     case 'session/new': {

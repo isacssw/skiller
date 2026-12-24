@@ -46,7 +46,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
   assert.equal(await page.getByRole('list', { name: 'Tour steps' }).getByRole('button').count(), 3, 'three steps');
   assert.equal(await page.getByRole('navigation', { name: 'Places' }).count(), 0, 'the app waits behind the tour: no sidebar yet');
   await assert.visible(heading('8 skills of yours'), 'your 8 skills, counted up');
-  await assert.visible(page.getByTestId('tour-used-line').getByText(/^4\s*used in the last 30 days · 4\s*quiet$/), 'how many your agents used, and how many stayed quiet, in one line');
+  await assert.visible(page.getByTestId('tour-used-line').getByText(/^4\s*used in the last 30 days · 4\s*not used$/), 'how many your agents used, and how many they did not, in one line');
   const used = page.getByTestId('tour-used');
   assert.equal(await used.getByRole('listitem').first().innerText().then((t) => t.replace(/\s+/g, ' ').trim()), 'bald-mode 4×', 'most used first: bald-mode 4×');
   assert.ok(/\+\d+ from your tools, hidden$/.test((await page.getByTestId('tour-tools').innerText()).trim()), 'the tools\' skills: counted, and hidden');
@@ -137,7 +137,7 @@ export default async ({ page, assert, shot, run, relaunch }) => {
 
   // --- Done stays done; Settings starts it over; Esc skips.
   page = await relaunch();
-  await assert.visible(page.getByTestId('skills-strip'), 'a restart after the tour opens Skills');
+  await assert.visible(page.getByTestId('sessions-answer'), 'a restart after the tour opens Sessions: this home has session logs');
   assert.equal(await tour().count(), 0, 'not the tour');
   await page.getByRole('button', { name: 'Settings' }).click();
   await assert.visible(page.getByRole('region', { name: 'Tour' }), 'Settings › General has the tour');

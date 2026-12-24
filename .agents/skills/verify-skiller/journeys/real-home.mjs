@@ -1,9 +1,12 @@
 // Real data, read-only: run with VERIFY_REAL_HOME=1. The app scans your real home; the journey only reads.
 // Checks what holds on any Mac with bald-mode (from the public isacstack skills) installed; a missing bald-mode is INCONCLUSIVE, not a failure.
 
+import { openSkills } from './nav.mjs';
+
 export default async ({ page, assert, shot }) => {
   if (process.env.VERIFY_REAL_HOME !== '1') return assert.inconclusive('needs VERIFY_REAL_HOME=1');
   const table = page.getByRole('table', { name: 'Skills' });
+  await openSkills(page);
   await assert.visible(table, 'the Skills table shows for the real home');
   await shot('real-skills');
   if ((await table.getByText('bald-mode', { exact: true }).count()) === 0) return assert.inconclusive('bald-mode is not installed in this home');

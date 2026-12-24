@@ -12,7 +12,7 @@ export default async ({ page, assert, shot, log }) => {
   assert.ok(!/skills of yours/.test(await page.getByTestId('skill-summary').innerText()), 'the summary line does not restate the count');
   assert.ok(/^Sessions in the last 30 days that loaded each skill: Claude Code \(\d+ sessions\), Codex \(\d+\)\. Nothing leaves/.test(await page.getByTestId('usage-note').textContent()), 'the window its uses come from, in the Used tile\'s tip');
   await assert.visible(row('architect'), 'architect is listed');
-  await assert.visible(row('tdd').getByText('source differs'), 'tdd is flagged source differs (lock says mattpocock, disk is a repo link)');
+  await assert.visible(row('tdd').getByText('source changed'), 'tdd is flagged source changed (lock says mattpocock, disk is a repo link)');
   assert.equal(await table.getByText('NO SOURCE').count(), 0, 'no source is not a pill on every row');
   await page.locator('summary', { hasText: /^Filters/ }).click();
   await page.getByRole('switch', { name: /^No source/ }).check();

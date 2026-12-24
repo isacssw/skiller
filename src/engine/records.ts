@@ -1,13 +1,44 @@
 // Skill records from a scan: each skill you installed yourself becomes one private record.
-import type { Copy, ScanResult, Skill } from '../core/types.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Agent, Copy, ScanResult, Skill } from '../core/types.ts';
 import type { Provenance, SkillRecord } from './model.ts';
 import type { Lock } from './store.ts';
+import type { SkillLoading } from './types.ts';
 
 /** A copy whose files are yours, not an agent's built-in one (claude.ai sync, a plugin, an agent's system skills). */
 export const isYourCopy = (copy: Copy): boolean => !copy.builtIn;
 
 /** A skill of yours: not built into an agent. */
 export const isYours = (skill: Skill): boolean => !skill.builtIn;
+
+const flagged = (copy: Copy): boolean => /^true(?:\s+#.*)?$/i.test(copy.frontmatter['disable-model-invocation']?.trim() ?? '');
+
+/** Codex's own switch: `policy: allow_implicit_invocation: false` in the skill's agents/openai.yaml. */
+function codexOff(copy: Copy): boolean {
+  let text: string;
+  try { text = readFileSync(join(copy.realPath, 'agents/openai.yaml'), 'utf8'); } catch { return false; }
+  let inPolicy = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\S/.test(line) && !line.startsWith('#')) inPolicy = /^policy\s*:/.test(line);
+    if (inPolicy && /^[^#]*\ballow_implicit_invocation\s*:\s*false\b/i.test(line)) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether an agent may load it by itself. Claude Code and Cursor read `disable-model-invocation: true` and know nothing
+ * of Codex's switch; Codex lists a skill with that line all the same, and reads only its own. With no `agent`: `asked`
+ * when you wrote the line, or when only Codex has the skill and its switch is off.
+ */
+export function loadingOf(skill: Skill, agent?: Agent): SkillLoading {
+  const has = (copy: Copy, a: Agent): boolean => copy.installs.some((i) => i.kind !== 'catalog' && (i.agent === a || (i.agent === 'shared' && a === 'codex')));
+  const copy = (agent && skill.copies.find((c) => has(c, agent))) ?? skill.copies.find(isYourCopy) ?? skill.copies[0];
+  if (!copy) return 'automatic';
+  if (agent) return (agent === 'codex' ? codexOff(copy) : flagged(copy)) ? 'asked' : 'automatic';
+  const onlyCodex = skill.copies.every((c) => c.installs.every((i) => i.kind === 'catalog' || i.agent === 'codex' || i.agent === 'shared'));
+  return flagged(copy) || (onlyCodex && codexOff(copy)) ? 'asked' : 'automatic';
+}
 
 function provenance(skill: Skill, lock: Lock): Provenance {
   const entry = lock[skill.name];

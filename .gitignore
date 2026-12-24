@@ -2,6 +2,7 @@
 node_modules/
 app/out/
 release/
+dist/
 *.tsbuildinfo
 
 # Proof, screenshots and drives stay out of the repository: they show local paths and real skills.

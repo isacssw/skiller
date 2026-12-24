@@ -170,7 +170,7 @@ describe('add from a repository', () => {
     ]);
     assert.equal(detail.imported, true);
     const lib = await api.library();
-    assert.deepEqual(lib.find((s) => s.name === 'write-a-prd'), { name: 'write-a-prd', sourceLabel: 'example/skills', managed: true, owned: true, imported: true, keptClash: false });
+    assert.deepEqual(lib.find((s) => s.name === 'write-a-prd'), { name: 'write-a-prd', sourceLabel: 'example/skills', managed: true, owned: true, imported: true, keptClash: false, loading: 'automatic' });
   });
 
   test('a clash is refused under its own name and installs under a new one', async () => {
@@ -229,6 +229,16 @@ describe('create, edit, draft and the external editor', () => {
     assert.equal(detail.readOnly, null);
     assert.equal(detail.owned, true);
     assert.match(detail.content, /^---\nname: qa\ndescription: "Prove it works before you say done."\n---/);
+  });
+
+  test('a new skill holds the text it was given, and a line to replace when there is none', async () => {
+    await api.updateSettings({ newSkillFolder: '~/.skiller/sources' });
+    const made = async (name: string, body?: string): Promise<string> => {
+      await api.applyPlan((await api.planCreate({ name, description: 'Close the day.', dests: ['shared'], body })).id);
+      return (await api.skillDetail(name)).content;
+    };
+    assert.equal(await made('day-end', '\n1. List what changed.\n2. Name what is left.\n'), '---\nname: day-end\ndescription: "Close the day."\n---\n\n# day-end\n\n1. List what changed.\n2. Name what is left.\n');
+    assert.match(await made('day-start', '  '), /# day-start\n\nWhen to use it, and what to do, step by step\.\n$/);
   });
 
   test('save checks the frontmatter, shows the changed file and the workflows that use the skill, and undoes', async () => {

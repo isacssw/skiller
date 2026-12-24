@@ -38,7 +38,8 @@ export default async ({ page, assert, shot, run, log }) => {
     assert.equal(peer('share', 'review-guide').number, 1, 'Ben shares review-guide: proposal #1');
 
     // --- Connect: the address and code, then the three words, then They match.
-    await assert.visible(page.getByTestId('skills-strip'), 'the app starts on Skills');
+    await nav('Skills').click();
+    await assert.visible(page.getByTestId('skills-strip'), 'Skills shows');
     await assert.hidden(nav('Inbox'), 'no Inbox before connecting');
     await connectApp({ page, assert, server, member: 'ana', shot });
     await assert.visible(nav('Inbox'), 'connecting adds Inbox to the sidebar');

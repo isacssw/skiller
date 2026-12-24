@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { CheckSummary, EvalsView, TeamView } from '../../../../src/engine/types.ts';
 import { bridge } from '../../bridge.ts';
-import { LiveDot, PageHeader, Skeleton, Tile, WORDS, arrowFocus, cx, when } from '../../ui/index.ts';
+import { LiveDot, PageHeader, Skeleton, Tile, WORDS, arrowFocus, cx, when, usePoll } from '../../ui/index.ts';
 import type { EvalOpen } from '../../shell/nav.logic.ts';
 import { historyRows, historyTest, money, runGoing, testsSummary, waitingDrafts, type HistoryRow, type Mark } from './evals.logic.ts';
 import { TeamEvals } from './TeamEvals.tsx';
 import { TestResult } from './TestResult.tsx';
-import { usePoll } from './usePoll.ts';
 
 type OnSkill = (name: string, options?: { suiteId?: string; fixRun?: string }) => void;
 

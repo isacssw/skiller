@@ -36,9 +36,11 @@ const seen = new Map<string, WorkTestView>();
  * tasks are not all done, in the drawer; left out where the skill can't be edited or a fix is already open.
  * `revision` changes when the skill does (a fix applied, an Undo): the test is read again, never run again by itself.
  */
-export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocus, calm = false }: {
+export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocus, calm = false, lead = false }: {
   /** Another step owns the drawer's one primary (an edit waiting for review): nothing here is bone. */
   calm?: boolean;
+  /** The only test this skill has (it loads only when asked): drafting it is the tab's one primary. */
+  lead?: boolean;
   /** Whether an agent is at work here (drafting the tasks, a run): the drawer marks the tab. */
   onLive?: ((live: boolean) => void) | undefined;
   /** Whether the work test is the job in front of you (it has tasks, or is drafting them): the quick test above folds. */
@@ -156,7 +158,7 @@ export function WorkTest({ name, onRun, onFix, suiteId, revision, onLive, onFocu
         <div className="space-y-3" data-testid="work-empty">
           {view.draft.status === 'failed' ? <p role="alert" className="text-xs font-medium text-blood-hot" data-testid="work-draft-error">{view.draft.error}</p> : null}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <Button disabled={busy} onClick={() => act(api.draftWorkTest(target))} data-testid="work-draft">{view.draft.status === 'failed' ? 'Draft again' : 'Test the work'}</Button>
+            <Button tone={lead && !calm ? 'primary' : 'handle'} disabled={busy} onClick={() => act(api.draftWorkTest(target))} data-testid="work-draft">{view.draft.status === 'failed' ? 'Draft again' : 'Test the work'}</Button>
             <span className="text-xs text-grave tabular-nums" data-testid="work-intro">3 real tasks</span>
           </div>
         </div>

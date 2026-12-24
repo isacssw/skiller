@@ -29,8 +29,8 @@ export const HARNESS_VERSION = 'skiller-trial-1';
 const GIT_ENV = { GIT_AUTHOR_NAME: 'Skiller', GIT_AUTHOR_EMAIL: 'skiller@localhost', GIT_COMMITTER_NAME: 'Skiller', GIT_COMMITTER_EMAIL: 'skiller@localhost' };
 const git = (cwd: string, ...args: string[]): string => execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: { ...process.env, ...GIT_ENV }, stdio: ['ignore', 'pipe', 'pipe'] });
 
-/** A skill a trial installs: its name and the folder its agents load. */
-export type TrialSkill = { name: string; dir: string };
+/** A skill a trial installs: its name and the folder its agents load. `asked`: it loads only when named, so the task names it. */
+export type TrialSkill = { name: string; dir: string; asked?: boolean };
 
 /** A fresh trial folder under the temp folder. */
 export const trialFolder = (label: string): string => realpathSync(mkdtempSync(join(realpathSync(tmpdir()), `skiller-${label}-`)));
@@ -47,12 +47,14 @@ function gitInit(repo: string, remote: string): string {
 }
 
 /** The brief a trial's agent gets: the task's prompt, and where the PR service is. A task with no repository gets its prompt alone. */
-function trialBrief(task: EvalTask, prApi: string): string {
+export function trialBrief(task: EvalTask, prApi: string, skills: readonly TrialSkill[] = []): string {
+  const asked = skills.filter((s) => s.asked).map((s) => `Use the ${s.name} skill for this: read ~/.claude/skills/${s.name}/SKILL.md first and follow it.`);
+  const prompt = [task.prompt, ...asked].join('\n\n');
   if (task.fixture.repo === NO_REPO) {
-    return [`[skiller:trial] ${task.prompt}`, '', '```skiller-context', JSON.stringify({ task: task.id, kind: task.kind, repo: null }), '```'].join('\n');
+    return [`[skiller:trial] ${prompt}`, '', '```skiller-context', JSON.stringify({ task: task.id, kind: task.kind, repo: null }), '```'].join('\n');
   }
   return [
-    `[skiller:trial] ${task.prompt}`,
+    `[skiller:trial] ${prompt}`,
     '',
     `You work in this repository. Its remote is \`origin\`. Open pull requests on the PR service at ${prApi} (also in $SKILLER_PR_API):`,
     'POST /pulls {"branch", "title", "body"} opens one; GET /pulls/<n> shows its CI and review threads; POST /pulls/<n>/push after each push runs CI again;',
@@ -172,7 +174,7 @@ export async function runTrial(input: TrialInput): Promise<Trial> {
     });
     const b = backendFor(choice, { env, spawn: (launch, cwd) => spawnSandboxed(launch, spec(launch), cwd) });
     backend = b;
-    const sessionId = await b.start({ cwd: repo, title: `${suite.id} ${task.id} #${attempt}`, brief: trialBrief(task, mock.url), access: 'policy', tools: suite.limits.tools });
+    const sessionId = await b.start({ cwd: repo, title: `${suite.id} ${task.id} #${attempt}`, brief: trialBrief(task, mock.url, skills), access: 'policy', tools: suite.limits.tools });
 
     const limitMs = suite.limits.minutes * 60_000;
     const names = skills.map((s) => s.name);

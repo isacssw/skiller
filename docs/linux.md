@@ -1,8 +1,21 @@
 # Skiller on Linux
 
 Skiller runs on Linux as an AppImage, one per architecture: `Skiller-<version>-x86_64.AppImage` for x64 and
-`Skiller-<version>-arm64.AppImage` for arm64. Install it as the [README](../README.md#install) says. This page is what
-differs from the Mac, and why.
+`Skiller-<version>-arm64.AppImage` for arm64. This page is how to install it, and what differs from the Mac.
+
+## Install
+
+Keep the AppImage in a folder you own, so an update can replace it. Download it and `SHA256SUMS` from
+[GitHub Releases](https://github.com/isacssw/skiller/releases), then check it and run it:
+
+```bash
+mkdir -p ~/Applications && cd ~/Applications
+# put Skiller-<version>-x86_64.AppImage (or -arm64; `uname -m` says which) and SHA256SUMS here
+sha256sum -c --ignore-missing SHA256SUMS
+chmod +x Skiller-*.AppImage && ./Skiller-<version>-x86_64.AppImage
+```
+
+It needs FUSE 3 (`fusermount3`, the `fuse3` package), which Ubuntu desktops have.
 
 ## What works
 
@@ -27,6 +40,10 @@ A Linux sandbox is the next step: bubblewrap (`bwrap`) can hold the files as `sa
 (only the trial's loopback ports and the proxy) needs its own design, and Ubuntu 24.04's AppArmor limits the user
 namespaces it relies on. Until that is built and tested as the Mac's sandbox is (`tests/evals.test.ts`, "the
 sandbox"), trials stay off rather than run unsandboxed.
+
+Receipts (`skiller week`, `skiller session`) read logs and work the same. `skiller followed` and `skiller review` run
+your agent, so on Linux they need T3 Code, which runs it on its own server: outside any sandbox, and Ctrl-C ends the wait,
+not the turn.
 
 ## Updates
 

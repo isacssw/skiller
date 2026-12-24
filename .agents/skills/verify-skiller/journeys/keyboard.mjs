@@ -76,6 +76,21 @@ export default async ({ page, assert, shot, run, log }) => {
       return false;
     };
 
+    // Sessions: Tab to the newest session, Enter opens it, Escape closes it and focus returns to its row; arrows move.
+    await go('Sessions');
+    await assert.visible(page.getByTestId('sessions-answer'), 'Sessions by keyboard');
+    await tabTo('[data-session]', 'the newest session');
+    const session = await page.evaluate(() => document.activeElement?.getAttribute('data-session'));
+    await k('Enter');
+    await assert.visible(page.getByRole('complementary', { name: 'Session detail' }), 'Enter opens the session');
+    await tabs('Session drawer', 4);
+    await tabTo('aside[aria-label="Session detail"] button, aside[aria-label="Session detail"] summary', 'a control in the session');
+    await k('Escape');
+    await assert.hidden(page.getByRole('complementary', { name: 'Session detail' }), 'Escape closes the session');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-session')), session, 'focus goes back to its row');
+    await k('ArrowDown');
+    assert.ok(await page.evaluate((id) => { const at = document.activeElement?.getAttribute('data-session'); return !!at && at !== id; }, session), 'ArrowDown moves to the next session');
+
     // Skills: Tab to the first row, Enter opens its drawer, Escape closes it and focus returns to the row.
     await go('Skills');
     await assert.visible(page.getByRole('table', { name: 'Skills' }), 'Skills by keyboard');

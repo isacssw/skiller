@@ -45,6 +45,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const installRow = (dest) => detail.locator(`[data-testid="install-row"][data-dest="${dest}"]`);
 
   await step();
+  await nav(page, 'Skills').click();
   await assert.visible(row('code-review').getByText('DRIFT'), 'code-review shows DRIFT', 30000);
   await shot('drift-flag');
   await row('code-review').click();

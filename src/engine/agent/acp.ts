@@ -102,6 +102,8 @@ export function createAcpBackend({ agent, launch, model = null, spawn = defaultS
   const sessions = new Map<string, Session>();
   let child: ChildProcess | null = null;
   let connection: Promise<Connection> | null = null;
+  /** The connection from its first byte, before the agent has said hello, so a close can end one that never does. */
+  let opened: Connection | null = null;
   let exited: string | null = null;
   let stderr = '';
   const wakers = new Set<() => void>();
@@ -230,6 +232,7 @@ export function createAcpBackend({ agent, launch, model = null, spawn = defaultS
     });
     gone.catch(() => {});
     const conn = connectStdio(started);
+    opened = conn;
     wire(conn);
     const hello = await Promise.race([
       conn.request('initialize', {
@@ -365,11 +368,12 @@ export function createAcpBackend({ agent, launch, model = null, spawn = defaultS
     },
     close: async () => {
       const running = child;
-      const open = connection;
+      const open = opened;
       child = null;
       connection = null;
+      opened = null;
       for (const s of sessions.values()) for (const w of [...s.waiting.values()]) w.settle(null);
-      if (open) await open.then((c) => c.close('Skiller closed the session.'), () => {});
+      open?.close('Skiller closed the session.');
       if (!running || running.exitCode !== null || running.signalCode !== null) return;
       const ended = new Promise<void>((resolve) => { running.once('exit', () => resolve()); });
       running.stdin?.end();

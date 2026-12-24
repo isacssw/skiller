@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { errorText } from '../../ui/index.ts';
+import { errorText } from './error.ts';
 
 /**
  * Reads `load` now and every `ms` while `going` says so. Returns the latest value and a way to read again. A failed

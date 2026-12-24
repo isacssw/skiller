@@ -22,7 +22,7 @@ import type { AgentBackend, Answers, TranscriptEntry } from '../agent/backend.ts
 import { agentSettingsView, backendFor, chooseAgent, chooseTrialAgent, NO_TRIAL_AGENT, type AgentChoice } from '../agent/select.ts';
 import { endTurn, expectTurn, newTurnWatch, noteState, replyDue, retryRead, stateSignature, type TurnWatch } from '../agent/turn.ts';
 import type { CodeCheck, EvalSuite, EvalTask, GradeReview, Run, RunManifest, ScorePoint, SuiteContent, Trial } from '../model.ts';
-import { isYourCopy, isYours } from '../records.ts';
+import { isYourCopy, isYours, loadingOf } from '../records.ts';
 import { skillerDir, writeJsonAtomic } from '../store.ts';
 import { builtId, readBuiltWorkflow } from '../workflows.ts';
 import type {
@@ -153,7 +153,7 @@ export function createEvals(ctx: EvalsContext) {
     const bySkill = (name: string): TrialSkill & { hash: string } | null => {
       const skill = scan.skills.find((s) => s.name === name && !s.builtIn) ?? scan.skills.find((s) => s.name === name);
       const copy = skill ? skillCopy(skill) : undefined;
-      return copy ? { name, dir: copy.realPath, hash: copy.hash } : null;
+      return skill && copy ? { name, dir: copy.realPath, hash: copy.hash, asked: loadingOf(skill) === 'asked' } : null;
     };
     /** A skill folder's files, as the drafting agent sees them: no hidden ones, at most 50. */
     const filesOf = (s: TrialSkill) => readdirSync(s.dir, { recursive: true, encoding: 'utf8' }).filter((f) => !f.split(sep).some((p) => p.startsWith('.'))).slice(0, 50)
@@ -161,7 +161,7 @@ export function createEvals(ctx: EvalsContext) {
     if (target.kind === 'skill') {
       const s = bySkill(target.id);
       if (!s) throw new Error(`No skill named ${target.id}.`);
-      return { kind: 'skill', id: target.id, title: target.id, skills: [{ name: s.name, dir: s.dir }], revisions: { [s.name]: s.hash }, files: filesOf(s) };
+      return { kind: 'skill', id: target.id, title: target.id, skills: [{ name: s.name, dir: s.dir, ...(s.asked ? { asked: true } : {}) }], revisions: { [s.name]: s.hash }, files: filesOf(s) };
     }
     const id = builtId(target.id);
     if (id !== null) {

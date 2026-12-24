@@ -1,5 +1,5 @@
 import { reseedDemo } from './demo-home.mjs';
-import { flow } from './lib.mjs';
+import { flow, nav } from './lib.mjs';
 
 export const useCase = {
   id: '04',
@@ -8,7 +8,7 @@ export const useCase = {
   goal: 'See how often the agent loads the skill when it should (and leaves it when it shouldn\'t), then make it better.',
   preconditions: 'The sample home with the scripted agent standing in for Claude Code.',
   steps: [
-    'Open architect and its Test tab: Does your agent use it? Test it shows its cap, ≤ $1.',
+    'In Skills, open architect and its Test tab: Does your agent use it? Test it shows its cap, ≤ $1.',
     'Click Test it: the agent writes three requests it should use the skill for and three it should leave alone, then runs them.',
     'The score: 4/6. Open a prompt to see what the agent did.',
     'Click Fix it, then Propose a fix: the agent proposes an edit from the misses.',
@@ -18,7 +18,7 @@ export const useCase = {
   expected: [
     'The first run reads 4/6 right: used it 1 of 3 times it should, left it alone 3 of 3 times it shouldn\'t.',
     'Each prompt says used it, missed it or left it alone, with its transcript.',
-    'After the edit the score reads 4/6 → 6/6 vs last run ▲ +2, and the row\'s Check cell says 6/6.',
+    'After the edit the score reads 4/6 → 6/6 vs last run ▲ +2, and the row\'s Test cell says 6/6.',
   ],
   checks: [
     'One click drafts and runs: no test repository and no Approve step.',
@@ -35,6 +35,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   const check = detail.getByTestId('check');
 
   await step();
+  await nav(page, 'Skills').click();
   await table.getByRole('row', { name: 'architect' }).click();
   await detail.getByRole('tab', { name: 'Test', exact: true }).click();
   await assert.visible(check.getByRole('heading', { name: 'Does your agent use it?' }), 'the Test tab asks: Does your agent use it?');
@@ -84,7 +85,7 @@ export default flow(useCase, async ({ page, assert, shot, step, say }) => {
   assert.ok(/4\/6 → 6\/6 .*vs last run ▲ \+2/.test(moved), '4/6 → 6/6 vs last run ▲ +2, with no click to re-test', moved);
   await assert.visible(check.getByTestId('edit-proposal').getByRole('button', { name: 'Undo' }), 'the edit still offers Undo');
   await shot('six-of-six');
-  // The drawer stays wide after the agent's edit, so the list drops its Check column: close it to read the row.
+  // The drawer stays wide after the agent's edit, so the list drops its Test column: close it to read the row.
   await detail.getByRole('button', { name: 'Close detail' }).click();
   await assert.visible(table.getByRole('row', { name: 'architect' }).getByTestId('check-cell').getByText(/6\/6/), 'the row says 6/6');
   await say('The row\'s Check now reads 6/6.', 2200);
