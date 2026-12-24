@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
  * The npm package `pnpm cli:build` makes. The one place it is named: `skiller` on npm is another project, and nothing
  * is published yet (docs/releasing.md, "Publishing the command line").
  */
-export const NPM_NAME = '@isacssw/skiller';
+export const NPM_NAME = '@isacbuilds/skiller';
 
 /** Set by scripts/build-cli.ts in the npm bundle, which has no package.json two folders up. */
 declare const SKILLER_VERSION: string | undefined;

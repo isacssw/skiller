@@ -32,7 +32,7 @@ sessions, across agents, and a way from a miss to a proven fix.
 
 | Part | Files |
 | --- | --- |
-| Log parsers, facts, transcript | `src/core/sessions.ts` (and `src/core/usage.ts`, which it replaces) |
+| Log parsers, facts, transcript | `src/core/sessions.ts` |
 | Receipts, usage, history | `src/engine/receipts.ts` |
 | Followed, review, findings | `src/engine/session-review.ts`, `followed.logic.ts` (what of a long session is read), `redact.ts` |
 | Command line, `npx` bundle, card | `src/cli.ts`, `src/cli/`, `scripts/build-cli.ts` |
