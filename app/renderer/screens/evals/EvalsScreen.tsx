@@ -20,10 +20,9 @@ export function EvalsScreen({ open: initial, team, onTeam, onSkill, onPlace }: {
   const [runId, setRunId] = useState<string | undefined>(initial?.kind === 'run' ? initial.id : undefined);
   const trial = initial?.kind === 'run' && initial.id === runId ? initial.trial : undefined;
   useEffect(() => { onPlace?.(runId ? 'one' : 'list'); }, [onPlace, runId]);
-  // A draft or a suite opens on its skill's Test tab now: the setup lives there.
+  // A suite opens on its skill's Test tab now: the setup lives there.
   useEffect(() => {
     if (!initial || initial.kind === 'run' || !onSkill) return;
-    if (initial.kind === 'draft') { onSkill(initial.target.kind === 'skill' ? initial.target.id : (initial.target.id.split('/')[0] ?? initial.target.id)); return; }
     let stopped = false;
     void bridge().api.evals().then((v) => {
       const s = v.suites.find((x) => x.id === initial.id);

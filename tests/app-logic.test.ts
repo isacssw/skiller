@@ -9,7 +9,7 @@ import { approveBlock, canApprove, latestStep, proposalBusy, proposalLine, worki
 import { inboxBadge, inboxWords } from '../app/renderer/shell/inbox.logic.ts';
 import { reviewLine, sentText, versionBy } from '../app/renderer/ui/proposal.logic.ts';
 import { actionLine, groupByTarget, opLine } from '../app/renderer/ui/plan.logic.ts';
-import { loadedBy } from '../app/renderer/ui/agents.logic.ts';
+import { agentsHere, loadedByActive } from '../app/renderer/ui/agents.logic.ts';
 import { agentsCell, blurb, quietColumns, failedTargets, skillCalls, skillChecks } from '../app/renderer/screens/skills/skills.logic.ts';
 import { addPicks, defaultTicks, isSkillName } from '../app/renderer/shell/add.logic.ts';
 import { JUMP_MAX, jumpGroups, jumpItems, jumpMatch, rankJump } from '../app/renderer/shell/quickjump.logic.ts';
@@ -262,12 +262,12 @@ test('a run\'s grid lists failing tasks first, then errored, keeping order', () 
 
 test('Skills\' Agents column names the agents that load a skill, not the folders', () => {
   const at = (agent: 'shared' | 'claude-code' | 'codex' | 'cursor', kind: 'user' | 'system' | 'catalog' | 'synced') => ({ agent, kind, path: '', via: 'symlink' as const });
-  const skill = (installs: ReturnType<typeof at>[]) => ({ copies: [{ installs }] }) as unknown as Parameters<typeof loadedBy>[0];
+  const skill = (installs: ReturnType<typeof at>[]) => ({ copies: [{ installs }] }) as unknown as Parameters<typeof loadedByActive>[0];
   const all = (['shared', 'claude-code', 'codex', 'cursor'] as const).map((agent) => ({ path: '', agent, kind: 'user' as const, exists: true, skills: 0, notLoaded: 0 }));
-  assert.deepEqual(loadedBy(skill([at('shared', 'user'), at('claude-code', 'user')]), all), ['Claude Code', 'Codex', 'Cursor'], '~/.agents reaches Codex and Cursor');
-  assert.deepEqual(loadedBy(skill([at('codex', 'system')]), all), ['Codex'], 'a system copy is its own agent\'s only');
-  assert.deepEqual(loadedBy(skill([at('shared', 'user')]), all.filter((l) => l.agent !== 'cursor')), ['Codex'], 'an agent with no folder here is left out');
-  assert.deepEqual(loadedBy(skill([at('claude-code', 'catalog')]), all), [], 'a catalog entry loads nowhere');
+  assert.deepEqual(loadedByActive(skill([at('shared', 'user'), at('claude-code', 'user')]), agentsHere(all)), ['Claude Code', 'Codex', 'Cursor'], '~/.agents reaches Codex and Cursor');
+  assert.deepEqual(loadedByActive(skill([at('codex', 'system')]), agentsHere(all)), ['Codex'], 'a system copy is its own agent\'s only');
+  assert.deepEqual(loadedByActive(skill([at('shared', 'user')]), agentsHere(all.filter((l) => l.agent !== 'cursor'))), ['Codex'], 'an agent with no folder here is left out');
+  assert.deepEqual(loadedByActive(skill([at('claude-code', 'catalog')]), agentsHere(all)), [], 'a catalog entry loads nowhere');
   assert.equal(agentsCell(skill([at('shared', 'user'), at('claude-code', 'user')]), all), 'All agents', 'every agent: one quiet phrase');
   const builtIn = { ...skill([at('claude-code', 'synced')]), builtIn: 'claude-code' as const } as Parameters<typeof agentsCell>[0];
   assert.equal(agentsCell(builtIn, all), 'Claude Code', 'a built-in skill names the agent that ships it, even where others read its folder');

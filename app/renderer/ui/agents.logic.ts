@@ -19,17 +19,13 @@ export const agentsHere = (locations: ScanResult['locations']) => {
   return active;
 };
 
+/**
+ * The agents on this Mac that load a skill, by name: an agent loads its own folder's copies (catalog entries aside), and your
+ * (user) installs in the folders it also reads (src/engine/agents.ts). `active` is `agentsHere`'s: agents with no folder on this Mac are left out.
+ */
 export function loadedByActive(skill: Skill, active: readonly (typeof LOADERS)[number][]): string[] {
   const installs = skill.copies.flatMap((c) => c.installs);
   return active
     .filter((l) => installs.some((i) => (i.agent === l.agent && i.kind !== 'catalog') || (i.kind === 'user' && (l.reads as readonly Agent[]).includes(i.agent))))
     .map((l) => l.label);
-}
-
-/**
- * The agents on this Mac that load a skill, by name: an agent loads its own folder's copies (catalog entries aside), and your
- * (user) installs in the folders it also reads (src/engine/agents.ts). Agents with no folder on this Mac are left out.
- */
-export function loadedBy(skill: Skill, locations: ScanResult['locations']): string[] {
-  return loadedByActive(skill, agentsHere(locations));
 }

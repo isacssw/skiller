@@ -63,7 +63,7 @@ body { margin: 0; -webkit-font-smoothing: antialiased; user-select: none; font-f
   --ease-out: cubic-bezier(.2,.7,.2,1);          /* the everyday curve: hover, colour, small fades */
   --ease-out-expo: cubic-bezier(.16,1,.3,1);     /* arrivals: fast, then a long calm settle */
   --ease-blade: cubic-bezier(.4,0,.1,1);         /* the cut: a short held breath, then the swipe */
-  --dur-instant: 90ms; --dur-fast: 140ms; --dur-base: 200ms; --dur-slow: 320ms;
+  --dur-fast: 140ms; --dur-base: 200ms; --dur-slow: 320ms;
   --spring-snap: var(--ease-out-expo); --spring-snap-ms: 350ms;   /* a control under the finger */
   --spring-glide: var(--ease-out-expo); --spring-glide-ms: 450ms; /* a drawer or panel arriving */
   --spring-pop: var(--ease-out-expo); --spring-pop-ms: 550ms;     /* a mark landing, with a little overshoot */
