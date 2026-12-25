@@ -8,6 +8,7 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 - Sessions and `skiller week` are quicker with a large library: with 600 skills and 1,000 sessions, 0.9 seconds where it took 2.4.
 - Finished test runs take far less memory: Skiller no longer keeps every step of every try.
 - Cancelling a review or a check just as its agent starts no longer leaves a second agent running.
+- "Draft again" on a work test ends the agent whose draft didn't read; it used to keep running.
 - Smoother with large libraries: the Skills list, opening a skill, search and switching screens do far less work.
 - Adding from GitHub refuses a folder outside the repository and leaves nothing behind when a fetch fails.
 - Team: "team tests" replaces "deep checks", and the offline note is shorter.

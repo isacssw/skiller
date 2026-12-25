@@ -1378,6 +1378,8 @@ export function createEvals(ctx: EvalsContext) {
       if (latestSuite(home, suiteId) || drafting(suiteId)) return workView(skill, suiteId);
       const r = resolve({ kind: 'skill', id: skill });
       const description = ctx.scan().skills.find((s) => s.name === skill)?.description ?? '';
+      // "Draft again" after a draft that didn't read: its agent is still up.
+      await closeStudio(suiteId);
       draftErrors.delete(suiteId);
       const open = openStudio(suiteId, r, () => workDraftBrief({ skill, description, files: r.files.map((f) => f.rel), fixtures: fixtures() }), true);
       opening.set(suiteId, open);
