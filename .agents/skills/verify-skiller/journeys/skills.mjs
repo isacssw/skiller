@@ -200,8 +200,15 @@ export default async ({ page, assert, shot, run }) => {
   await detail.getByLabel('SKILL.md editor').fill(`${deslopBefore}\nAlso remove dead code.\n`);
   await detail.getByRole('button', { name: 'Save…' }).click();
   await assert.visible(dialog.getByTestId('plan-workflows').getByText(/architect, bald-mode|bald-mode, architect/), 'Save lists the workflows that use deslop');
+  await page.keyboard.press('Escape');
+  await assert.hidden(dialog, 'Escape closes the Save preview');
+  assert.ok((await detail.getByLabel('SKILL.md editor').inputValue()).includes('Also remove dead code.'), 'and what was typed is still in the editor');
+  await shot('save-cancelled');
+  assert.equal(fs.readFileSync(deslopFile, 'utf8'), deslopBefore, 'nothing was saved');
+  await detail.getByRole('button', { name: 'Save…' }).click();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await closedIntoToast('save deslop', 'Saved deslop.');
+  await assert.hidden(detail.getByLabel('SKILL.md editor'), 'a save that ran closes the editor');
   assert.ok(fs.readFileSync(deslopFile, 'utf8').includes('Also remove dead code.'), 'deslop saved');
   await toast.getByRole('button', { name: 'Undo' }).click();
   await assert.visible(toast.getByText('Undid “Save deslop”.'), 'Undo from the toast');

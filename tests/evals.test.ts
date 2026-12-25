@@ -222,7 +222,26 @@ describe('a suite from draft to one trial', NEEDS_SANDBOX, () => {
     for (const k of ['setup', 'skill', 'pr', 'tool', 'check', 'grade'] as const) assert.ok(kinds.has(k), `the timeline has ${k} events`);
     assert.ok(t.events.some((e) => e.kind === 'skill' && e.text === 'loaded bald-mode'));
     assert.ok(t.events.some((e) => e.kind === 'pr' && /Opened PR #1/.test(e.text)));
-    assert.ok(t.costUsd !== null && t.costUsd > 0);
+    // The scripted agent spends $0.15 and each of the four judges $0.01.
+    assert.equal(t.costUsd?.toFixed(2), '0.19', 'the judges count towards the try\'s cost');
+    assert.equal(r.spendUsd?.toFixed(2), '0.19', 'and towards what the run spent');
+  });
+
+  test('a judge past the spend limit never starts: its criterion stays unknown', async () => {
+    const { engine: e2 } = newHome();
+    const s = await draft(e2);
+    const suite = s.suite!;
+    // Four judges run at once, $0.01 each: the first to end takes the run past $0.15, so the last two never start.
+    const rubric = [...suite.rubric, ...['fifth', 'sixth'].map((id) => ({ ...suite.rubric[0]!, id, criterion: id }))];
+    const edited = await e2.editSuite({ suiteId: s.suiteId, version: suite.version, content: { ...suite, rubric, limits: { ...suite.limits, spendUsd: 0.15 } } });
+    const version = edited.suite!.version;
+    await approve(e2, s.suiteId, version);
+    const started = await e2.startRun({ suiteId: s.suiteId, version, scope: 'one' });
+    const r = await runUntil(e2, started.manifest.id, (x) => x.status !== 'running');
+    const t = await e2.trial({ runId: r.manifest.id, task: 'off-by-one', attempt: 1 });
+    const why = 'Not graded: the run went past its spend limit of $0.15.';
+    assert.deepEqual(t.grades.slice(4).map((g) => [g.criterion, g.score, g.why]), [['fifth', 'unknown', why], ['sixth', 'unknown', why]], t.reason ?? '');
+    assert.equal(t.costUsd?.toFixed(2), '0.19');
   });
 
   test('a failing trial is a fail, with the check that caught it', async () => {

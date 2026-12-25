@@ -9,6 +9,9 @@ Skiller follows [Semantic Versioning](https://semver.org) once it reaches 1.0. A
 - Finished test runs take far less memory: Skiller no longer keeps every step of every try.
 - Cancelling a review or a check just as its agent starts no longer leaves a second agent running.
 - "Draft again" on a work test ends the agent whose draft didn't read; it used to keep running.
+- A check that reached its spend limit before trying every prompt says "Incomplete" instead of showing a low score, past checks too.
+- What the judges of a deep check cost now counts in its spend and towards its limit, so a run can cost more on screen and stop sooner. Past runs keep the lower figure they were saved with.
+- Undo after Apply locally brings your draft back, and Cancel on the Save preview keeps what you typed.
 - An agent or command that quits before it reads its input shows its error instead of taking Skiller down.
 - Renaming a skill keeps its text exactly, also with `$&` in it, and a letter split across two chunks of output is no longer garbled.
 - A QA proof that holds no longer says "but not 0 failing".

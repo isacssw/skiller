@@ -573,8 +573,8 @@ function ContentTab({ detail, initialEdit, editAt, evidence, onTest, onPlan, onC
       api.saveDraft({ name: detail.name, content: text }).then(() => { setSaved('Draft saved. Apply locally to use it.'); setEditing(false); onChanged(); }, (e: unknown) => setError(errorText(e)));
       return;
     }
-    onPlan({ verb: 'Save', load: () => api.planSave({ name: detail.name, content: text }) });
-    setEditing(false);
+    // The editor stays open under the preview: Cancel, or a save that fails, leaves the text as typed.
+    onPlan({ verb: 'Save', load: () => api.planSave({ name: detail.name, content: text }), onDone: () => setEditing(false) });
   };
 
   return (

@@ -767,6 +767,9 @@ export function createLifecycle(ctx: LifecycleContext) {
       case 'draft-applied':
         if (existsSync(draftPath(op.skill))) unlinkSync(draftPath(op.skill));
         return;
+      case 'draft-back':
+        if (!existsSync(draftPath(op.skill))) writeTextAtomic(draftPath(op.skill), e.content);
+        return;
     }
   };
 
@@ -889,7 +892,11 @@ export function createLifecycle(ctx: LifecycleContext) {
       const r = rec.results[i];
       if (!op || !r?.ok || r.skipped) continue;
       const back: Op | null = inverse(op, rec.traces[i] ?? {});
-      if (back) ops.push({ ...back, skill: op.skill, target: op.target });
+      if (!back) continue;
+      const undone: PlannedOp = { ...back, skill: op.skill, target: op.target };
+      // Applying the draft deleted it: its text is still in the operation that wrote it.
+      if (op.kind === 'write-file' && op.effect?.type === 'draft-applied') undone.effect = { type: 'draft-back', content: op.content };
+      ops.push(undone);
     }
     const u: ActionRecord = {
       id: randomUUID(), at: new Date().toISOString(), kind: 'undo', title: `Undo: ${rec.title}`, skills: rec.skills, ops,

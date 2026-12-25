@@ -207,7 +207,8 @@ export function createChecks(ctx: ChecksContext) {
       right: done.filter((x) => x.right).length, total: results.length,
       fires: { right: should.filter((x) => x.right).length, of: should.length },
       quiet: { right: not.filter((x) => x.right).length, of: not.length },
-      errors: results.filter((x) => x.state === 'error').length,
+      // A run that ended with prompts it never tried (it reached its spend limit) is as incomplete as one with errors.
+      errors: results.filter((x) => x.state === 'error' || (r.status === 'done' && x.right === null)).length,
       costUsd: cost === null ? null : Math.round(cost * 100) / 100,
       seconds: r.endedAt ? Math.round((Date.parse(r.endedAt) - Date.parse(r.startedAt)) / 1000) : null,
       promptsDigest: r.promptsDigest,
