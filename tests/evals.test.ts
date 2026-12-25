@@ -13,7 +13,7 @@ import { createEngine, type Engine } from '../src/engine/index.ts';
 import { DraftError, parseDraft } from '../src/engine/evals/suite.ts';
 import { plainCheckDetail, qaProofDetail } from '../src/engine/evals/graders.ts';
 import type { RunView, StudioView } from '../src/engine/types.ts';
-import { makeFixtureHome, NEEDS_SANDBOX, withFakeAgent } from './fixture-home.ts';
+import { makeFixtureHome, NEEDS_SANDBOX, SIDE_BY_SIDE, withFakeAgent } from './fixture-home.ts';
 
 const BUG_FIX = 'bald-mode/playbooks/bug-fix.md';
 const FIXTURE = join(import.meta.dirname, '../fixtures/bug-fix-eval');
@@ -296,7 +296,7 @@ describe('the sandbox', NEEDS_SANDBOX, () => {
   });
 });
 
-describe('skills a trial loads', () => {
+describe('skills a trial loads', SIDE_BY_SIDE, () => {
   test('a skill loaded with Claude Code\'s Skill tool counts as loaded, like one read from its SKILL.md', NEEDS_SANDBOX, async () => {
     const { engine } = newHome(['--skill-tool']);
     const s = await draft(engine);
@@ -336,7 +336,7 @@ describe('skills a trial loads', () => {
   });
 });
 
-describe('cancel and restart', NEEDS_SANDBOX, () => {
+describe('cancel and restart', { ...NEEDS_SANDBOX, ...SIDE_BY_SIDE }, () => {
   test('opening Eval Studio twice at once (a window rendering twice) starts one drafting session, not two', async () => {
     const { engine } = newHome();
     const [a, b] = await Promise.all([engine.draftEval({ kind: 'workflow', id: BUG_FIX }), engine.draftEval({ kind: 'workflow', id: BUG_FIX })]);
