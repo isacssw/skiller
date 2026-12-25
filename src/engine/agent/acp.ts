@@ -328,6 +328,8 @@ export function createAcpBackend({ agent, launch, model = null, spawn = defaultS
       if (!isRecord(created) || typeof created.sessionId !== 'string') throw new Error(`${agent.name} didn't open a session.`);
       const sessionId = created.sessionId;
       await configure(conn, sessionId, created, input.access);
+      // Closed, or gone, while it was set up: sending the brief now would start a second agent that nothing stops.
+      if (!connection) throw new Error(exited ?? 'Skiller closed the session.');
       const s: Session = {
         id: sessionId, access: input.access, tools: new Set(input.tools ?? []), runs: 0, active: null, reply: '', openTools: new Map(),
         entries: [], waiting: new Map(), queue: [], cost: null, failed: null, answer: null,
