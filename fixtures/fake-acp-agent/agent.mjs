@@ -456,7 +456,8 @@ function workDraft(text, t) {
     empty('Check it is ready', 'What should I check before we call the launch ready?', 'The checks come in order and end with what ready means.'),
   ];
   t.charge(0.02);
-  t.say(`Drafted ${tasks.length} tasks.\n\n\`\`\`skiller-work\n${JSON.stringify({ summary: `Drafted ${tasks.length} tasks for ${context.skill}${coding ? ', two on the bug-fix repository' : ''}.`, tasks }, null, 2)}\n\`\`\`\n`);
+  const json = JSON.stringify({ summary: `Drafted ${tasks.length} tasks for ${context.skill}${coding ? ', two on the bug-fix repository' : ''}.`, tasks }, null, 2);
+  t.say(`Drafted ${tasks.length} tasks.\n\n\`\`\`skiller-work\n${opts['bad-draft'] ? json.slice(1) : json}\n\`\`\`\n`);
 }
 
 async function workRevise(text, t) {

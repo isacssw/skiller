@@ -419,9 +419,13 @@ describe('sync missing, drift and clash on the fixture', () => {
     await api.applyPlan(keep.id);
     assert.deepEqual((await api.settings()).keptClashes, ['handoff']);
     assert.equal((await api.overview()).needsYou.rows.some((r) => 'skill' in r && r.skill === 'handoff'), false);
+    // `$&` and its like are text to keep, not a pattern to fill in.
+    writeFileSync(join(home, '.claude/skills/handoff/SKILL.md'), "---\nname: handoff\ndescription: Costs $& and $' a day.\n---\n\nWrite it down.\n");
+    await api.scan();
     const plan = await api.planResolveClash({ name: 'handoff', action: 'rename', copy: join(realpathSync(home), '.claude/skills/handoff'), newName: 'day-note' });
     assert.deepEqual(opsOf(plan, home), ['Claude Code: move ~/.claude/skills/handoff -> ~/.claude/skills/day-note', 'Source: write ~/.claude/skills/day-note/SKILL.md']);
     await api.applyPlan(plan.id);
+    assert.equal(readFileSync(join(home, '.claude/skills/day-note/SKILL.md'), 'utf8'), "---\nname: day-note\ndescription: Costs $& and $' a day.\n---\n\nWrite it down.\n");
     const scan = await api.scan();
     assert.equal(scan.skills.find((s) => s.name === 'day-note')?.clash, false);
     assert.equal(scan.skills.find((s) => s.name === 'handoff')?.clash, false);

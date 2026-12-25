@@ -2,6 +2,7 @@
 // words, edited, Run as the approval of exactly the tasks and cap shown, a result with the skill and one without it,
 // "vs last run", deterministic code checks on coding tasks, the cap enforced, and a restart resuming by skill.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,11 +15,11 @@ import { makeFixtureHome, makeScoreHistory, NEEDS_SANDBOX, withFakeAgent } from 
 
 const homes: string[] = [];
 const engines: Engine[] = [];
-const newHome = (): { home: string; engine: Engine } => {
+const newHome = (args: string[] = []): { home: string; engine: Engine } => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'skiller-work-')));
   homes.push(home);
   makeFixtureHome(home);
-  withFakeAgent(home);
+  withFakeAgent(home, args);
   const engine = createEngine({ home });
   engines.push(engine);
   return { home, engine };
@@ -203,6 +204,19 @@ describe('a work test on a skill about code', NEEDS_SANDBOX, () => {
     const w = withoutIt.without;
     assert.equal(`${w?.done}/${w?.of}`, '2/3');
     assert.deepEqual(w?.tasks.filter((t) => t.outcome === 'pass').map((t) => t.id), coding.map((t) => t.id));
+  });
+});
+
+describe('a draft that did not read', NEEDS_SANDBOX, () => {
+  test('"Draft again" ends the agent that broke it before starting another', async () => {
+    const { engine } = newHome(['--bad-draft']);
+    const agents = (): number => spawnSync('pgrep', ['-P', String(process.pid), '-f', 'fake-acp-agent'], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).length;
+    const before = agents();
+    for (let i = 0; i < 2; i++) {
+      await engine.draftWorkTest({ skill: 'tdd' });
+      await until(engine, 'tdd', (v) => v.draft.status === 'failed');
+    }
+    assert.ok(agents() - before <= 1, `${agents() - before} agents are running`);
   });
 });
 

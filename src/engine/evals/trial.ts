@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { mapConcurrent } from '../../core/sessions.ts';
 import type { AcpLaunch } from '../agent/agents.ts';
 import type { AgentBackend, SessionState, TranscriptEntry } from '../agent/backend.ts';
 import { backendFor, NO_TRIAL_AGENT, type AgentChoice } from '../agent/select.ts';
@@ -222,7 +223,7 @@ export async function runTrial(input: TrialInput): Promise<Trial> {
       const judgeEnv = sandboxEnv(judgeHome, temp, { HTTPS_PROXY: proxy.url, HTTP_PROXY: proxy.url, https_proxy: proxy.url, http_proxy: proxy.url, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' });
       // Each criterion has its own judge in its own empty folder; they don't depend on each other, so up to
       // JUDGES_AT_ONCE run together. Grades keep the rubric's order.
-      const graded = await inPool(suite.rubric, JUDGES_AT_ONCE, async (criterion) => {
+      const graded = await mapConcurrent(suite.rubric, JUDGES_AT_ONCE, async (criterion) => {
         if (signal.aborted) return null;
         const judgeDir = join(work, `judge-${criterion.id}`);
         mkdirSync(judgeDir, { recursive: true });
@@ -307,14 +308,3 @@ export async function checkReference({ home, task, fixtureDir }: { home: string;
 
 /** How many rubric judges grade one trial at the same time. */
 const JUDGES_AT_ONCE = 4;
-
-/** `run` over `items`, at most `limit` at once; results in the items' order. */
-async function inPool<T, R>(items: readonly T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
-  const out: { i: number; r: R }[] = [];
-  const queue = items.map((item, i) => ({ i, item }));
-  const worker = async (): Promise<void> => {
-    for (let job = queue.shift(); job; job = queue.shift()) out.push({ i: job.i, r: await run(job.item) });
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out.sort((a, b) => a.i - b.i).map((x) => x.r);
-}

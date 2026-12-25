@@ -18,14 +18,8 @@ export function delta(before: Pick<CheckRunView, 'right'> | null | undefined, af
   return { text: '= same', tone: 'same' };
 }
 
-/**
- * The check's name, everywhere it shows (the Check tab, the tour). Options, one line to swap:
- * - `use`: "Does your agent use it?" (the pick: says who and what, no jargon)
- * - `fire`: "Does it fire?" (the alpha's name)
- * - `pick`: "Will your agent pick it?"
- */
-const CHECK_NAMES = { use: 'Does your agent use it?', fire: 'Does it fire?', pick: 'Will your agent pick it?' } as const;
-export const CHECK_NAME: string = CHECK_NAMES.use;
+/** The check's name, everywhere it shows (the Check tab, the tour). */
+export const CHECK_NAME = 'Does your agent use it?';
 
 /** The two kinds of prompt, as their lists are headed. */
 export const PROMPT_KIND = { should: 'Should use it', shouldNot: 'Should leave it alone' } as const;

@@ -219,6 +219,8 @@ export function createClaudeCliBackend({ agent, launch, model = null, spawn = de
         answer: null, exited: false, stderr: '',
       };
       sessions.set(s.id, s);
+      // It can end before it reads what is written to it (EPIPE): `close` below says why.
+      child.stdin?.on('error', () => {});
       child.stderr?.on('data', (chunk: Buffer) => { s.stderr = `${s.stderr}${chunk.toString()}`.slice(-4000); });
       if (child.stdout) createInterface({ input: child.stdout }).on('line', (line) => onLine(s, line));
       const gone = (why: string): void => {

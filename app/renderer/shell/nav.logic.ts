@@ -1,4 +1,3 @@
-import type { EvalTarget } from '../../../src/engine/types.ts';
 
 export type Screen = 'sessions' | 'skills' | 'evals' | 'inbox' | 'settings';
 
@@ -12,9 +11,7 @@ export type SkillSelect = { name: string; tab?: 'content' | 'check' | 'installs'
 export type NewSkillStart = { name: string; description: string; body: string };
 
 export type EvalOpen =
-  /** `tasks`: how many seed tasks to draft (a quick draft is 3); left out, the agent picks 6 to 8. */
-  | { kind: 'draft'; target: EvalTarget; tasks?: number }
-  | { kind: 'suite'; id: string; approve?: boolean }
+  | { kind: 'suite'; id: string }
   | { kind: 'run'; id: string; trial?: { task: string; attempt: number } };
 
 export type Target =

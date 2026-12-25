@@ -77,7 +77,7 @@ function renameSkillMd(text: string, name: string): string {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
   if (!m?.[1]) return `---\nname: ${name}\n---\n\n${text}`;
   const body = /^name:.*$/m.test(m[1]) ? m[1].replace(/^name:.*$/m, `name: ${name}`) : `name: ${name}\n${m[1]}`;
-  return text.replace(m[1], body);
+  return text.replace(m[1], () => body);
 }
 
 /** What stops a SKILL.md from saving: no frontmatter, a different name, no description. Null when it can save. */

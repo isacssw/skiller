@@ -20,7 +20,7 @@
     "lint:repo": "node scripts/lint-repo.ts",
     "lint:private": "node scripts/scan-private.ts",
     "lint:private:history": "node scripts/scan-private.ts --history",
-    "test": "node --test --test-timeout=60000 tests/*.test.ts",
+    "test": "NODE_COMPILE_CACHE=\"$PWD/node_modules/.cache/node\" node --test --test-timeout=60000 tests/*.test.ts",
     "cli:build": "node scripts/build-cli.ts",
     "app:build": "node app/build.ts && vite build --config app/renderer/vite.config.ts",
     "app:dev": "pnpm app:build && node node_modules/electron/install.js && electron .",

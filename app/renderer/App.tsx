@@ -205,7 +205,7 @@ export function App() {
   const openAdd = useCallback(() => setAdding(true), []);
   const onSkillsChanged = useCallback(() => rescan(true), [rescan]);
   const openEvals = useCallback(
-    (open: EvalOpen, skill?: string) => go({ screen: 'evals', open }, skill ?? (open.kind === 'draft' && open.target.kind === 'skill' ? open.target.id : selectRef.current?.name)),
+    (open: EvalOpen, skill?: string) => go({ screen: 'evals', open }, skill ?? selectRef.current?.name),
     [go],
   );
   const openAgentSettings = useCallback(() => { setSettingsTab('agent'); go({ screen: 'settings' }); }, [go]);

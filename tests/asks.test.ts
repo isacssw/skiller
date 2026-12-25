@@ -80,6 +80,13 @@ test('asks: at least four of five are found, and only what they name', (t) => {
   for (const [text, skills] of missed) assert.ok(found(text).split(' ').every((s) => !s || skills.split(' ').includes(s)), `${text} -> ${found(text)}`);
 });
 
+test('a name is found whichever way its parts are joined', () => {
+  const odd = askMatchers(['code-review', 'code-audit', 'Test_Driven']);
+  const asked = (text: string): string[] => findAsks(text, odd).map((a) => a.skill);
+  for (const text of ['use the code-review skill', 'use the Code Review skill', 'use the code_review skill']) assert.deepEqual(asked(text), ['code-review'], text);
+  assert.deepEqual(asked('use the test-driven skill'), ['Test_Driven']);
+});
+
 test('no false alarm', () => {
   assert.ok(NOT_ASKS.length >= 40);
   assert.deepEqual(NOT_ASKS.filter((text) => found(text)).map((text) => `${text} -> ${found(text)}`), []);

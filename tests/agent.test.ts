@@ -122,6 +122,37 @@ describe('ACP backend', () => {
     assert.ok(child && (child.exitCode !== null || child.signalCode !== null), 'the process is gone');
   });
 
+  test('a close while the model is being set starts no second agent', async () => {
+    const script = join(newDir(), 'agent.mjs');
+    // Opens a session, then never answers the request that sets its model.
+    writeFileSync(script, `import { createInterface } from 'node:readline';
+const say = (id, result) => console.log(JSON.stringify({ jsonrpc: '2.0', id, result }));
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method } = JSON.parse(line);
+  if (method === 'initialize') say(id, { protocolVersion: 1 });
+  if (method === 'session/new') say(id, { sessionId: 's1', configOptions: [{ id: 'model', category: 'model' }] });
+  if (method === 'session/set_config_option') console.error('asked');
+});`);
+    const started: ChildProcess[] = [];
+    let asked = (): void => {};
+    const settingModel = new Promise<void>((resolve) => { asked = resolve; });
+    const b = createAcpBackend({
+      agent: { ...fake(), args: [script] }, launch: { command: process.execPath, args: [script], env: {} }, model: 'any',
+      spawn: (l, cwd) => {
+        const child = spawn(l.command, l.args, { cwd, env: l.env, stdio: ['pipe', 'pipe', 'pipe'], detached: true });
+        started.push(child);
+        child.stderr.once('data', asked);
+        return child;
+      },
+    });
+    const start = b.start({ cwd: newDir(), title: 'x', brief: 'x', access: 'read-only' });
+    await settingModel;
+    try {
+      await Promise.all([assert.rejects(start, /Skiller closed the session/), b.close()]);
+      assert.equal(started.length, 1);
+    } finally { for (const c of started) c.kill('SIGKILL'); }
+  });
+
   test('a stop, or the time limit, ends a question to an agent that never starts', NEEDS_SANDBOX, async () => {
     const ask = (minutes: number, signal: AbortSignal) => {
       const workdir = newDir();

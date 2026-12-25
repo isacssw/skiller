@@ -532,11 +532,13 @@ export function createEvals(ctx: EvalsContext) {
   const readTrial = (runId: string, task: string, attempt: number): Trial | null =>
     readJsonOrNull(trialPath(runId, task, attempt), (v): v is Trial => isRecord(v) && v.task === task && v.attempt === attempt && Array.isArray(v.events));
 
+  /** A run's trials. A finished run's keep only their skill events. */
   const trialsOf = (run: Run): Trial[] => {
     if (isFinishedStatus(run.status)) {
       const hit = finishedRunCache.get(run.manifest.id);
       if (hit && hit.run.updatedAt === run.updatedAt && hit.trials !== null) return hit.trials;
-      const trials = run.manifest.scheduled.flatMap((s) => { const t = readTrial(run.manifest.id, s.task, s.attempt); return t ? [t] : []; });
+      // Only the skill events: a whole timeline is hundreds of kilobytes, `trial` reads it from disk, and these stay in memory.
+      const trials = run.manifest.scheduled.flatMap((s) => { const t = readTrial(run.manifest.id, s.task, s.attempt); return t ? [{ ...t, events: t.events.filter((e) => e.kind === 'skill') }] : []; });
       if (hit && hit.run.updatedAt === run.updatedAt) hit.trials = trials;
       return trials;
     }
@@ -1376,6 +1378,8 @@ export function createEvals(ctx: EvalsContext) {
       if (latestSuite(home, suiteId) || drafting(suiteId)) return workView(skill, suiteId);
       const r = resolve({ kind: 'skill', id: skill });
       const description = ctx.scan().skills.find((s) => s.name === skill)?.description ?? '';
+      // "Draft again" after a draft that didn't read: its agent is still up.
+      await closeStudio(suiteId);
       draftErrors.delete(suiteId);
       const open = openStudio(suiteId, r, () => workDraftBrief({ skill, description, files: r.files.map((f) => f.rel), fixtures: fixtures() }), true);
       opening.set(suiteId, open);

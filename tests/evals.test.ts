@@ -13,7 +13,7 @@ import { createEngine, type Engine } from '../src/engine/index.ts';
 import { DraftError, parseDraft } from '../src/engine/evals/suite.ts';
 import { plainCheckDetail, qaProofDetail } from '../src/engine/evals/graders.ts';
 import type { RunView, StudioView } from '../src/engine/types.ts';
-import { makeFixtureHome, NEEDS_SANDBOX, withFakeAgent } from './fixture-home.ts';
+import { makeFixtureHome, NEEDS_SANDBOX, SIDE_BY_SIDE, withFakeAgent } from './fixture-home.ts';
 
 const BUG_FIX = 'bald-mode/playbooks/bug-fix.md';
 const FIXTURE = join(import.meta.dirname, '../fixtures/bug-fix-eval');
@@ -69,6 +69,7 @@ test('a failed QA proof says in plain words what the PR reported and what the fi
   assert.equal(qaProofDetail(1, 2), 'the PR reported 1 passing test, but the final repo has 2');
   assert.equal(qaProofDetail(3, null), 'the PR reported 3 passing tests, but the final repo\'s tests gave no count');
   assert.equal(qaProofDetail(5, 5), 'the PR reported 5 passing tests, but not 0 failing');
+  assert.equal(qaProofDetail(5, 5, true), 'the PR reported 5 passing tests, as the final repo has', 'a proof that holds names no fault');
   assert.equal(qaProofDetail(null, 5), 'the PR has no test output');
   assert.equal(plainCheckDetail('qa-proof', 'the PR says 3 pass; the end state has 5'), 'the PR reported 3 passing tests, but the final repo has 5', 'a run recorded before reads the new way');
   assert.equal(plainCheckDetail('qa-proof', 'the PR says 3 pass; the end state has unknown'), 'the PR reported 3 passing tests, but the final repo\'s tests gave no count');
@@ -295,7 +296,7 @@ describe('the sandbox', NEEDS_SANDBOX, () => {
   });
 });
 
-describe('skills a trial loads', () => {
+describe('skills a trial loads', SIDE_BY_SIDE, () => {
   test('a skill loaded with Claude Code\'s Skill tool counts as loaded, like one read from its SKILL.md', NEEDS_SANDBOX, async () => {
     const { engine } = newHome(['--skill-tool']);
     const s = await draft(engine);
@@ -335,7 +336,7 @@ describe('skills a trial loads', () => {
   });
 });
 
-describe('cancel and restart', NEEDS_SANDBOX, () => {
+describe('cancel and restart', { ...NEEDS_SANDBOX, ...SIDE_BY_SIDE }, () => {
   test('opening Eval Studio twice at once (a window rendering twice) starts one drafting session, not two', async () => {
     const { engine } = newHome();
     const [a, b] = await Promise.all([engine.draftEval({ kind: 'workflow', id: BUG_FIX }), engine.draftEval({ kind: 'workflow', id: BUG_FIX })]);

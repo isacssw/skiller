@@ -396,6 +396,8 @@ export const NEEDS_SANDBOX = {
   skip: sandboxAvailable() ? false : 'needs macOS sandbox-exec: Skiller runs trials, references and ACP agents only inside it, and has no Linux sandbox yet',
 };
 
+/** For a `describe` whose tests each make their own home and mostly wait on an agent: they run side by side. */
+export const SIDE_BY_SIDE = { concurrency: 4 };
 
 // --- Session logs (the Used column): what Claude Code and Codex keep, with known skill loads.
 

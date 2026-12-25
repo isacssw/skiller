@@ -18,7 +18,7 @@ import type { Receipts } from '../src/engine/receipts.ts';
 import { cutAround, parseReview, quoted, reviewBatches, survivors, type ReviewSession } from '../src/engine/session-review.logic.ts';
 import { createSessionReviews, type SessionReviews } from '../src/engine/session-review.ts';
 import type { SessionReviewView } from '../src/engine/types.ts';
-import { makeFixtureHome, NEEDS_SANDBOX, withFakeAgent } from './fixture-home.ts';
+import { makeFixtureHome, NEEDS_SANDBOX, SIDE_BY_SIDE, withFakeAgent } from './fixture-home.ts';
 import { bash, claudeSession, command, prompt, say, skillTool } from './fixture-sessions.ts';
 
 const FAKE_T3 = join(import.meta.dirname, '../fixtures/fake-t3/t3.mjs');
@@ -79,7 +79,7 @@ const miss = (match: string, skill: string, quote = match) => ({ match, skill, q
 const WEEKLY = 'Write the weekly status note from the merged work.';
 const weekly = { match: WEEKLY, title: 'Weekly status note', name: 'weekly-status', description: 'Write the weekly status note. Use when asked for it.' };
 
-describe('the review of your sessions', () => {
+describe('the review of your sessions', SIDE_BY_SIDE, () => {
   test('a finding the log bears out is shown, with its quote, its project and what it cost', NEEDS_SANDBOX, async () => {
     const s = setup([session('a', ['Hello there.', ASK]), ...['b', 'c', 'd'].map((id) => session(id, [WEEKLY]))], ['--review', JSON.stringify({ misses: [miss(ASK, 'architect', 'the  billing change\ncrosses the service boundary')], repeats: [weekly] })]);
     const started = await s.reviews.startSessionReview({ days: 14 });
@@ -294,7 +294,7 @@ describe('a skill that loads only when you name it', () => {
   });
 });
 
-describe('did it follow the skill?', () => {
+describe('did it follow the skill?', SIDE_BY_SIDE, () => {
   const NAME = 'boundary-plan';
   const withSkill = (args: string[] = []): { home: string; engine: Engine; id: string; md: string } => {
     const home = newHome();
@@ -369,7 +369,7 @@ describe('did it follow the skill?', () => {
   });
 });
 
-describe('a check beside another, and over time', () => {
+describe('a check beside another, and over time', SIDE_BY_SIDE, () => {
   const NAME = 'boundary-plan';
   const BODY = '- Name the boundary in one sentence.\n- Interview the maintainer.\n';
   const DONE = JSON.stringify([{ instruction: 'Name the boundary.', result: 'done', evidence: 'The boundary is between billing', step: null }, { instruction: 'Interview the maintainer.', result: 'skipped', evidence: null, step: null, reason: 'It went on.' }]);

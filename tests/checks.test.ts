@@ -9,7 +9,7 @@ import { after, describe, test } from 'node:test';
 import { loadsSkill, parseCheckDraft } from '../src/engine/checks.ts';
 import { createEngine, type Engine } from '../src/engine/index.ts';
 import type { CheckView, EditProposalView } from '../src/engine/types.ts';
-import { makeFixtureHome, NEEDS_SANDBOX, withFakeAgent } from './fixture-home.ts';
+import { makeFixtureHome, NEEDS_SANDBOX, SIDE_BY_SIDE, withFakeAgent } from './fixture-home.ts';
 
 const homes: string[] = [];
 const engines: Engine[] = [];
@@ -39,7 +39,7 @@ async function until<T>(read: () => Promise<T>, done: (v: T) => boolean, what: s
 const drafted = (v: CheckView) => v.prompts.length > 0 || v.drafting?.status === 'failed';
 const finished = (v: CheckView) => v.latest !== null && v.latest.status !== 'running';
 
-describe('does it fire?', () => {
+describe('does it fire?', SIDE_BY_SIDE, () => {
   test('draft six prompts, run, read 4/6; improve from the misses; re-check reads 4/6 → 6/6', NEEDS_SANDBOX, async () => {
     const { engine, skillMd } = newHome();
     const original = readFileSync(skillMd, 'utf8');
