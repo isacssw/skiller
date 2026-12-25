@@ -295,6 +295,25 @@ describe('create, edit, draft and the external editor', () => {
     assert.equal((await api.skillDetail('write-a-prd')).draft, null);
   });
 
+  test('undoing Apply locally brings the draft back; a newer draft is kept', async () => {
+    const before = await api.skillDetail('write-a-prd');
+    const mine = `${before.content}\nMine.\n`;
+    const newer = `${before.content}\nNewer.\n`;
+    const applyDraft = async () => api.applyPlan((await api.planApplyDraft('write-a-prd')).id);
+    await api.saveDraft({ name: 'write-a-prd', content: mine });
+    const first = await applyDraft();
+    assert.equal((await api.undo(first.id)).failed, 0);
+    const undone = await api.skillDetail('write-a-prd');
+    assert.deepEqual([undone.content, undone.draft], [before.content, mine]);
+
+    const second = await applyDraft();
+    await api.saveDraft({ name: 'write-a-prd', content: newer });
+    await api.undo(second.id);
+    assert.equal((await api.skillDetail('write-a-prd')).draft, newer);
+    await applyDraft();
+    assert.equal((await api.skillDetail('write-a-prd')).draft, null);
+  });
+
   test('Open in: the first editor until one is picked, then the last one used; an app not here is refused', async () => {
     assert.deepEqual(await api.editors().then((v) => [v.apps.map((a) => a.id), v.chosen]), [['cursor', 'zed', 'terminal', 'finder'], 'cursor']);
     const first = await api.openInEditor('write-a-prd');

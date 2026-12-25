@@ -342,7 +342,7 @@ export function App() {
           verb={request.verb}
           intro={request.intro}
           home={scan.home}
-          onApplied={request.stay ? (a) => announce(a, false, true) : applied}
+          onApplied={(a) => { if (request.stay) announce(a, false, true); else applied(a); if (a.failed === 0) request.onDone?.(); }}
           onClose={() => { setRequest(undefined); if (afterSelect) go({ screen: 'skills', select: { name: afterSelect } }); setAfterSelect(undefined); }}
         />
       ) : null}

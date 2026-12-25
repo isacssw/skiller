@@ -94,7 +94,7 @@ function PlanNotes({ plan }: { plan: Plan }) {
 }
 
 /** A request to preview and run a plan, from any screen: the App shows it in a PlanDialog. */
-export type PlanRequest = { load: () => Promise<Plan>; verb: string; intro?: ReactNode; /** Once done, stay on this screen: a fix made from Sessions leaves you there. */ stay?: boolean };
+export type PlanRequest = { load: () => Promise<Plan>; verb: string; intro?: ReactNode; /** Once done, stay on this screen: a fix made from Sessions leaves you there. */ stay?: boolean; /** It ran and nothing failed; never called on Cancel. */ onDone?: () => void };
 
 /** Plans and runs in one go, for a change Undo can take back at once (Remove from one agent): no preview. */
 /** Plan and apply in one go; a plan with nothing to do says why instead of applying nothing. */
