@@ -93,7 +93,11 @@ const WRITES = /\b(?:add|append|insert|include|write|put|paste|copy|reply|send|p
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-type Matcher = { skill: string; hint: string; /** One everyday word, so `/name` may be a route and `$name` a variable. */ word: boolean; sigil: RegExp; /** "with the X skill" */ withIt: RegExp; /** "fix it with X", for a name that is no everyday word. */ withName: RegExp | null; ask: RegExp[] };
+type Matcher = { skill: string; hint: string; /** The name as `flat` writes it: a text without it can't match any pattern here. */ needles: string[]; /** One everyday word, so `/name` may be a route and `$name` a variable. */ word: boolean; sigil: RegExp; /** "with the X skill" */ withIt: RegExp; /** "fix it with X", for a name that is no everyday word. */ withName: RegExp | null; ask: RegExp[] };
+
+/** Lower case, each separator a dash, so "Test driven" and `test_driven` read alike. */
+const flat = (text: string): string => text.toLowerCase().replace(/[-_\s]/g, '-');
+const names = (m: Matcher, flatText: string): boolean => m.needles.some((n) => flatText.includes(n));
 
 /** Before a `/name` inside a sentence. Without one it may be a page of a site (`/docs, /guides`), not a command. */
 const CALLS = /(?:^|\b(?:use|using|run|with|via|follow|following|invoke|apply|try|then)\s+(?:the\s+)?)[\s"'(`*]*$/i;
@@ -112,6 +116,7 @@ export function askMatchers(skills: string[]): Matcher[] {
     return {
       skill,
       hint: (parts[0] ?? skill).toLowerCase(),
+      needles: [...new Set([flat(skill), flat(parts.join('-'))])],
       word: !several && !alone(skill),
       sigil: new RegExp(String.raw`(?<![\w/$.~@-])[/$]${exact}(?![\w/-]|\.\w)`, 'g'),
       withIt: new RegExp(String.raw`\b(?:with|using|via)\s+(?:${THE})?${named}`, 'gi'),
@@ -182,8 +187,8 @@ function inQuotes(before: string, after: string, quoted: boolean): boolean {
  */
 export function findAsks(prompt: string, matchers: Matcher[], { command = false }: { command?: boolean } = {}): Ask[] {
   const text = readable(prompt);
-  const lower = text.toLowerCase();
-  const left = new Set(matchers.filter((m) => lower.includes(m.hint)));
+  const whole = flat(text);
+  const left = new Set(matchers.filter((m) => names(m, whole)));
   const found: (Ask & { at: number })[] = [];
   if (left.size === 0) return [];
   const opens = text.search(/\S/);
@@ -191,10 +196,10 @@ export function findAsks(prompt: string, matchers: Matcher[], { command = false 
     if (left.size === 0) break;
     if (s.end - s.start > SENTENCE_CHARS && s.start > opens) continue;
     const said = text.slice(s.start, Math.min(s.end, s.start + SENTENCE_CHARS));
-    const low = said.toLowerCase();
+    const low = flat(said);
     let request: boolean | null = null;
     for (const m of left) {
-      if (!low.includes(m.hint)) continue;
+      if (!names(m, low)) continue;
       request ??= !s.dictated && !/^\s*(?:is|are|was|did|does|do|has|have)\b.*\?\s*$/i.test(said);
       let at: number | null = null;
       for (const pattern of [m.sigil, m.withIt, ...(m.withName ? [m.withName] : []), ...m.ask]) {
