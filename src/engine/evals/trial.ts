@@ -225,12 +225,18 @@ export async function runTrial(input: TrialInput): Promise<Trial> {
       // JUDGES_AT_ONCE run together. Grades keep the rubric's order.
       const graded = await mapConcurrent(suite.rubric, JUDGES_AT_ONCE, async (criterion) => {
         if (signal.aborted) return null;
+        // What the judges spend counts towards the limit: once past it no more start, and those criteria stay unknown.
+        if (trial.costUsd !== null && input.spentBefore + trial.costUsd > suite.limits.spendUsd) {
+          const why = `Not graded: the run went past its spend limit of $${suite.limits.spendUsd}.`;
+          event({ kind: 'limit', text: `${criterion.criterion}: ${why}`, ok: false });
+          return { grader: 'model', criterion: criterion.id, score: 'unknown', why } satisfies Grade;
+        }
         const judgeDir = join(work, `judge-${criterion.id}`);
         mkdirSync(judgeDir, { recursive: true });
         writeFileSync(join(judgeDir, 'README.md'), 'An empty folder for one judge.\n');
         const judgeBackend = backendFor(choice, { env: judgeEnv, spawn: (launch, cwd) => spawnSandboxed(launch, spec(launch), cwd) });
         try {
-          const grade = await judge(judgeBackend, { task, criterion, transcript, diff, cwd: judgeDir, timeoutMs: 5 * 60_000, signal });
+          const grade = await judge(judgeBackend, { task, criterion, transcript, diff, cwd: judgeDir, timeoutMs: 5 * 60_000, onCost: (usd) => { trial.costUsd = (trial.costUsd ?? 0) + usd; }, signal });
           event({ kind: 'grade', text: `${criterion.criterion}: ${grade.score === 'unknown' ? 'unknown' : `${grade.score}/4`}`, ok: null, detail: grade.why });
           return grade;
         } finally { await judgeBackend.close(); }

@@ -42,7 +42,7 @@
 // `--die <tag>` stops the agent on it: a malformed reply and a failure, for any tag above.
 //
 // `--hang` never answers the first request: an agent that never finishes starting. `--no-cost` reports no cost, as some
-// agents do.
+// agents do; `--cost-times <n>` makes every step cost n times as much, so a run reaches its spend limit.
 //
 // Options: `--delay-ms <n>` waits between steps (so a run can be cancelled mid-trial); `--probe-read <path>`,
 // `--probe-write <path>`, `--probe-connect <host:port>` and `--probe-fetch <host:port>` make a trial first try to
@@ -64,6 +64,7 @@ const { values: opts } = parseArgs({
     'skill-tool': { type: 'boolean', default: false },
     hang: { type: 'boolean', default: false },
     'no-cost': { type: 'boolean', default: false },
+    'cost-times': { type: 'string', default: '1' },
     review: { type: 'string' },
     refute: { type: 'string', multiple: true, default: [] },
     unsure: { type: 'string', multiple: true, default: [] },
@@ -122,7 +123,7 @@ function turnOf(session) {
     said: () => words,
     /** Adds to the session's cost and reports the total so far, as ACP's usage_update does. */
     charge: (usd) => {
-      session.cost += usd;
+      session.cost += usd * Number(opts['cost-times']);
       if (opts['no-cost']) return;
       update({ sessionUpdate: 'usage_update', used: Math.round(session.cost * 100_000), size: 200_000, cost: { amount: Math.round(session.cost * 10_000) / 10_000, currency: 'USD' } });
     },

@@ -9,6 +9,7 @@ import { after, describe, test } from 'node:test';
 import { loadsSkill, parseCheckDraft } from '../src/engine/checks.ts';
 import { createEngine, type Engine } from '../src/engine/index.ts';
 import type { CheckView, EditProposalView } from '../src/engine/types.ts';
+import { headline } from '../app/renderer/ui/check.logic.ts';
 import { makeFixtureHome, NEEDS_SANDBOX, SIDE_BY_SIDE, withFakeAgent } from './fixture-home.ts';
 
 const homes: string[] = [];
@@ -85,6 +86,20 @@ describe('does it fire?', SIDE_BY_SIDE, () => {
     assert.equal(second.before?.right, 4, 'before → after on the same prompts');
     assert.equal(second.edited, false);
     assert.deepEqual(second.history.map((h) => h.right), [4, 6]);
+  });
+
+  test('a check that reaches its spend limit is incomplete: prompts it never tried count as unanswered', NEEDS_SANDBOX, async () => {
+    const { engine } = newHome(['--cost-times', '40']);
+    await engine.draftCheck('architect');
+    await until(() => engine.check('architect'), drafted, 'the draft');
+    await engine.runCheck('architect');
+    const { last } = await until(() => engine.check('architect'), finished, 'the run');
+    assert.ok(last);
+    const unanswered = last.results.filter((r) => r.right === null);
+    assert.ok(unanswered.some((r) => /^Not run: the check reached its \$1 limit/.test(r.reason ?? '')), JSON.stringify(last.results.map((r) => [r.state, r.reason])));
+    assert.equal(last.errors, unanswered.length);
+    assert.deepEqual(headline(last), { text: 'Incomplete', complete: false });
+    assert.equal((await engine.checks()).find((c) => c.skill === 'architect')?.last?.errors, unanswered.length, 'the Skills list says so too');
   });
 
   test('Add fresh prompts: six new ones beside the old, unlike them; the next run is on all twelve', NEEDS_SANDBOX, async () => {

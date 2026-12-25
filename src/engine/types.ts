@@ -500,7 +500,9 @@ type LockEffect =
   | { type: 'drop' }
   | { type: 'rename'; to: string; source: string }
   | { type: 'keep-clash' }
-  | { type: 'draft-applied' };
+  | { type: 'draft-applied' }
+  /** Apply locally undone: the draft it used is back, unless a newer one was saved since. */
+  | { type: 'draft-back'; content: string };
 
 /** An operation in a plan: which skill, which target it counts for (an agent, Source, Skiller), its lock effect. */
 export type PlannedOp = Op & {
@@ -1071,6 +1073,7 @@ export type CheckRunView = {
   right: number; total: number;
   fires: { right: number; of: number };
   quiet: { right: number; of: number };
+  /** Prompts with no answer: the agent failed, or a finished run reached its spend limit before trying them. */
   errors: number;
   costUsd: number | null;
   seconds: number | null;
