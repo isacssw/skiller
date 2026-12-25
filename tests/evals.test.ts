@@ -69,6 +69,7 @@ test('a failed QA proof says in plain words what the PR reported and what the fi
   assert.equal(qaProofDetail(1, 2), 'the PR reported 1 passing test, but the final repo has 2');
   assert.equal(qaProofDetail(3, null), 'the PR reported 3 passing tests, but the final repo\'s tests gave no count');
   assert.equal(qaProofDetail(5, 5), 'the PR reported 5 passing tests, but not 0 failing');
+  assert.equal(qaProofDetail(5, 5, true), 'the PR reported 5 passing tests, as the final repo has', 'a proof that holds names no fault');
   assert.equal(qaProofDetail(null, 5), 'the PR has no test output');
   assert.equal(plainCheckDetail('qa-proof', 'the PR says 3 pass; the end state has 5'), 'the PR reported 3 passing tests, but the final repo has 5', 'a run recorded before reads the new way');
   assert.equal(plainCheckDetail('qa-proof', 'the PR says 3 pass; the end state has unknown'), 'the PR reported 3 passing tests, but the final repo\'s tests gave no count');

@@ -6,6 +6,8 @@ export const run = (cmd: string, args: string[], { timeoutMs = 60_000, env, inpu
   new Promise((resolve, reject) => {
     const command = [basename(cmd), ...args.slice(0, 2)].join(' ');
     const child = spawn(cmd, args, { stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], env: { ...process.env, ...env } });
+    // It may end without reading its input (EPIPE): how it ended is the answer, not that.
+    child.stdin?.on('error', () => {});
     if (input !== undefined) child.stdin?.end(input);
     let stdout = '';
     let stderr = '';
@@ -13,8 +15,8 @@ export const run = (cmd: string, args: string[], { timeoutMs = 60_000, env, inpu
       child.kill('SIGKILL');
       reject(new Error(`${command} timed out after ${timeoutMs}ms`));
     }, timeoutMs);
-    child.stdout?.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });
-    child.stderr?.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
+    child.stdout?.setEncoding('utf8').on('data', (chunk: string) => { stdout += chunk; });
+    child.stderr?.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
     child.on('error', (error) => { clearTimeout(timer); reject(new Error(`${command} could not start: ${error.message}`)); });
     child.on('close', (code) => {
       clearTimeout(timer);

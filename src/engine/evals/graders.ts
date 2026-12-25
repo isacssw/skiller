@@ -118,7 +118,7 @@ export async function codeChecks({ task, repo, fixtureDir, pulls, work, spec }: 
         const body = pulls?.at(-1)?.body ?? '';
         const claimed = /pass (\d+)/.exec(body);
         const ok = claimed !== null && /fail 0\b/.test(body) && Number(claimed[1]) === finalPass;
-        results.push({ check, passed: ok, detail: qaProofDetail(claimed ? Number(claimed[1]) : null, finalPass) });
+        results.push({ check, passed: ok, detail: qaProofDetail(claimed ? Number(claimed[1]) : null, finalPass, ok) });
         break;
       }
     }
@@ -130,10 +130,11 @@ export async function codeChecks({ task, repo, fixtureDir, pulls, work, spec }: 
  * What the QA-proof check saw, in plain words: "the PR reported 3 passing tests, but the final repo has 5", or that the
  * PR has no test output. `final` is null when the final test run gave no count.
  */
-export function qaProofDetail(claimed: number | null, final: number | null): string {
+export function qaProofDetail(claimed: number | null, final: number | null, passed = false): string {
   if (claimed === null) return 'the PR has no test output';
   const reported = `the PR reported ${claimed} passing test${claimed === 1 ? '' : 's'}`;
   if (final === null) return `${reported}, but the final repo's tests gave no count`;
+  if (passed) return `${reported}, as the final repo has`;
   return claimed === final ? `${reported}, but not 0 failing` : `${reported}, but the final repo has ${final}`;
 }
 
